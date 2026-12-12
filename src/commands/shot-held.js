@@ -17,10 +17,11 @@ function shotSubjects(ids, raw, ports) {
 	const characters = ids.map(id => raw.characters.find(character => character.id === id));
 	if (!characters.length || characters.some(character => !character)) return null;
 	const motion = ports.storeDomain?.("motion");
-	return characters.map(character => ({
+	const subjects = characters.map(character => ({
 		character: characterPlacement(character, bodyScale(character)),
 		take: motion?.motionFor?.(character.id) ?? null,
 	}));
+	return subjects.some(subject => subject.take) ? subjects : null;
 }
 
 /** A moving camera or another pose consumer needs the actual merged frames. */
@@ -58,7 +59,8 @@ export function resolveOverShot(args, { raw, shots, ports }) {
 
 /** { checks.held, warning } for a shot that now holds one camera: what it misses over the shot's frames. Nothing to say: {}. */
 export function heldReport(plan, shot, { raw, ports, over }) {
-	if (!over && (shot.cameraKeys?.length ?? 0) > 1) return {};
+	// Preset-only owners may return subject ids without a resolved camera.
+	if (!plan.details.framing || (!over && (shot.cameraKeys?.length ?? 0) > 1)) return {};
 	const frames = over?.frames ?? sampleContactSheetFrames(shotRange(shot), raw.frameCount, SAMPLES);
 	const subjects = over ? null : shotSubjects(plan.details.subjectIds, raw, ports);
 	if (!over && !subjects) return {};

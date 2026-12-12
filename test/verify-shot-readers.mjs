@@ -207,6 +207,9 @@ test('whole-shot framing replaces an existing moving camera with one held key', 
 
 test('held-shot evidence reports an omitted third take even when the first is visible', () => {
   const f = heldFixture();
+  const subjects = { subjectIds: f.raw.characters.map(c => c.id) };
+  assert.deepEqual(heldReport({ details: subjects }, f.shot, f), {}, 'a preset without a resolved camera has no held checks');
+  assert.deepEqual(heldReport({ details: { ...subjects, framing: f.framing } }, f.shot, { raw: f.raw, ports: {} }), {}, 'no installed takes');
   const report = heldReport({ details: { subjectIds: f.raw.characters.map(c => c.id), framing: f.framing } }, f.shot, { raw: f.raw, ports: f.ports });
   assert.ok(report.held?.outOfFrame.length > 0);
   assert.equal(report.warning?.code, 'HELD_SHOT');
