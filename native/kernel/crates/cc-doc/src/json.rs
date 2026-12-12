@@ -124,11 +124,11 @@ impl Value {
 /// Refused: text that is not JSON, nesting past 256 levels, and a `\u` escape that is half of a surrogate pair
 /// (a Rust string cannot hold it; no Studio document has one).
 pub fn parse(text: &str) -> KernelResult<Value> {
-	let mut p = Parser { bytes: text.as_bytes(), at: 0 };
+	let mut p = Parser { text, at: 0 };
 	p.space();
 	let value = p.value(0)?;
 	p.space();
-	if p.at != p.bytes.len() {
+	if p.at != p.text.len() {
 		return Err(p.fail("text after the end of the JSON value"));
 	}
 	Ok(value)
@@ -162,8 +162,38 @@ impl ObjectFields {
 	}
 }
 
+// Input and output have the same three boundaries: quote, backslash and
+// control bytes. Copy the runs between them as UTF-8 slices, even when a
+// motion's encoded track fills hundreds of kilobytes.
+fn plain_len(bytes: &[u8]) -> usize {
+	const QUOTES: u64 = u64::from_le_bytes([b'"'; 8]);
+	const SLASHES: u64 = u64::from_le_bytes([b'\\'; 8]);
+	const HIGH: u64 = u64::from_le_bytes([0x80; 8]);
+	// Subtraction sets a high bit for a byte below the threshold. Ignore
+	// lanes already high, and resolve the first hit (including any borrow
+	// into a following lane) with the scalar scan below.
+	let below = |word: u64, limit: u8| word.wrapping_sub(u64::from_le_bytes([limit; 8])) & !word & HIGH;
+	let mut at = 0;
+	while let Some(chunk) = bytes[at..].first_chunk::<8>() {
+		let word = u64::from_le_bytes(*chunk);
+		// XOR turns a matching quote or slash into a zero byte.
+		let special = below(word, 0x20) | below(word ^ QUOTES, 1) | below(word ^ SLASHES, 1);
+		if special != 0 {
+			break;
+		}
+		at += 8;
+	}
+	while let Some(&b) = bytes.get(at) {
+		if matches!(b, 0..=31 | b'"' | b'\\') {
+			break;
+		}
+		at += 1;
+	}
+	at
+}
+
 struct Parser<'a> {
-	bytes: &'a [u8],
+	text: &'a str,
 	at: usize,
 }
 
@@ -172,7 +202,7 @@ impl Parser<'_> {
 		KernelError::new(ErrorCode::InvalidDocument, format!("not JSON at byte {}: {}", self.at, what))
 	}
 	fn peek(&self) -> Option<u8> {
-		self.bytes.get(self.at).copied()
+		self.text.as_bytes().get(self.at).copied()
 	}
 	fn space(&mut self) {
 		while matches!(self.peek(), Some(b' ' | b'\n' | b'\r' | b'\t')) {
@@ -180,7 +210,7 @@ impl Parser<'_> {
 		}
 	}
 	fn word(&mut self, word: &str, value: Value) -> KernelResult<Value> {
-		if self.bytes[self.at..].starts_with(word.as_bytes()) {
+		if self.text.as_bytes()[self.at..].starts_with(word.as_bytes()) {
 			self.at += word.len();
 			Ok(value)
 		} else {
@@ -292,7 +322,7 @@ impl Parser<'_> {
 			}
 		}
 		// The slice is ASCII by construction; Rust's parser rounds to the nearest double, as a JS engine does.
-		let text = core::str::from_utf8(&self.bytes[start..self.at]).map_err(|_| self.fail("bad number"))?;
+		let text = &self.text[start..self.at];
 		text.parse::<f64>().map(Value::Num).map_err(|_| self.fail("bad number"))
 	}
 	fn hex4(&mut self) -> KernelResult<u32> {
@@ -311,15 +341,18 @@ impl Parser<'_> {
 	}
 	fn string(&mut self) -> KernelResult<String> {
 		self.at += 1; // the opening quote
-		let mut out: Vec<u8> = Vec::new();
+		let mut out = String::new();
 		loop {
+			let start = self.at;
+			self.at += plain_len(&self.text.as_bytes()[start..]);
+			out.push_str(&self.text[start..self.at]);
 			let c = match self.peek() {
 				None => return Err(self.fail("a string is not closed")),
 				Some(c) => c,
 			};
 			self.at += 1;
 			match c {
-				b'"' => break,
+				b'"' => return Ok(out),
 				b'\\' => {
 					let e = self.peek().ok_or_else(|| self.fail("a string is not closed"))?;
 					self.at += 1;
@@ -335,7 +368,7 @@ impl Parser<'_> {
 						b'u' => {
 							let first = self.hex4()?;
 							let code = if (0xD800..0xDC00).contains(&first) {
-								if self.bytes[self.at..].starts_with(b"\\u") {
+								if self.text.as_bytes()[self.at..].starts_with(b"\\u") {
 									self.at += 2;
 									let second = self.hex4()?;
 									if !(0xDC00..0xE000).contains(&second) {
@@ -352,15 +385,11 @@ impl Parser<'_> {
 						}
 						_ => return Err(self.fail("unknown escape")),
 					};
-					let mut buffer = [0u8; 4];
-					out.extend_from_slice(ch.encode_utf8(&mut buffer).as_bytes());
+					out.push(ch);
 				}
-				0x00..=0x1f => return Err(self.fail("a control character inside a string")),
-				_ => out.push(c),
+				_ => return Err(self.fail("a control character inside a string")),
 			}
 		}
-		// The input was a &str and only whole escapes were replaced, so the bytes are UTF-8.
-		String::from_utf8(out).map_err(|_| self.fail("a string is not UTF-8"))
 	}
 }
 
@@ -420,20 +449,23 @@ fn line(out: &mut String, indent: Option<usize>, level: usize) {
 	}
 }
 
-fn write_string(out: &mut String, text: &str) {
+fn write_string(out: &mut String, mut text: &str) {
 	out.push('"');
-	for c in text.chars() {
+	while !text.is_empty() {
+		let (plain, rest) = text.split_at(plain_len(text.as_bytes()));
+		out.push_str(plain);
+		let Some(&c) = rest.as_bytes().first() else { break };
 		match c {
-			'"' => out.push_str("\\\""),
-			'\\' => out.push_str("\\\\"),
-			'\n' => out.push_str("\\n"),
-			'\r' => out.push_str("\\r"),
-			'\t' => out.push_str("\\t"),
-			'\u{08}' => out.push_str("\\b"),
-			'\u{0c}' => out.push_str("\\f"),
-			c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-			c => out.push(c),
+			b'"' => out.push_str("\\\""),
+			b'\\' => out.push_str("\\\\"),
+			b'\n' => out.push_str("\\n"),
+			b'\r' => out.push_str("\\r"),
+			b'\t' => out.push_str("\\t"),
+			8 => out.push_str("\\b"),
+			12 => out.push_str("\\f"),
+			c => out.push_str(&format!("\\u{c:04x}")),
 		}
+		text = &rest[1..];
 	}
 	out.push('"');
 }
@@ -537,6 +569,32 @@ mod tests {
 		let text = format!(r#"{{"k0":-1,{body},"\u006b0":2,"k1023":{{"a":0,"a":1}}}}"#);
 		let expected = body.replacen(r#""k0":0"#, r#""k0":2"#, 1).replace(r#""k1023":1023"#, r#""k1023":{"a":1}"#);
 		assert_eq!(parse(&text).unwrap().to_json(), format!("{{{expected}}}"));
+	}
+
+	#[test]
+	fn string_runs_stop_at_each_escape_in_every_word_position() {
+		for offset in 0..24 {
+			for byte in 0..=255 {
+				let mut input = [b'a'; 32];
+				input[offset] = byte;
+				input[25] = b'"';
+				let expected = input.iter().position(|&b| b < 32 || b == b'"' || b == b'\\').unwrap();
+				assert_eq!(plain_len(&input), expected, "{offset} {byte}");
+			}
+		}
+	}
+
+	#[test]
+	fn long_utf8_runs_keep_their_bytes_through_escapes() {
+		let plain = "영상/é𠀀+ABCD".repeat(20_000);
+		let value = Value::str(format!("{plain}\"\\\n\r\t\u{08}\u{0c}\0\u{1f}{plain}"));
+		let wire = format!("\"{plain}\\\"\\\\\\n\\r\\t\\b\\f\\u0000\\u001f{plain}\"");
+		assert_eq!(value.to_json(), wire);
+		assert_eq!(parse(&wire).unwrap(), value);
+		assert_eq!(parse(&format!("\"{plain}\\ud840\\udc00{plain}\"")).unwrap(), Value::str(format!("{plain}𠀀{plain}")));
+		for tail in ["", "\\", "\u{1f}\"", "\\ud840\"", "\\u001x", "\\é"] {
+			assert_eq!(parse(&format!("\"{plain}{tail}")).unwrap_err().code, ErrorCode::InvalidDocument);
+		}
 	}
 
 	#[test]
