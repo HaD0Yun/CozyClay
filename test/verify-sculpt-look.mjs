@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { lookTarget } from "../bin/agent/action-look.mjs";
 import { createStudioTools } from "../bin/agent/studio-tools.mjs";
+import { createScriptTool } from "../bin/agent/script-tool.mjs";
 import { toAgentTools } from "../bin/agent/pi-tools.mjs";
 import { commandDeclarations } from "../src/commands/index.js";
 
@@ -136,3 +137,34 @@ await assert.rejects(framing(hub)); assert.deepEqual(hub.commands.map(c => c.nam
 hub = shotHub({ look: "refuse" }); out = await framing(hub);
 assert.deepEqual([out.details.look.status, /TARGET_NOT_READY/.test(out.details.look.reason), out.details.derivedSize], ["unavailable", true, "medium shot"], "a failed look never fails the framing");
 console.log("frame_shot look: ok");
+
+// A script can check the framing of the subjects it just framed without a
+// round trip to retype their ids. Only the script can supply that scope.
+hub = shotHub({ shot: { ...framed, status: "completed" } });
+const studio = createStudioTools({ liveHub: hub, workspaceHandle: "handle-1", session: {} });
+const script = createScriptTool({ tools: [...studio, { name: "plan", quiet: true, handler: () => ({}) }, { name: "edit", handler: () => ({ ok: true }) }] });
+const shotCode = ids => `await tools.frame_shot(${JSON.stringify({ ...shotArgs, subjectIds: ids })});`;
+const pair = shotCode(["char-a", "char-b"]);
+const check = { checks: ["framing"], visual: "contact_sheet", range: "whole_clip", frames: [10, 60, 99, 130, 160, 220] };
+const runCheck = (prefix, extra = {}) => script.handler({ code: `${prefix} return await tools.verify_result(${JSON.stringify({ ...check, ...extra })});` });
+const checked = await runCheck(pair + "await tools.plan({});" + pair);
+assert.equal(checked.ok, true);
+assert.deepEqual(checked.calls.at(-1).inferredTargets, ["char-a", "char-b"]);
+assert.deepEqual(hub.commands.at(-1).args, { ...check, targets: ["char-a", "char-b"] });
+assert.equal((await runCheck("")).ok, false, "a new script has no inherited subjects");
+assert.equal((await runCheck(pair + "await tools.edit({});")).ok, false, "other edits need explicit targets");
+assert.equal((await runCheck(pair + shotCode(["char-a"]))).ok, false, "different casts need explicit targets");
+assert.equal((await runCheck(pair + shotCode(["char-b", "char-a"]))).ok, false, "order can change the focus");
+assert.equal((await runCheck(pair, { checks: ["framing", "motion"] })).ok, false);
+assert.equal((await runCheck(pair, { targets: [] })).ok, false, "invalid explicit targets are still invalid");
+assert.equal((await runCheck(pair, { targets: ["char-b"] })).ok, true);
+assert.deepEqual(hub.commands.at(-1).args.targets, ["char-b"]);
+assert.equal((await runCheck(pair, { receiptId: "r-2" })).ok, true);
+assert.equal(hub.commands.at(-1).args.targets, undefined);
+await assert.rejects(studio.find(t => t.name === "verify_result").handler(check), /Exactly one of receiptId or targets/);
+for (const status of ["partial", "applied"]) {
+	const live = shotHub({ shot: { ...framed, status } });
+	const scoped = createScriptTool({ tools: createStudioTools({ liveHub: live, workspaceHandle: "handle-1", session: {} }) });
+	assert.equal((await scoped.handler({ code: pair + `return tools.verify_result(${JSON.stringify(check)});` })).ok, status === "applied");
+}
+console.log("script framing scope: ok");

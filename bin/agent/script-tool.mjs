@@ -73,6 +73,16 @@ function failedAt(calls, error, thrown, running) {
 }
 const ranges = list => list.reduce((out, n) => { const run = out.at(-1); if (run && run[1] === n - 1) run[1] = n; else out.push([n, n]); return out; }, []).map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(", ");
 
+// A script that only framed shots can ask for their framing in the same call.
+// Reuse the ordered subject list only when every completed shot agrees. The
+// editor still validates explicit targets, including stale or malformed ids.
+function sharedFramingTargets(args, shots) {
+	if (!shots.length || !Array.isArray(args?.checks) || args.checks.length !== 1 || args.checks[0] !== "framing") return;
+	if (Object.hasOwn(args, "targets") || Object.hasOwn(args, "receiptId")) return;
+	const [first] = shots;
+	if (shots.every(ids => ids.length === first.length && ids.every((id, i) => id === first[i]))) return [...first];
+}
+
 function description(names) {
 	return [
 		"Run a JavaScript body that calls Studio tools in code. Use script whenever a request needs 3 or more commands or any computed placement (circles, rows, symmetric coverage, repeated objects): one script replaces many tool calls.",
@@ -104,6 +114,7 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 			const { CodemodeSandbox } = await import("@earendil-works/pi-codemode");
 			const runSignal = callSignal ?? signal;
 			const calls = [], times = [], pictures = [], thrown = new Map(), open = new Set(), guides = {}, began = performance.now();
+			const framed = [];
 			let started = 0, picturesLeftOut = 0;
 			const timed = (name, args, from) => times.push({ name, ...whatOf(name, args), atMs: Math.round(from - began), ms: Math.round(performance.now() - from) });
 			// A nested call's picture rides on the script's result; its row names it by place (1-based), or says it was left out.
@@ -126,6 +137,8 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 					execute: async (args, { signal: nestedSignal }) => {
 						// A quiet tool (plan-tool.mjs) is the panel's own business: no progress frame, no line in the calls summary.
 						if (tool.quiet) return publicData(await tool.handler(args ?? {}, {}));
+						const inferred = tool.name === "verify_result" && !open.size && calls.length === framed.length && sharedFramingTargets(args, framed);
+						if (inferred) args = { ...args, targets: inferred };
 						const signals = [nestedSignal, runSignal].filter(Boolean), index = ++started, running = {}, from = performance.now();
 						let result;
 						report(index, tool.name, args, "running");
@@ -141,7 +154,11 @@ export function createScriptTool({ tools = [], signal, emit: createdEmit } = {})
 							thrown.set(row, text);
 							throw new Error(text);
 						} finally { open.delete(running); }
-						calls.push(summarize(tool.name, result, args)); timed(tool.name, args, from);
+						if (tool.name === "frame_shot" && result?.ok && ["completed", "applied"].includes(result.status) && Array.isArray(args?.subjectIds) && args.subjectIds.length)
+							framed.push(args.subjectIds);
+						const row = summarize(tool.name, result, args);
+						if (inferred) row.inferredTargets = inferred;
+						calls.push(row); timed(tool.name, args, from);
 						report(index, tool.name, args, result?.ok === false ? "failed" : "done", result);
 						// A guide a nested answer carries (studio-guides.mjs) is the model's, not the code's: it rides on the script's own answer.
 						if (result?.guide && typeof result.guide === "object") { Object.assign(guides, result.guide); const { guide: _guide, ...rest } = result; return publicData(rest); }
