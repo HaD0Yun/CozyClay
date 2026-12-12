@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BufferSource, Input, MP4 } from "mediabunny";
 import { FIRST_LAUNCH_SOURCES } from "../bin/telemetry-state.mjs";
 import { installSource, launchCommand, nodeInstaller } from "../src/install.js";
 import { ctaTarget } from "../src/site/landing-analytics.js";
@@ -51,18 +50,34 @@ for (const [href, target] of [
 	const link = { closest: (selector) => selector === "a[href]" ? { getAttribute: () => href } : null };
 	assert.equal(ctaTarget(link), target);
 }
+// The checked-in previews use standard 32-bit MP4 boxes. Walk direct children
+// only, so a matching byte sequence in the video payload cannot count as metadata.
+function boxes(buffer, type) {
+	const found = [];
+	for (let offset = 0; offset < buffer.length;) {
+		const size = buffer.readUInt32BE(offset);
+		assert.ok(size >= 8 && offset + size <= buffer.length, "invalid preview box size");
+		if (buffer.toString("ascii", offset + 4, offset + 8) === type) found.push(buffer.subarray(offset + 8, offset + size));
+		offset += size;
+	}
+	return found;
+}
+
 // The previews used to crop the bottom of the agent panel out of the file itself.
 const previews = [...home.matchAll(/<video id="shot-([a-z]+)"/g)];
 assert.equal(previews.length, 4);
 for (const [, shot] of previews) {
 	const data = readFileSync(new URL(`../public/media/desktop-${shot}.mp4`, import.meta.url));
-	const input = new Input({ formats: [MP4], source: new BufferSource(data) });
-	try {
-		const track = await input.getPrimaryVideoTrack();
-		assert.equal((await track.getDisplayWidth()) * 9, (await track.getDisplayHeight()) * 16, shot);
-	} finally {
-		input.dispose();
-	}
+	const video = boxes(data, "moov").flatMap(movie => boxes(movie, "trak")).filter(track =>
+		boxes(track, "mdia").some(media => boxes(media, "hdlr").some(h => h.toString("ascii", 8, 12) === "vide")));
+	assert.equal(video.length, 1, shot);
+	// The track header ends with the display matrix and two 16.16 dimensions.
+	const [header] = boxes(video[0], "tkhd");
+	const matrix = header.subarray(-44, -8);
+	assert.deepEqual(Array.from({ length: 9 }, (_, i) => matrix.readInt32BE(i * 4)),
+		[65536, 0, 0, 0, 65536, 0, 0, 0, 1 << 30], shot);
+	const width = header.readUInt32BE(header.length - 8), height = header.readUInt32BE(header.length - 4);
+	assert.ok(width > 0 && width * 9 === height * 16, shot);
 }
 const style = readFileSync(new URL("../src/site/desktop.css", import.meta.url), "utf8");
 assert.match(style, /figure video\s*\{[^}]*object-fit:\s*contain/);
