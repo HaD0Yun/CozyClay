@@ -104,6 +104,9 @@ assert.doesNotMatch(MOTION_TOOL_PARAGRAPH, /once the set and the characters the 
 	assert.match(MOTION_TASK_PARAGRAPH, /no footprint over the floor the feet use\. The motion's result names in gaps each contact the drawn look misses\. Place what stands/);
 	assert.match(MOTION_TASK_PARAGRAPH, /The report and its Missing line are the check of the motion: the task's summary carries its Missing line to the coordinator; do not check the body motion again with verify_result\./);
 	assert.ok(MOTION_TASK_PARAGRAPH.length < MOTION_TOOL_PARAGRAPH.length);
+	assert.match(MOTION_TOOL_PARAGRAPH, /short note with the relevant ids and any extra constraints/);
+	assert.match(MOTION_TOOL_PARAGRAPH, /Always include warnings, assumptions, partial results and unresolved issues/);
+	assert.doesNotMatch(MOTION_TASK_PARAGRAPH, /two short sentences|needs no plan/);
 	console.log("PASS the guides' sentences left the lowvis prompt and are the old prompt's; a task reads no started answer");
 }
 // the Missing line is added to the coordinator's reply by code (main-agent.mjs), and the task quotes the user's message itself
