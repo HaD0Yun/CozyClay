@@ -6,9 +6,16 @@ use super::{HashMap, Held, Shared, Texture, Value, HELD, SLOTS};
 /// A missing stage or a rejected upload must leave the export to the page.
 /// Avoid silently substituting placeholder geometry for an imported object.
 pub fn missing_asset(scene: &Value) -> Option<&str> {
-	let objects = scene.get("objects")?.as_arr()?;
+	let objects = scene.get("objects").and_then(Value::as_arr).unwrap_or_default();
+	let cast = scene.get("stage").and_then(|s| s.get("characters")).and_then(Value::as_arr).unwrap_or_default();
 	HELD.with(|held| {
 		let held = held.borrow();
+		for actor in cast {
+			if actor.get("hidden").and_then(Value::as_bool) == Some(true) { continue; }
+			let Some(id) = actor.get("rigImport").and_then(|r| r.get("assetId")).and_then(Value::as_str) else { continue };
+			// Imported characters use a clay material independent of the file's textures.
+			if !matches!(held.get(id), Some(Held::Model { .. })) { return Some(id); }
+		}
 		objects.iter().find_map(|object| {
 			let id = object.get("assetId")?.as_str().filter(|s| !s.is_empty())?;
 			let ready = match object.get("renderer")?.as_str()? {
@@ -57,6 +64,24 @@ impl Snapshot {
 mod tests {
 	use super::*;
 	use crate::scene::sh_assets::{forget, put_model, put_picture, texture};
+
+	#[test]
+	fn only_visible_imported_actors_need_their_file_on_the_export_thread() {
+		let actor = |hidden| Value::obj(vec![
+			("model", Value::str("rig-1970409ac85587ae-auto")), ("hidden", Value::Bool(hidden)),
+			("rigImport", Value::obj(vec![("assetId", Value::str("mesh-rig"))])),
+		]);
+		let scene = move |hidden| Value::obj(vec![("stage", Value::obj(vec![("characters", Value::Arr(vec![actor(hidden)]))]))]);
+		let snapshot = Snapshot::default().with(|| {
+			assert_eq!(missing_asset(&scene(true)), None);
+			assert_eq!(missing_asset(&scene(false)), Some("mesh-rig"));
+			put_model("mesh-rig", "model/fbx", include_bytes!("../../../../cc-shape/src/fbx/skin.fbx")).unwrap();
+			Snapshot::capture()
+		});
+		std::thread::spawn(move || snapshot.with(|| {
+			assert_eq!(missing_asset(&scene(false)), None);
+		})).join().unwrap();
+	}
 
 	#[test]
 	fn an_export_pins_the_old_mesh_and_picture_until_the_request_ends() {

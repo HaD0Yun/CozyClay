@@ -105,7 +105,7 @@ pub fn material(base: &MaterialBase, program: &str, uniforms: &[(String, Param)]
 		"MeshBasicMaterial" | "PointsMaterial" => Material::Basic { base, color, map },
 		"LineBasicMaterial" => Material::Line { base, color, width: 1.0 },
 		"MeshPhongMaterial" => Material::Standard { base, color, roughness: (2.0f32 / 32.0).sqrt(), metalness: 0.0, emissive, emissive_intensity, flat_shading, map, normal_map: None, roughness_map: None, env_map_intensity: 1.0 },
-		_ => Material::Standard { base, color, roughness, metalness, emissive, emissive_intensity, flat_shading, map, normal_map: None, roughness_map: None, env_map_intensity: 1.0 },
+		_ => Material::Standard { base, color, roughness, metalness, emissive, emissive_intensity, flat_shading, map, normal_map: None, roughness_map: None, env_map_intensity: ufloat(uniforms, "envMapIntensity", 1.0) },
 	})
 }
 

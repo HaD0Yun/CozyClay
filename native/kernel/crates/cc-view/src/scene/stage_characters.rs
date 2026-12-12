@@ -5,9 +5,9 @@
 //! The body scale is figure.js `bodyScale`: the scale times the launched look's body (cube: 0.943) for a rig
 //! character (figure.rs).
 //!
-//! Not ported: imported characters (ImportedCharacter, no reader, PORT-screen.md interface need 6), part colours
-//! (partColoursEnabled is off in the oracle's page). cc-pose binds saved IK keys to the pose layer.
+//! Imported actors use their own file skeleton (character_rig). cc-pose binds saved IK keys to the pose layer.
 
+use super::character_rig;
 use super::character_playback::{apply_take_frame, shared_take, Take};
 use super::proxy_figure;
 use super::rig_model::{build_rig_model, default_pose, POSE_BONES};
@@ -23,6 +23,7 @@ pub struct View {
 	pub entry: Value,
 	pub clip: Option<std::rc::Rc<Take>>,
 	pub model: String,
+	pub imported: Option<character_rig::Frame>,
 	pub position: [f64; 3],
 	pub rot: f64,
 	pub posture: Value,
@@ -66,13 +67,16 @@ pub fn character_views(characters: &[Value], frame: f64) -> Vec<View> {
 		if entry.get("hidden").and_then(Value::as_bool) == Some(true) {
 			continue;
 		}
+		// A reopened spec needs its adapted skeleton on this rendering thread before compilation.
+		let actor = character_rig::prepare(entry);
 		let clip = entry.get("motionTake").filter(|m| !m.is_null()).and_then(shared_take);
 		// takeRoot: sampleAt of a take v3 has no root channel (sample-at.js rootAt needs motion.rootPos): null
 		let placement = placement_at(entry, frame);
 		let y = placement.y.filter(|y| y.is_finite()).unwrap_or_else(|| super::js::num_or(entry.get("y"), 0.0));
 		let pose = if clip.is_some() { None } else { Some(if placement.pose.is_null() { default_pose() } else { placement.pose.clone() }) };
+		let imported = actor.and_then(|a| character_rig::Frame::new(entry, a.as_ref(), clip.as_deref(), frame));
 		out.push(View {
-			index,
+			index, imported,
 			model: entry.get("model").and_then(Value::as_str).unwrap_or("").to_string(),
 			position: [placement.x, y, placement.z],
 			rot: placement.rot,
@@ -210,6 +214,8 @@ pub fn add_cast_carried(graph: &mut Graph, views: &[View], posed: &[Option<Posed
 			let mut g = Node::group().at(view.position).rot([0.0, (view.rot * math::PI) / 180.0, 0.0]);
 			g.user.push(("characterPick".into(), Value::str(view.pick_id.clone())));
 			graph.add(carrier, g);
+		} else if let Some(actor) = &view.imported {
+			actor.add(graph, carrier, view);
 		} else {
 			proxy_figure::proxy_figure(graph, carrier, view);
 		}

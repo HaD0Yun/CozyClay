@@ -4,8 +4,7 @@
 //! `src/motion3/compiler/math.js` (ry, mul, apply, matFromQuat, quatFromMat), and `src/motion3/playback.js`
 //! (applyTakeFrame) that writes a frame onto the rig's control bones.
 //!
-//! Not ported: an imported rig's retarget (the `planFor` branch; 0 imported characters in the corpus, and imported
-//! characters are not drawn by this lane, PORT-screen.md), with saved specs compiled by cc-motion on the drawing thread.
+//! cc-motion compiles saved specs and retargets takes onto imported skeletons on the drawing thread.
 
 use super::rig_model::RigModel;
 use cc_doc::json::Value;
@@ -75,7 +74,7 @@ fn from_base64(text: &str) -> Option<Vec<u8>> {
 
 fn decode_floats(text: &Value, count: usize) -> Option<Vec<f32>> {
 	let bytes = from_base64(text.as_str()?)?;
-	if bytes.len() != count * 4 {
+	if bytes.len() != count.checked_mul(4)? {
 		return None;
 	}
 	let out: Vec<f32> = bytes.chunks(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
@@ -84,7 +83,7 @@ fn decode_floats(text: &Value, count: usize) -> Option<Vec<f32>> {
 
 /// codec.js `decodeRawTrack(encoded, sk)` on the rig of `model`; None where the JS throws RAW_TRACK_INVALID.
 pub fn decode_raw_track(encoded: &Value, model: &str) -> Option<Take> {
-	let data = super::rig_model::rig_data(model)?;
+	let expected = super::rig_model::rig_data(model).map(|d| d.names.clone()).or_else(|| super::character_rig::names(model))?;
 	if encoded.get("schema").and_then(Value::as_str) != Some("cozyclay.raw-track.v1") || encoded.get("rig").and_then(Value::as_str) != Some(model) {
 		return None;
 	}
@@ -93,12 +92,12 @@ pub fn decode_raw_track(encoded: &Value, model: &str) -> Option<Take> {
 	}
 	let f = encoded.get("frames").and_then(Value::as_f64).filter(|f| *f >= 1.0 && f.fract() == 0.0)? as usize;
 	let names: Vec<&str> = encoded.get("bones").and_then(Value::as_arr)?.iter().map(|b| b.as_str().unwrap_or("")).collect();
-	if names.len() != data.names.len() || names.iter().zip(&data.names).any(|(a, b)| a != b) {
+	if names.len() != expected.len() || names.iter().zip(&expected).any(|(a, b)| a != b) {
 		return None;
 	}
 	let b = names.len();
-	let rot = decode_floats(encoded.get("rot")?, f * b * 4)?;
-	let hips = decode_floats(encoded.get("hips")?, f * 3)?;
+	let rot = decode_floats(encoded.get("rot")?, f.checked_mul(b)?.checked_mul(4)?)?;
+	let hips = decode_floats(encoded.get("hips")?, f.checked_mul(3)?)?;
 	let mut objects = Vec::new();
 	if let Some(Value::Obj(tracks)) = encoded.get("objects") {
 		for (id, track) in tracks {
@@ -117,7 +116,7 @@ pub fn decode_raw_track(encoded: &Value, model: &str) -> Option<Take> {
 		}
 	}
 	let scale = encoded.get("scale").and_then(Value::as_f64).filter(|s| *s != 1.0);
-	Some(Take { frame_count: f, rig: model.to_string(), bones: data.names.clone(), rot, hips, objects, scale })
+	Some(Take { frame_count: f, rig: model.to_string(), bones: expected, rot, hips, objects, scale })
 }
 
 type M3 = [[f64; 3]; 3];
@@ -249,6 +248,11 @@ thread_local! {
 
 pub fn bind_compiler(compiler: Compiler) {
 	COMPILER.with(|slot| slot.set(Some(compiler)));
+}
+
+/// A model registered for the first time may have a cached failed compile.
+pub fn invalidate_rig(model: &str) {
+	RECENT.with(|cache| cache.borrow_mut().retain(|(source, _)| source.get("rig").and_then(Value::as_str) != Some(model)));
 }
 
 /// Decode a raw recording or compile a saved spec once on this rendering thread.

@@ -6,11 +6,14 @@
 //       drive are refused (no bones, two bones of one name, a non-bone node between two bones, a scaled joint).
 //   (b) the project file keeps it: createCharacterEntry keeps the model, the rig and the report; an entry missing a
 //       part falls back to the default body; the file's asset stays reachable (referencedAssetIds).
+//   (c) two actors can share one file while a raw take animates only one of them.
 //   (d) a malformed entry (a project file, load_scenes, an agent patch): a report without Hips, a bone without its
 //       localQuat, a rig without landmarks is dropped to the default body, registers nothing, and builds and plays
 //       nothing without throwing; the compile path registers the cast through registerCastRigs.
 //   (e) the Add menu's import reads the skeleton before it opens the asset store: a refused file is never stored.
 import "./lowvis/block-figure.mjs"; // the rig's own body: scale 1 of the block figure (figure.js: the launch names the look)
+import { loadViewWasm } from "../src/kernel/view-wasm.js";
+import { encodeRawTrack } from "../src/kernel/raw-track.js";
 import { modelNodes } from "../src/kernel/model-file-kernel.js";
 import { buildUe5Glb } from "./fixtures/ue5-character-glb.mjs";
 import { adaptCharacterScene, addImportedCharacter } from "../src/character-import.js";
@@ -69,6 +72,32 @@ expect("the file stays reachable", referencedAssetIds([{ stage: { characters: [e
 
 registerCastRigs([entry]);
 const spec = { schema: "cozyclay.motion-spec.v1", fps: 24 };
+
+// --- (c) draw the stored file, its bind and a saved take without the page's rig objects
+{
+	const { assets, view } = await loadViewWasm();
+	const rig = entry.model, bones = skeletonFor(rig).names;
+	const rot = Array.from({ length: bones.length * 2 }, () => [0, 0, 0, 1]).flat();
+	const track = encodeRawTrack({ rig, bones, frameCount: 2, rot, hips: [1, 1, 0, 1, 1, 2], objects: {} });
+	const motionTake = { rig, placement: { position: [1, 0, 0] }, spec: { ...spec, raw: track } };
+	const characters = [{ ...entry, x: 1, z: 0, rot: 0, motionTake }, { ...entry, id: "standing", x: -1, z: 0, rot: 0 }];
+	const scene = { id: "s", stage: { characters }, objects: [], shotDocument: { frameCount: 2 } };
+	const state = { doc: { activeSceneId: "s", scene }, cameras: {}, activeIs: "editor", frame: 0, selection: [] };
+	const pane = [0, 0, 640, 360], setup = { window: [640, 360], dpr: 1, canvas: pane, buffer: [640, 360], mainPane: pane, frameCount: 2 };
+	expect("the display reads the character file", assets.model(assetId, "model/gltf-binary", bytes).ok);
+	view("view.open", { view: "actors", state, setup, planZoom: 1 });
+	const draw = (frame, transforms = false) => view("view.draw", { view: "actors", frame, transforms });
+	const bodies = frame => Object.fromEntries(draw(frame).items.filter(i => i.kind === "SkinnedMesh").map(i => [i.owner.characterPick, i.geometry.sum]));
+	const before = bodies(0), after = bodies(1);
+	const at = draw(1, true).rigs[entry.id]?.[names.Hips]?.position;
+	expect("a raw take reaches the imported pelvis in world metres", at && Math.hypot(at[0] - 1, at[1] - 1, at[2] - 2) < 1e-5, JSON.stringify(at));
+	expect("the moving actor deforms the file's skin", before[entry.id] && after[entry.id] && before[entry.id][2] !== after[entry.id][2]);
+	expect("the other actor keeps its bind", before.standing && JSON.stringify(before.standing) === JSON.stringify(after.standing));
+	expect("scrubbing back restores both skins", JSON.stringify(before) === JSON.stringify(bodies(0)));
+	assets.forget(assetId);
+	expect("forgetting the file drops both skins", Object.keys(bodies(0)).length === 0);
+	view("view.close", { view: "actors" });
+}
 
 // --- (d) malformed entries -------------------------------------------------------------------------------------------------
 const quiet = console.warn;

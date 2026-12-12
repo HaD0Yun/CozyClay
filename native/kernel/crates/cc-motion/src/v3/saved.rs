@@ -4,6 +4,8 @@ use crate::v3::{self, bound::Ports, edit_vals::get};
 use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 use cc_view::scene::character_playback::{ObjectTrack, Take};
 
+mod imported;
+
 /// The original, placed take and the size at which the compiler worked.
 pub fn bake(source: &Value) -> KernelResult<Option<(v3::take::TakeV3, f64)>> {
 	let invalid = |message: String, path: &str| KernelError::new(ErrorCode::InvalidArgument, message).at_path(path);
@@ -51,6 +53,9 @@ fn for_view(source: &Value) -> Option<Take> {
 /// The compiler depends on the viewport's rig geometry. Bind this direction on the drawing thread.
 pub fn bind() {
 	cc_view::scene::character_playback::bind_compiler(for_view);
+	cc_view::scene::character_rig::bind(imported::prepare, |model| {
+		Some(v3::rigs::posted::skeleton_at(model, 1.0).ok()??.names.clone())
+	});
 }
 
 #[cfg(test)]

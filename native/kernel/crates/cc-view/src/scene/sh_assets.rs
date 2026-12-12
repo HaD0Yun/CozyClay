@@ -19,9 +19,9 @@ use cc_shape::sh_assets::{self as model, Kind, Model};
 use std::cell::RefCell;
 use std::collections::HashMap;
 #[cfg(target_arch = "wasm32")]
-use std::rc::Rc as Shared;
+pub(super) use std::rc::Rc as Shared;
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::Arc as Shared;
+pub(super) use std::sync::Arc as Shared;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod snapshot;
@@ -123,6 +123,13 @@ pub fn put_model(id: &str, kind: &str, bytes: &[u8]) -> Result<Value, String> {
 			Err(e)
 		}
 	}
+}
+
+pub(super) fn loaded_model(id: &str) -> Option<Shared<Model>> {
+	HELD.with(|held| match held.borrow().get(id) {
+		Some(Held::Model { model, .. }) => Some(model.clone()),
+		_ => None,
+	})
 }
 
 /// The bytes of picture `index` inside model `id` (for the caller to decode).
@@ -246,9 +253,9 @@ fn file_material(m: &model::Material, textures: &[Option<usize>], auto_color: Op
 }
 
 /// cc-shape's geometry as the scene graph's (three's BufferGeometry), the vertices a node draws with.
-fn geometry_of(m: &Model, i: usize) -> Geometry {
+pub(super) fn geometry_of(m: &Model, i: usize, pose: Option<&[super::three_object::M4]>) -> Geometry {
 	let g = m.nodes[i].geometry.as_ref().unwrap();
-	let (positions, normals) = m.drawn_vertices(i);
+	let (positions, normals) = pose.map_or_else(|| m.drawn_vertices(i), |worlds| m.posed_vertices(i, worlds));
 	let f3 = |v: &[[f64; 3]]| v.iter().map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]).collect::<Vec<_>>();
 	let extra: Vec<&'static str> = g.attributes.iter().copied().filter(|a| !matches!(*a, "position" | "normal" | "uv" | "color")).collect();
 	Geometry {
@@ -303,7 +310,7 @@ pub fn imported_mesh(graph: &mut Graph, parent: usize, object: &Value) {
 		let at = ids[n.parent.unwrap_or(0)];
 		let mut node = match (n.kind.draw_name(), &n.geometry) {
 			(Some(kind), Some(geometry)) => {
-				let gid = graph.geometry(geometry_of(&m, i));
+				let gid = graph.geometry(geometry_of(&m, i, None));
 				let mesh = matches!(n.kind, Kind::Mesh | Kind::SkinnedMesh);
 				// A model with no vertex normals needs face normals, including when
 				// clay replaces a loader's original flat-shaded material.

@@ -21,6 +21,8 @@ use crate::buffer::{apply_mat4_point, mat4_multiply, Mat4, IDENTITY4};
 use crate::three_quaternion::{compose, decompose};
 use crate::Json;
 
+mod pose;
+
 /// What three.js object a node of the loaded tree is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {

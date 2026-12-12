@@ -91,10 +91,8 @@ export function assetFeeder(assets, arrived = () => {}) {
 	}
 	function feed(scene) {
 		if (!assets) return;
-		for (const object of Array.isArray(scene?.objects) ? scene.objects : []) {
-			const id = object?.assetId;
-			const wanted = (object.renderer === "mesh" && isMeshAssetId(id)) || (object.renderer === "cutout" && isImageAssetId(id));
-			if (!wanted || done.has(id)) continue;
+		function request(id) {
+			if (done.has(id)) return;
 			done.add(id);
 			const current = () => pending.get(id) === load;
 			const load = one(id, current).then(() => {
@@ -109,6 +107,14 @@ export function assetFeeder(assets, arrived = () => {}) {
 				arrived(id);
 			});
 			pending.set(id, load);
+		}
+		for (const object of Array.isArray(scene?.objects) ? scene.objects : []) {
+			const id = object?.assetId;
+			if ((object?.renderer === "mesh" && isMeshAssetId(id)) || (object?.renderer === "cutout" && isImageAssetId(id))) request(id);
+		}
+		for (const actor of Array.isArray(scene?.stage?.characters) ? scene.stage.characters : []) {
+			const id = actor?.rigImport?.assetId;
+			if (!actor?.hidden && isMeshAssetId(id)) request(id);
 		}
 	}
 	/** The module lets go of the file of `id`; a later feed hands it over again. */
