@@ -5,6 +5,7 @@
 // turn's own model). In a plain turn the motion is written while the agent goes on, and its
 // result reaches the agent before the turn can end (createMotionDoor background). A motion of a plain turn outlives a
 // stopped or failed turn (motion-job.mjs): the next turn of the conversation collects it and installs it then.
+import { linkMotionFraming } from "./motion-framing.mjs";
 import { writerRoute } from "./motion-writer.mjs";
 import { runMotion } from "./motion-run.mjs";
 import { refitMotion } from "./motion-refit.mjs";
@@ -231,7 +232,7 @@ export function createMotionDoor({ run, mark, rollback, images = () => [], backg
 		description: background ? `${DESCRIPTION}${STARTED}${REFIT}` : `${DESCRIPTION}${REFIT}`,
 		parameters: PARAMETERS,
 		handler: (args, call) => (typeof args?.request === "string" && args.request ? (background ? starting : waiting)(args, call) : refitting()),
-		with: list => (background ? [...list.map(guard), door, resultTool] : [...list, door]),
+		with: list => (background ? linkMotionFraming([...list.map(guard), door, resultTool], sceneOf) : [...list, door]),
 		nested,
 		// what the agent is told at the start of the turn of a motion an earlier turn left (motion-job.mjs jobNote)
 		note: () => (job && job.seat !== seat ? jobNote(job) : null),
