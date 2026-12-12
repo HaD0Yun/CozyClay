@@ -35,6 +35,22 @@ export function compiledSubjects(ids, raw, ports, requireAll, sampleFrames) {
 const DEFAULT_FOCAL_MM = 35;
 const lensOf = (raw, focalMm) => ({ tanV: Math.tan(focalMmToFov(focalMm ?? raw.camera?.focalMm ?? DEFAULT_FOCAL_MM, raw.filmback.sensorId, raw.filmback.aspectRatio) / 2), aspect: raw.filmback.aspectRatio });
 
+// A medium intent starts with the ordinary composition at the key. The same
+// sampled pass that checks the rest of the shot can raise its aim before the
+// key is committed. No second pose read or edit, including for candidates.
+function gestureRoom(args, raw, ports) {
+	return (camera, shot) => {
+		const subjects = shotSubjects(args.subjectIds, raw, ports);
+		if (!subjects) return;
+		const frames = sampleContactSheetFrames(shotRange(shot), raw.frameCount, SAMPLES);
+		const opts = { ...lensOf(raw, camera.focalMm), gestureRoom: subjects.every(s => s.take) };
+		const point = ({ x, y, z }) => [x, y, z];
+		const cam = { eye: point(camera.position), lookAt: point(camera.lookAt) };
+		const checked = heldCamera(subjects, ports.state().objects, raw.frameCount, frames, opts, cam);
+		if (checked) return { frames, span: checked.span, ...checked.result };
+	};
+}
+
 function shoulderView(args, raw, shots, range) {
 	const { overShoulderOf: id, foregroundSide } = args.framing;
 	if (args.subjectIds.length !== 1 || id === args.subjectIds[0] || args.over === "travel") {
@@ -52,7 +68,10 @@ function shoulderView(args, raw, shots, range) {
 /** Resolve a held view to a single ordinary camera key and its sampled checks. */
 export function resolveOverShot(args, { raw, shots, ports }) {
 	const foreground = args.framing?.overShoulderOf;
-	if (!foreground && args.over !== "shot") return { args };
+	if (!foreground && args.over !== "shot") {
+		const medium = args.over === undefined && args.keyAtFrame === undefined && args.framing?.intent?.size === "medium shot";
+		return medium ? { args, fitHeldAim: gestureRoom(args, raw, ports) } : { args };
+	}
 	const intent = args.framing?.intent;
 	if (!intent && !foreground) fail("INVALID_ARGUMENT", 'over: "shot" fits a camera to the framing intent; framing.exact already names one.');
 	if (args.keyAtFrame !== undefined) fail("INVALID_ARGUMENT", 'over: "shot" holds one camera for the whole shot; keyAtFrame adds a key at one frame.');
@@ -80,6 +99,9 @@ export function resolveOverShot(args, { raw, shots, ports }) {
 export function heldReport(plan, shot, { raw, ports, over }) {
 	// Preset-only owners may return subject ids without a resolved camera.
 	if (!plan.details.framing || (!over && (shot.cameraKeys?.length ?? 0) > 1)) return {};
+	const fit = plan.details.heldFit;
+	if (fit && !fit.hidden.length && !fit.outOfFrame.length && fit.aimY === undefined) return {};
+	over ??= fit;
 	const frames = over?.frames ?? sampleContactSheetFrames(shotRange(shot), raw.frameCount, SAMPLES);
 	const subjects = over ? null : shotSubjects(plan.details.subjectIds, raw, ports);
 	if (!over && !subjects) return {};
@@ -93,8 +115,15 @@ export function heldReport(plan, shot, { raw, ports, over }) {
 	// the travelling camera is named where it would move: the subjects' middle goes over more than half the width this picture holds at them
 	const span = (over ?? checked).span;
 	const travels = span && span.extentM > Math.hypot(...cam.eye.map((v, k) => v - span.middle[k])) * tanV * raw.filmback.aspectRatio;
-	return { held: { frames, hidden, outOfFrame, ...(over?.askedDeg !== undefined && { askedDeg: over.askedDeg }), ...(over && { chosenDeg: over.chosenDeg }) },
-		...(missing ? { warning: { code: "HELD_SHOT", id: shot.id, message: `Held camera misses ${[hidden.length ? `${hidden.length} hidden` : "", outOfFrame.length ? `${outOfFrame.length} out of frame` : ""].filter(Boolean).join(", ")} of ${frames.length} sampled frames (checks.held)${travels ? '; over: "travel" moves with them' : ''}.` } } : {}) };
+	const held = { frames, hidden, outOfFrame };
+	if (over?.askedDeg !== undefined) held.askedDeg = over.askedDeg;
+	if (over?.chosenDeg !== undefined) held.chosenDeg = over.chosenDeg;
+	if (fit?.aimY !== undefined) held.aimY = fit.aimY;
+	if (!missing) return { held };
+	const message = fit?.bottomOnly && !hidden.length && !travels
+		? `Only the bottom edge crops joints in ${outOfFrame.length} of ${frames.length} sampled frames (checks.held). Check the intended medium crop.`
+		: `Held camera misses ${[hidden.length ? `${hidden.length} hidden` : "", outOfFrame.length ? `${outOfFrame.length} out of frame` : ""].filter(Boolean).join(", ")} of ${frames.length} sampled frames (checks.held)${travels ? '; over: "travel" moves with them' : ''}.`;
+	return { held, warning: { code: "HELD_SHOT", id: shot.id, message } };
 }
 
 const lookOf = ({ pos, yaw, pitch }) => [pos.x - Math.sin(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z - Math.cos(yaw) * Math.cos(pitch)];

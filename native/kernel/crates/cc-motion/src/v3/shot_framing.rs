@@ -94,6 +94,41 @@ fn fit_at(points: &[V], deg: f64, tan_v: f64, aspect: f64, fraction: f64, level_
 pub struct Issues {
 	pub hidden: Vec<i64>,
 	pub out_of_frame: Vec<i64>,
+	pub bottom_only: bool,
+}
+
+/// A medium composition deliberately crops the legs. Keep its lens, position
+/// and azimuth. Tilt only enough to leave room above the highest sampled
+/// joint, including hands raised later in the shot. A large change of view
+/// (a jump or a subject behind the camera) still needs an explicit reframe.
+pub fn gesture_aim(cam: Held, tan_v: f64, points: impl Iterator<Item = V>) -> Option<f64> {
+	use crate::math::{atan, atan2, hypot2};
+	let [x, y, z] = cam.eye;
+	let (dx, dz) = (cam.look_at[0] - x, cam.look_at[2] - z);
+	let distance = hypot2(dx, dz);
+	if distance < 1e-6 || !(tan_v > 0.0 && tan_v <= 1.0) {
+		return None;
+	}
+	let mut highest = f64::NEG_INFINITY;
+	for p in points {
+		let forward = ((p[0] - x) * dx + (p[2] - z) * dz) / distance;
+		if forward < 1e-6 {
+			return None;
+		}
+		highest = highest.max((p[1] - y) / forward);
+	}
+	if !highest.is_finite() {
+		return None;
+	}
+	let pitch = atan2(cam.look_at[1] - y, distance);
+	// Leave 10% above the highest sample for fingertips and motion between samples.
+	let minimum = atan(highest) - atan(0.8 * tan_v);
+	if minimum <= pitch + 1e-6 || !minimum.is_finite() {
+		return None;
+	}
+	let tilt = (minimum - pitch).min(0.4 * atan(tan_v));
+	let aim = y + distance * tan(pitch + tilt);
+	(aim.is_finite() && aim > cam.look_at[1]).then_some(aim)
 }
 
 /// `heldIssues(out, { eye, lookAt }, frames, { tanV, aspect, solids })`: what a camera that holds still misses.
@@ -107,14 +142,33 @@ pub fn held_issues<O: CompiledOut + ?Sized>(out: &O, cam: Held, frames: &[i64], 
 	let flat = if fl == 0.0 || fl.is_nan() { 1.0 } else { fl };
 	let right = [-ahead[2] / flat, 0.0, ahead[0] / flat];
 	let up = [right[1] * ahead[2] - right[2] * ahead[1], right[2] * ahead[0] - right[0] * ahead[2], right[0] * ahead[1] - right[1] * ahead[0]];
-	let inside = |p: V| {
-		let rel = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
-		let depth = dot_of(rel, ahead);
-		depth > 0.0 && dot_of(rel, right).abs() <= depth * tan_v * aspect && dot_of(rel, up).abs() <= depth * tan_v
-	};
+	// Classify the crop in the same pass. A medium shot may deliberately
+	// crop legs, but a second joint above or beside the picture still matters.
+	let mut out_of_frame = Vec::new();
+	let mut only_bottom = true;
+	for &fr in frames {
+		let Some(state) = frame_index(out, fr).and_then(|i| out.state(i)) else { continue };
+		let mut clipped = false;
+		for p in state.p.iter().flatten() {
+			let rel = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
+			let depth = dot_of(rel, ahead);
+			let top = depth * tan_v;
+			let y = dot_of(rel, up);
+			if !(depth > 0.0 && dot_of(rel, right).abs() <= top * aspect && y <= top) {
+				only_bottom = false;
+				clipped = true;
+				break;
+			}
+			clipped |= y < -top;
+		}
+		if clipped {
+			out_of_frame.push(fr);
+		}
+	}
 	Issues {
 		hidden: frames.iter().copied().filter(|&fr| blockers_at(out, eye, fr, &[], solids).share >= HIDDEN_SHARE).collect(),
-		out_of_frame: frames.iter().copied().filter(|&fr| joints_at(out, fr).iter().any(|p| !inside(*p))).collect(),
+		bottom_only: only_bottom && !out_of_frame.is_empty(),
+		out_of_frame,
 	}
 }
 
@@ -175,6 +229,19 @@ pub fn fit_held<O: CompiledOut + ?Sized>(out: &O, frames: &[i64], opts: &HeldOpt
 mod tests {
 	use super::*;
 	use cc_doc::json::parse;
+
+	#[test]
+	fn medium_gesture_uses_the_highest_angle_and_keeps_clear_poses_unchanged() {
+		let cam = Held { eye: [5.0, 1.5, 1.0], look_at: [1.0, 1.5, 1.0] };
+		let face = [1.0, 1.8, 1.0];
+		let hand = [3.0, 2.1, 1.2];
+		assert_eq!(gesture_aim(cam, 0.25, [face].into_iter()), None);
+		let aim = gesture_aim(cam, 0.25, [face, hand, [1.0, 2.3, 1.1]].into_iter()).unwrap();
+		let rise = (aim - 1.5) / 4.0;
+		assert!(((0.3 - rise) / (1.0 + 0.3 * rise) / 0.25 - 0.8).abs() < 1e-8);
+		assert_eq!(gesture_aim(cam, 0.25, [hand, [5.5, 2.5, 1.0]].into_iter()), None);
+		assert_eq!(gesture_aim(cam, 0.25, std::iter::empty()), None);
+	}
 
 	#[test]
 	fn fit_at_holds_the_points() {

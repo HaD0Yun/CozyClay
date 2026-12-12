@@ -22,6 +22,8 @@ By default `motion.compile` thins redundant free-span keys, and the receipt repo
    To show a take from one still camera: `frame_shot { subjectIds, framing: { intent }, over: "shot" }` frames every pose of the shot, goes farther back on a longer lens or to the mirrored view, and turns away only as far as walls need. Read `checks.held`: `chosenDeg` can differ from `askedDeg`. To show the user something in the viewport: `run_action view.frame { position, lookAt }`; the shot camera does not change.
    두 인물의 동작을 설치한 뒤 `frame_shot`에서 `subjectIds`에 화면 안쪽 인물 한 명을 넣고 `framing.overShoulderOf`로 앞사람을 지정하면 어깨너머로 촬영한다.
    반대 컷은 두 인물을 바꾸면 직전 카메라 키와 같은 쪽에서 잡고, `framing.foregroundSide`로 어깨를 보일 쪽을 직접 고를 수도 있다.
+   `medium shot`으로 고정 구도를 잡으면 설치한 동작의 손 높이를 살펴 필요할 때 카메라를 조금 위로 기울이고 `checks.held.aimY`에 조준 높이를 남긴다.
+   `framing.exact`나 `keyAtFrame`을 지정하거나 키가 여러 개면 이 보정을 건너뛴다.
    하체가 잘리면 전신 검사에 경고가 남으므로 화면에서 얼굴과 손을 확인한다.
 6. Report the QA numbers, `output.fixed` (what the compiler changed for you), what was declared in `checks`, and anything that was not checked.
 

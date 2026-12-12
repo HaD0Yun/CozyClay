@@ -102,11 +102,11 @@ function createShotsDomain(appContext, initial = {}) {
     return [appContext.ports.read().host.sceneId];
   }
   // dry: the framing measured and nothing written (shot.frame candidates, commands/shot-candidates.js)
-  function frame(args, { dry = false } = {}) {
+  function frame(args, { dry = false, fitHeldAim } = {}) {
     const raw = appContext.ports.read(), cameraPresetId = args.preset ?? null;
     const preset = args.preset === undefined ? null : presetFrameArgs(args.preset, raw, read(), TIMELINE_FPS);
     const plan = frameDraft({ name: 'frame_shot', args: preset?.args ?? args }, { ...raw, camera: raw.camera ?? state().camera,
-      frame: raw.view.frame, shotDocument: { shots: read() } }, { bounds: appContext.ports.bounds }); if (dry) return plan;
+      frame: raw.view.frame, shotDocument: { shots: read() } }, { bounds: appContext.ports.bounds, fitHeldAim }); if (dry) return plan;
     if (preset?.namedSubjectIds?.length) plan.draft.shotDocument.shots = plan.draft.shotDocument.shots.map(shot => shot.id === plan.details.shotId ? { ...shot, subjectIds: [...preset.namedSubjectIds] } : shot);
     // An edit in another cut changes its keys without replacing the camera under the playhead.
     commitDraft(plan.draft, shotAtFrame(plan.draft.shotDocument.shots, raw.view.frame)?.id === plan.details.shotId);

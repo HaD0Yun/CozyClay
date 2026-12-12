@@ -50,7 +50,7 @@ function inputs(subjects, records, frameCount, requireAll, fps, sampleFrames) {
 
 /** Fit a new camera or check an existing one. Only the result and a missed shot's travel span cross the bridge. */
 export function heldCamera(subjects, records, frameCount, frames, opts, cam) {
-	return v3("heldCamera", { ...inputs(subjects, records, frameCount, !cam, 24, frames), opts, cam });
+	return v3("heldCamera", { ...inputs(subjects, records, frameCount, !cam || opts?.gestureRoom, 24, frames), opts, cam });
 }
 
 /**

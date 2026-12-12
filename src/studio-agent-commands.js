@@ -361,16 +361,15 @@ export function frameDraft(command, state, ports) {
   const subjects = command.args.subjectIds.map(id => frameSubject(id, state, SENSOR_FORMATS)), subject = subjectsCenter(subjects), boxes = subjects.map(entry => geometry(entry, state, ports));
   const points = boxes.flat(), bounds = aabb(points), { measurable } = factCall('measure.frameHeight', { points: plain(points) });
   if (!measurable) throw new StudioProtocolError('TARGET_NOT_READY', `${subjects[0].id} has no measurable height yet (its body is still loading); wait a moment and send the same frame_shot again.`, { transient: true });
-  const intent = command.args.framing.intent;
-  let camera = command.args.framing.exact;
-  const focalMm = camera?.focalMm ?? intent.focalMm ?? state.camera.focalMm;
+  const { intent, exact } = command.args.framing, focalMm = exact?.focalMm ?? intent.focalMm ?? state.camera.focalMm;
   const fov = focalMmToFov(focalMm, state.filmback.sensorId, state.filmback.aspectRatio);
-  // the lens range, the camera the size, level and view ask for (the FRAMING_* tables' values), and its aim; a vertical
-  // sight line keeps the key's yaw (else 0), so the screen's top stays where it was (crate cc-measure placement.rs frame_camera)
-  const placed = kept(factCall('measure.frameCamera', { fov, focalMm, bounds, multi: subjects.length > 1, aspect: state.filmback.aspectRatio, rot: subject.rot, keyYaw: existingKey?.framing.yaw ?? null,
-    ...(intent ? { intent: { fraction: FRAMING_FRACTIONS[intent.size], level: FRAMING_LEVELS[intent.level], angle: FRAMING_ANGLES[intent.view], side: intent.side } } : { exact: camera }) })); // a missing table value goes over as none: NaN, as in the JS
-  camera = placed.camera;
-  const vertical = placed.vertical, framing = captureFraming(placed.framing);
+  const place = view => kept(factCall('measure.frameCamera', { fov, focalMm, keyYaw: existingKey?.framing.yaw ?? null, ...view }));
+  let placed = place(intent ? { bounds, multi: subjects.length > 1, aspect: state.filmback.aspectRatio, rot: subject.rot,
+    intent: { fraction: FRAMING_FRACTIONS[intent.size], level: FRAMING_LEVELS[intent.level], angle: FRAMING_ANGLES[intent.view], side: intent.side } } : { exact });
+  // A held gesture can change the aim only. Project and store that same view.
+  const fit = hold && intent ? ports.fitHeldAim?.(placed.camera, shot) : undefined;
+  if (fit?.aimY !== undefined) placed = place({ exact: { ...placed.camera, lookAt: { ...placed.camera.lookAt, y: fit.aimY } } });
+  const { camera, vertical } = placed, framing = captureFraming(placed.framing);
   const keyId = (hold ? existingKey?.id : shot.cameraKeys.find(k => k.frame === frame)?.id) ?? createStableItemId('camera-key'), keys = hold ? [{ id: keyId, frame, framing }] : [...shot.cameraKeys.filter(k => k.frame !== frame), { id: keyId, frame, framing }].sort((a, b) => a.frame - b.frame);
   const subjectIds = subjects.map(entry => entry.id), nextShot = { ...shot, subjectIds, cameraKeys: keys, camera: { ...shot.camera, mode: 'keys' } };
   const shots = created ? [...state.shotDocument.shots, nextShot].sort((a, b) => a.startFrame - b.startFrame) : state.shotDocument.shots.map(s => s.id === shot.id ? nextShot : s);
@@ -382,7 +381,7 @@ export function frameDraft(command, state, ports) {
   const draft = { shotDocument: { ...state.shotDocument, shots }, camera: resolvedCamera, manual: false };
   return { domain: 'shot', draft, affectedIds: [shot.id, keyId],
     checks,
-    warnings: sight.occluders.slice(0, 5).map(item => ({ code: 'OCCLUDED', id: item.byObjectId })), details: { created, shotId: shot.id, keyId, frame, framing, screenBounds, subjectIds } };
+    warnings: sight.occluders.slice(0, 5).map(item => ({ code: 'OCCLUDED', id: item.byObjectId })), details: { created, shotId: shot.id, keyId, frame, framing, screenBounds, subjectIds, ...(fit && { heldFit: fit }) } };
 }
 
 /** Local journal. Unsettled/protected records are never evicted. Call prune on

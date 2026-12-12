@@ -210,8 +210,8 @@ export function register(registry, ports) {
   // frame_shot answers what it measured, and what its keys do to a move.
   function framed(args) {
     if (args.over === 'travel') return travelFrame(args, { raw: ports.readView(), ports, owner, setRail, patchShot, held: framed });
-    const raw = ports.readView(), before = owner().read(), { args: resolved, held: over } = resolveOverShot(args, { raw, shots: before, ports });
-    const plan = owner().frame(resolved), shot = owner().read().find(row => row.id === plan.details.shotId), report = heldReport(plan, shot, { raw, ports, over });
+    const raw = ports.readView(), before = owner().read(), { args: resolved, held: over, fitHeldAim } = resolveOverShot(args, { raw, shots: before, ports });
+    const plan = owner().frame(resolved, { fitHeldAim }), shot = owner().read().find(row => row.id === plan.details.shotId), report = heldReport(plan, shot, { raw, ports, over });
     const wasRail = createCameraBlock(before.find(row => row.id === shot.id)?.camera).mode === 'rail';
     return { affectedIds: plan.affectedIds, summary: `Framed ${shotLabel(shot)}: ${plan.checks.derivedSize} at frame ${plan.details.frame}, ${shot.cameraKeys.length} camera key${shot.cameraKeys.length === 1 ? '' : 's'}.`.slice(0, 240),
       checks: { ...plan.checks, shotRange: shotRange(shot), ...(report.held ? { held: report.held } : {}) }, warnings: [...plan.warnings, ...(report.warning ? [report.warning] : []), ...(wasRail ? [{ code: 'RAIL_REPLACED', id: shot.id, message: 'This shot is back on camera keys; its rail is kept, and shot.setCameraMode { mode: "rail" } rides it again.' }] : []),
@@ -219,8 +219,8 @@ export function register(registry, ports) {
   }
   // one candidate framing measured as framed() would frame it, nothing written
   function measure(args) {
-    const raw = ports.readView(), { args: resolved } = resolveOverShot(args.over === 'travel' ? { ...args, over: 'shot' } : args, { raw, shots: owner().read(), ports });
-    return owner().frame(resolved, { dry: true });
+    const raw = ports.readView(), { args: resolved, fitHeldAim } = resolveOverShot(args.over === 'travel' ? { ...args, over: 'shot' } : args, { raw, shots: owner().read(), ports });
+    return owner().frame(resolved, { dry: true, fitHeldAim });
   }
   if (ports.storeDomain?.('shot')) registry.registerToolAlias('frame_shot', 'shot.frame');
 }

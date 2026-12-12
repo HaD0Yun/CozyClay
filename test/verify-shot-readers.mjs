@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { receiptFixture } from './verify-studio-agent-protocol.mjs';
+import { validateReceipt } from '../src/studio-agent-protocol.js';
 import { readStudioFunction } from './bus/verify-domain-modules.mjs';
 import { createShotSubjectSampler } from '../src/kernel/camera-cast.js';
 import { subjectsCenter } from '../src/shot-subjects.js';
@@ -190,18 +192,70 @@ test('a held camera fits all three installed takes rather than the first alone',
   for (const out of f.outs) assert.deepEqual(heldIssues(out, cam, [0, 7], lens).outOfFrame, [], 'each real compiled body is in the held image');
 });
 
+function heldBounds(f) {
+  return ({ entity }) => {
+    const points = f.outs[f.raw.characters.findIndex(c => c.id === entity.id)].frames[0].s.P;
+    return { min: Object.fromEntries(['x', 'y', 'z'].map((axis, i) => [axis, Math.min(...points.map(p => p[i]))])),
+      max: Object.fromEntries(['x', 'y', 'z'].map((axis, i) => [axis, Math.max(...points.map(p => p[i]))])) };
+  };
+}
+
+test('an ordinary medium intent fits a later high gesture before committing, with matching held evidence', () => {
+  const f = heldFixture(), take = f.ports.storeDomain().motionFor('first');
+  const y = take.spec.keys[0].set.root[1];
+  take.spec.keys.push({ f: 7, set: { root: [0, y + 0.55, 0] } });
+  const state = { ...f.raw, frame: 0, shotDocument: { shots: [f.shot] } };
+  const args = { shotId: f.shot.id, subjectIds: ['first'], framing: { intent: { size: 'medium shot', level: 'eye', view: 'front', side: 'left' } } };
+  const resolve = input => resolveOverShot(input, { raw: f.raw, shots: [f.shot], ports: f.ports });
+  const { fitHeldAim } = resolve(args);
+  const draft = fit => frameDraft({ name: 'frame_shot', args }, state, { bounds: heldBounds(f), fitHeldAim: fit });
+  const start = draft().draft.camera, plan = draft(fitHeldAim), end = plan.draft.camera;
+  assert.deepEqual(end.position, start.position);
+  assert.deepEqual({ ...end.lookAt, y: start.lookAt.y }, start.lookAt);
+  assert.equal(end.focalMm, start.focalMm);
+  assert.ok(end.lookAt.y > start.lookAt.y, 'later poses can raise the aim');
+  const shot = plan.draft.shotDocument.shots[0];
+  assert.equal(shot.cameraKeys.length, 1);
+  const { held } = heldReport(plan, shot, { raw: f.raw, ports: {} });
+  assert.equal(held.aimY, end.lookAt.y, 'the check uses the fitted camera without reading poses twice');
+  validateReceipt({ ...receiptFixture(), checks: { ...plan.checks, held } });
+  const out = compiledSubjects(args.subjectIds, f.raw, f.ports, true).out;
+  const cam = { eye: Object.values(end.position), lookAt: Object.values(end.lookAt) };
+  const lens = { tanV: Math.tan(focalMmToFov(end.focalMm, filmback.sensorId, filmback.aspectRatio) / 2), aspect: filmback.aspectRatio };
+  assert.deepEqual(heldIssues(out, cam, held.frames, lens), { hidden: held.hidden, outOfFrame: held.outOfFrame });
+  assert.equal(resolve({ ...args, keyAtFrame: 0 }).fitHeldAim, undefined);
+  assert.equal(resolve({ ...args, framing: { exact: start } }).fitHeldAim, undefined);
+  assert.equal(resolve({ ...args, over: 'shot' }).fitHeldAim, undefined);
+  f.shot.cameraKeys.push({ id: 'end', frame: 7, framing: f.framing });
+  const moving = draft(() => assert.fail('a held fit must never change a moving camera'));
+  assert.equal(moving.draft.shotDocument.shots[0].cameraKeys.length, 2);
+  assert.deepEqual(moving.draft.camera, start);
+});
+
+test('only a confirmed bottom crop qualifies for a medium-shot hint', () => {
+  const { raw, ports, shot, framing } = heldFixture();
+  const actor = raw.characters[0], subject = { character: characterPlacement(actor, bodyScale(actor)), take: ports.storeDomain().motionFor(actor.id) };
+  const frames = [0, 7], opts = { gestureRoom: true, aspect: 16 / 9, tanV: 0.35 };
+  function check(x) {
+    const cam = { eye: [x, 1.6, 2], lookAt: [x, 1.6, 0] };
+    const { result, span } = heldCamera([subject], [], 8, frames, opts, cam);
+    return heldReport({ details: { framing, heldFit: { ...result, frames, span } } }, shot, { raw, ports: {} });
+  }
+  const crop = check(actor.x);
+  assert.deepEqual(crop.held.outOfFrame, frames);
+  assert.match(crop.warning.message, /^Only the bottom edge crops joints/);
+  const receipt = receiptFixture();
+  validateReceipt({ ...receipt, checks: { ...receipt.checks, held: crop.held }, warnings: [crop.warning] });
+  assert.match(check(actor.x + 3).warning.message, /^Held camera misses/, 'a side crop must still be reported');
+});
+
 test('whole-shot framing replaces an existing moving camera with one held key', () => {
   const f = heldFixture();
   f.shot.cameraKeys.push({ id: 'moving-end', frame: 7, framing: { ...f.framing, pos: { x: -6, y: 1.6, z: 4 } } });
   const args = { subjectIds: f.raw.characters.map(c => c.id), over: 'shot', shotId: 'held',
     framing: { intent: { size: 'wide shot', level: 'eye', view: 'front', side: 'left', focalMm: 35 } } };
   const resolved = resolveOverShot(args, { raw: f.raw, shots: [f.shot], ports: f.ports });
-  const bounds = ({ entity }) => {
-    const points = f.outs[f.raw.characters.findIndex(c => c.id === entity.id)].frames[0].s.P;
-    return { min: Object.fromEntries(['x', 'y', 'z'].map((axis, i) => [axis, Math.min(...points.map(p => p[i]))])),
-      max: Object.fromEntries(['x', 'y', 'z'].map((axis, i) => [axis, Math.max(...points.map(p => p[i]))])) };
-  };
-  const plan = frameDraft({ name: 'frame_shot', args: resolved.args }, { ...f.raw, frame: 0, shotDocument: { shots: [f.shot] } }, { bounds });
+  const plan = frameDraft({ name: 'frame_shot', args: resolved.args }, { ...f.raw, frame: 0, shotDocument: { shots: [f.shot] } }, { bounds: heldBounds(f) });
   assert.equal(plan.draft.shotDocument.shots[0].cameraKeys.length, 1, 'over:"shot" must not leave an old endpoint moving the camera');
 });
 
