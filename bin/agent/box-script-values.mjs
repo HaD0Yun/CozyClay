@@ -1,4 +1,5 @@
 import { ScriptError } from "./box-script-parse.mjs";
+import { boxPart } from "../../src/sculpt-box.js";
 
 // ---------- values ----------
 export const isNum = v => typeof v === "number" && Number.isFinite(v);
@@ -91,6 +92,8 @@ export const intOf = (v, what, line) => { if (!isNum(v)) throw new ScriptError(`
 export function thingRecipe(t) {
 	return {
 		version: 1,
-		parts: t.blocks.map((k, i) => ({ id: `b${i + 1}`, shape: "box", size: [round(k.w), round(k.h), round(k.d)], position: [round(k.x), round(k.y + k.h / 2), round(k.z)], ...(k.turn ? { rotation: [0, round(k.turn), 0] } : {}), ...(k.color ? { color: k.color } : {}) })),
+		parts: t.blocks.map((k, i) => boxPart(`b${i + 1}`, k.w, k.h, k.d, k.x, k.y, k.z, {
+			...(k.turn ? { rotation: [0, round(k.turn), 0] } : {}), ...(k.color ? { color: k.color } : {}),
+		})),
 	};
 }

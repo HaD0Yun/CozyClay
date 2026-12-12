@@ -49,6 +49,7 @@ assert.match(MOTION_TOOL_PARAGRAPH, /At the install a stand-in keeps the look yo
 for (const gone of ["building", "took a prop", "keeps the size you made it", "top the Studio could not measure", "waits for its result"]) assert.equal(MOTION_TOOL_PARAGRAPH.includes(gone), false, gone);
 for (const motion of [true, false]) assert.ok((await studioSystemPrompt({ motion })).includes(" receipt. Make independent calls in the same turn. People are rig figures"), "the general sentence on calls stays for the lowvis agent");
 assert.match(MOTION_TOOL_PARAGRAPH, /Give a stand-in its look in place with object\.sculpt \{ id, recipe \}/);
+assert.match(MOTION_TOOL_PARAGRAPH, /boxes replaces recipe: .*width,height,depth,x,bottomY,z/);
 assert.match(MOTION_TOOL_PARAGRAPH, /An edit of such an object answers motionFit/);
 assert.match(MOTION_TOOL_PARAGRAPH, /do not check the body motion again with verify_result\./);
 assert.doesNotMatch(MOTION_TOOL_PARAGRAPH, /once the set and the characters the motion needs exist|outside a task/);

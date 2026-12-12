@@ -121,6 +121,34 @@ await check("object.sculpt with an id re-sculpts in place, keeping the transform
 	}
 });
 
+await check("a floor-based box layout makes the same editable parts and keeps motion props in place", () => {
+	const f = objectsFixture();
+	try {
+		const id = ok(f.run("object.sculpt", { recipe: pillar, placement: { x: -2, z: 3, rot: 90 } })).affectedIds[0];
+		const layout = { cap: [0.7, 0.04, 0.4, 0, 0.68, 0, { color: "#228844" }], supports: [0.04, 0.68, 0.32, 0.3, 0, 0, { mirror: true }] };
+		const result = ok(f.run("object.sculpt", { id, boxes: layout }));
+		const row = () => f.objects.read().find(object => object.id === id);
+		assert.deepEqual([row().x, row().z, row().rot], [-2, 3, 90]);
+		const recipe = row().recipe;
+		assert.deepEqual(recipe.parts.map(part => part.position), [[0, 0.7, 0], [0.3, 0.34, 0]]);
+		assert.equal(expandSculptParts(recipe).length, 3);
+		assert.equal(recipe.parts[0].color, "#228844");
+		assert.equal(f.run("edit.undo", { receiptId: result.receiptId }).status, "undone");
+		assert.equal(row().recipe.parts[0].shape, "cylinder");
+		const before = structuredClone(row());
+		for (const invalid of [{ boxes: {} }, { boxes: layout, recipe: pillar }, { boxes: layout, edits: [{ remove: "body" }] },
+			...[[1, 1], [1, 1, 1, 0, "0", 0], [1, 1, 1, 0, 0, 0, { size: [5, 1, 1] }]].map(bad => ({ boxes: { ...layout, bad } }))]) {
+			assert.equal(f.run("object.sculpt", { id, ...invalid }).code, "INVALID_ARGUMENT");
+			assert.deepEqual(row(), before);
+		}
+		const partial = ok(f.run("object.sculpt", { id, boxes: { ...layout, tall: [1, 400, 1, 0, 0, 0] } }));
+		assert.ok(partial.warnings.some(w => w.code === "PART_REFUSED" && w.id === "tall"));
+		assert.deepEqual(row().recipe, recipe);
+	} finally {
+		f.dispose();
+	}
+});
+
 await check("object.sculpt refuses a bad recipe and edits on a non-sculpt target with the reason", () => {
 	const f = objectsFixture();
 	try {
