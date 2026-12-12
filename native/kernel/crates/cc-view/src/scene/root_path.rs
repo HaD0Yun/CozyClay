@@ -183,17 +183,32 @@ pub fn sample_placement(rows: &[Value], frame: f64) -> Option<(f64, f64, f64)> {
 	}
 }
 
+/// Saved projects store a character's placement among the pose keys. Live cast
+/// rows can already carry the decoded placementKeys. The pose crate supplies
+/// the saved-key reader so playback uses the editor's interpolation rules.
+pub type SavedPlacement = fn(&Value, f64) -> Option<(f64, f64, f64)>;
+
+thread_local! {
+	static SAVED: std::cell::Cell<Option<SavedPlacement>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn set_saved_placement(reader: SavedPlacement) {
+	SAVED.with(|r| r.set(Some(reader)));
+}
+
 /// JS `placementAt(character, frame)` without a take root (a take v3 has no root channel: sample-at.js rootAt
 /// answers null for it, so the rigged characters of the corpus all come here).
 pub fn placement_at(character: &Value, frame: f64) -> Placement {
-	if let Some(rows) = character.get("placementKeys").and_then(Value::as_arr) {
-		if let Some((x, z, rot)) = sample_placement(rows, frame) {
-			let mut p = base(character);
-			p.x = x;
-			p.z = z;
-			p.rot = rot;
-			return p;
-		}
+	let keyed = match character.get("placementKeys").and_then(Value::as_arr) {
+		Some(rows) => sample_placement(rows, frame),
+		None => SAVED.with(|r| r.get().and_then(|read| read(character, frame))),
+	};
+	if let Some((x, z, rot)) = keyed {
+		let mut p = base(character);
+		p.x = x;
+		p.z = z;
+		p.rot = rot;
+		return p;
 	}
 	if character.get("model").and_then(Value::as_str) == Some("proxy-figure") {
 		return resolve_character_placement(character, frame);

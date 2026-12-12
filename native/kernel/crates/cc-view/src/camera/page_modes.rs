@@ -33,7 +33,7 @@ use std::collections::BTreeMap;
 /// What a run shows when this file answered.
 pub const SIGN: &str = "PAGE-MODES-KERNEL";
 
-pub const OPS: [&str; 8] = ["sculptTurntable", "navLock", "shotHold", "shotShow", "shotLook", "walkEye", "orbitRun", "navLockRun"];
+pub const OPS: [&str; 9] = ["editorShow", "sculptTurntable", "navLock", "shotHold", "shotShow", "shotLook", "walkEye", "orbitRun", "navLockRun"];
 
 struct Turntable {
 	table: SculptTurntable,
@@ -205,6 +205,20 @@ fn nav_lock(p: &Value) -> Result<Value, String> {
 	})
 }
 
+/// A panel or a framing command moved the working eye. Keep the same yaw/pitch for the next drag.
+fn editor_show(s: &mut Studio, p: &Value) -> Result<Value, String> {
+	let position = arr(p.get("position")).ok_or("editorShow needs a position")?;
+	let (yaw, pitch) = (num(p, "yaw"), num(p, "pitch"));
+	if !position.iter().all(|v| v.is_finite()) || !yaw.is_finite() || !pitch.is_finite() {
+		return Err("editorShow needs finite coordinates".into());
+	}
+	s.eye.cam.position = position;
+	s.eye.yaw = yaw;
+	s.eye.pitch = pitch;
+	controls::set_rotation(&mut s.eye.cam, pitch, yaw, 0.0);
+	Ok(Value::Bool(true))
+}
+
 /// `camera.rotation.order = "YXZ"; camera.rotation.set(pitch, yaw, roll)`, the position and the lens of a rail take's
 /// shown frame on the session's shot camera.
 fn shot_show(s: &mut Studio, p: &Value) -> Result<Value, String> {
@@ -282,6 +296,7 @@ pub fn answer(s: &mut Studio, op: &str, args: &[Value]) -> Option<Result<Value, 
 			s.interrupted = a0.get("on").and_then(Value::as_bool).unwrap_or(false);
 			Ok(Value::Null)
 		}
+		"editorShow" => editor_show(s, a0),
 		"shotShow" => shot_show(s, a0),
 		"shotLook" => Ok(shot_look(s)),
 		"walkEye" => walk_eye(s, a0),

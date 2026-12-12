@@ -159,7 +159,7 @@ pub fn rig(id: &str, row: &TVal, frame: f64) -> Option<TVal> {
 	if !exists {
 		let mut rig = rig_model::build_rig_model_rig(row.get("model").str(), None).ok()?;
 		rig.parent_world = stage_matrix(row, frame);
-		poses::update_all(&mut rig);
+		motion_ik::update_matrix_world(&mut rig, 0);
 		poses::prime_bind_pose_rig(&mut rig);
 		let live = Live { id: id.to_string(), rig, ik: None, fingers: Vec::new(), contact: motion_ik::ContactCache::default(), hinge: motion_fingers::HingeCache::default(), clip: motion_ik::ClipPositions::default() };
 		RIGS.with(|r| r.borrow_mut().push(live));
@@ -187,6 +187,14 @@ impl Bare for RigNode {
 	fn clone_bare(&self) -> RigNode {
 		RigNode { name: self.name.clone(), kind: self.kind, parent: self.parent, children: self.children.clone(), position: self.position, quaternion: self.quaternion, scale: self.scale, visible: self.visible, mesh: None }
 	}
+}
+
+/// Inspect the posed body and hands on demand, without copying the skin into the handle model.
+pub fn skin_minima(id: &str) -> Option<[Option<f64>; 2]> {
+	with_live(id, |l| {
+		poses::update_all(&mut l.rig);
+		motion_ik::skin_minima(&l.rig)
+	})
 }
 
 /// The live rig of character `id` as it stands now, what resolveIkRig found on it, and the finger tracks among its
@@ -231,28 +239,39 @@ pub fn set_local(id: &str, pose: &dyn Fn(&str) -> Option<(V3, Q)>) {
 }
 
 /// resolveIkRig(rig): the chains, the FK joints (the finger bones' after the body's), the contact measures.
+pub(super) fn tracks(rig: &mut Rig, contact: &mut motion_ik::ContactCache, hinge: &mut motion_fingers::HingeCache) -> (Option<IkRig>, Vec<motion_fingers::Finger>) {
+	let mut fingers = Vec::new();
+	let ik = motion_ik::resolve_ik_rig_with(rig, contact, |rig, fk| {
+		let mut tracks: Vec<motion_fingers::FingerTrack> = Vec::new();
+		fingers = motion_fingers::resolve_fingers_rig(rig, &mut tracks, hinge);
+		for t in tracks {
+			if !fk.iter().any(|j| j.track == t.joint.track) {
+				fk.push(t.joint);
+			}
+		}
+		cc_doc::json::Value::Null
+	});
+	(ik, fingers)
+}
+
 pub fn resolve(rig: &TVal) -> TVal {
 	let Some(id) = id_of(rig) else { return TVal::Null };
 	with_live(&id, |l| {
-		let mut fingers = Vec::new();
-		let hinge = &mut l.hinge;
-		let ik = motion_ik::resolve_ik_rig_with(&mut l.rig, &mut l.contact, |rig, fk| {
-			let mut tracks: Vec<motion_fingers::FingerTrack> = Vec::new();
-			fingers = motion_fingers::resolve_fingers_rig(rig, &mut tracks, hinge);
-			for t in tracks {
-				if !fk.iter().any(|j| j.track == t.joint.track) {
-					fk.push(t.joint);
-				}
-			}
-			cc_doc::json::Value::Null
-		});
+		let (ik, fingers) = tracks(&mut l.rig, &mut l.contact, &mut l.hinge);
 		l.fingers = fingers;
 		l.ik = ik;
 		l.clip = motion_ik::ClipPositions::default();
 		let Some(ik) = &l.ik else { return TVal::Null };
 		let measures = |m: &[(String, f64)]| TVal::Obj(m.iter().map(|(k, v)| (k.clone(), TVal::Num(*v))).collect());
 		let entry = |track: &str| js::obj(vec![(KEY, js::s(&id)), ("track", track_of(track))]);
-		let chains = TVal::Map(ik.chains.iter().map(|c| (js::s(&c.track), entry(&c.track))).collect());
+		// The drag domain reads floor clearance from the chain handle itself. Keeping it
+		// only on the resolved rig leaves the hips translation unconstrained.
+		let chains = TVal::Map(ik.chains.iter().map(|c| {
+			(js::s(&c.track), js::obj(vec![
+				(KEY, js::s(&id)), ("track", track_of(&c.track)),
+				("contactHeights", measures(&c.contact_heights)), ("contactRadii", measures(&c.contact_radii)),
+			]))
+		}).collect());
 		let fk = TVal::Map(ik.fk_joints.iter().map(|j| (js::s(&j.track), entry(&j.track))).collect());
 		let fingers = TVal::Map(l.fingers.iter().map(|f| (js::s(&f.id), js::obj(vec![(KEY, js::s(&id)), ("id", js::s(&f.id))]))).collect());
 		js::obj(vec![("chains", chains), ("fkJoints", fk), ("fingers", fingers), ("contactRadii", measures(&ik.contact_radii)), ("contactHeights", measures(&ik.contact_heights))])
@@ -679,4 +698,28 @@ pub fn finger_curls(id: &str) -> Vec<FingerShown> {
 		l.fingers.iter().map(|f| FingerShown { id: f.id.clone(), side: f.side.clone(), name: f.name.clone(), curl: motion_fingers::finger_curl_rig(&l.rig, f), track_ids: f.track_ids.clone() }).collect()
 	})
 	.unwrap_or_default()
+}
+
+#[cfg(test)]
+mod floor_tests {
+	use super::*;
+
+	#[test]
+	fn a_hips_drag_gets_the_rigs_contact_measures_from_the_chain() {
+		clear();
+		let row = js::obj(vec![("model", js::s("y-bot-tpose")), ("x", TVal::Num(2.0)), ("z", TVal::Num(0.0)), ("rot", TVal::Num(0.0))]);
+		let rig = rig("floor-test", &row, 0.0).unwrap();
+		let resolved = resolve(&rig);
+		let hand = js::map_get(resolved.get("chains"), &js::s("leftHand")).unwrap();
+		for (set, bone) in [("contactHeights", "Hips"), ("contactRadii", "LeftArm")] {
+			let distance = hand.get(set).get(bone).num();
+			assert!(distance > 0.0 && distance < 0.5, "{bone} clearance in metres: {distance}");
+			assert_eq!(distance, resolved.get(set).get(bone).num());
+		}
+		let (live, _, _) = live_rig("floor-test").unwrap();
+		assert_eq!(live.world[0][12], 2.0);
+		let [body, _] = skin_minima("floor-test").unwrap();
+		assert!(body.unwrap().abs() < 0.05);
+		clear();
+	}
 }

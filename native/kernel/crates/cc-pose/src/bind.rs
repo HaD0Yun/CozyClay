@@ -5,6 +5,7 @@ pub mod timing;
 pub mod session;
 pub mod lanes;
 pub mod rigs;
+pub mod playback;
 // a pose drag's solves, clamp and bakes on the live rig (page-pose)
 pub mod drag;
 // the motion domain's remaining page operations: fingers, Auto Pose's write, the range pin panel, key moves (pose-rest)

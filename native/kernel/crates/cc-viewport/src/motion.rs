@@ -81,7 +81,7 @@ pub(crate) fn placed_take_json(params: &Value) -> Result<Value, String> {
 			let pos = t.get("pos").filter(|v| !v.is_null()).map(|v| f32s(Some(v)));
 			let quat = pos.as_ref().map(|_| f32s(t.get("quat")));
 			let vis = t.get("vis").filter(|v| !v.is_null()).map(|v| f32s(Some(v)).into_iter().map(|x| x as u8).collect());
-			(id.clone(), ObjectTrack { pos, quat, vis })
+			(id.clone(), ObjectTrack { pos, quat, vis, ..Default::default() })
 		})
 		.collect();
 	let scale = raw.get("scale").filter(|v| !v.is_null()).and_then(Value::as_f64);

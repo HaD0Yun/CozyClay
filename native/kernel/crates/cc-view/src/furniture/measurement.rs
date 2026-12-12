@@ -50,6 +50,9 @@ pub fn build_measure(m: &Measure, setup: &Setup) -> Built {
 		}
 	}
 	let mut out = build(&graph, &extras, resolution_of(setup));
+	if m.page_label && distance.is_none() {
+		return out;
+	}
 	// the status label: an Html with no position stands at the scene's origin (ported as it is)
 	let status = match points.len() {
 		0 => "Ruler: pick the first surface point".to_string(),

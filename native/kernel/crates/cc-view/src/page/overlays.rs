@@ -89,8 +89,8 @@ pub fn take_of(v: &Value) -> Option<Take> {
 	}
 	let mut objects = Vec::new();
 	for (id, track) in v.get("objects").and_then(Value::as_obj).unwrap_or(&[]) {
-		let vis = track.get("vis").and_then(Value::as_arr).map(|a| a.iter().map(|n| n.as_f64().unwrap_or(0.0) as u8).collect());
-		objects.push((id.clone(), ObjectTrack { pos: floats(track.get("pos")), quat: floats(track.get("quat")), vis }));
+		let flags = |key| track.get(key).and_then(Value::as_arr).map(|a| a.iter().map(|n| n.as_f64().unwrap_or(0.0) as u8).collect());
+		objects.push((id.clone(), ObjectTrack { pos: floats(track.get("pos")), quat: floats(track.get("quat")), vis: flags("vis"), world: flags("world"), hold: flags("hold"), lvl: floats(track.get("lvl")) }));
 	}
 	Some(Take { frame_count, rig: v.get("rig").and_then(Value::as_str).unwrap_or("").to_string(), bones, rot, hips, objects, scale: v.get("scale").and_then(Value::as_f64).filter(|s| *s != 1.0) })
 }
@@ -129,7 +129,7 @@ pub fn active_in(doc: &Value, named: Option<&str>) -> Option<String> {
 
 /// The active character's installed take as the page plays it: the row's saved take compiled (the draw's clip) and
 /// its source value.
-fn active_take(s: &Studio) -> Option<(Subject, Take, Value)> {
+fn active_take(s: &Studio) -> Option<(Subject, std::rc::Rc<Take>, Value)> {
 	let id = active_id(s)?;
 	let (subject, view) = subject_of(s, &id)?;
 	let take = view.clip?;

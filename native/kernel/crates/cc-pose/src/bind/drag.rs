@@ -153,7 +153,19 @@ pub fn solve_hips_translate(joint: &TVal, world_delta: V3, start_local_pos: V3) 
 
 pub fn solve_hips_translate_to_floor(joint: &TVal, world_delta: V3, start_local_pos: V3, floor_y: f64, contact_heights: &TVal, contact_radii: &TVal) {
 	let (h, r) = (measures(contact_heights), measures(contact_radii));
-	on_joint(joint, |rig, j| motion_ik::solve_hips_translate_to_floor(rig, j, world_delta, start_local_pos, floor_y, h.as_deref(), r.as_deref()));
+	on_joint(joint, |rig, j| {
+		motion_ik::solve_hips_translate_to_floor(rig, j, world_delta, start_local_pos, floor_y, h.as_deref(), r.as_deref());
+		// Lying down, the head or an unplanted heel can be below the pelvis and
+		// shoulder capsules. Lift the whole body without bending the legs.
+		let Some(head) = motion_ik::find_bone(rig, 0, "mixamorigHead") else { return };
+		let [x, y, z] = sub(motion_ik::world_position(rig, head), motion_ik::world_position(rig, j.bone));
+		if y * y >= x * x + z * z { return; }
+		if let [Some(low), _] = motion_ik::skin_minima(rig) {
+			if low < floor_y {
+				motion_ik::solve_hips_translate(rig, j, [0.0, floor_y - low, 0.0], rig.nodes[j.bone].position);
+			}
+		}
+	});
 }
 
 /// The live rig id and its chains (in the rig's order) that a Map of chain handles names.

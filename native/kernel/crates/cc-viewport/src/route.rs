@@ -85,7 +85,7 @@ pub fn call(request: &str) -> String {
 			} else if method == "poser.handles" {
 				Ok(cc_pose::poser::panel_handles())
 			} else {
-				cc_view::page::surface::call(method, &params)
+				crate::pose::drawing(params.get("view").and_then(Value::as_str).unwrap_or("main"), || cc_view::page::surface::call(method, &params))
 			};
 			(id, answer)
 		}
@@ -107,7 +107,7 @@ pub fn page_list(view: &str) -> Result<(DrawList, Report, Frame), String> {
 		crate::pose::bind();
 		crate::overlays::bind();
 		// Sculpt mode's turntable picture, while it is open, in place of the session's (sm_picture.rs)
-		let (mut list, report, frame) = crate::sm_picture::stage_list(view, s).unwrap_or_else(|| session_list(s));
+		let (mut list, report, frame) = crate::sm_picture::stage_list(view, s).unwrap_or_else(|| crate::pose::drawing(view, || session_list(s)));
 		crate::pose::decorate(view, s, &mut list);
 		// Sculpt mode's part gizmo over the picture, the dragged part where its preview has it (sm_parts.rs)
 		crate::sm_parts::decorate(view, s, &mut list);

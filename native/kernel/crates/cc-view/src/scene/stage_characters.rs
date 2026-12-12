@@ -6,10 +6,9 @@
 //! character (figure.rs).
 //!
 //! Not ported: imported characters (ImportedCharacter, no reader, PORT-screen.md interface need 6), part colours
-//! (partColoursEnabled is off in the oracle's page), the IK correction layer (motion/ik.js; every row of the corpus
-//! has `ikEdits: null`).
+//! (partColoursEnabled is off in the oracle's page). cc-pose binds saved IK keys to the pose layer.
 
-use super::character_playback::{apply_take_frame, compile_take_source, Take};
+use super::character_playback::{apply_take_frame, shared_take, Take};
 use super::proxy_figure;
 use super::rig_model::{build_rig_model, default_pose, POSE_BONES};
 use super::root_path::placement_at;
@@ -22,7 +21,7 @@ use cc_doc::math;
 pub struct View {
 	pub index: usize,
 	pub entry: Value,
-	pub clip: Option<Take>,
+	pub clip: Option<std::rc::Rc<Take>>,
 	pub model: String,
 	pub position: [f64; 3],
 	pub rot: f64,
@@ -67,7 +66,7 @@ pub fn character_views(characters: &[Value], frame: f64) -> Vec<View> {
 		if entry.get("hidden").and_then(Value::as_bool) == Some(true) {
 			continue;
 		}
-		let clip = entry.get("motionTake").filter(|m| !m.is_null()).and_then(compile_take_source);
+		let clip = entry.get("motionTake").filter(|m| !m.is_null()).and_then(shared_take);
 		// takeRoot: sampleAt of a take v3 has no root channel (sample-at.js rootAt needs motion.rootPos): null
 		let placement = placement_at(entry, frame);
 		let y = placement.y.filter(|y| y.is_finite()).unwrap_or_else(|| super::js::num_or(entry.get("y"), 0.0));
@@ -249,6 +248,32 @@ mod tests {
 	use super::*;
 	use crate::oracle::{diff, read_json};
 	use crate::scene::three_object::Draws;
+
+	#[test]
+	fn proxy_preserves_posture_and_pick_id_without_a_rig() {
+		let entries = cc_doc::json::parse(r#"[{"id":"proxy","model":"proxy-figure","posture":"sit"},{"id":"rig","model":"y-bot-tpose"}]"#).unwrap();
+		let views = character_views(entries.as_arr().unwrap(), 0.0);
+		assert_eq!(views[0].posture, Value::str("sit"));
+		assert_eq!(views[0].pick_id, "proxy");
+		assert_eq!(views[1].pick_id, "rig");
+		let posed = pose_cast(&views, 0.0);
+		assert!(posed[0].is_none());
+		assert!(posed[1].is_some());
+	}
+
+	#[test]
+	fn block_colours_follow_cast_order_without_mutating_entries() {
+		let mut entries: Vec<_> = (0..4).map(|i| Value::obj(vec![("id", Value::str(i.to_string())), ("model", Value::str("x-bot-tpose"))])).collect();
+		entries[3].set("tint", Value::str("#123456"));
+		let original = entries.clone();
+		let views = character_views(&entries, 0.0);
+		assert_eq!(default_character_colour(&entries[0], 0), None);
+		let tints: Vec<_> = views.iter().map(|v| v.tint.as_str().unwrap()).collect();
+		assert_eq!(tints, ["#ffffff", "#8fa8c2", "#a9bf98", "#123456"]);
+		assert_eq!(entries, original);
+		entries[3].set("tint", Value::Null);
+		assert_eq!(character_views(&entries, 0.0)[3].tint, Value::str("#c79aa6"));
+	}
 
 	/// Seeded raw takes played and drawn in the cube look against the JS (tools/take-ref.mjs in the lane notes):
 	/// the screen corpus's documents carry their tracks stripped, so take playback is checked here.

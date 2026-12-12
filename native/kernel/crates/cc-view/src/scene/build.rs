@@ -6,6 +6,7 @@
 
 use super::three_object::{self as t, Draws, Graph};
 use super::{EditorShow, ItemInfo, SceneDraw};
+use super::stage_characters::{PosedRig, View};
 use crate::types::{CamState, Setup, ViewCams};
 use cc_doc::json::Value;
 use cc_gpu::frame as f;
@@ -15,6 +16,38 @@ pub const OWNER_KEYS: [&str; 15] = ["sceneObjectId", "characterPick", "shotCamer
 
 /// The scene graph of the lane's part at `frame`.
 pub fn graph_at(doc: &Value, frame: u32, show: &EditorShow) -> Graph {
+	graph_with(doc, frame, show, |_, _, _| {})
+}
+
+/// Read the very transforms used for a draw, including carriers, take tracks and the pose layer.
+/// Only a caller explicitly asking for the transforms pays for the records.
+pub fn transforms(doc: &Value, frame: u32, show: &EditorShow) -> Value {
+	let mut objects = Vec::new();
+	let mut rigs = Vec::new();
+	let number = |n: &[f64]| Value::Arr(n.iter().copied().map(Value::Num).collect());
+	graph_with(doc, frame, show, |graph, views, posed| {
+		for (id, node) in graph.nodes.iter().enumerate() {
+			let Some((_, Value::Str(key))) = node.user.iter().find(|(name, _)| name == "sceneObjectId") else { continue };
+			if !graph.shown(id) { continue; }
+			let ([x, y, z], q, _) = t::decompose(&graph.world(id));
+			let quat = Value::obj(vec![("x", Value::Num(q[0])), ("y", Value::Num(q[1])), ("z", Value::Num(q[2])), ("w", Value::Num(q[3]))]);
+			objects.push((key.clone(), Value::obj(vec![
+				("frame", Value::Num(frame as f64)), ("x", Value::Num(x)), ("y", Value::Num(y)), ("z", Value::Num(z)), ("quat", quat),
+			])));
+		}
+		for (view, rig) in views.iter().zip(posed) {
+			let Some(p) = rig else { continue };
+			let bones = p.rig.bone_names.iter().enumerate().map(|(i, name)| {
+				let name = name.strip_prefix("mixamorig").unwrap_or(name).trim_start_matches(':');
+				(name.to_string(), Value::obj(vec![("position", number(&p.worlds[i][12..15])), ("quaternion", number(&p.rig.quaternion[i]))]))
+			}).collect();
+			rigs.push((view.pick_id.clone(), Value::Obj(bones)));
+		}
+	});
+	Value::obj(vec![("frame", Value::Num(frame as f64)), ("objects", Value::Obj(objects)), ("rigs", Value::Obj(rigs))])
+}
+
+fn graph_with(doc: &Value, frame: u32, show: &EditorShow, inspect: impl FnOnce(&Graph, &[View], &[Option<PosedRig>])) -> Graph {
 	let scene = doc.get("scene").unwrap_or(&Value::Null);
 	let stage = scene.get("stage").unwrap_or(&Value::Null);
 	let mut graph = Graph::new();
@@ -43,6 +76,7 @@ pub fn graph_at(doc: &Value, frame: u32, show: &EditorShow) -> Graph {
 	};
 	super::props::set_props(&mut graph, scene, frame as f64, show, &attach_frame);
 	graph.mark_part("props");
+	inspect(&graph, &views, &posed);
 	super::stage_characters::add_cast_carried(&mut graph, &views, &posed, &carriers);
 	// add_cast adds the skins first, then the characters' group as the last root child
 	let last = *graph.nodes[Graph::ROOT].children.last().unwrap();

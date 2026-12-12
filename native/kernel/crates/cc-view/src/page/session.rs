@@ -169,12 +169,20 @@ impl Studio {
 			}
 			Input::Mouse { kind, .. } => {
 				let pivot = self.pivot();
-				let draw = if self.recorded_pick.is_some() && *kind == MouseKind::Pressed { None } else { Some(self.scene_draw()) };
-				let stage = self.stage_input();
+				// Only a primary press or a hover can pick the scene. A drag already has its target.
+				let pick = match input {
+					Input::Mouse { kind: MouseKind::Pressed, button: crate::types::Button::Left, modifiers, .. } => {
+						modifiers & crate::types::modifiers::ALT == 0 && self.recorded_pick.is_none()
+					}
+					Input::Mouse { kind: MouseKind::Moved, buttons: 0, .. } => true,
+					_ => false,
+				};
+				let draw = pick.then(|| self.scene_draw());
+				let stage = (*kind != MouseKind::Moved || self.handles.stage_drag.is_some()).then(|| self.stage_input());
 				self.handles.cursor = UNWRITTEN.into();
 				let taken = {
 					let mut ctx = HandleCtx { setup: &setup, doc: &mut self.doc, view: &view, draw: draw.as_ref(), frame: self.frame, frame_count: setup.frame_count, recorded_pick: self.recorded_pick.clone() };
-					handles::pointer_with(&mut self.handles, input, &mut ctx, Some(&stage))
+					handles::pointer_with(&mut self.handles, input, &mut ctx, stage.as_ref())
 				};
 				let c = std::mem::take(&mut self.handles.cursor);
 				self.handles.cursor = self.take_cursor(c);

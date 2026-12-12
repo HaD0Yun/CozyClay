@@ -654,6 +654,8 @@ pub fn fill_shapes(doc: &Value, draw: &mut SceneDraw) {
 
 /// Binds cc-shape's meshes into cc-view's draws on this thread (the page's module and the native tools call it once).
 pub fn bind() {
+	cc_motion::v3::saved::bind();
+	cc_pose::bind::playback::bind();
 	cc_view::scene::set_shape_meshes(Some(fill_shapes));
 }
 

@@ -19,6 +19,8 @@
 //! button is held (what the page's QA hook `takeMoves` gives), and whether a camera navigation is held (FlyControls
 //! `gesture`: the page asks for the pointer lock then). The cursor the canvas shows is `state.cursor`. Edits the
 //! gestures make are in `state.doc` and `state.history`; the page shows them in its stores (view-shadow.js).
+//! With `cameraOnly`, held editor navigation can return `moves` and `cursor` instead of `state`.
+//! A press, release, edit, or a batch containing another event always gives the complete state.
 use crate::camera::viewport_visible_rect::{Chrome, DomRect};
 use crate::handles::{self, HandleCtx};
 use crate::oracle;
@@ -63,15 +65,29 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 	let events = params.get("events").and_then(Value::as_arr).ok_or("view.event needs \"events\"")?;
 	let settle = params.get("settle").and_then(Value::as_bool).unwrap_or(true);
 	let mut moves = Vec::new();
+	let initial_speed = s.eye.speed;
+	// A second button can start an editable drag while the camera is held.
+	let h = &s.handles;
+	let camera_only = params.get("cameraOnly").and_then(Value::as_bool) == Some(true)
+		&& !events.is_empty() && s.pressed && s.eye.gesture.is_some() && !s.look_through_shot
+		&& h.gizmo_drag.is_none() && h.puck_drag.is_none() && h.stage_drag.is_none()
+		&& events.iter().all(|e| e.get("type").and_then(Value::as_str) == Some("mouseMoved")
+			&& e.get("buttons").and_then(Value::as_f64).is_some_and(|b| b > 0.0));
+	let mut settled = false;
 	// nav-signal.js: only this call's gesture starts are answered (one made outside a page event call is dropped)
 	crate::camera::nav_signal::take_signals();
 	for e in events {
+		settled = false;
 		match e.get("type").and_then(Value::as_str).unwrap_or("") {
 			"resize" => {
 				let setup = oracle::parse_setup(e.get("setup").ok_or("a resize event needs \"setup\"")?);
 				s.resize(setup, &chrome_of(e.get("chrome")));
 			}
 			"blur" => s.blur(),
+			"flySpeed" => {
+				let speed = e.get("speed").and_then(Value::as_f64).filter(|n| n.is_finite()).ok_or("a flySpeed event needs a number")?;
+				s.eye.speed = crate::camera::fly_speed::clamp_fly_speed(speed);
+			}
 			"select" => {
 				let id = e.get("id").and_then(Value::as_str).ok_or("a select event needs \"id\"")?.to_string();
 				s.handles.select_hierarchy(&id, &mut s.doc);
@@ -80,6 +96,9 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 			"tool" => {
 				let name = e.get("name").and_then(Value::as_str).ok_or("a tool event needs \"name\"")?.to_string();
 				s.set_viewport_tool(&name, e.get("on").and_then(Value::as_bool).unwrap_or(false));
+				if name == "measure" {
+					s.handles.measure.page_label = e.get("pageLabel").and_then(Value::as_bool) == Some(true);
+				}
 			}
 			"" => return Err("an event has no \"type\"".into()),
 			_ => {
@@ -90,7 +109,13 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 						MouseKind::Pressed => s.pressed = true,
 						MouseKind::Released => s.pressed = false,
 						MouseKind::Moved if s.pressed => {
-							s.settle();
+							if camera_only {
+								// The playhead and shot are unchanged. Avoid sampling every motion track.
+								crate::camera::tick(&mut s.eye, 0.0);
+							} else {
+								s.settle();
+							}
+							settled = true;
 							moves.push(oracle::cam_value(&Some(s.eye.cam.clone())));
 						}
 						_ => {}
@@ -99,10 +124,22 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 			}
 		}
 	}
-	if settle {
+	if settle && !settled {
 		s.settle();
 	}
-	let mut out = vec![("state", oracle::state_value(&s.state())), ("moves", Value::Arr(moves)), ("navigating", Value::Bool(s.eye.gesture.is_some()))];
+	let mut out = vec![("navigating", Value::Bool(s.eye.gesture.is_some())), ("moves", Value::Arr(moves))];
+	if initial_speed != s.eye.speed {
+		out.push(("flySpeed", Value::num(s.eye.speed)));
+	}
+	if camera_only {
+		out.push(("cursor", Value::str(s.cursor.clone())));
+	} else {
+		out.push(("state", oracle::state_value(&s.state())));
+	}
+	let ruler = &s.handles.measure;
+	if ruler.page_label {
+		out.push(("rulerPoints", if ruler.tools.measure { Value::num(ruler.points.len() as f64) } else { Value::Null }));
+	}
 	// the gesture starts FlyControls announced (nav-signal.js), for the page to dispatch as `cozyclay:nav` events
 	let nav = crate::camera::nav_signal::take_signals();
 	if !nav.is_empty() {

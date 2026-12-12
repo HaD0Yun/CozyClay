@@ -452,6 +452,43 @@ fn dominant(mesh: &MeshData, index: usize) -> (i64, f64) {
 	(dom, weight_of)
 }
 
+/// Floor clearance of the posed skin. Separate hands by the dominant bone so a wrist
+/// placed on the floor does not mask the clearance of the torso and legs.
+pub(crate) fn skin_minima(rig: &Rig) -> [Option<f64>; 2] {
+	let mut low: [Option<f64>; 2] = [None; 2];
+	for node in skinned_meshes(rig) {
+		let mesh = rig.nodes[node].mesh.as_ref().unwrap();
+		// Attached skinning cancels the mesh transform. Precompute the world Y row
+		// once per bone so dragging does not multiply matrices per vertex.
+		let bind = mesh.bind_matrix.unwrap_or(IDENTITY);
+		let rows: Vec<_> = mesh.bones.iter().zip(&mesh.bone_inverses).map(|(&bone, inv)| {
+			let m = t3::mul(&t3::mul(&rig.world[bone], inv), &bind);
+			([m[1], m[5], m[9], m[13]], rig.nodes[bone].name.contains("Hand"))
+		}).collect();
+		for (i, p) in mesh.position.chunks_exact(3).enumerate() {
+			let mut y = 0.0;
+			let mut weight = 0.0;
+			let mut hand = false;
+			for k in i * 4..i * 4 + 4 {
+				let w = mesh.skin_weight[k];
+				if w == 0.0 { continue; }
+				let (row, is_hand) = rows[mesh.skin_index[k] as usize];
+				y += w as f64 * (row[0] * p[0] as f64 + row[1] * p[1] as f64 + row[2] * p[2] as f64 + row[3]);
+				if w > weight {
+					hand = is_hand;
+					weight = w;
+				}
+			}
+			if weight == 0.0 { continue; }
+			let min = &mut low[hand as usize];
+			if y.is_finite() && min.is_none_or(|v| y < v) {
+				*min = Some(y);
+			}
+		}
+	}
+	low
+}
+
 /// `measureContactRadii`: each contact joint's capsule radius from dominant (> 0.4) bind-pose skin weights: per mesh
 /// the 90th percentile of vertex-to-segment distances, the minimum over meshes, clamped.
 pub fn measure_contact_radii(rig: &mut Rig) -> Measures {

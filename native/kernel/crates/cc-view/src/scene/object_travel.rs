@@ -16,8 +16,8 @@ pub struct Track {
 	pub frame_count: usize,
 	pub pos: Option<Vec<f32>>,
 	pub quat: Option<Vec<f32>>,
-	/// placedTake marks every frame of a tracked record as world (`world: Uint8Array(F).fill(1)`).
-	pub world: bool,
+	pub world: Option<Vec<u8>>,
+	pub hold: Option<Vec<u8>>,
 	pub vis: Option<Vec<u8>>,
 }
 
@@ -26,7 +26,7 @@ pub fn object_tracks_of(takes: &[&Take]) -> Vec<(String, Track)> {
 	let mut out: Vec<(String, Track)> = Vec::new();
 	for take in takes {
 		for (id, track) in &take.objects {
-			let entry = Track { frame_count: take.frame_count, pos: track.pos.clone(), quat: track.quat.clone(), world: track.pos.is_some(), vis: track.vis.clone() };
+			let entry = Track { frame_count: take.frame_count, pos: track.pos.clone(), quat: track.quat.clone(), world: track.world.clone(), hold: track.hold.clone(), vis: track.vis.clone() };
 			match out.iter_mut().find(|(k, _)| k == id) {
 				Some(slot) => slot.1 = entry,
 				None => out.push((id.clone(), entry)),
@@ -124,9 +124,8 @@ pub fn track_shown(id: &str, frame: f64, tracks: &Tracks, objects: Option<&[Valu
 
 fn held(id: &str, frame: f64, tracks: &Tracks) -> bool {
 	let Some(track) = tracks.get(id) else { return false };
-	// hold is not written by placedTake; world is 1 on every frame of a tracked record
-	let _ = track_frame(track, frame);
-	track.world
+	let f = track_frame(track, frame);
+	[&track.hold, &track.world].iter().any(|bits| bits.as_ref().and_then(|v| v.get(f)) == Some(&1))
 }
 
 fn own_travel_matrix(object: &Value, frame: f64, tracks: &Tracks, frame_count: f64) -> Option<M4> {

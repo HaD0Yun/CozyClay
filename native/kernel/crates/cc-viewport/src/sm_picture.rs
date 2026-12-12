@@ -158,8 +158,9 @@ pub fn stage_list(name: &str, s: &Studio) -> Option<(DrawList, Report, Frame)> {
 		let mut p = p.borrow_mut();
 		let o = &mut p.iter_mut().find(|(k, _)| k == name)?.1;
 		o.paints += 1;
-		let (list, report, frame) = picture(&mut o.stage, o.canvas, &o.chrome, s);
+		let (list, report, frame, owners) = picture(&mut o.stage, o.canvas, &o.chrome, s);
 		o.last = Value::obj(vec![
+			("objects", Value::Arr(owners)),
 			("items", Value::Num(list.items.len() as f64)),
 			("lights", Value::Num(list.lights.len() as f64)),
 			("environment", Value::Bool(list.look.environment.is_some())),
@@ -171,7 +172,7 @@ pub fn stage_list(name: &str, s: &Studio) -> Option<(DrawList, Report, Frame)> {
 	})
 }
 
-fn picture(st: &mut Stage, canvas: Option<[f64; 4]>, chrome: &Chrome, s: &Studio) -> (DrawList, Report, Frame) {
+fn picture(st: &mut Stage, canvas: Option<[f64; 4]>, chrome: &Chrome, s: &Studio) -> (DrawList, Report, Frame, Vec<Value>) {
 	st.first_radius.get_or_insert(st.framing.radius);
 	// the session's draw (paint.rs session_draw) through the editor slot's camera as DualRender leaves it
 	let editor = sp::main_pane_camera(&s.eye.cam, &s.setup, canvas, chrome);
@@ -182,6 +183,12 @@ fn picture(st: &mut Stage, canvas: Option<[f64; 4]>, chrome: &Chrome, s: &Studio
 	let draw = cc_view::scene::draw_at(&s.doc, s.frame, &cams, &s.setup, &show);
 	let keep = sp::isolated_items(&draw, st.target.as_deref());
 	let mut only = sp::isolate(&draw, &keep);
+	let mut owners = Vec::new();
+	for info in &only.info {
+		if let Some(id) = info.owner.get("sceneObjectId") {
+			if !owners.contains(id) { owners.push(id.clone()); }
+		}
+	}
 	// each kept item marked by its place, so the bound items (a scatter part's instances become items of their own)
 	// say which draw item they came from; the marks are put back after binding
 	let picks: Vec<(PickId, u32)> = only.list.items.iter().map(|i| (i.pick, i.pick_sub)).collect();
@@ -217,5 +224,5 @@ fn picture(st: &mut Stage, canvas: Option<[f64; 4]>, chrome: &Chrome, s: &Studio
 	}
 	let cam = if s.look_through_shot { s.shot_camera() } else { editor };
 	let frame = framed(&mut list, &cam, &s.setup);
-	(list, report, frame)
+	(list, report, frame, owners)
 }

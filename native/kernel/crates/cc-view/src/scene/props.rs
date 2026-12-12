@@ -318,8 +318,8 @@ fn selection_box(graph: &mut Graph, parent: usize, object: &Value) {
 
 /// The take's tracks of the cast (domains/motion/object-tracks.js over the installed takes).
 pub fn cast_tracks(characters: &[Value]) -> Vec<(String, Track)> {
-	let takes: Vec<Take> = characters.iter().filter_map(|c| c.get("motionTake").filter(|m| !m.is_null()).and_then(super::character_playback::compile_take_source)).collect();
-	let refs: Vec<&Take> = takes.iter().collect();
+	let takes: Vec<_> = characters.iter().filter_map(|c| c.get("motionTake").filter(|m| !m.is_null()).and_then(super::character_playback::shared_take)).collect();
+	let refs: Vec<&Take> = takes.iter().map(AsRef::as_ref).collect();
 	object_tracks_of(&refs)
 }
 

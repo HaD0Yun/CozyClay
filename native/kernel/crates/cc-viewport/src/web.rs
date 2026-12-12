@@ -7,10 +7,9 @@ use cc_gpu::device::GpuRenderer;
 use cc_gpu::frame::Target;
 use cc_gpu::Gpu;
 use std::cell::RefCell;
-use std::future::Future;
-use std::pin::Pin;
-use std::rc::Rc;
-use std::task::{Context, Poll, Waker};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Poll, Waker};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -20,6 +19,8 @@ extern "C" {
 }
 
 thread_local! {
+	// A retired device's callback must never mark its replacement as lost.
+	static GPU_LOST: RefCell<Arc<AtomicBool>> = RefCell::new(Arc::new(AtomicBool::new(false)));
 	static RENDERER: RefCell<Option<GpuRenderer>> = const { RefCell::new(None) };
 	static LAST: RefCell<Value> = const { RefCell::new(Value::Null) };
 	static PLAN_TEXTS: RefCell<Value> = const { RefCell::new(Value::Null) };
@@ -60,12 +61,19 @@ pub fn shape_bytes() -> Vec<u8> {
 	crate::shape::take_bytes()
 }
 
-static GPU_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 /// Whether the browser took the viewport's WebGPU device away since `start_gpu` opened it.
 #[wasm_bindgen]
 pub fn gpu_lost() -> bool {
-	GPU_LOST.load(std::sync::atomic::Ordering::SeqCst)
+	GPU_LOST.with(|lost| lost.borrow().load(Ordering::Acquire))
+}
+
+// A mapped-at-creation upload on a lost WebGPU device can throw inside wgpu.
+// Refuse that draw before entering the renderer so recovery can still replace it.
+fn check_device() -> Result<(), JsValue> {
+	if gpu_lost() {
+		return Err(JsValue::from_str("the viewport's WebGPU device was lost"));
+	}
+	Ok(())
 }
 
 /// Opens the browser's WebGPU device for the viewport's renderer; answers what the device is (JSON text).
@@ -78,14 +86,11 @@ pub async fn start_gpu() -> Result<String, JsValue> {
 		.await
 		.map_err(|e| JsValue::from_str(&format!("no WebGPU adapter: {e}")))?;
 	let (device, queue) = adapter.request_device(&wgpu::DeviceDescriptor::default()).await.map_err(|e| JsValue::from_str(&format!("no WebGPU device: {e}")))?;
-	// a device the browser takes away (a GPU reset, sleep and wake, memory pressure) is told to the page through
-	// `gpu_lost`, which starts the recovery of stage.rs (gl-recovery-machine.js on WebGPU)
-	GPU_LOST.store(false, std::sync::atomic::Ordering::SeqCst);
-	device.set_device_lost_callback(|reason, _| {
-		if reason != wgpu::DeviceLostReason::Destroyed {
-			GPU_LOST.store(true, std::sync::atomic::Ordering::SeqCst);
-		}
-	});
+	// Browsers can report "destroyed" even when the viewport itself never
+	// called destroy(). Either reason invalidates the device and its resources.
+	let lost = Arc::new(AtomicBool::new(false));
+	GPU_LOST.with(|current| *current.borrow_mut() = lost.clone());
+	device.set_device_lost_callback(move |_, _| lost.store(true, Ordering::Release));
 	let gpu = Gpu { adapter, device, queue };
 	let info = gpu.info();
 	RENDERER.with(|r| *r.borrow_mut() = Some(GpuRenderer::new(gpu)));
@@ -95,22 +100,37 @@ pub async fn start_gpu() -> Result<String, JsValue> {
 	Ok(Value::obj(vec![("backend", Value::str(info.backend)), ("name", Value::str(info.name)), ("driver", Value::str(info.driver))]).to_json())
 }
 
-/// A buffer's map, awaited (the browser resolves it; nothing here polls the device).
-struct Mapped {
-	state: Rc<RefCell<(Option<Result<(), wgpu::BufferAsyncError>>, Option<Waker>)>>,
+/// Await a WebGPU callback without polling the device or blocking the browser.
+async fn completion<T: Send + 'static>(start: impl FnOnce(Box<dyn FnOnce(T) + Send>)) -> T {
+	let state = Arc::new(Mutex::new((None, None::<Waker>)));
+	let tell = state.clone();
+	start(Box::new(move |value| {
+		let waker = {
+			let mut s = tell.lock().unwrap();
+			s.0 = Some(value);
+			s.1.take()
+		};
+		if let Some(waker) = waker {
+			waker.wake();
+		}
+	}));
+	std::future::poll_fn(|cx| {
+		let mut s = state.lock().unwrap();
+		if let Some(value) = s.0.take() {
+			return Poll::Ready(value);
+		}
+		s.1 = Some(cx.waker().clone());
+		Poll::Pending
+	}).await
 }
 
-impl Future for Mapped {
-	type Output = Result<(), wgpu::BufferAsyncError>;
-	fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-		let mut s = self.state.borrow_mut();
-		match s.0.take() {
-			Some(r) => Poll::Ready(r),
-			None => {
-				s.1 = Some(cx.waker().clone());
-				Poll::Pending
-			}
-		}
+/// Let the page coalesce input while its previous paint is still on the GPU.
+#[wasm_bindgen]
+pub async fn frame_done() {
+	if gpu_lost() { return; }
+	let queue = RENDERER.with(|r| r.borrow().as_ref().map(|r| r.gpu.queue.clone()));
+	if let Some(queue) = queue {
+		completion(|done| queue.on_submitted_work_done(move || done(()))).await;
 	}
 }
 
@@ -118,6 +138,7 @@ impl Future for Mapped {
 /// the session into. Answers the canvas format (JSON text `{ format }`). The WebGPU device must be started.
 #[wasm_bindgen]
 pub fn attach_canvas(view: String, canvas: JsValue) -> Result<String, JsValue> {
+	check_device()?;
 	let err = |e: String| JsValue::from_str(&e);
 	let instance = INSTANCE.with(|i| i.borrow().clone()).ok_or_else(|| err("the viewport's WebGPU device is not started (start_gpu)".into()))?;
 	let surface = instance.create_surface(wgpu::SurfaceTarget::Canvas(canvas.unchecked_into())).map_err(|e| err(format!("the canvas gives no WebGPU context: {e}")))?;
@@ -144,6 +165,7 @@ pub fn detach_canvas(view: String) {
 /// the page put it, without reading it back. Answers the paint's record (`last_paint`).
 #[wasm_bindgen]
 pub fn present(view: String, x: i32, y: i32, width: u32, height: u32) -> Result<String, JsValue> {
+	check_device()?;
 	let err = |e: String| JsValue::from_str(&e);
 	let t0 = perf_now();
 	let (list, report, frame) = crate::route::page_list(&view).map_err(err)?;
@@ -225,6 +247,7 @@ pub fn paint_times() -> String {
 /// The read-back path: for the callers that need the pixels (the live stage draws with `present`).
 #[wasm_bindgen]
 pub async fn paint(view: String) -> Result<Vec<u8>, JsValue> {
+	check_device()?;
 	let err = |e: String| JsValue::from_str(&e);
 	let t0 = perf_now();
 	let (list, report, frame) = crate::route::page_list(&view).map_err(err)?;
@@ -270,17 +293,9 @@ async fn read_back(texture: &wgpu::Texture, device: &wgpu::Device, queue: &wgpu:
 		wgpu::Extent3d { width: target.width, height: target.height, depth_or_array_layers: 1 },
 	);
 	queue.submit([enc.finish()]);
-	let state: Rc<RefCell<(Option<Result<(), wgpu::BufferAsyncError>>, Option<Waker>)>> = Rc::new(RefCell::new((None, None)));
-	let tell = state.clone();
-	buf.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-		let mut s = tell.borrow_mut();
-		s.0 = Some(r);
-		if let Some(w) = s.1.take() {
-			w.wake();
-		}
-	});
 	let waited = perf_now();
-	Mapped { state }.await.map_err(|e| format!("the viewport's read-back failed: {e}"))?;
+	completion(|done| buf.slice(..).map_async(wgpu::MapMode::Read, done))
+		.await.map_err(|e| format!("the viewport's read-back failed: {e}"))?;
 	let waited = perf_now() - waited;
 	let mut rgba = Vec::with_capacity((row * target.height) as usize);
 	{
@@ -302,6 +317,7 @@ async fn read_back(texture: &wgpu::Texture, device: &wgpu::Device, queue: &wgpu:
 /// three.js rig draws today (`renderFrameBuffer`); the page does not call it yet.
 #[wasm_bindgen]
 pub async fn picture(doc: String, picture: String) -> Result<Vec<u8>, JsValue> {
+	check_device()?;
 	let err = |e: String| JsValue::from_str(&e);
 	crate::list::bind();
 	let doc = json::parse(&doc).map_err(|e| err(format!("the document is not JSON: {e:?}")))?;
@@ -328,6 +344,7 @@ pub async fn picture(doc: String, picture: String) -> Result<Vec<u8>, JsValue> {
 /// WebGPU device (`start_gpu` first) and the camera of the last `viewer.layout`: RGBA rows top first.
 #[wasm_bindgen]
 pub async fn viewer_paint(panel: u32, frame: u32, width: u32, height: u32) -> Result<Vec<u8>, JsValue> {
+	check_device()?;
 	let err = |e: String| JsValue::from_str(&e);
 	let list = crate::lowvis_viewer::current_list(panel as usize, frame as usize).map_err(err)?;
 	let target = Target { width: width.max(1), height: height.max(1) };

@@ -289,41 +289,68 @@ fn overlay_of(d: &DrawItem, view: &View, pick_base: u32) -> Vec<Overlay> {
 // ------------------------------------------------------------------------------------------------- the page's surface
 
 /// Pose mode of a viewport session (the page's `view` name), and whether a press it took is held.
+mod ghosts;
+
 struct ViewPose {
 	mode: PoseMode,
+	ghosts: ghosts::Ghosts,
 	held: bool,
 }
 
 thread_local! {
 	static POSES: std::cell::RefCell<Vec<(String, ViewPose)>> = const { std::cell::RefCell::new(Vec::new()) };
-	/// The bone locals Pose mode shows for a character (its editor's live rig), by character id.
-	static SHOWN: std::cell::RefCell<Vec<(String, Vec<(String, [f64; 3], [f64; 4])>)>> = const { std::cell::RefCell::new(Vec::new()) };
+	static DRAWING: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 /// The `pose.*` methods of the page's viewport module.
-pub const METHODS: [&str; 5] = ["pose.open", "pose.event", "pose.sync", "pose.state", "pose.close"];
+pub const METHODS: [&str; 6] = ["pose.ghosts", "pose.open", "pose.event", "pose.sync", "pose.state", "pose.close"];
 
 /// cc-view's draw takes Pose mode's posed rig for the character Pose mode edits (the drag in progress shows).
 pub fn bind() {
 	cc_view::scene::stage_characters::set_pose_layer(Some(layer));
 }
 
-fn layer(entry: &Value, _frame: f64, rig: &mut cc_view::scene::rig_model::RigModel) {
-	let Some(id) = entry.get("id").and_then(Value::as_str) else { return };
-	// a Send fixes still draws the character with the bones it holds (fix_read.rs, lane cast-fix)
+// The live editor belongs only to the viewport in which the drag is happening.
+// Other sessions, offscreen exports and ghost frames always sample the saved keys.
+pub(crate) fn drawing<T>(name: &str, draw: impl FnOnce() -> T) -> T {
+	struct Restore(Option<String>);
+	impl Drop for Restore {
+		fn drop(&mut self) {
+			DRAWING.with(|v| v.replace(self.0.take()));
+		}
+	}
+	let _restore = Restore(DRAWING.with(|v| v.replace(Some(name.to_string()))));
+	draw()
+}
+
+fn layer(entry: &Value, frame: f64, rig: &mut cc_view::scene::rig_model::RigModel) {
 	if crate::fix_read::held(entry, rig) {
 		return;
 	}
-	SHOWN.with(|s| {
-		let s = s.borrow();
-		let Some((_, bones)) = s.iter().find(|(k, _)| k == id) else { return };
-		for (i, name) in rig.bone_names.iter().enumerate() {
-			if let Some((_, p, q)) = bones.iter().find(|(n, ..)| n == name) {
-				rig.position[i] = *p;
-				rig.quaternion[i] = *q;
+	let live = DRAWING.with(|v| {
+		let name = v.borrow();
+		let name = name.as_deref()?;
+		let id = entry.get("id")?.as_str()?;
+		POSES.with(|poses| {
+			let poses = poses.try_borrow().ok()?;
+			let (_, pose) = poses.iter().find(|(k, _)| k == name)?;
+			let setup = pose.mode.setup();
+			if setup.active.as_deref() != Some(id) || setup.frame != frame {
+				return None;
 			}
-		}
+			let (source, _) = pose.mode.rig()?;
+			for (i, name) in rig.bone_names.iter().enumerate() {
+				if let Some(bone) = source.nodes.iter().find(|n| n.kind == cc_pose::types::NodeKind::Bone && n.name == *name) {
+					rig.position[i] = bone.position;
+					rig.quaternion[i] = bone.quaternion;
+				}
+			}
+			Some(())
+		})
 	});
+	if live.is_none() {
+		cc_pose::bind::playback::apply(entry, frame, rig);
+	}
 }
 
 /// The project document Pose mode runs on: the session's scene as the only (active) scene.
@@ -349,22 +376,30 @@ fn setup_of(params: &Value, s: &cc_view::page::session::Studio) -> PoseSetup {
 	}
 }
 
-fn show(mode: &PoseMode) {
-	let Some(id) = mode.setup().active.clone() else { return };
-	SHOWN.with(|s| {
-		let mut s = s.borrow_mut();
-		s.retain(|(k, _)| *k != id);
-		if let Some((rig, _)) = mode.rig() {
-			let bones = rig.nodes.iter().filter(|n| n.kind == cc_pose::types::NodeKind::Bone).map(|n| (n.name.clone(), n.position, n.quaternion)).collect();
-			s.push((id, bones));
+/// Screen geometry for inspecting the actual focused manipulator. Keep these samples out
+/// of normal input replies, where only the control centres are needed.
+fn focused_picks(mode: &PoseMode, view: &View) -> Value {
+	let Some(focus) = mode.handles.focus.as_deref() else { return Value::Arr(Vec::new()) };
+	let target = mode.handles.dragging_chain().and_then(|t| mode.scene().control(t)).map(|c| c.joint.world_pos);
+	let picks = ps::picks(mode.scene(), Some(focus), target);
+	Value::Arr(picks.iter().filter(|p| p.track == focus && !p.part.is_some_and(ps::Part::is_hit_volume)).map(|p| {
+		let project = |point| view.screen(cc_view::scene::three_object::apply_m4(point, &p.mesh.world));
+		let [x, y] = project([0.0; 3]);
+		let mut pick = Value::obj(vec![
+			("trackId", Value::str(&p.track)), ("kind", Value::str(p.kind.name())),
+			("axis", p.axis.map(|i| Value::str(["x", "y", "z"][i])).unwrap_or(Value::Null)),
+			("part", p.part.map(|part| Value::str(part.name())).unwrap_or(Value::Null)),
+			("x", Value::Num(x)), ("y", Value::Num(y)),
+		]);
+		if p.part == Some(ps::Part::Ring) {
+			pick.set("path", Value::Arr((0..96).map(|i| {
+				let angle = cc_doc::math::PI * i as f64 / 48.0;
+				let [x, y] = project([ps::SWING_RING_R * cc_doc::math::cos(angle), ps::SWING_RING_R * cc_doc::math::sin(angle), 0.0]);
+				Value::Arr(vec![Value::Num(x), Value::Num(y)])
+			}).collect()));
 		}
-	});
-}
-
-fn unshow(mode: &PoseMode) {
-	if let Some(id) = &mode.setup().active {
-		SHOWN.with(|s| s.borrow_mut().retain(|(k, _)| k != id));
-	}
+		pick
+	}).collect())
 }
 
 fn state(mode: &PoseMode, view: &View) -> Value {
@@ -423,12 +458,11 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 			let (root, setup, view) = cc_view::page::surface::with_view(&name, |s| (root_of(&s.doc), setup_of(params, s), view_of(s)))?;
 			let focus = params.get("focus").and_then(Value::as_str).map(str::to_string);
 			let mode = PoseMode::open(&root, setup, focus);
-			show(&mode);
 			let out = state(&mode, &view);
 			POSES.with(|p| {
 				let mut p = p.borrow_mut();
 				p.retain(|(k, _)| *k != name);
-				p.push((name.clone(), ViewPose { mode, held: false }));
+				p.push((name.clone(), ViewPose { mode, held: false, ghosts: ghosts::Ghosts::new(params) }));
 			});
 			Ok(out)
 		}
@@ -436,10 +470,11 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 		"pose.sync" => {
 			let (root, setup, view) = cc_view::page::surface::with_view(&name, |s| (root_of(&s.doc), setup_of(params, s), view_of(s)))?;
 			with_pose(&name, |v| {
-				unshow(&v.mode);
+				if v.mode.setup().active != setup.active || v.mode.document() != &root {
+					v.ghosts.clear();
+				}
 				v.mode.set_document(&root, setup);
 				v.held = false;
-				show(&v.mode);
 				state(&v.mode, &view)
 			})
 		}
@@ -479,7 +514,6 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 						refused = a.refused;
 					}
 				}
-				show(&v.mode);
 				let mut out = vec![("consumed", Value::Bool(consumed)), ("held", Value::Bool(v.held || v.mode.handles.dragging())), ("solves", Value::Arr(solves.iter().map(Solve::to_value).collect()))];
 				if let Some(f) = focus {
 					out.push(("focus", f.map(Value::Str).unwrap_or(Value::Null)));
@@ -494,9 +528,28 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 				Value::obj(out)
 			})
 		}
+		"pose.ghosts" => with_pose(&name, |v| {
+			v.ghosts.set(params);
+			Value::Null
+		}),
 		"pose.state" => {
 			let view = cc_view::page::surface::with_view(&name, |s| view_of(s))?;
-			with_pose(&name, |v| state(&v.mode, &view)).or_else(|_| Ok(Value::obj(vec![("open", Value::Bool(false))])))
+			with_pose(&name, |v| {
+				let mut result = state(&v.mode, &view);
+				result.set("ghostFrames", v.ghosts.drawn());
+				if params.get("picks").and_then(Value::as_bool) == Some(true) {
+					result.set("picks", focused_picks(&v.mode, &view));
+				}
+				if params.get("skin").and_then(Value::as_bool) == Some(true) {
+					if let Some([body, hands]) = v.mode.setup().active.as_deref().and_then(cc_pose::bind::rigs::skin_minima) {
+						result.set("skin", Value::obj(vec![
+							("body", body.map(Value::Num).unwrap_or(Value::Null)),
+							("hands", hands.map(Value::Num).unwrap_or(Value::Null)),
+						]));
+					}
+				}
+				result
+			}).or_else(|_| Ok(Value::obj(vec![("open", Value::Bool(false))])))
 		}
 		"pose.close" => {
 			let closed = POSES.with(|p| {
@@ -504,9 +557,6 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 				let had = p.iter().position(|(k, _)| *k == name);
 				had.map(|i| p.remove(i))
 			});
-			if let Some((_, v)) = &closed {
-				unshow(&v.mode);
-			}
 			Ok(Value::obj(vec![("closed", Value::Bool(closed.is_some()))]))
 		}
 		_ => Err(format!("\"{method}\" is not a Pose mode method")),
@@ -516,8 +566,10 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 /// The handles of Pose mode open on `view` laid over its draw list (cc-gpu overlays), after the session's own.
 pub fn decorate(name: &str, s: &cc_view::page::session::Studio, list: &mut cc_gpu::frame::DrawList) {
 	let view = view_of(s);
-	let overlays = POSES.with(|p| p.borrow().iter().find(|(k, _)| k == name).map(|(_, v)| v.mode.overlays(&view, 0)));
-	if let Some(o) = overlays {
-		list.overlays.extend(o);
-	}
+	let _ = with_pose(name, |v| {
+		v.ghosts.draw(&v.mode, s, list);
+		if !s.look_through_shot && !v.ghosts.hidden {
+			list.overlays.extend(v.mode.overlays(&view, 0));
+		}
+	});
 }

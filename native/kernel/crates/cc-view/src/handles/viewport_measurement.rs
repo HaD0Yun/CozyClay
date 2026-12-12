@@ -20,6 +20,8 @@ pub type V3 = [f64; 3];
 pub struct Measure {
 	pub tools: ViewportTools,
 	pub points: Vec<V3>,
+	/// The page supplies localized instructions until both points are set.
+	pub page_label: bool,
 }
 
 /// `setViewportTool(name, value)`; the measure tool turning on clears the points (the effect's `setPoints([])`).

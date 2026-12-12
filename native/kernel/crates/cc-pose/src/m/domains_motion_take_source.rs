@@ -138,20 +138,25 @@ pub fn saved_take_source(descriptor: &TVal) -> TVal {
 }
 
 /// `compileTakeSource(source)`: the installed take with `frames`, Null where it cannot be compiled here (see
-/// `compile_raw_take_source`; a source without a raw track is not compiled: the compileSpec branch is not ported).
+/// `compile_raw_take_source` for the narrower raw-track protocol).
 pub fn compile_take_source(source: &TVal) -> TVal {
-	compile_raw_take_source(source).unwrap_or(TVal::Null)
+	installed(source).unwrap_or(TVal::Null)
 }
 
 /// compileTakeSource for a source whose spec carries `raw` (motion-v4/track/literal.js compileRawSource, through
 /// cc-view's port). Some(Null) where the JS answers null or throws (an unknown rig, a track that does not decode); None
-/// for a source without a raw track (the compileSpec branch, not ported).
+/// for a source without a raw track, so the caller can use the spec compiler.
 pub fn compile_raw_take_source(source: &TVal) -> Option<TVal> {
 	let spec = source.get("spec");
 	if !spec.get("raw").truthy() {
 		return None;
 	}
-	let Some(take) = cc_view::scene::character_playback::compile_take_source(&js::to_value(source)) else { return Some(TVal::Null) };
+	installed(source)
+}
+
+fn installed(source: &TVal) -> Option<TVal> {
+	let spec = source.get("spec");
+	let Some(take) = cc_view::scene::character_playback::shared_take(&js::to_value(source)) else { return Some(TVal::Null) };
 	let f32a = |v: &[f32]| TVal::Typed("Float32Array".into(), Rc::new(v.iter().map(|x| *x as f64).collect()));
 	let u8a = |v: Vec<f64>| TVal::Typed("Uint8Array".into(), Rc::new(v));
 	let n = take.frame_count;
@@ -163,7 +168,12 @@ pub fn compile_raw_take_source(source: &TVal) -> Option<TVal> {
 				if let Some(pos) = &t.pos {
 					js::set(&mut o, "pos", f32a(pos));
 					js::set(&mut o, "quat", f32a(t.quat.as_deref().unwrap_or(&[])));
-					js::set(&mut o, "world", u8a(vec![1.0; n]));
+				}
+				for (key, bits) in [("hold", &t.hold), ("world", &t.world)] {
+					if let Some(bits) = bits { js::set(&mut o, key, u8a(bits.iter().map(|x| *x as f64).collect())); }
+				}
+				if let Some(level) = &t.lvl {
+					js::set(&mut o, "lvl", f32a(level));
 				}
 				if let Some(vis) = &t.vis {
 					js::set(&mut o, "vis", u8a(vis.iter().map(|x| *x as f64).collect()));

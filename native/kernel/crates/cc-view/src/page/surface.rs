@@ -109,12 +109,23 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 					s.input(&Input::Frame(f.max(0.0) as u32));
 					s.settle();
 				}
+				if params.get("transforms").and_then(Value::as_bool) == Some(true) {
+					return crate::scene::build::transforms(&s.doc, s.frame, &s.show());
+				}
 				s.draw()
 			})
 		}
 		"view.pick" => {
 			let (x, y) = (params.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), params.get("y").and_then(Value::as_f64).unwrap_or(f64::NAN));
-			with(&name, |s| crate::page::slots::input::pick(s, x, y).map_or(Value::Null, Value::str))
+			with(&name, |s| {
+				if params.get("gizmo").and_then(Value::as_bool) == Some(true) {
+					let camera = if s.look_through_shot { s.shot_camera() } else { s.eye.cam.clone() };
+					let hit = s.handles.primary_gizmo_at(&s.doc, s.frame)
+						.and_then(|g| crate::handles::object_gizmo::pick_handle(&g, &camera, &s.setup.main_pane, x, y));
+					return Value::Bool(hit.is_some());
+				}
+				crate::page::slots::input::pick(s, x, y).map_or(Value::Null, Value::str)
+			})
 		}
 		"view.close" => Ok(Value::obj(vec![("closed", Value::Bool(VIEWS.with(|views| views.borrow_mut().remove(&name).is_some())))])),
 		// PORT-BIND.md: the page's entry points, each answered by its slot

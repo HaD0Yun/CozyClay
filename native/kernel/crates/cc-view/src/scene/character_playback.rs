@@ -5,12 +5,12 @@
 //! (applyTakeFrame) that writes a frame onto the rig's control bones.
 //!
 //! Not ported: an imported rig's retarget (the `planFor` branch; 0 imported characters in the corpus, and imported
-//! characters are not drawn by this lane, PORT-screen.md), and a saved take whose spec has no `raw` (compileSpec of
-//! motion3: every take in the corpus is raw; such a take plays nothing here and is listed).
+//! characters are not drawn by this lane, PORT-screen.md), with saved specs compiled by cc-motion on the drawing thread.
 
 use super::rig_model::RigModel;
 use cc_doc::json::Value;
 use cc_doc::math;
+use std::{cell::{Cell, RefCell}, collections::VecDeque, rc::Rc};
 
 /// An installed take v3: per frame per bone a local quaternion (the Hips one in the placement's frame) and the hips.
 #[derive(Debug, Clone)]
@@ -30,6 +30,9 @@ pub struct ObjectTrack {
 	pub pos: Option<Vec<f32>>,
 	pub quat: Option<Vec<f32>>,
 	pub vis: Option<Vec<u8>>,
+	pub hold: Option<Vec<u8>>,
+	pub world: Option<Vec<u8>>,
+	pub lvl: Option<Vec<f32>>,
 }
 
 const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -110,7 +113,7 @@ pub fn decode_raw_track(encoded: &Value, model: &str) -> Option<Take> {
 				None => None,
 			};
 			let (pos, quat) = if track.get("pos").is_none() && vis.is_some() { (None, None) } else { (Some(decode_floats(track.get("pos")?, f * 3)?), Some(decode_floats(track.get("quat")?, f * 4)?)) };
-			objects.push((id.clone(), ObjectTrack { pos, quat, vis }));
+			objects.push((id.clone(), ObjectTrack { pos, quat, vis, ..Default::default() }));
 		}
 	}
 	let scale = encoded.get("scale").and_then(Value::as_f64).filter(|s| *s != 1.0);
@@ -209,6 +212,9 @@ pub(crate) fn quat_from_mat(r: &M3) -> [f64; 4] {
 pub fn placed_take(mut raw: Take, position: [f64; 3], yaw: f64) -> Take {
 	let f = raw.frame_count;
 	let b = raw.bones.len();
+	for (_, object) in &mut raw.objects {
+		if object.pos.is_some() { object.world = Some(vec![1; f]); }
+	}
 	let Some(h) = raw.bones.iter().position(|n| n == "Hips") else { return raw };
 	let s = raw.scale.unwrap_or(1.0);
 	let origin = if s == 1.0 { position } else { [position[0] / s, position[1] / s, position[2] / s] };
@@ -232,9 +238,46 @@ pub fn placed_take(mut raw: Take, position: [f64; 3], yaw: f64) -> Take {
 	raw
 }
 
-/// take-source.js `compileTakeSource` for a saved source whose spec carries `raw` (literal.js compileRawSource);
-/// None for any other source (a motion3 spec compile is not ported) or where the JS throws.
+type Compiler = fn(&Value) -> Option<Take>;
+
+thread_local! {
+	static COMPILER: Cell<Option<Compiler>> = const { Cell::new(None) };
+	// A take can be read by the cast, attached props, gizmos and overlays on every frame.
+	// Keep the complete source as the key so that placement, scene and spec edits invalidate it.
+	static RECENT: RefCell<VecDeque<(Value, Option<Rc<Take>>)>> = const { RefCell::new(VecDeque::new()) };
+}
+
+pub fn bind_compiler(compiler: Compiler) {
+	COMPILER.with(|slot| slot.set(Some(compiler)));
+}
+
+/// Decode a raw recording or compile a saved spec once on this rendering thread.
+pub fn shared_take(source: &Value) -> Option<Rc<Take>> {
+	let raw = source.get("spec")?.get("raw").is_some_and(|v| !v.is_null());
+	let compile = if raw { compile_raw as Compiler } else { COMPILER.with(Cell::get)? };
+	if let Some(hit) = RECENT.with(|cache| {
+		let mut cache = cache.borrow_mut();
+		let i = cache.iter().position(|(key, _)| key == source)?;
+		let entry = cache.remove(i)?;
+		let value = entry.1.clone();
+		cache.push_front(entry);
+		Some(value)
+	}) { return hit; }
+	// Drop the cache borrow before entering the compiler, which reads scene geometry.
+	let clip = compile(source).map(Rc::new);
+	RECENT.with(|cache| {
+		let mut cache = cache.borrow_mut();
+		cache.push_front((source.clone(), clip.clone()));
+		cache.truncate(12);
+	});
+	clip
+}
+
 pub fn compile_take_source(source: &Value) -> Option<Take> {
+	shared_take(source).map(|clip| (*clip).clone())
+}
+
+fn compile_raw(source: &Value) -> Option<Take> {
 	let rig = source.get("rig").and_then(Value::as_str)?;
 	let raw = source.get("spec").and_then(|s| s.get("raw")).filter(|r| !r.is_null())?;
 	let take = decode_raw_track(raw, rig)?;
