@@ -135,4 +135,27 @@ check("a receipt leaves out of delta only what equals what the call sent, and on
 	const refusal = { ok: false, code: "STALE_SCENE", host: { sceneId: "s" } };
 	assert.equal(receiptForModel(refusal, { ops }), refusal);
 });
+
+check("one cut keeps each frame's exact measurements once and the original review intact", () => {
+	const sampledChecks = Array.from({ length: 6 }, (_, i) => ({
+		frame: i * 17, shot: "cut", screenFraction: (i + 1) / 7, clipped: i === 3, occluded: i > 3, behindCamera: i === 5,
+	}));
+	const issueFrames = [{ frame: 51, codes: ["CLIPPED"] }];
+	const receipt = { ok: true, receiptId: "frame", delta: [], look: { status: "attached", checks: { framing: { sampledChecks, issueFrames } } } };
+	const before = JSON.stringify(receipt);
+	const view = () => receiptForModel(receipt, {}).look.checks.framing;
+	const lean = view();
+	assert.equal(JSON.stringify(receipt), before);
+	assert.equal(lean.issueFrames, issueFrames);
+	const { shot, screenFractionByFrame, clippedFrames, occludedFrames, behindCameraFrames } = lean.sampledChecks;
+	assert.deepEqual(sampledChecks.map(({ frame }) => ({ frame, shot, screenFraction: screenFractionByFrame[frame],
+		clipped: clippedFrames.includes(frame), occluded: occludedFrames.includes(frame), behindCamera: behindCameraFrames.includes(frame) })), sampledChecks);
+	assert.ok(JSON.stringify(lean.sampledChecks).length < JSON.stringify(sampledChecks).length / 2);
+	for (const change of [{ shot: "other" }, { frame: 0 }, { unknown: true }, { clipped: null }]) {
+		const last = sampledChecks[5];
+		sampledChecks[5] = { ...last, ...change };
+		assert.equal(view().sampledChecks, sampledChecks);
+		sampledChecks[5] = last;
+	}
+});
 console.log("verify-read-selection: all checks passed");

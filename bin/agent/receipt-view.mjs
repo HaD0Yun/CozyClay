@@ -50,6 +50,24 @@ function lean(row, asked, count) {
 	return { ...row, after };
 }
 
+// A direct frame_shot attaches a contact sheet for a single cut. Present
+// the measurements as columns once, without altering the receipt used by
+// review, history, scripts or the editor. Leave mixed cuts and new fields alone.
+const sampleKeys = new Set(["frame", "shot", "screenFraction", "clipped", "behindCamera", "occluded"]);
+function shotLook(look) {
+	const framing = look?.checks?.framing, rows = framing?.sampledChecks;
+	if (look?.status !== "attached" || !Array.isArray(rows) || rows.length < 2) return look;
+	const shot = rows[0]?.shot;
+	if (!shot || !rows.every((row, i) => row?.shot === shot && Object.keys(row).every(k => sampleKeys.has(k))
+		&& Number.isSafeInteger(row.frame) && (i === 0 || row.frame > rows[i - 1].frame) && Number.isFinite(row.screenFraction)
+		&& [row.clipped, row.behindCamera, row.occluded].every(flag => typeof flag === "boolean"))) return look;
+	const screenFractionByFrame = Object.fromEntries(rows.map(r => [r.frame, r.screenFraction]));
+	const frames = key => rows.filter(row => row[key]).map(row => row.frame);
+	const sampledChecks = { shot, screenFractionByFrame, clippedFrames: frames("clipped"), behindCameraFrames: frames("behindCamera"), occludedFrames: frames("occluded") };
+	if (JSON.stringify(sampledChecks).length >= JSON.stringify(rows).length) return look;
+	return { ...look, checks: { ...look.checks, framing: { ...framing, sampledChecks } } };
+}
+
 /** The model's view of one receipt (anything else passes as it is). args: what the call sent. */
 function oneReceipt(receipt, args) {
 	if (!isRecord(receipt) || receipt.ok !== true || typeof receipt.receiptId !== "string" || !Array.isArray(receipt.delta)) return receipt;
@@ -61,6 +79,7 @@ function oneReceipt(receipt, args) {
 	const { commandId: _c, host, undo, checks, ...rest } = receipt;
 	const { coverage: _coverage, ...measured } = isRecord(checks) ? checks : {};
 	// the host stays where the receipt opens another scene (run_action's description: "its host names that scene")
+	if (rest.look) rest.look = shotLook(rest.look);
 	const kept = { ...rest, ...(receipt.nextHost ? { host } : {}), ...(undo ? { undo: { canUndoDirect: undo.canUndoDirect } } : { undo }), ...(Object.keys(measured).length ? { checks: measured } : {}) };
 	const told = { ...kept, delta, asAsked: `${asAsked} landed fields equal to what this call sent are left out of delta` };
 	// the fields leave only where that is shorter than saying so
