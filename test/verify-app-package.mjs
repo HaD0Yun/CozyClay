@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { publishBundle } from "../tools/app/resources.mjs";
 import { writeNotices } from "../tools/app/notices.mjs";
 
@@ -74,6 +75,8 @@ for (const folder of process.argv.slice(2)) {
 	];
 	for (const path of required) assert.ok(statSync(join(root, path)).size > 0, path);
 	assert.equal(JSON.parse(text(join(studio, "package.json"))).name, "cozyclay");
+	const { ensureMcpRuntime } = await import(pathToFileURL(join(studio, "bin/mcp-runtime.mjs")).href);
+	assert.equal(await ensureMcpRuntime(), studio, "the packaged CLI can use the bundled agent tools offline");
 	assert.match(notice, /UNICODE LICENSE V3/i);
 	assert.match(notice, /https:\/\/crates.io\/crates\/icu_properties\//);
 	assert.equal(notice.includes("option-ext 0.2.0  MPL-2.0"), !windows);

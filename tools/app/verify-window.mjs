@@ -21,7 +21,8 @@ const cwd = await mkdtemp(join(tmpdir(), "cozyclay-window-"));
 const server = createServer();
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
-const env = { ...process.env, COZYCLAY_LIVE_PORT: String(server.address().port) };
+// Give the test its own Studio origin, settings and Windows web view profile.
+const env = { ...process.env, [win ? "LOCALAPPDATA" : "HOME"]: cwd, npm_config_offline: "true", COZYCLAY_LIVE_PORT: String(server.address().port) };
 await new Promise(resolve => server.close(resolve));
 
 const live = async (...args) => {
@@ -50,12 +51,23 @@ try {
 	}
 	const scene = await live("describe");
 	assert.ok(Array.isArray(scene.characters), "the editor can read the scene");
+	const name = "Window check cube";
+	const world = { x: 2, y: 0, z: 3 };
+	await live("arrange-objects", "--op", JSON.stringify({
+		op: "create", source: { kind: "cube" }, name, position: { world },
+	}));
+	const edited = await live("describe");
+	const added = edited.objects.find(o => o.name === name);
+	assert.ok(added?.id, "the running Studio accepted and published the new object");
 	const project = join(cwd, "desktop.cclayproject");
 	await live("save", "--out", project);
 	const saved = JSON.parse(await readFile(project, "utf8"));
 	assert.equal(saved.app, "cozyclay");
-	assert.ok(saved.scenes.scenes.some(s => s.id === saved.scenes.activeSceneId));
-	console.log("PASS the packaged app opened a live editor and saved its active scene");
+	const active = saved.scenes.scenes.find(s => s.id === saved.scenes.activeSceneId);
+	const cube = active.objects.find(o => o.id === added.id);
+	assert.equal(cube.name, name);
+	assert.deepEqual({ x: cube.x, y: cube.y ?? 0, z: cube.z }, world);
+	console.log("PASS the packaged app opened a live editor, added a cube and saved its placement");
 } finally {
 	if (child.exitCode === null && child.signalCode === null) child.kill();
 	await closed;
