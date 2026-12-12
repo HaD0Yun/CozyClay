@@ -15,9 +15,18 @@
   <a href="README.ru.md">Русский</a>
 </p>
 
+<h1 align="center">先在 3D 里排好镜头，再去生成</h1>
+
 <p align="center">
-  <b>先做场景，再做视频。</b><br>
-  <em>浏览器标签页里的开源预演工具:搭场景、调度角色、切镜头,再把镜头交给 AI 视频模型。</em>
+  免费、开源的预演工具。把场景告诉智能体，定好镜头和剪辑点，<br>
+  再导出一份 AI 视频模型会照着走的参考。
+</p>
+
+<p align="center">
+  <a href="#快速开始"><b>安装 CozyClay</b></a> ·
+  <a href="https://cozyclay.org">cozyclay.org</a> ·
+  <a href="https://discord.gg/HFmXEPnv95">Discord</a> ·
+  <a href="CHANGELOG.md">更新日志</a>
 </p>
 
 <p align="center">
@@ -25,37 +34,106 @@
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
-  <a href="https://discord.gg/Hp9V5wwgjF"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org/#try">在浏览器中试用</a> ·
-  <a href="#快速开始">快速开始</a> ·
-  <a href="INSTALL_FOR_AGENTS.md">AI 代理指南</a> ·
-  <a href="CHANGELOG.md">更新日志</a> ·
-  <a href="https://discord.gg/Hp9V5wwgjF">Discord</a>
+  <a href="https://cozyclay.org"><img src="docs/images/readme-hero.gif" alt="左：在 CozyClay 3.3 里排好的夜间追逐戏。右：据此生成的 Seedance 2.5 成片。" width="100%"></a>
+  <br>
+  <sub><b>左：</b>CozyClay 3.3 预演。<b>右：</b>据此生成的 Seedance 2.5 成片。</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%"><video src="https://github.com/user-attachments/assets/00f28c2f-e8e2-43eb-b253-b6c2436e1818" controls muted width="100%"></video></td>
-    <td width="50%"><video src="https://github.com/user-attachments/assets/4c9b1e29-4803-435c-8305-f2c899fb1c2c" controls muted width="100%"></video></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-stones.gif" alt="踩石过河：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-wheelbarrow.gif" alt="推车上坡：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-subway.gif" alt="地铁霹雳舞：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
   </tr>
   <tr>
-    <td align="center"><sub>上:在 CozyClay 中搭好的灰盒。下:据此生成的 AI 视频。</sub></td>
-    <td align="center"><sub>同样的思路,一个跑酷跳跃:预演锁定了节奏和镜头。</sub></td>
+    <td align="center"><sub>踩石过河</sub></td>
+    <td align="center"><sub>推车上坡</sub></td>
+    <td align="center"><sub>地铁霹雳舞</sub></td>
   </tr>
 </table>
 
-## 为什么需要它
+<p align="center"><sub>上：预演。下：成片。完整片段见 <a href="https://cozyclay.org">cozyclay.org</a>。</sub></p>
 
-AI 视频每出一条都要花钱,一次不中就得再付一次。单靠文字提示词,装不下整个场景:每个人站在哪、怎么动、摄影机在哪、何时切镜头。
+## 为什么：一句文字提示装不下整场戏
 
-CozyClay 让你先在 3D 里把这些决定做好,这时修改成本最低。随后视频模型拿到的是首帧、灰盒参考片段,以及描述真实构图的提示词。它会遵循预演,而不是自己猜。
+AI 视频每生成一条都要花钱，一次没中就得再付一次。
 
-```mermaid
-flowchart LR
-  S["Stage<br/>set + cast"] --> M["Motion<br/>written + built"] --> C["Camera<br/>shots + cuts"] --> E["Export<br/>frame · clip · prompt"] --> V["AI video model"]
+所以先在 3D 里把这些事定下来，在那里改起来很便宜。视频模型拿到的是作为参考视频的镜头，
+加上一段从场景里读出来的提示词。它会照着你的调度走，而不是去猜。
+
+| 提示词说不清的事 | 在哪里设定 |
+| --- | --- |
+| 每个人站在哪里 | **Stage** |
+| 他们怎么动 | **Move** |
+| 摄像机在哪里 | **Shoot** |
+| 什么时候切 | **Shoot** |
+
+## 工作方式：Stage、Move、Shoot、Export
+
+一场戏从头做到尾，顺序和摄制组一样：搭场景、走戏、架机位，
+最后交给视频模型。
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/images/readme/step-stage.gif" alt="Stage：智能体搭出的小镇广场" width="100%"><br>
+      <b>1. Stage</b><br>
+      搭场景、定演员。告诉智能体这里有什么，或者自己摆方块：建筑、道具、灯光和方块人演员。
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/images/readme/step-move.gif" alt="Move：快递员把包裹递给面包师" width="100%"><br>
+      <b>2. Move</b><br>
+      用一句话说清发生了什么。智能体把它变成动作，检查脚是否踩稳、手是否握住所拿的东西，再放到时间线上。道具会跟着演员一起动。
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/images/readme/step-shoot.gif" alt="Shoot：一条时间线上的三个镜头" width="100%"><br>
+      <b>3. Shoot</b><br>
+      决定观众看到什么。在时间线上加镜头，铺一条让摄像机沿着走的轨道，或者让它跟住某个演员，再透过镜头逐个构图。
+    </td>
+  </tr>
+</table>
+
+**4. Export.** 把镜头交给视频模型。**File › Export** 能导出三种文件。按住 Alt
+（Mac 上是 ⌥ Option）还能导出关键帧包、深度和法线静帧、分镜表以及 OTIO 剪辑列表。
+
+| Export | 得到什么 |
+| --- | --- |
+| **AI video reference** | 一段加了马赛克和模糊的参考视频，加上写明每个镜头动作的提示词，打包成一个 zip |
+| **Depth** | 整条时间线的深度视频，烟雾和玻璃也包括在内 |
+| **Video** | 整条时间线导出为 mp4 |
+
+## 3.3 新功能：镜头和剪辑归你，动作归真人
+
+视频模型会照搬参考里出现的一切，连方块人僵硬的姿势也不例外。AI video
+reference 导出会把人偶藏起来，只保留镜头、剪辑和调度，让模型用自己自然的动作来演这场戏。
+
+<p align="center">
+  <img src="docs/images/readme/ref-3way.gif" alt="同一镜头的预演、AI video reference 和 Seedance 2.5 成片" width="100%">
+  <br>
+  <sub><b>预演</b> 在 CozyClay 里完成 Stage、Move 和 Shoot · <b>AI video reference</b> 每四帧一帧轻度马赛克，中间是流动的模糊 · <b>Seedance 2.5 成片</b> 同样的镜头、同样的剪辑，人偶换成了真人</sub>
+</p>
+
+- **AI video reference（zip）。** 包含参考视频、写明每个镜头运镜和剪辑点的 `prompt.txt`，以及数据形式的场景。搭场景的那个智能体会写下每个镜头里发生什么、在什么时候发生。
+- **一切都能撤销。** 每一次编辑，包括智能体做的每个改动，都是一步撤销。
+
+3.3 的全部内容见[更新日志](CHANGELOG.md)。
+
+## 用 AI 导戏：你看着，智能体搭场景
+
+同一个场景可以从三个地方操控，视口里实时可见。支持 ChatGPT、Anthropic、
+OpenAI、Gemini、MiniMax、OpenRouter 和 CLIProxyAPI。
+
+| 方式 | 启动 | 适用于 |
+| --- | --- | --- |
+| **Agent panel** | 在 Studio 里按 `Cmd/Ctrl+B` | 在视口旁边聊天，看着每个改动落地。用 ChatGPT 登录或使用自己的密钥；身体动作也走同一个登录。 |
+| **MCP server** | `npx -y cozyclay mcp` | Claude Desktop、Claude Code、Cursor 或任何 MCP 客户端。智能体直接编辑你已打开的 Studio 里的场景。 |
+| **Terminal** | `cclay live status --wait` | 在 shell 里操控运行中 Studio 的编程智能体，输入输出都是 JSON。 |
+
+```json
+{ "mcpServers": { "cozyclay": { "command": "npx", "args": ["-y", "cozyclay", "mcp"] } } }
 ```
 
 ## 快速开始
@@ -64,45 +142,41 @@ flowchart LR
 npx cozyclay
 ```
 
-安装只需这一步。需要 Node.js 22.19 或更高版本,以及 Chromium 内核浏览器。不需要 GPU、Python,也不用下载模型。工作室会在 `http://127.0.0.1:5180/app/` 打开。
+安装就这一步。需要 Node.js 22.19 或更高版本，以及一个 Chromium 内核的浏览器。不需要
+GPU、Python，也不用下载模型。Studio 会在 `http://127.0.0.1:5180/app/` 打开。
 
-**更新。**
+**没用过终端？** 直接下载应用。首次启动会下载 CozyClay，可能需要几分钟。
 
-- `npx cozyclay` 每次运行都会获取最新版本。
-- 用 `npm install -g cozyclay` 安装后,有新版本时工作室顶栏会出现 **Update** 标签。**Update now** 负责安装,**Restart now** 在同一终端启动新版本。
-- 在 Windows 上,标签会显示可复制的命令。一键更新在此处被有意关闭。
-- 在终端中,`cclay update` 效果相同。
-- 单次启动要关闭检查,用 `--no-update-check` 或 `COZYCLAY_NO_UPDATE_CHECK=1`。永久关闭用 `cclay update --off`,重新开启用 `cclay update --on`。
+- [CozyClay for macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg)（Apple 芯片和 Intel，macOS 12 或更高版本）
+- [CozyClay for Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe)（如果 Windows 提示“Windows 已保护你的电脑”，点“更多信息”，再点“仍要运行”）
 
-> **让 AI 代理帮你安装?** 把本仓库链接给它即可。说明在
+> **想让 AI 智能体帮你装？** 把这个仓库链接给它。安装说明在
 > [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)。
 
-## 你能做什么
+<details>
+<summary><b>更新</b></summary>
 
-| | |
-| --- | --- |
-| **Stage** | 用基本体搭建场景,放置点光源、聚光灯和平行光。添加带骨骼的角色,画成方块人;不需要动四肢时,用胶囊体替身。像 3D 编辑器一样飞行查看。 |
-| **Move** | 在 Agent 面板中描述动作。第二个模型(动作编写者)编写动作规格,确定性引擎生成每一帧,并测量脚滑、接触、平衡以及穿入道具的身体。编写者在动作片段装入之前读取这些数值和结果的联系表。动作也可以移动道具。跑步和跳跃遵循捕捉到的真人动作,坐下、起身和跪下时两条腿分别运动,场景中还可以放一根能系住、搭挂、握住和松开的绳子。需要在 Agent 面板中登录一个模型。 |
-| **Shoot** | 把镜头放到时间线上,在 Top-View 中画轨道,通过镜头取景。可以手动转动轨道摄影机,并选择它跟随谁。每个镜头都清楚目标视频模型的限制。镜头摄影机可以垂直向下或向上看,每个摄影机关键帧都可以选择运动的缓动方式。 |
-| **Export** | 关键帧包(首帧和末帧、灰盒片段、摄影机、提示词)、AI 视频参考 zip(马赛克加模糊的参考视频和提示词)、mp4、深度和法线通道、联系表、OTIO 剪辑列表。 |
-| **Look** | 卡通外观(黑色线条加两级明暗的平面画法)在视口以及所有截图和导出中默认开启。在视口工具栏的 **Show** 中关闭。 |
-| **Undo anything** | 每一次编辑,包括代理做的每个改动,都是一个撤销步骤。 |
+- 有新版本发布时，终端会打印一行提示，Studio 顶栏会出现 **Update** 标签（源码克隆只有那行提示）。它们会给出适合你安装和启动 CozyClay 方式的那一步：
 
-## 用 AI 来导演
+  | 安装方式 | 操作 |
+  |---|---|
+  | `npx cozyclay` | 退出后运行 `npx cozyclay@latest` |
+  | `npm install -g cozyclay` | 点标签里的 **Update now**，或运行 `npm install -g cozyclay@latest` |
+  | 在项目里 `npm install cozyclay` | 在该项目里运行 `npm update cozyclay` |
+  | 安装程序或桌面应用 | 关闭 CozyClay 后重新打开 |
+  | 应用商店版本 | 在商店里更新 |
+  | 源码克隆 | `git pull` |
+  | 其他方式 | 按原来的安装方式，用 `cozyclay@latest` 重新启动 |
 
-同一个场景可以从三处实时驱动,你可以边看视口边操作。
+- 用 `npm install -g cozyclay` 安装后，**Update now** 会向 registry 查询最新版本并安装。**Restart now** 在同一个终端里启动新版本。如果 CozyClay 无法从 Studio 重启，标签会说明并给出要运行的命令。
+- 在 Windows 上，标签会显示一条可复制的命令。那里有意关闭了一键更新。
+- `cclay update` 会在终端里全局安装最新版本。
+- 只想在本次启动时关掉检查，用 `--no-update-check` 或 `COZYCLAY_NO_UPDATE_CHECK=1`。永久关闭用 `cclay update --off`，重新开启用 `cclay update --on`。
 
-| 方式 | 启动 | 适用 |
-| --- | --- | --- |
-| **Agent panel** | `Cmd/Ctrl+B` | 工作室内的聊天。用 ChatGPT 登录,或使用自己的密钥(Anthropic、OpenAI、Gemini、MiniMax、OpenRouter、CLIProxyAPI)。 |
-| **MCP server** | `npx -y cozyclay mcp` | Claude Desktop、Claude Code、Cursor 或任意 MCP 客户端。 |
-| **Terminal** | `cclay live status --wait` | 驱动运行中工作室的编码代理,输入输出均为 JSON。 |
+</details>
 
-```json
-{ "mcpServers": { "cozyclay": { "command": "npx", "args": ["-y", "cozyclay", "mcp"] } } }
-```
-
-## 从源码运行
+<details>
+<summary><b>从源码运行</b></summary>
 
 ```bash
 git clone https://github.com/HaD0Yun/CozyClay.git && cd CozyClay
@@ -111,31 +185,37 @@ npm run dev     # http://127.0.0.1:5180/app/
 npm test
 ```
 
-贡献规则见 [`AGENTS.md`](AGENTS.md)。请向 `main` 提交拉取请求。
+贡献规则在 [`AGENTS.md`](AGENTS.md)。请向 `main` 提交拉取请求。首次贡献者请在自己的拉取请求下留言，签署 [CLA](CLA.md)。
 
-## 文档
-
-| 阅读 | 内容 |
-| --- | --- |
-| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | 面向 AI 代理的安装、运行和连接说明 |
-| [`docs/motion3-agent-guide.md`](docs/motion3-agent-guide.md) | 旧动作引擎(MCP、`cclay live`)的动作规格、编译与 QA |
-| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`、模型提供方、会话 |
-| [`mcp/README.md`](mcp/README.md) | MCP 工具与实时协议 |
-| [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | 每个控件及其位置 |
-| [`docs/privacy.md`](docs/privacy.md) | 匿名遥测及关闭方法(`cclay telemetry off`) |
-| [`AGENTS.md`](AGENTS.md) | 贡献规则 |
+</details>
 
 ## 指南
 
 | 阅读 | 内容 |
 | --- | --- |
-| [Greybox to AI video](https://cozyclay.org/greybox-to-video/) | 为什么灰色白模是视频模型最可靠的输入,以及先预演再生成的流程 |
-| [Previs software compared](https://cozyclay.org/previs-software/) | 免费、开源、基于浏览器的预演工具对比 |
-| [Seedance 2.5 camera control](https://cozyclay.org/seedance-camera-control/) | 用参考片段让每次生成的镜头保持一致 |
-| [Camera control for AI video](https://cozyclay.org/ai-camera-control/) | 摄影机提示词为何会漂移,以及模型实际接受什么 |
+| [Greybox to AI video](https://cozyclay.org/greybox-to-video/) | 为什么灰模是视频模型最可靠的输入，以及先排后生成的流程 |
+| [Seedance 2.5 camera control](https://cozyclay.org/seedance-camera-control/) | 用参考片段让每条成片都得到同一个镜头 |
+| [Previs software compared](https://cozyclay.org/previs-software/) | 免费、开源和浏览器端预演工具横向对比 |
+| [Camera control for AI video](https://cozyclay.org/ai-camera-control/) | 镜头提示词为什么会跑偏，以及模型实际接受什么 |
 
-发现 bug 或想要新功能?[提交 issue](https://github.com/HaD0Yun/CozyClay/issues)。
+## 文档
+
+| 阅读 | 内容 |
+| --- | --- |
+| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | 写给 AI 智能体的安装、运行和连接说明 |
+| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`、模型提供方、会话 |
+| [`mcp/README.md`](mcp/README.md) | MCP 工具与实时协议 |
+| [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | 每个控件及其位置 |
+| [`docs/privacy.md`](docs/privacy.md) | 匿名遥测及关闭方法（`cclay telemetry off`） |
+
+## 智能体技能
+
+本仓库在 [`.agents/plugins/`](.agents/plugins/marketplace.json) 下附带一个与智能体无关的插件市场：包括浏览器预演（调度、摆姿势、镜头、剪辑）和从编程智能体操控 CozyClay MCP 的技能，还有一个运行 `npx -y cozyclay mcp` 的 `.mcp.json`。
+
+在支持 `.agents/plugins` 的智能体里，把本仓库添加为插件市场，然后从中安装 `cozyclay` 插件。对于读取 Claude Code 或 Codex 清单的宿主，同一个插件也放在 [`plugins/cozyclay`](plugins/cozyclay)（例如 `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`）。适用于任何智能体的详细安装和运行说明仍在 [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)。
 
 ## License
 
-AGPL-3.0-or-later。参见 [`LICENSE`](LICENSE)、[`LICENSING.md`](LICENSING.md) 和 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。作者 [Doyun](https://github.com/HaD0Yun),隶属 [NomaDamas](https://github.com/NomaDamas)。
+AGPL-3.0-or-later。参见 [`LICENSE`](LICENSE)、[`LICENSING.md`](LICENSING.md) 和
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。由 [NomaDamas](https://github.com/NomaDamas) 的
+[Doyun](https://github.com/HaD0Yun) 制作。

@@ -184,6 +184,10 @@ function boxBlur(data, w, h, radius, tmp) {
 // The blur is worked out on a 320-wide plate (the 32-cell grid is already
 // far below that, so nothing is lost) and stretched to the output bilinearly.
 const BLUR_PLATE_WIDTH = 320;
+// Balanced 4x4 ordered dither and edge taper to prevent 8-bit banding on smooth blurred gradients.
+const DITHER_4X4 = Object.freeze([5, 14, 3, 8, 0, 11, 6, 13, 10, 1, 12, 7, 15, 4, 9, 2]);
+const DITHER_GAIN = 0.94;
+const DITHER_EDGE = 11.5;
 
 /**
  * Heavy smooth blur: cell averages (area), bicubic up, gaussian blur at the
@@ -201,15 +205,19 @@ export function blurRgba(src, width, height, cols, sigmaAtBase, out = new Uint8C
 	for (let y = 0; y < height; y += 1) {
 		const fy = Math.min(ph - 1, Math.max(0, ((y + 0.5) * ph) / height - 0.5));
 		const y0 = Math.floor(fy), y1 = Math.min(ph - 1, y0 + 1), ty = fy - y0;
+		const ditherRow = (y & 3) << 2;
 		let i = y * width * 4;
 		for (let x = 0; x < width; x += 1, i += 4) {
 			const fx = Math.min(pw - 1, Math.max(0, ((x + 0.5) * pw) / width - 0.5));
 			const x0 = Math.floor(fx), x1 = Math.min(pw - 1, x0 + 1), tx = fx - x0;
 			const a = (y0 * pw + x0) * 3, b = (y0 * pw + x1) * 3, c = (y1 * pw + x0) * 3, d = (y1 * pw + x1) * 3;
+			const dither = ((DITHER_4X4[ditherRow | (x & 3)] + 0.5) / 16 - 0.5) * DITHER_GAIN;
 			for (let ch = 0; ch < 3; ch += 1) {
 				const top = plate[a + ch] + (plate[b + ch] - plate[a + ch]) * tx;
 				const bottom = plate[c + ch] + (plate[d + ch] - plate[c + ch]) * tx;
-				out[i + ch] = top + (bottom - top) * ty;
+				const val = top + (bottom - top) * ty;
+				const taper = Math.max(0, Math.min(1, val / DITHER_EDGE, (255 - val) / DITHER_EDGE));
+				out[i + ch] = val + dither * taper;
 			}
 			out[i + 3] = 255;
 		}
