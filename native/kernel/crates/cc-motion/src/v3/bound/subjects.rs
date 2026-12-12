@@ -16,7 +16,7 @@ use super::super::edit_vals::{entries, get, v3_of};
 use super::super::pipeline::{compile_spec, CompileOpts};
 use super::super::rigs::posted::skeleton_at;
 use super::super::scene::motion_scene;
-use super::super::shot_framing::{fit_held, gesture_aim, held_issues, placed_move, FitHeld, Held, HeldOpts};
+use super::super::shot_framing::{fit_held, gesture_room, held_issues, placed_move, FitHeld, Held, HeldOpts};
 use super::super::shot_shoulder::{fit_shoulder, Shoulder};
 use super::super::sightline::{Solid, Solids};
 use super::raw_out::{box_value, boxes_value, points_value, raw_compile_at};
@@ -429,24 +429,30 @@ pub fn held_issues_with_solids(subjects: &Value, cam: &Value, frames: &Value, op
 pub fn check_compiled(out: &SubjectsOut, cam: &Value, frames: &Value, opts: &Value, list: Solids) -> Value {
 	let frames = frames_of(frames);
 	let at = |k: &str| v3_of(get(cam, k)).unwrap_or([f64::NAN; 3]);
-	let mut held = Held { eye: at("eye"), look_at: at("lookAt") };
+	let original = Held { eye: at("eye"), look_at: at("lookAt") };
 	let tan_v = num(opts, "tanV");
-	let mut aim = None;
+	let aspect = num(opts, "aspect");
 	let gesture = opts.get("gestureRoom").and_then(Value::as_bool) == Some(true);
-	if gesture {
+	let (held, shift) = if gesture {
 		let points = frames.iter().filter_map(|&f| out.frames.get(f as usize)).flat_map(|s| s.p.iter().flatten().copied());
-		aim = gesture_aim(held, tan_v, points);
-		if let Some(y) = aim {
-			held.look_at[1] = y;
-		}
-	}
-	let issues = held_issues(out, held, &frames, tan_v, num(opts, "aspect"), list);
+		gesture_room(original, tan_v, aspect, points)
+	} else {
+		(original, None)
+	};
+	let issues = held_issues(out, held, &frames, tan_v, aspect, list);
 	let mut result = Value::obj(vec![("hidden", ints(&issues.hidden)), ("outOfFrame", ints(&issues.out_of_frame))]);
 	if gesture && issues.bottom_only {
 		result.set("bottomOnly", Value::Bool(true));
 	}
-	if let Some(y) = aim {
-		result.set("aimY", Value::Num(y));
+	if let Some(m) = shift {
+		result.set("shiftM", Value::Num(m));
+	}
+	if gesture && held != original {
+		result.set("eye", v3v(held.eye));
+		result.set("lookAt", v3v(held.look_at));
+		if held.look_at[1] != original.look_at[1] {
+			result.set("aimY", Value::Num(held.look_at[1]));
+		}
 	}
 	result
 }

@@ -35,19 +35,24 @@ export function compiledSubjects(ids, raw, ports, requireAll, sampleFrames) {
 const DEFAULT_FOCAL_MM = 35;
 const lensOf = (raw, focalMm) => ({ tanV: Math.tan(focalMmToFov(focalMm ?? raw.camera?.focalMm ?? DEFAULT_FOCAL_MM, raw.filmback.sensorId, raw.filmback.aspectRatio) / 2), aspect: raw.filmback.aspectRatio });
 
-// A medium intent starts with the ordinary composition at the key. The same
-// sampled pass that checks the rest of the shot can raise its aim before the
-// key is committed. No second pose read or edit, including for candidates.
+const point = ([x, y, z]) => ({ x, y, z });
+const cameraOf = (fit, focalMm) => ({ position: point(fit.eye), lookAt: point(fit.lookAt), focalMm });
+
+// Start from the composition at the key. Use one set of sampled poses for
+// the adjustment and its checks, including for dry-run candidates.
 function gestureRoom(args, raw, ports) {
 	return (camera, shot) => {
 		const subjects = shotSubjects(args.subjectIds, raw, ports);
 		if (!subjects) return;
 		const frames = sampleContactSheetFrames(shotRange(shot), raw.frameCount, SAMPLES);
 		const opts = { ...lensOf(raw, camera.focalMm), gestureRoom: subjects.every(s => s.take) };
-		const point = ({ x, y, z }) => [x, y, z];
-		const cam = { eye: point(camera.position), lookAt: point(camera.lookAt) };
+		const xyz = ({ x, y, z }) => [x, y, z];
+		const cam = { eye: xyz(camera.position), lookAt: xyz(camera.lookAt) };
 		const checked = heldCamera(subjects, ports.state().objects, raw.frameCount, frames, opts, cam);
-		if (checked) return { frames, span: checked.span, ...checked.result };
+		if (!checked) return;
+		const { span, result } = checked;
+		const { eye, lookAt, ...checks } = result;
+		return { frames, span, ...checks, ...(eye && lookAt && { camera: cameraOf(result, camera.focalMm) }) };
 	};
 }
 
@@ -69,8 +74,11 @@ function shoulderView(args, raw, shots, range) {
 export function resolveOverShot(args, { raw, shots, ports }) {
 	const foreground = args.framing?.overShoulderOf;
 	if (!foreground && args.over !== "shot") {
-		const medium = args.over === undefined && args.keyAtFrame === undefined && args.framing?.intent?.size === "medium shot";
-		return medium ? { args, fitHeldAim: gestureRoom(args, raw, ports) } : { args };
+		const medium = args.over === undefined && args.framing?.intent?.size === "medium shot";
+		// A key inside a new cut chooses the reference pose for its one camera.
+		// Keys on an existing cut are individually authored, even the first one.
+		const editKey = medium && args.keyAtFrame !== undefined && framingWindow(args, raw, shots).shot;
+		return medium && !editKey ? { args, fitHeldAim: gestureRoom(args, raw, ports) } : { args };
 	}
 	const intent = args.framing?.intent;
 	if (!intent && !foreground) fail("INVALID_ARGUMENT", 'over: "shot" fits a camera to the framing intent; framing.exact already names one.');
@@ -89,9 +97,9 @@ export function resolveOverShot(args, { raw, shots, ports }) {
 	if (!answer) fail("TARGET_NOT_READY", 'over: "shot" reads every named subject\'s installed take; run motion.compile with install: true for each first, or frame one pose without over.');
 	const { result: fit, span } = answer;
 	if (!fit) fail("TARGET_NOT_READY", "The subject's take has no compiled frame in this shot.");
-	const point = ([x, y, z]) => ({ x, y, z }), lens = baseLens * fit.lensFactor;
+	const lens = baseLens * fit.lensFactor;
 	const focalMm = foreground ? lens : Math.round(lens);
-	return { args: { ...args, over: "shot", framing: { exact: { position: point(fit.eye), lookAt: point(fit.lookAt), focalMm } } },
+	return { args: { ...args, over: "shot", framing: { exact: cameraOf(fit, focalMm) } },
 		held: { span, frames, hidden: fit.hidden, outOfFrame: fit.outOfFrame, ...(intent && { askedDeg: options.asked }), chosenDeg: fit.chosen } };
 }
 
@@ -100,7 +108,7 @@ export function heldReport(plan, shot, { raw, ports, over }) {
 	// Preset-only owners may return subject ids without a resolved camera.
 	if (!plan.details.framing || (!over && (shot.cameraKeys?.length ?? 0) > 1)) return {};
 	const fit = plan.details.heldFit;
-	if (fit && !fit.hidden.length && !fit.outOfFrame.length && fit.aimY === undefined) return {};
+	if (fit && !fit.hidden.length && !fit.outOfFrame.length && fit.aimY === undefined && fit.shiftM === undefined) return {};
 	over ??= fit;
 	const frames = over?.frames ?? sampleContactSheetFrames(shotRange(shot), raw.frameCount, SAMPLES);
 	const subjects = over ? null : shotSubjects(plan.details.subjectIds, raw, ports);
@@ -119,6 +127,7 @@ export function heldReport(plan, shot, { raw, ports, over }) {
 	if (over?.askedDeg !== undefined) held.askedDeg = over.askedDeg;
 	if (over?.chosenDeg !== undefined) held.chosenDeg = over.chosenDeg;
 	if (fit?.aimY !== undefined) held.aimY = fit.aimY;
+	if (fit?.shiftM !== undefined) held.shiftM = fit.shiftM;
 	if (!missing) return { held };
 	const message = fit?.bottomOnly && !hidden.length && !travels
 		? `Only the bottom edge crops joints in ${outOfFrame.length} of ${frames.length} sampled frames (checks.held). Check the intended medium crop.`

@@ -232,6 +232,31 @@ test('an ordinary medium intent fits a later high gesture before committing, wit
   assert.deepEqual(moving.draft.camera, start);
 });
 
+test('a new cut can fit side motion around a chosen pose without moving an authored key', () => {
+  const f = heldFixture(), take = f.ports.storeDomain().motionFor('first');
+  take.spec.keys.push({ f: 7, set: { root: [1.15, take.spec.keys[0].set.root[1], 0] } });
+  const args = { range: { startFrame: 0, endFrameExclusive: 8 }, keyAtFrame: 2, subjectIds: ['first'],
+    framing: { intent: { size: 'medium shot', level: 'eye', view: 'front', side: 'left' } } };
+  const state = { ...f.raw, frame: 0, shotDocument: { shots: [] } };
+  const { fitHeldAim } = resolveOverShot(args, { raw: f.raw, shots: [], ports: f.ports });
+  const frame = fit => frameDraft({ name: 'frame_shot', args }, state, { bounds: heldBounds(f), fitHeldAim: fit });
+  const initial = frame().draft.camera, plan = frame(fitHeldAim), camera = plan.draft.camera;
+  const [shot] = plan.draft.shotDocument.shots;
+  assert.deepEqual(shot.cameraKeys.map(key => key.frame), [2]);
+  const { held } = heldReport(plan, shot, { raw: f.raw, ports: {} });
+  assert.ok(held.shiftM > 0 && Math.abs(camera.position.x - initial.position.x - held.shiftM) < 1e-8);
+  assert.ok(Math.abs(camera.lookAt.x - initial.lookAt.x - held.shiftM) < 1e-8);
+  assert.equal(camera.focalMm, initial.focalMm);
+  validateReceipt({ ...receiptFixture(), checks: { ...plan.checks, held } });
+  const out = compiledSubjects(args.subjectIds, f.raw, f.ports, true).out;
+  const view = { eye: Object.values(camera.position), lookAt: Object.values(camera.lookAt) };
+  const lens = { tanV: Math.tan(focalMmToFov(camera.focalMm, filmback.sensorId, filmback.aspectRatio) / 2), aspect: filmback.aspectRatio };
+  assert.deepEqual(heldIssues(out, view, held.frames, lens), { hidden: held.hidden, outOfFrame: held.outOfFrame });
+  assert.equal(resolveOverShot(args, { raw: f.raw, shots: [shot], ports: f.ports }).fitHeldAim, undefined);
+  frameDraft({ name: 'frame_shot', args }, { ...state, shotDocument: { shots: [shot] } },
+    { bounds: heldBounds(f), fitHeldAim: () => assert.fail('must leave an explicit key edit alone') });
+});
+
 test('only a confirmed bottom crop qualifies for a medium-shot hint', () => {
   const { raw, ports, shot, framing } = heldFixture();
   const actor = raw.characters[0], subject = { character: characterPlacement(actor, bodyScale(actor)), take: ports.storeDomain().motionFor(actor.id) };

@@ -366,9 +366,9 @@ export function frameDraft(command, state, ports) {
   const place = view => kept(factCall('measure.frameCamera', { fov, focalMm, keyYaw: existingKey?.framing.yaw ?? null, ...view }));
   let placed = place(intent ? { bounds, multi: subjects.length > 1, aspect: state.filmback.aspectRatio, rot: subject.rot,
     intent: { fraction: FRAMING_FRACTIONS[intent.size], level: FRAMING_LEVELS[intent.level], angle: FRAMING_ANGLES[intent.view], side: intent.side } } : { exact });
-  // A held gesture can change the aim only. Project and store that same view.
-  const fit = hold && intent ? ports.fitHeldAim?.(placed.camera, shot) : undefined;
-  if (fit?.aimY !== undefined) placed = place({ exact: { ...placed.camera, lookAt: { ...placed.camera.lookAt, y: fit.aimY } } });
+  // A newly authored cut has a single camera even if its key is inside the cut.
+  const fit = (hold || created) && intent ? ports.fitHeldAim?.(placed.camera, shot) : undefined;
+  if (fit?.camera) placed = place({ exact: fit.camera });
   const { camera, vertical } = placed, framing = captureFraming(placed.framing);
   const keyId = (hold ? existingKey?.id : shot.cameraKeys.find(k => k.frame === frame)?.id) ?? createStableItemId('camera-key'), keys = hold ? [{ id: keyId, frame, framing }] : [...shot.cameraKeys.filter(k => k.frame !== frame), { id: keyId, frame, framing }].sort((a, b) => a.frame - b.frame);
   const subjectIds = subjects.map(entry => entry.id), nextShot = { ...shot, subjectIds, cameraKeys: keys, camera: { ...shot.camera, mode: 'keys' } };

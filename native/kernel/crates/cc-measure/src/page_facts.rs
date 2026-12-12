@@ -899,16 +899,21 @@ pub fn shot_geometry(p: &Value) -> Result<Value, String> {
 		let rest: Vec<Spot> = visible.iter().filter(|v| !primary.iter().any(|s| s.id == v.id)).cloned().collect();
 		let pair = axis_order(primary.clone(), rest, named, aim.position);
 		let mut fields = vec![("shotId", shot_id), ("subjectIds", Value::Arr(primary.iter().map(|s| Value::str(s.id.clone())).collect()))];
+		if let Some(frame) = shot.get("frame") {
+			fields.push(("frame", frame.clone()));
+		}
 		if primary.len() != pair.len() {
 			fields.push(("axisSubjectIds", Value::Arr(pair.iter().map(|s| Value::str(s.id.clone())).collect())));
 		}
 		fields.push(("camera", Value::obj(vec![("position", point_value(aim.position)), ("lookAt", point_value(aim.look_at))])));
 		let side = if pair.len() == 2 { side_of_axis([pair[0].x, 0.0, pair[0].z], [pair[1].x, 0.0, pair[1].z], aim.position) } else { None };
 		fields.push(("cameraSide", side.map_or(Value::Null, Value::str)));
+		let moving = shot.get("props").map(|v| props_of(Some(v)));
+		let blockers = moving.as_deref().unwrap_or(&props);
 		let mut occluders = Vec::new();
 		for row in &rows {
 			let s = subject_of(row);
-			let occ = occlusion_of(&s, aim.position, &props)?;
+			let occ = occlusion_of(&s, aim.position, blockers)?;
 			if occ.hidden {
 				occluders.extend(occ.by.iter().map(|(id, _)| Value::obj(vec![("subjectId", Value::str(s.id.clone())), ("byObjectId", Value::str(id.clone()))])));
 			}

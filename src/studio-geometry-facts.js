@@ -115,12 +115,17 @@ export function shotGeometryFacts(state, { shotIds, first = [], ports } = {}) {
   const named = all.filter(s => first.includes(s.id)).sort((p, q) => first.indexOf(p.id) - first.indexOf(q.id));
   const wanted = (shotIds ? shotIds.map(id => all.find(s => s.id === id)) : [...named, ...all.filter(s => !named.includes(s))]).filter(Boolean).slice(0, GEOMETRY_FACTS_LIMITS.shots);
   const liveId = state.camera ? shotAtFrame(all, state.frame)?.id : undefined;
+  // A cut away from the playhead uses its first camera key. Measure the
+  // bodies and moving props at that key as well, keeping static props shared.
+  const movingProps = state.objects.some(o => o.path || o.attach);
   const shots = wanted.map(shot => {
     const live = state.camera && liveId === shot.id ? { position: state.camera.position, lookAt: state.camera.lookAt } : null, framing = shot.cameraKeys?.[0]?.framing ?? null;
-    const subjects = live || framing ? primarySubjects(shot.subjectIds ?? [], null, state) : [];
-    return { id: shot.id, live, framing: framing && { pos: framing.pos, yaw: framing.yaw, pitch: framing.pitch }, fovDeg: framing?.fovDeg ?? null,
+    const frame = live ? state.frame : shot.cameraKeys?.[0]?.frame ?? shot.startFrame;
+    const at = frame === state.frame ? state : { ...state, frame, view: { ...state.view, frame } };
+    const subjects = live || framing ? primarySubjects(shot.subjectIds ?? [], null, at) : [];
+    return { id: shot.id, frame, ...(movingProps && { props: sightProps(at, ports) }), live, framing: framing && { pos: framing.pos, yaw: framing.yaw, pitch: framing.pitch }, fovDeg: framing?.fovDeg ?? null,
       vfov: live && state.camera.focalMm ? focalMmToFov(state.camera.focalMm, sensorId, aspectRatio) : null, named: (shot.subjectIds ?? []).length > 0,
-      subjects: subjects.map(s => ({ ...sightSubject(s, state, ports), x: s.x, y: s.y, z: s.z })) };
+      subjects: subjects.map(s => ({ ...sightSubject(s, at, ports), x: s.x, y: s.y, z: s.z })) };
   });
-  return factCall('measure.shotGeometry', { cast: cast.map(c => ({ id: c.id, x: c.x, y: c.y, z: c.z, rot: c.rot })), visible: cast.map(spot), props: sightProps(state, ports), aspect: aspectRatio, shots });
+  return factCall('measure.shotGeometry', { cast: cast.map(c => ({ id: c.id, x: c.x, y: c.y, z: c.z, rot: c.rot })), visible: cast.map(spot), props: movingProps ? [] : sightProps(state, ports), aspect: aspectRatio, shots });
 }

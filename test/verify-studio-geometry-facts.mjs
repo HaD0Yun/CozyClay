@@ -55,6 +55,30 @@ test('geometry facts: master and both over-the-shoulders sit on one side of the 
   assert.equal(shotGeometryFacts(live.state, { ports: live.ports }).shots[0].cameraSide, 'on-axis');
 });
 
+test('a cut reads the people and the things they carry at its camera frame', () => {
+  const { state, ports, shots } = fixture();
+  state.frame = 7;
+  state.filmback = { sensorId: 'fullFrame', aspectRatio: 16 / 9 };
+  const master = shots[0].cameraKeys[0].framing;
+  state.camera = { position: master.pos, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 };
+  shots[1].cameraKeys = [{ frame: 32, framing: master }];
+  state.objects = [{ ...createSceneObject('cube'), id: 'prop', attach: { characterId: 'ben' } }];
+  const bounds = ({ entity, frame }) => {
+    if (entity.id !== 'prop') return ports.bounds({ entity: frame === 32 && entity.id === 'ann' ? { ...entity, x: 0 } : entity });
+    const x = frame === 32 ? 0 : 12;
+    return { min: { x: x - 0.6, y: 0, z: 2 }, max: { x: x + 0.6, y: 2, z: 3 } };
+  };
+  const facts = shotGeometryFacts(state, { ports: { bounds } });
+  validateStudioSchema(StudioSchemas.GeometryFacts, facts);
+  assert.deepEqual(facts.shots.map(shot => shot.frame), [7, 32, 48]);
+  const [now, later] = facts.shots;
+  assert.ok(now.screen[0].x < 0);
+  assert.equal(later.screen[0].x, 0);
+  assert.deepEqual(now.occluders, []);
+  assert.deepEqual(later.occluders, [{ subjectId: 'ann', byObjectId: 'prop' }]);
+  assert.equal(state.frame, 7);
+});
+
 test('geometry facts: an over-the-shoulder across the line breaks the 180-degree rule', () => {
   const { state, ports } = fixture({ otsB: { x: 2, y: 1.6, z: -0.6 } }), facts = shotGeometryFacts(state, { ports });
   assert.deepEqual(facts.shots.map(s => s.cameraSide), ['right', 'right', 'left']);

@@ -131,8 +131,7 @@ pub fn gesture_aim(cam: Held, tan_v: f64, points: impl Iterator<Item = V>) -> Op
 	(aim.is_finite() && aim > cam.look_at[1]).then_some(aim)
 }
 
-/// `heldIssues(out, { eye, lookAt }, frames, { tanV, aspect, solids })`: what a camera that holds still misses.
-pub fn held_issues<O: CompiledOut + ?Sized>(out: &O, cam: Held, frames: &[i64], tan_v: f64, aspect: f64, solids: Solids) -> Issues {
+fn axes(cam: Held) -> (V, V, V) {
 	let (eye, look_at) = (cam.eye, cam.look_at);
 	let f = [look_at[0] - eye[0], look_at[1] - eye[1], look_at[2] - eye[2]];
 	let l = crate::math::hypot3(f[0], f[1], f[2]);
@@ -142,6 +141,50 @@ pub fn held_issues<O: CompiledOut + ?Sized>(out: &O, cam: Held, frames: &[i64], 
 	let flat = if fl == 0.0 || fl.is_nan() { 1.0 } else { fl };
 	let right = [-ahead[2] / flat, 0.0, ahead[0] / flat];
 	let up = [right[1] * ahead[2] - right[2] * ahead[1], right[2] * ahead[0] - right[0] * ahead[2], right[0] * ahead[1] - right[1] * ahead[0]];
+	(ahead, right, up)
+}
+
+/// Extend a medium shot to small sideways movements without changing
+/// magnification, height or viewing direction. Each joint admits an interval
+/// of camera translations along the screen's right axis. Use the nearest
+/// point to zero in their intersection. Leave longer moves to a travel shot.
+pub fn gesture_room(mut cam: Held, tan_v: f64, aspect: f64, points: impl Iterator<Item = V> + Clone) -> (Held, Option<f64>) {
+	if let Some(y) = gesture_aim(cam, tan_v, points.clone()) {
+		cam.look_at[1] = y;
+	}
+	let (ahead, right, _) = axes(cam);
+	if right == [0.0; 3] || !(aspect > 0.0 && tan_v > 0.0 && tan_v <= 1.0) {
+		return (cam, None);
+	}
+	let mut lower = f64::NEG_INFINITY;
+	let mut upper = f64::INFINITY;
+	for p in points {
+		let rel = [p[0] - cam.eye[0], p[1] - cam.eye[1], p[2] - cam.eye[2]];
+		let half = dot_of(rel, ahead) * tan_v * aspect;
+		if !(half.is_finite() && half > 0.0) {
+			return (cam, None);
+		}
+		let x = dot_of(rel, right);
+		// Keep 5% clear at either edge. Never shift more than a fifth
+		// of the image width at the nearest joint.
+		lower = lower.max(x - 0.9 * half).max(-0.4 * half);
+		upper = upper.min(x + 0.9 * half).min(0.4 * half);
+	}
+	if lower > upper || (lower <= 0.0 && upper >= 0.0) {
+		return (cam, None);
+	}
+	let shift = if lower > 0.0 { lower } else { upper };
+	for k in [0, 2] {
+		cam.eye[k] += shift * right[k];
+		cam.look_at[k] += shift * right[k];
+	}
+	(cam, Some(shift))
+}
+
+/// `heldIssues(out, { eye, lookAt }, frames, { tanV, aspect, solids })`: what a camera that holds still misses.
+pub fn held_issues<O: CompiledOut + ?Sized>(out: &O, cam: Held, frames: &[i64], tan_v: f64, aspect: f64, solids: Solids) -> Issues {
+	let eye = cam.eye;
+	let (ahead, right, up) = axes(cam);
 	// Classify the crop in the same pass. A medium shot may deliberately
 	// crop legs, but a second joint above or beside the picture still matters.
 	let mut out_of_frame = Vec::new();
@@ -263,5 +306,24 @@ mod tests {
 		let m = placed_move(&placement, &turned, 1.0, 2.0).unwrap();
 		let p = m([2.0, 1.0, 0.0]);
 		assert!((p[0] - 0.0).abs() < 1e-12 && p[1] == 2.0 && (p[2] + 2.0).abs() < 1e-12);
+	}
+
+	#[test]
+	fn lateral_room_uses_the_smallest_translation_that_fits_every_pose() {
+		let cam = Held { eye: [0.0, 1.0, 4.0], look_at: [0.0, 1.0, 0.0] };
+		let fit = |points: &[V]| gesture_room(cam, 0.25, 2.0, points.iter().copied());
+		let still = [0.0, 1.0, 0.0];
+		assert_eq!(fit(&[still]), (cam, None));
+		assert_eq!(fit(&[]), (cam, None));
+		for sign in [-1.0, 1.0] {
+			let edge = [sign * 2.1, 1.0, 0.0];
+			let (new, shift) = fit(&[still, edge]);
+			assert!((shift.unwrap() - sign * 0.3).abs() < 1e-9);
+			assert_eq!(new.eye, [shift.unwrap(), 1.0, 4.0]);
+			assert_eq!(new.look_at, [shift.unwrap(), 1.0, 0.0]);
+			assert_eq!(fit(&[edge, [-sign * 1.6, 1.0, 0.0]]), (cam, None));
+			assert_eq!(fit(&[edge, [0.0, 1.0, 4.0]]), (cam, None));
+			assert_eq!(fit(&[[sign * 3.0, 1.0, 0.0]]), (cam, None));
+		}
 	}
 }
