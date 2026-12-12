@@ -82,7 +82,7 @@ function fixture() {
 				if (index === 1) { statuses.push(next); events.emit("status", next); }
 			}];
 		},
-		shots, tlFrame: 0, tlFrameCount: 360, tlFps: 24, TIMELINE_FPS: 24, toonLook: true,
+		shots, tlFrame: 0, playbackFrame: () => deps.tlFrame, tlFrameCount: 360, tlFps: 24, TIMELINE_FPS: 24, toonLook: true,
 		// the video's frames are drawn by the kernel (src/kernel/bind/export.js) from the page's document: this seam
 		// records the document each frame is drawn from (the shots as the page holds them when it is read), and fails
 		// where an injected render error says so
