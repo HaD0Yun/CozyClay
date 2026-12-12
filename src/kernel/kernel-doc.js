@@ -11,7 +11,7 @@ export function activeScene(doc) {
 }
 
 /** The timeline length a scene holds: its shot document's, else the Studio's default 360 (CONTRACT.md 4.4). */
-export const frameCountOf = scene => scene?.shotDocument?.frameCount ?? 360;
+const frameCountOf = scene => scene?.shotDocument?.frameCount ?? 360;
 
 const COLLECTIONS = Object.freeze({
 	objects: scene => scene?.objects ?? [],

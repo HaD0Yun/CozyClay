@@ -12,7 +12,7 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** Where the kernel binary is: COZYCLAY_KERNEL_BIN, else the release build in this tree, else null. */
 export function kernelBinary(env = process.env) {
 	if (env.COZYCLAY_KERNEL_BIN) return existsSync(env.COZYCLAY_KERNEL_BIN) ? env.COZYCLAY_KERNEL_BIN : null;
-	const built = join(REPO, "native/kernel/target/release", process.platform === "win32" ? "cozykernel.exe" : "cozykernel");
+	const built = join(env.CARGO_TARGET_DIR || join(REPO, "native/kernel/target"), "release", process.platform === "win32" ? "cozykernel.exe" : "cozykernel");
 	return existsSync(built) ? built : null;
 }
 

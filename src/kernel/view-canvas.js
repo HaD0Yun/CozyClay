@@ -32,7 +32,7 @@ export function kernelCanvas({ kernel, view, host }) {
 		stage = "2d";
 		return stage;
 	};
-	let painting = null, wanted = false, last = null, failed = null, paints = 0;
+	let painting = null, wanted = false, removed = false, last = null, failed = null, paints = 0;
 	function fit() {
 		const b = canvas.getBoundingClientRect(), dpr = globalThis.devicePixelRatio || 1;
 		const w = Math.max(1, Math.round(b.width * dpr)), h = Math.max(1, Math.round(b.height * dpr));
@@ -68,8 +68,8 @@ export function kernelCanvas({ kernel, view, host }) {
 	 * this first. A 2D canvas keeps its pixels: nothing to do.
 	 */
 	function presentNow() {
-		if (stage !== "webgpu") return false;
 		try {
+			if (surface() !== "webgpu") return false;
 			const [dx, dy] = corner();
 			last = kernel.present(view, dx, dy, canvas);
 			failed = null; paints += 1;
@@ -80,11 +80,23 @@ export function kernelCanvas({ kernel, view, host }) {
 		}
 	}
 	function request() {
+		if (removed) return Promise.resolve();
 		wanted = true;
 		if (painting) return painting;
 		painting = (async () => {
-			while (wanted) { wanted = false; await paintNow(); }
-			painting = null;
+			try {
+				while (wanted && !removed) {
+					wanted = false;
+					const result = await paintNow();
+					// present() submits work synchronously. While the GPU is drawing, later
+					// requests replace the waiting frame, preserving the final pointer release.
+					if (stage === "webgpu" && !result.failed) await kernel.frameDone();
+				}
+			} catch (error) {
+				failed = String(error?.message ?? error);
+			} finally {
+				painting = null;
+			}
 		})();
 		return painting;
 	}
@@ -95,6 +107,6 @@ export function kernelCanvas({ kernel, view, host }) {
 		info: () => ({ last, failed, paints }),
 		/** How the canvas shows the picture: "webgpu" (drawn into it), "2d" (read back and put), null before a paint. */
 		stage: () => stage,
-		remove() { if (stage === "webgpu") kernel.detach?.(view); canvas.remove(); },
+		remove() { removed = true; if (stage === "webgpu") kernel.detach?.(view); canvas.remove(); },
 	};
 }

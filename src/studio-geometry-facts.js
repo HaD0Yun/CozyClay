@@ -25,7 +25,7 @@ export const segmentIntersectsAabb = (p0, p1, box) => factCall('measure.segmentA
 export const sideOfAxis = (a, b, p) => factCall('measure.sideOfAxis', { a: spot(a), b: spot(b), p: spot(p) });
 
 /** All named visible subjects, or the visible cast for an unnamed geometry observation. */
-export function primarySubjects(ids, cameraPosition, state) {
+function primarySubjects(ids, cameraPosition, state) {
   const subjects = ids.length ? shotSubjects({ subjectIds: ids }, state.characters, null, state.objects) : visibleCharacters(state);
   return subjects.slice(0, GEOMETRY_FACTS_LIMITS.subjects).sort((p, q) => p.id < q.id ? -1 : p.id > q.id ? 1 : 0);
 }
@@ -63,7 +63,7 @@ export function sightSubject(subject, state, ports, bounds = entityWorldBounds(s
  * (studio-relations.js) both give: several points of the posed body, each counted for the prop nearest the camera on its
  * sight line, a prop's drawn solid where it has one, else its box. The subject itself, props attached to it, hidden
  * props and a box the camera stands inside (a room set) never count. */
-export function occlusionOf(subject, cameraPosition, state, ports, subjectBounds = entityWorldBounds(subject, state, ports)) {
+function occlusionOf(subject, cameraPosition, state, ports, subjectBounds = entityWorldBounds(subject, state, ports)) {
   if (!subjectBounds) return { share: 0, hidden: false, by: [] };
   return factCall('measure.occlusion', { subject: sightSubject(subject, state, ports, subjectBounds), eye: place(cameraPosition), props: sightProps(state, ports) });
 }
@@ -99,7 +99,7 @@ export function occludersOf(subject, cameraPosition, state, ports, subjectBounds
 
 /** A shot's camera as position + aim: the live camera for the shot under the
  * playhead, else the shot's first camera key; null when it has neither. */
-export function shotCamera(shot, state) {
+function shotCamera(shot, state) {
   if (state.camera && shotAtFrame(state.shotDocument.shots, state.frame)?.id === shot.id) return { position: state.camera.position, lookAt: state.camera.lookAt };
   const framing = shot.cameraKeys?.[0]?.framing;
   return framing ? factCall('measure.shotCamera', { framing: { pos: framing.pos, yaw: framing.yaw, pitch: framing.pitch } }) : null;

@@ -15,7 +15,7 @@
 import { loadExport, pageDocument } from "./bind/export.js";
 
 /** The word a closeup pane's record carries (r_close.rs `SIGN`). */
-export const SIGN = "kernel-closeup-cc-gpu";
+const SIGN = "kernel-closeup-cc-gpu";
 
 const counts = { draws: 0, boxes: 0, redrawn: 0, last: null };
 globalThis.__cozyclayKernelClose = {

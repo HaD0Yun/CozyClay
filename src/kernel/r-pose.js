@@ -9,7 +9,7 @@
 import { framingCamera, rowsToPng, withCapture } from "./capture-kernel.js";
 
 /** The word Pose mode's image record carries when the kernel drew it. */
-export const SIGN = "kernel-pose-image-cc-gpu";
+const SIGN = "kernel-pose-image-cc-gpu";
 
 const counts = { draws: 0, failed: 0, ms: [], last: null };
 globalThis.__cozyclayKernelPoseImage = {

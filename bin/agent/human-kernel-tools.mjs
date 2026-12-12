@@ -85,7 +85,7 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 				if (error.code === "KERNEL_GONE" || error.code === "CAPABILITY_MISSING") throw error;
 				return answer(`error: ${refusal(error)}. Nothing ran.`, null, { ok: false, rolledBack: false, stage: "kernel", kernel: { revision: before } });
 			};
-			let observation, sculpted = false;
+			let observation, sculpted;
 			try {
 				const { recipes: needs } = await call("prepare", { script: code, make: true });
 				sculpted = needs.some(isSculptNeed);
@@ -101,7 +101,7 @@ export function createHumanKernelTools({ kernel, session, words = () => null, fi
 			// The script has run by now, so what stops the motions is told after the eval's own answer, never in its place:
 			// the asks answered before it keep their answers and the others still wait (the kernel holds them as asked, and
 			// the next eval makes them). A stop on request and a kernel that is gone end the call as they end a box eval.
-			let motions = [], stopped = null;
+			let motions, stopped = null;
 			try { motions = await fulfilAsks({ kernel, session, words: words(), figure, env, writer, signal, deps, onRun: run => onRun?.(run), onAnswer: ({ answer: a }) => { told("fulfil", a, null); } }); }
 			catch (error) {
 				if (error?.code === "aborted" || signal?.aborted || error?.code === "KERNEL_GONE") throw error;

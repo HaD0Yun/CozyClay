@@ -11,7 +11,7 @@ let snapshot = Object.freeze({
 });
 
 /** The current snapshot (frozen; replaced on every update). */
-export const getPoserState = () => snapshot;
+const getPoserState = () => snapshot;
 
 /** Merge `patch` (an object or `(state) => object`) into the snapshot and notify subscribers. */
 export function updatePoserState(patch) {

@@ -11,7 +11,7 @@ export function qaProblems(qa) {
 }
 
 /** "QA clean" | "2 problems" ("QA 통과" | "문제 2개"). */
-export function qaLabel(qa) {
+function qaLabel(qa) {
 	const n = qaProblems(qa);
 	if (qa?.ok || !n) return ko("QA clean", "QA 통과");
 	return ko(`${n} problem${n === 1 ? "" : "s"}`, `문제 ${n}개`, `${n} 个问题`);

@@ -58,7 +58,7 @@ export function normalizeStableItems(entries, collection, occupied = new Set()) 
 	});
 }
 
-export function requireStableItem(items, id, collection) {
+function requireStableItem(items, id, collection) {
 	const item = Array.isArray(items) ? items.find((entry) => entry.id === id) : undefined;
 	if (!item) throw new UnknownStableItemIdError(collection, id);
 	return item;

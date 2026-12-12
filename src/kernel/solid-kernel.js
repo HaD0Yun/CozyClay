@@ -13,9 +13,6 @@
 import { loadViewWasm } from "./view-wasm.js";
 import { loadKernelWasm } from "./kernel-wasm.js";
 
-/** The word every kernel answer of a solid carries: the solid was made by the kernel. */
-export const SOLID_SIGN = "kernel-solid-cc-measure";
-
 // The viewport module the page loads for its kernel view; Node reads it from disk. A module that cannot load makes
 // every solid throw with its reason.
 const viewport = await loadViewWasm().catch((error) => ({ failed: error }));

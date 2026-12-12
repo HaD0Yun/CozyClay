@@ -27,14 +27,13 @@ export function factCall(method, params = {}) {
 
 /** How many fact reads took the shot camera from the kernel session (a QA count; the page-facts measure reads it). */
 const counts = { sessionCamera: 0 };
-export const factsKernelCounts = () => ({ ...counts });
 
 /**
  * The studio camera App.jsx readStudioCamera made of the mounted shot camera ({ position, lookAt, focalMm, sensorId,
  * slate }), made of the kernel viewport session's shot camera (globalThis.__cozyclayKernelView, view-shadow.js), or
  * null when no session is open. lookAt is one metre along the camera's view direction.
  */
-export function sessionShotCamera(filmback) {
+function sessionShotCamera(filmback) {
 	const shot = globalThis.__cozyclayKernelView?.camera?.("shot");
 	if (!shot || !(shot.fov > 0)) return null;
 	const position = shot.position.toArray(), quaternion = shot.quaternion.toArray();

@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 
-export const SURFACES = Object.freeze(["legacy", "kernel", "fused"]);
+const SURFACES = Object.freeze(["legacy", "kernel", "fused"]);
 
 /** The surface `--surface <name>` names, else COZYCLAY_MCP_SURFACE, else legacy; any other name is refused. */
 export function surfaceOf(argv, env) {

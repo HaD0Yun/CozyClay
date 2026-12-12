@@ -9,7 +9,7 @@ import { DEFAULT_POSE } from "../poses.js";
 import { createCharacterEntry, createCharacterLayer, isProxyFigure, NEW_CHARACTER_MODEL, PROXY_FIGURE_MODEL } from "../scenes.js";
 import { nextCharacterId, MAX_WAYPOINTS } from "../app-stage.jsx"; import { characterName } from "../character-name.js";
 import { ko } from "../locale.js";
-import { placementRedirect } from "../kernel/cast-kernel.js";
+import { createCastPlacements } from "./cast-placements.js";
 import { judgeNextWaypoint } from "../kernel/page-math.js";
 import { StudioProtocolError } from "../studio-agent-protocol.js"; import { settleUiRefusal } from "./ui-refusal.js";
 import { studioActionRefusal } from "../studio-actions.js";
@@ -19,33 +19,6 @@ import { track } from "../analytics.js"; import { withFormLook } from "./cast-fo
 import { characterRowId, characterIdFromHierarchyId as charIdFromHierarchyId } from "../hierarchy-model.js";
 
 const sameCastValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-/**
- * Pose-mode placement keys in the cast owner: the motion owner's "placement" track, published per character like a
- * take (render and gizmo read entry.placementKeys), and a move of a keyed character without a take turned into a
- * placement key at the playhead (the kernel's placementRedirect). onChange: the cast owner republishes its projection.
- */
-function createCastPlacements(onChange) {
-	const placements = new Map();
-	return {
-		/** The entry with its placementKeys, when it has some. */
-		withKeys: entry => { const placed = placements.get(entry.id); return placed?.length ? { ...entry, placementKeys: placed } : entry; },
-		publish(characterId, rows) {
-			if (JSON.stringify(placements.get(characterId) ?? []) === JSON.stringify(rows ?? [])) return;
-			if (rows?.length) placements.set(characterId, rows); else placements.delete(characterId);
-			onChange();
-		},
-		/** The patch left after a keyed character's x / z / rot became a placement key at frame (in the open action: one Undo). */
-		redirect(appContext, characterId, frame, patch, hasTake) {
-			const motion = appContext.storeDomain('motion');
-			if (!motion) return patch;
-			const moved = placementRedirect(placements.get(characterId), frame, patch, hasTake);
-			if (!moved) return patch;
-			appContext.recordAction('motion', () => motion.setPlacementKey(characterId, frame, moved.key), null, true);
-			return moved.patch;
-		},
-	};
-}
 
 // The cast document holds the characters only. A saved pose library from an
 // older build is dropped on load without an error.
@@ -175,7 +148,7 @@ export function useCast(appContext) {
 
 	const [rigMountEpoch, setRigMountEpoch] = useState(0);
 
-	const [poseRevision, setPoseTick] = useState(0);
+	const [, setPoseTick] = useState(0);
 
 	// Empty-stage tools need a stable neutral editing layer, never a cast identity.
 	const [emptyLayer] = useState(() => ({ ...createCharacterEntry(), id: null }));

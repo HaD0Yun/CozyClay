@@ -94,7 +94,7 @@ function argumentRefusal(name, parameters, params, sent = params) {
 }
 
 /** Throws INVALID_ARGUMENT in the refusal form (refusal.mjs), naming the failed rule and its path, when `params` do not match the TypeBox `parameters`. */
-export function assertToolArguments(name, parameters, params) {
+function assertToolArguments(name, parameters, params) {
 	const refusal = argumentRefusal(name, parameters, params);
 	if (refusal) throw refusal;
 }

@@ -8,10 +8,10 @@
 import { loadExport, pageDocument, sendOverlays } from "./bind/export.js";
 
 /** The word a capture's record carries (capture.rs `SIGN`). */
-export const SIGN = "kernel-capture-cc-gpu";
+const SIGN = "kernel-capture-cc-gpu";
 /** stage-capture.jsx `MCP_CAPTURE_W` / `MCP_CAPTURE_H`: the live frame capture's size. */
-export const MCP_CAPTURE_W = 640;
-export const MCP_CAPTURE_H = 360;
+const MCP_CAPTURE_W = 640;
+const MCP_CAPTURE_H = 360;
 
 const counts = { draws: 0, probes: 0, byPass: {}, last: null };
 const api = { SIGN, get counts() { return { draws: counts.draws, probes: counts.probes, redrawn: counts.redrawn ?? 0, byPass: { ...counts.byPass } }; }, get last() { return counts.last; } };
@@ -67,14 +67,11 @@ export async function openCapture(document = null) {
 	};
 }
 
-/** `use(held)` with a document held for it (`openCapture`), let go of after. */
-export async function withCapture(document, use) {
+/** `consume(held)` with a document held for it (`openCapture`), let go of after. */
+export async function withCapture(document, consume) {
 	const held = await openCapture(document);
-	try { return await use(held); } finally { held.close(); }
+	try { return await consume(held); } finally { held.close(); }
 }
-
-/** One still (`openCapture`'s `draw`) of `document` (default: the page's). */
-export const captureStill = (request, document = null) => withCapture(document, (held) => held.draw(request));
 
 /**
  * The shot camera as the viewport's session holds it now (src/kernel/view-shadow.js `camera("shot")`): position,

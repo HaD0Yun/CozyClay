@@ -105,7 +105,7 @@ export function textLayout(text) {
 
 /** The record fields a text carries (none for any other renderer): the
  * repaired words and the box measured from them, which override the entry's. */
-export function textFields(record) {
+function textFields(record) {
 	if (record?.renderer !== TEXT_KIND) return {};
 	const text = normalizeText(record.text);
 	const { width, height } = textLayout(text);

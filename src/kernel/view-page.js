@@ -43,7 +43,7 @@ export async function readDoc() {
 }
 
 /** The hierarchy rows the panel shows selected. */
-export const readSelection = () => [...document.querySelectorAll("[role=treeitem][aria-selected=true]")].map(e => e.dataset.nodeId).sort();
+const readSelection = () => [...document.querySelectorAll("[role=treeitem][aria-selected=true]")].map(e => e.dataset.nodeId).sort();
 
 /** Cameras, selection, handles, frame, history, document (page.js STATE). */
 export async function readState() {

@@ -136,11 +136,6 @@ export function createCameraBlock(input = {}) {
 	};
 }
 
-/** Camera Blocks must never share nested settings across shots. */
-export function cloneCameraBlock(camera) {
-	return createCameraBlock(camera);
-}
-
 /** Immutable nested update used by both the sidebar and timeline inspector. */
 export function updateCameraBlock(camera, patch = {}) {
 	const current = createCameraBlock(camera);

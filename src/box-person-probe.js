@@ -13,7 +13,7 @@ import { measureKernel } from "./kernel/measure-kernel.js";
  * correcting what the stage has not drawn yet: an edit in this same call moved, turned, scaled, hid or removed an object,
  * and the stage draws it at the next render. null when no session draws the stage.
  */
-export function kernelSetView(records = null) {
+function kernelSetView(records = null) {
 	const opened = measureKernel("measure.set", records ? { records } : {});
 	if (!opened) return null;
 	const set = opened.set;

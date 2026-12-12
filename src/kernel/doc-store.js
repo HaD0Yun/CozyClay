@@ -52,14 +52,15 @@ export const CUTOUT_DEFAULT_HEIGHT = C.CUTOUT_DEFAULT_HEIGHT;
 export const MESH_KIND = C.MESH_KIND;
 export const SCULPT_KIND = C.SCULPT_KIND;
 export const EMPTY_KIND = C.EMPTY_KIND;
-export const EMPTY_MARKER_SIZE = C.EMPTY_MARKER_SIZE;
 export const OBJECT_MENU_ENTRIES = frozen(C.OBJECT_MENU_ENTRIES.map(frozen));
 export const SCENE_ATTACH_BONES = frozen(C.SCENE_ATTACH_BONES);
 
 export const wrapAngle = deg => call("wrapAngle", deg);
 export const tidyAngle = deg => call("tidyAngle", deg);
 export const isEmptyObject = object => call("isEmptyObject", object);
-export const supportHeightForObject = object => call("supportHeightForObject", object);
+export const supportHeightForObject = object => call("supportHeightForObject", object && {
+	renderer: object.renderer, height: object.height, supportY: object.supportY,
+});
 export const cutoutFootprint = (height, aspect, stretch) => call("cutoutFootprint", height, aspect, stretch);
 export const sceneObjectHierarchyId = id => call("sceneObjectHierarchyId", id);
 export const sceneObjectIdFromHierarchy = hierarchyId => call("sceneObjectIdFromHierarchy", hierarchyId);
@@ -94,12 +95,8 @@ export const dropToSurfacePatch = (object, others, characters = []) => call("dro
 export const placementInFront = (cameraPos, yaw, distance) => call("placementInFront", cameraPos, yaw, distance);
 
 // ---- material-presets.js ----
-export const GLASS_PANE_OPACITY = C.GLASS_PANE_OPACITY;
-export const MATERIAL_LOOKS = frozen(C.MATERIAL_LOOKS);
 export const MATERIAL_PRESETS = frozen(C.MATERIAL_PRESETS);
-export const FINISH_ROUGHNESS = frozen(C.FINISH_ROUGHNESS);
 export const MATERIAL_FINISHES = frozen(C.MATERIAL_FINISHES);
-export const lookTint = (color, preset) => call("lookTint", color, preset);
 export const objectMaterialKeys = renderer => call("objectMaterialKeys", renderer);
 export const objectMaterialFields = (record, renderer) => call("objectMaterialFields", record, renderer);
 export const objectMaterialPatch = (object, patch) => call("objectMaterialPatch", object, patch);

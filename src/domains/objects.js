@@ -395,12 +395,16 @@ export function useObjects(appContext) {
 		}
 	}
 
+	function cameraYaw(camera) {
+		return camera?.look?.yaw ?? camera?.rotation?.y ?? (appContext.shared.lookThroughShot ? appContext.shared.look : appContext.shared.editorLook).current.yaw;
+	}
+
 	/** Sculpt mode's Place in scene (#739): the sculpt stands on the ground in
 	 * front of the scene camera, where + Add puts a new object, and ends up
 	 * selected. One object.update, so one undo. */
 	function placeSculptInScene(id) {
 		const camera = (appContext.shared.lookThroughShot ? appContext.shared.shotCamRef : appContext.shared.editorCamRef).current;
-		const yaw = (appContext.shared.lookThroughShot ? appContext.shared.look : appContext.shared.editorLook).current.yaw;
+		const yaw = cameraYaw(camera);
 		const receipt = run("object.update", { id, patch: camera ? sculptPlacement(camera.position, yaw) : { y: 0 } });
 		appContext.shared.setSelectedHierarchyId(`object:${id}`);
 		return receipt;
@@ -417,7 +421,7 @@ export function useObjects(appContext) {
 	function placementInFrontOfShot() {
 		const camera = (appContext.shared.lookThroughShot ? appContext.shared.shotCamRef : appContext.shared.editorCamRef).current;
 		return camera
-			? placementInFront({ x: camera.position.x, z: camera.position.z }, (appContext.shared.lookThroughShot ? appContext.shared.look : appContext.shared.editorLook).current.yaw)
+			? placementInFront({ x: camera.position.x, z: camera.position.z }, cameraYaw(camera))
 			: {};
 	}
 

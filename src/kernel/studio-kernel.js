@@ -7,7 +7,7 @@ import { loadViewWasm } from "./view-wasm.js";
 const viewport = await loadViewWasm().catch((error) => ({ failed: error }));
 
 /** One `studio.*` method of the module; throws with the module's words when it refuses or did not load. */
-export function studioKernel(method, params = {}) {
+function studioKernel(method, params = {}) {
 	if (viewport.failed) throw new Error(`the viewport module did not load: ${viewport.failed?.message ?? viewport.failed}`);
 	const response = viewport.call({ method, params });
 	if (!response?.ok) throw Object.assign(new Error(response?.error?.message ?? "the viewport module gave no answer"), { code: response?.error?.code });

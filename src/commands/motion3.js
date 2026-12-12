@@ -22,7 +22,7 @@ import { createRoundWatch } from "./motion3-rounds.js";
 import { hybridCapsuleHint } from "../kernel/motion-v3.js";
 import { patchTooBroad, keptFill } from "../kernel/motion-v3.js";
 import { createInstalledQa } from "./motion3-installed.js";
-import { DESCRIBE_TOPICS, blockingCount, blockingOf, blockingSay, expandPoses, fitFlagged, fitOutput, motionScene, reportPage, specIdOf } from "../kernel/motion-v3.js";
+import { DESCRIBE_TOPICS, blockingOf, blockingSay, expandPoses, fitFlagged, fitOutput, motionScene, reportPage, specIdOf } from "../kernel/motion-v3.js";
 import { characterName } from "../character-name.js"; import { compileBody, bodySkeleton, measurable } from "./motion3-scale.js"; import { bodyScale } from "../lowvis/studio/figure.js";
 
 const TIMELINE_FPS = 24;

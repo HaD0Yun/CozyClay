@@ -25,7 +25,7 @@ export function pageAdapter(appContext) {
 		const objects = scene.objects ?? [], shotDocument = scene.shotDocument ?? null;
 		const stage = Object.fromEntries(Object.entries(scene.stage ?? {}).filter(([key]) => !STAGE_OWN.has(key)));
 		const session = appContext.beginAction(owners[0]);
-		let entry = null;
+		let entry;
 		try {
 			for (const name of owners.slice(1)) session.touch(name);
 			session.run(() => {

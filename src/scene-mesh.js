@@ -174,7 +174,7 @@ export function compressedGlbReason(bytes) {
 }
 
 /** OBJ bytes as text, without a byte-order mark; "" for anything that is not bytes. */
-export function decodeObjText(bytes) {
+function decodeObjText(bytes) {
 	const view = bytesAsUint8(bytes);
 	if (!view || view.byteLength === 0) return "";
 	return new TextDecoder("utf-8").decode(view).replace(/^\uFEFF/, "");

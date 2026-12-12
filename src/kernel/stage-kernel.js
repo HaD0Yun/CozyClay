@@ -10,7 +10,7 @@ let ready = false;
 const loading = loadViewWasm().then((loaded) => { ready = true; return loaded; }, (error) => { console.warn("stage kernel: the viewport module did not load", error); return null; });
 
 /** The viewport module, loaded. */
-export async function stageModule() {
+async function stageModule() {
 	await loading;
 	if (!ready) throw new Error("The viewport module did not load");
 	return viewportModule;

@@ -23,7 +23,6 @@ const kept = answer => (answer?.refused ? fail(answer.refused.code, answer.refus
 // The placement solver's arithmetic is the kernel's (crate cc-measure placement.rs, `measure.*`); points go over as plain { x, y, z }.
 const plain = points => points.map(p => ({ x: p.x, y: p.y, z: p.z }));
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const pos = e => ({ x: e.x, y: e.y ?? 0, z: e.z });
 // entityName: an object's name, or a character's display name, the one the scene context shows (character-name.js).
 const normalizedName = name => name.normalize('NFC').trim(), entityName = (e, state) => (state.characters.includes(e) ? characterName(e) : e.name ?? '');
 const entityById = (state, id) => {
@@ -75,7 +74,6 @@ function geometry(entity, state, ports) {
   const { x, y, z, rotX, rot, rotZ, footprint, scaleX, scaleY, scaleZ, height } = entity;
   return factCall('measure.boxCorners', { entity: { x, y, z, rotX, rot, rotZ, footprint: { width: footprint.width, depth: footprint.depth }, scaleX, scaleY, scaleZ, height } });
 }
-const interval = (points, axis) => factCall('measure.interval', { points: plain(points), axis });
 const aabb = points => factCall('measure.aabb', { points: plain(points) });
 /** The lesser x/z depth of two boxes that cross deeper than EPS on every axis, else 0. */
 const overlap = (a, b) => factCall('measure.overlap', { a, b });

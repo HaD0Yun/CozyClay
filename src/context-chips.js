@@ -96,11 +96,6 @@ export function captureAnnotatedImage() {
 	try { return capture(marks); } catch { return null; }
 }
 
-/** The editor view as it is now, without marks (a fix's still), or null. */
-export function captureView() {
-	if (!capture) return null;
-	try { return capture([]); } catch { return null; }
-}
 /** The pictures marks carry of their own (a fix's before | after still), for Send to attach after the annotated view. */
 export const markStills = () => marks.filter((mark) => mark.local?.still).map((mark) => ({ dataUrl: mark.local.still, name: `fix-${mark.n}.jpg` }));
 

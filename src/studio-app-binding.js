@@ -7,9 +7,9 @@ import { readElementDocument, elementReadback, elementPatchArgs, elementTarget, 
 import { encodeMotionKeys, motionKeyStamp } from "./kernel/motion-kernel.js";
 import { shotAtFrame } from "./kernel/camera-kernel.js";
 import { isProxyFigure } from "./scenes.js"; import { isSlab, normalizeSceneForm, SLAB_LOOK } from "./scene-form.js"; import { boxFactsOf, withBoxFacts, withFactsRow } from "./box-person-receipts.js"; import { characterName } from "./character-name.js"; import { standingHeight } from "./lowvis/studio/figure.js";
-import { supportHeightForObject } from "./kernel/doc-store.js";
+import { createPhysicsRows, fingerprintRows } from "./studio-physics-rows.js";
 import { studioAssetList } from "./studio-asset-list.js"; import { madeText } from "./object-made.js"; import { readMadeShelfOnce, searchMadeCards } from "./studio-made-assets.js";
-import { buildStudioContext, physicsFingerprintInput, studioEntityCursor, validateStudioCursor } from "./studio-agent-context.js"; import { marksForAgent } from "./context-chips.js";
+import { buildStudioContext, studioEntityCursor, validateStudioCursor } from "./studio-agent-context.js"; import { marksForAgent } from "./context-chips.js";
 import { createStudioCommandJournal, framingChecks, localTransformReadback, placementChecks, sampledFramingResult, studioObjectCatalogue } from "./studio-agent-commands.js";
 import { objectRowBounds } from "./studio-entity-bounds.js"; import { exportFramingInto } from "./studio-export-framing.js";
 import { shotGeometryFacts } from "./studio-geometry-facts.js"; import { boundsOnce } from "./bounds-once.js"; import { KIT_CATALOGUE } from "./kernel/doc-store.js";
@@ -24,23 +24,12 @@ export function createStudioAppBinding(ports) {
 	readMadeShelfOnce(); // the made cards the context lists and object.add places (studio-made-assets.js)
 	const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 	const identities = new WeakMap(); let identitySequence = 0, tokenSequence = 0;
-	const motionStamps = new Map(), calibrationStamps = new Map();
+	const physicsRows = createPhysicsRows(ports);
 	const identityOf = value => {
 		if (!value || typeof value !== "object") return 0;
 		if (!identities.has(value)) identities.set(value, ++identitySequence);
 		return identities.get(value);
 	};
-	const stableStamp = (stamps, key) => {
-		if (key === null) return 0;
-		if (!stamps.has(key)) stamps.set(key, stamps.size + 1);
-		return stamps.get(key);
-	};
-	const motionContentKey = value => {
-		if (!value || typeof value !== "object") return null;
-		if (typeof value.studioTakeId === "string" && value.studioTakeId) return value.studioTakeId;
-				return `${value.frames ?? 0}:${value.fps ?? 0}`;
-	};
-	const calibrationContentKey = value => value && typeof value === "object" ? JSON.stringify(value) : null;
 	const tokens = new Map(), receipts = new Map(), images = new Map(), changeLog = createChangeLog(); // changeLog: what changed at which revision (inspect_studio since)
 	let owner = null, journal = null, actionBus = null;
 	const domainValues = new Map(), domainRevisions = {};
@@ -80,26 +69,11 @@ export function createStudioAppBinding(ports) {
 			if (previous && !previous.revoked && sameJson(previous.content, content)) previous.content = content;
 			else tokens.set(entry.id, { content, token: `target-${++tokenSequence}`, incarnation: previous?.incarnation ?? crypto.randomUUID() });
 		}
-		const input = { floor: { model: "flat", y: 0 }, frameCount: raw.frameCount,
-			objects: raw.objects.map(o => ({ id: o.id, renderer: o.renderer,
-				position: { x: o.x, y: o.y ?? 0, z: o.z }, rotationDeg: { x: o.rotX ?? 0, y: o.rot ?? 0, z: o.rotZ ?? 0 },
-				scale: { x: o.scaleX, y: o.scaleY, z: o.scaleZ }, footprint: o.footprint, height: o.height,
-				supportY: supportHeightForObject(o), parentId: o.parent ?? null, attachment: o.attach ?? null, path: o.path ?? null, hidden: o.hidden === true })),
-			characters: raw.characters.map(c => {
-				const t = raw.targets.get(c.id), summary = characters.find(row => row.id === c.id);
-				const motionKey = motionContentKey(t?.motion), calibrationKey = calibrationContentKey(t?.motion?.sceneCalibration);
-				return { id: c.id, incarnation: tokens.get(c.id).incarnation, modelId: c.model ?? null,
-					rigId: t?.rig?.uuid ?? null, rigReady: Boolean(t?.rig), hidden: Boolean(c.hidden),
-					position: { x: c.x, y: c.y ?? 0, z: c.z }, yawDeg: c.rot ?? 0, scale: c.scale ?? 1,
-					takeId: t?.motion?.studioTakeId ?? null, sessionMotionId: motionKey ? `motion-${motionKey}` : null,
-					motionRevision: stableStamp(motionStamps, motionKey), calibrationRevision: stableStamp(calibrationStamps, calibrationKey),
-					ikRevision: ports.ikRevision(c.id, summary.ik),
-					waypoints: (c.layer?.waypoints ?? []).map(p => ({ frame: p.frame, position: { x: p.x, y: p.y ?? 0, z: p.z } })) };
-			}) };
+		const input = physicsRows(raw, characters, tokens);
 		// The fingerprint is a pure function of its input; its schema check throws and catches on every alternative it
 		// tries, so it runs only when the input differs from the last refresh.
 		if (!physicsInput || !sameData(input, physicsInput.input)) {
-			const physicalKey = JSON.stringify(physicsFingerprintInput(input));
+			const physicalKey = fingerprintRows(input);
 			if (physicsKey !== undefined && physicsKey !== physicalKey) physicsRevision++;
 			physicsKey = physicalKey; physicsInput = { input }; }
 		const nextViewKey = JSON.stringify([raw.selection, raw.activeCharacterId, raw.selectedShotId, raw.view, raw.camera]);

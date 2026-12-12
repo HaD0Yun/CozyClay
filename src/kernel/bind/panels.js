@@ -37,7 +37,11 @@ export function install(ctx) {
 			// one settled step alone is told as what it was; several at once are one change of the stores
 			const told = kinds.length === 1 ? kinds[0] : "commit";
 			kinds = [];
-			return commitNow(ctx, told).then(answer => { if (answer && answer.how !== "none") void repaint(); return answer; });
+			return commitNow(ctx, told).then(answer => {
+				if (answer?.state && ctx.answered) ctx.answered(answer.state);
+				else if (answer && answer.how !== "none") void repaint();
+				return answer;
+			});
 		}).catch(error => console.warn("kernel view: a panel's change did not reach the session", error));
 	};
 	const stopSettled = app.onDocumentSettled(kind => { if (kind !== "load") send(kind); });

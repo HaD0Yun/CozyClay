@@ -4,7 +4,7 @@
 // replaced (fly-speed.js, dolly-spring.js, controls.jsx, editor-view-frame.js, plan-navigation.js, route-owner.js,
 // root-path.js, object-travel.js, cuts.js, camera-move.js, closeup-framing.js). What the kernel answers as "the same"
 // (null) is handed back as the caller's own object, so identity checks read as they did.
-import { cameraCall, shotIndexAtFrame } from "./bind/camera.js";
+import { cameraCall, modeCall } from "./bind/camera.js";
 import { standingHeight } from "../lowvis/studio/figure.js";
 
 export {
@@ -30,17 +30,17 @@ export const forwardFrom = (yaw, pitch) => call("forwardFrom", yaw, pitch);
 /** `{ yaw, pitch }` that point a camera at `target` from `position`. */
 export const aimAt = (position, target) => call("aimAt", point(position), point(target));
 
-// editor-view-frame.js: the kernel answers the angles; the caller's camera takes them (FlyControls rewrote its rotation
-// from the look angles every frame, so both are set)
+/** Frame the working camera, leaving the recording lens untouched. */
 export function frameEditorView(camera, look, position, target) {
 	if (!camera) return false;
-	const framed = call("frameEditorView", point(position), point(target));
-	look.yaw = framed.yaw;
-	look.pitch = framed.pitch;
-	camera.position.set(framed.position.x, framed.position.y, framed.position.z);
-	camera.rotation.order = "YXZ";
-	camera.rotation.set(...framed.rotation);
-	camera.updateProjectionMatrix();
+	const frame = call("frameEditorView", point(position), point(target));
+	Object.assign(look, { yaw: frame.yaw, pitch: frame.pitch });
+	return placeEditorCamera(frame);
+}
+
+export function placeEditorCamera({ position: { x, y, z }, pitch, yaw }) {
+	if (!modeCall("editorShow", { position: [x, y, z], pitch, yaw })) return false;
+	globalThis.__cozyclayKernelView?.repaint();
 	return true;
 }
 

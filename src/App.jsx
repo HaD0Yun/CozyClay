@@ -26,6 +26,7 @@ import ReviewOverlay from "./review-overlay.jsx";
 import "./previs.css";
 import { focusDistance } from "./camera-optics.js";
 import { burnInRgba, reviewSlate } from "./review-burn-in.js";
+import { useEditorGlide } from "./use-editor-glide.js";
 import { frameEditorView } from "./kernel/camera-kernel.js";
 import { createLiveControl, loadLiveWorkspaceId, mintLiveWorkspaceId } from "./live-control.js";
 import { captureFrameAt, captureHiddenFraming, captureV4Sheet, refuseHiddenCapture, tabHidden } from "./live-capture-guard.js";
@@ -466,7 +467,7 @@ export default function App() {
 		return () => { delete window.__cozyFinish; };
 	}, []);
 
-	const [, setCamGlide] = useState(null);
+	const setCamGlide = useEditorGlide();
 	const filmback = useMemo(
 		() => ({ sensorId, aspectRatio: shotOutput.aspect }),
 		[sensorId, shotOutput.aspect],
@@ -599,7 +600,19 @@ export default function App() {
 	const planZoomShown = workspaceLayout.planZoom;
 
 	const [preferencesOpen, setPreferencesOpen] = useState(false);
-	const [flySpeed, setFlySpeed] = useState(1);
+	const [flySpeed, showFlySpeed] = useState(1);
+	// A burst of wheel events can advance the kernel before React commits the first
+	// step. Only a direct toolbar edit should write back into that session.
+	appContext.flySpeed ??= 1;
+	appContext.setFlySpeed = speed => {
+		appContext.flySpeed = speed;
+		showFlySpeed(speed);
+	};
+	const setFlySpeed = useCallback(value => {
+		const speed = typeof value === "function" ? value(appContext.flySpeed) : value;
+		appContext.setFlySpeed(speed);
+		globalThis.__cozyclayKernelView?.flySpeed(speed);
+	}, [appContext]);
 	const workspaceStyle = {
 		"--shell-right-width": workspaceLayout.shellSidebarWidth && `${workspaceLayout.shellSidebarWidth}px`,
 		"--shell-outliner-height": workspaceLayout.shellOutlinerHeight && `${workspaceLayout.shellOutlinerHeight}px`,
@@ -883,28 +896,36 @@ export default function App() {
 	// payload carries a `kind` ('character', 'object', 'image' or 'mesh') — so one
 	// drag seam serves the whole shelf.
 	const [assetDrag, setAssetDrag] = useState(null);
+	const [viewReady] = useState(() => {
+		let resolve;
+		const opened = new Promise(done => { resolve = done; });
+		return { opened, resolve };
+	});
 
 	function beginAssetDrag(payload, event) {
+		const epoch = studioSceneEpochRef.current;
 		const start = { x: event.clientX, y: event.clientY };
 		setAssetDrag({ payload, x: start.x, y: start.y });
 		const onMove = (move) => setAssetDrag((drag) => (drag ? { ...drag, x: move.clientX, y: move.clientY } : drag));
-		const onUp = (up) => {
+		const onUp = async (up) => {
 			window.removeEventListener("pointermove", onMove);
 			window.removeEventListener("pointerup", onUp);
 			window.removeEventListener("pointercancel", onUp);
 			setAssetDrag(null);
 			const host = mainPaneRef.current;
-			const cam = (lookThroughShot ? shotCamRef : editorCamRef).current;
-			if (!host || !cam) return;
+			if (!host || up.type === "pointercancel") return;
 			const rect = host.getBoundingClientRect();
 			if (up.clientX < rect.left || up.clientX > rect.right || up.clientY < rect.top || up.clientY > rect.bottom) return;
 			const pointer = {
 				x: ((up.clientX - rect.left) / rect.width) * 2 - 1,
 				y: -((up.clientY - rect.top) / rect.height) * 2 + 1,
 			};
-			// the ray through the drop point onto the ground, by the kernel (app-math.js groundHit; a kernel session
-			// camera, view-shadow.js `camera(name)`, gives its matrixWorld and projectionMatrix)
-			const rayCam = lookThroughShot ? globalThis.__cozyclayKernelView?.camera("shot") : cam;
+			// The shelf can be used while the viewport module is still loading. Keep the
+			// drop in pane coordinates, but never carry it into another scene.
+			const camera = () => lookThroughShot ? globalThis.__cozyclayKernelView?.camera("shot") : editorCamRef.current;
+			if (!camera()) await viewReady.opened;
+			if (mainPaneRef.current !== host || epoch !== studioSceneEpochRef.current || activeSceneId !== activeSceneIdRef.current) return;
+			const rayCam = camera();
 			if (!rayCam) return;
 			const hit = groundHit(rayCam, pointer);
 			if (!hit) return;
@@ -978,7 +999,7 @@ export default function App() {
 		get shotCameraPosRef() { return shotCameraPosRef; },
 	}));
 	const {
-		ikMode, ikChains, setIkChains, ikFkJoints, setIkFkJoints, ikFocus, setIkFocus, footSnap, setFootSnap,
+		ikMode, ikChains, setIkChains, setIkFkJoints, ikFocus, setIkFocus, footSnap, setFootSnap,
 		bodyContact, setBodyContact,
 		ikTick, setIkTick, committedIkEdits, setCommittedIkEdits, ikEditTool, setIkEditTool, snapshotIkKeys,
 		pendingIkEdit, applyPendingIkEdit, cancelPendingIkEdit,
@@ -1050,8 +1071,10 @@ export default function App() {
 		return () => { appContext.onPoseKernel = null; };
 	}, [appContext]);
 	useEffect(() => {
-		globalThis.__cozyclayKernelView?.pose?.({ on: Boolean(ikMode), active: activeChar?.id ?? null, frame: tlFrame });
-	}, [ikMode, activeChar?.id, tlFrame]);
+		// Pose can be selected before the async viewport has mounted.
+		appContext.poseRequest = { on: Boolean(ikMode), active: activeChar?.id ?? null, frame: tlFrame };
+		appContext.poseKernel?.mode(appContext.poseRequest);
+	}, [appContext, ikMode, activeChar?.id, tlFrame]);
 	const kernelPose = appContext.poseKernel ?? null;
 	// the focused hand's fingers as the kernel's Pose mode rig stands ({ id, side, name, curl, trackIds })
 	const handFocus = kernelPose?.state()?.focus ?? ikFocus;
@@ -1126,7 +1149,7 @@ export default function App() {
 
 	const { sculptMode, sculptView, sculptReference, setSculptReference, sculptRun, setSculptRun, sculptRunRef, sculptAgentStatus, sculptChatgpt, sculptModels, sculptModelPick, chooseSculptModel, sculptTransport, sculptTap, sculptTarget, setSculptTargetId, requestSculptView, sculptBlueprint, setSculptBlueprint, generateSculptBlueprint, cancelSculptBlueprint, sculptParts } = useSculptMode({ workflowMode, sceneObjects, selectedSceneObjectId, appContext });
 	// Sculpt mode's turntable camera on the kernel view (sculpt-stage.jsx's SculptTurntable).
-	useSculptTurntable({ sculptMode, target: sculptTarget, view: sculptView, busy: ["measure", "draft", "score", "refine"].includes(sculptRun?.stage) });
+	const sceneCamera = useSculptTurntable({ sculptMode, target: sculptTarget, view: sculptView, busy: ["measure", "draft", "score", "refine"].includes(sculptRun?.stage) });
 	// Its picture on the kernel view (sculpt-stage.jsx's turntable, sculpt-part-outline.jsx).
 	useSculptPicture({ sculptMode, target: sculptTarget, view: sculptView, busy: ["measure", "draft", "score", "refine"].includes(sculptRun?.stage), selected: sculptParts?.selected ?? null, changedParts: sculptRun?.changedParts ?? null });
 	async function chooseSculptReference(file) {
@@ -1412,7 +1435,7 @@ export default function App() {
 		const paneLook = lookThroughShot ? look : editorLook;
 		if (!camera) return;
 		const distance = reach * 2.4 + 0.6;
-		const forward = forwardFrom(paneLook.current.yaw, paneLook.current.pitch), back = { x: forward.x * -distance, y: forward.y * -distance, z: forward.z * -distance };
+		const forward = forwardFrom(camera.look?.yaw ?? camera.rotation.y, camera.look?.pitch ?? camera.rotation.x), back = { x: forward.x * -distance, y: forward.y * -distance, z: forward.z * -distance };
 		const position = {
 			x: target.x + back.x,
 			y: Math.max(target.y + back.y, 0.3),
@@ -2325,14 +2348,14 @@ export default function App() {
 		let stop = null, gone = false;
 		// StrictMode replays effects in development: the delay lets the replay's cleanup cancel the first pass (as the box kernel's start)
 		const timer = setTimeout(() => loadKernelView().then(module => module.installKernelView({
-			appContext, host: kernelHostRef.current,
+			appContext, host: kernelHostRef.current, onReady: viewReady.resolve,
 			select: (id) => kernelSelectRef.current?.(id),
 			layout: () => kernelLayoutRef.current,
 			recovery: () => glRecoveryRef.current,
 		})).then(started => { if (gone) started(); else stop = started; },
-			error => console.warn("The viewport's kernel session did not start.", error)), 0);
+			error => { viewReady.resolve(); console.warn("The viewport's kernel session did not start.", error); }), 0);
 		return () => { gone = true; clearTimeout(timer); stop?.(); };
-	}, [appContext]);
+	}, [appContext, viewReady]);
 	kernelLayoutRef.current = { planZoom: workspaceLayout.planZoom };
 	// a selection the page made (the hierarchy panel, an inspector) reaches the kernel's viewport
 	// session; one the session made itself (a pick, through kernelSelectRef) is not sent back
@@ -2485,7 +2508,9 @@ export default function App() {
 	const poserLook = useRef({ yaw: 0, pitch: 0 });
 	// The editor camera: the free working view the operator flies. Playback,
 	// follow, rail and capture never touch it — that is the whole split.
-	const editorCamRef = useRef(null);
+	const editorCamRef = useMemo(() => ({
+		get current() { return sceneCamera.current ?? globalThis.__cozyclayKernelView?.camera("editor") ?? null; },
+	}), [sceneCamera]);
 	const editorLook = useRef({ yaw: 0, pitch: 0 });
 
 	// Bumped when the camera turns, so the shot camera transform the panels read shows the new angle.

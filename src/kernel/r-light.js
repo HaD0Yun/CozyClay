@@ -19,7 +19,7 @@ import { SHOT_ASPECT_RATIOS } from "../shot.js";
 import { WORLD } from "../world-scale.js";
 
 /** The word the light reader's scene carries (r_light.rs `SIGN`). */
-export const SIGN = "kernel-light-cc-gpu";
+const SIGN = "kernel-light-cc-gpu";
 /** App.jsx TOON_LOOK_KEY: the storage key of the Studio's "Toon look" setting (on unless stored "0"). */
 const TOON_KEY = "cozyclay.toon-look.v1";
 
@@ -48,7 +48,7 @@ function shotOutput(filmback) {
 }
 
 /** The still the rig drew for renderFrameBuffer(frame): App.jsx exportFrameRequest at the shot's output. */
-export function lightingRequest(state) {
+function lightingRequest(state) {
 	const { width, height } = shotOutput(state.filmback);
 	const owner = shotAtFrame(state.shotDocument?.shots ?? [], state.frame);
 	const view = owner ? { view: "shot", shotId: owner.id } : { camera: sessionShotCamera(WORLD.cameraFar) };

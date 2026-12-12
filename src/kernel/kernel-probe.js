@@ -17,14 +17,14 @@ const KIND_FIELDS = { support: ["posture", "y"], inside: ["depthM"], facing: ["a
 const frameText = ([first, last]) => first === last ? `frame ${first}` : `frames ${first}-${last}`;
 
 /** A project document holding one scene of `objects`, `characters` and a timeline of `frameCount`: what is measured. */
-export function measuredDocument({ objects = [], characters = [], frameCount = 360 }) {
+function measuredDocument({ objects = [], characters = [], frameCount = 360 }) {
 	return { app: "cozyclay", kind: "project", version: 5, name: "measure", form: "box",
 		scenes: { version: 5, activeSceneId: "measure", scenes: [{ id: "measure", name: "measure", objects,
 			shotDocument: { version: 8, frameCount, waypoints: [], shots: [] }, stage: { characters } }] } };
 }
 
 /** A kernel person fact as the page's receipts carry it: `characterId`, the frames written before the text. */
-export function pageFact(fact) {
+function pageFact(fact) {
 	const joiner = fact.kind === "travel" || fact.kind === "clear" ? ": " : " ";
 	const text = `${frameText(fact.frames)}${joiner}${fact.text}`.slice(0, 240);
 	// key order as figureFacts writes it: a travel fact carries its distance before its text

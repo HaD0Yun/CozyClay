@@ -19,65 +19,19 @@
 import { loadKernelWasm, kernelResult } from "./kernel-wasm.js";
 import { activeScene, applyDelta, recordsOf, sceneDifferences, sceneOps } from "./kernel-doc.js";
 
-export const JOURNAL_KEY_PREFIX = "cozyclay.kernel.v1:";
-/** Journal text kept in the browser's storage, characters, for all scenes together. */
-export const JOURNAL_LIMIT = 2_000_000;
-/** What a browser gives one site's storage, characters; the journals take at most what twice the page's own keys leave of it. */
-export const STORAGE_ROOM = 5_000_000;
-/** Shot-document and stage fields the Studio mirrors from other records, left out of the page-kernel comparison. */
-export const MIRRORED = Object.freeze({ shotDocument: ["waypoints"] });
+import { asLink, catchUpToOwner, sendToOwner } from "./scene-follower.js";
+import { sceneJournal } from "./scene-journal.js";
+export { JOURNAL_KEY_PREFIX, JOURNAL_LIMIT, STORAGE_ROOM, journalRoom } from "./scene-journal.js";
 
 const differs = (pageScene, kernelScene) => sceneDifferences(pageScene, kernelScene, { ignoreStage: [] }).some(row => !row.path.startsWith("shotDocument.waypoints"));
 const empty = scene => !recordsOf(scene, "objects").length && !recordsOf(scene, "characters").length && !recordsOf(scene, "shots").length;
-
-// ---- the journals this browser keeps: one key per scene, { lines, at } ----
-const readLines = (storage, key) => {
-	try { const value = JSON.parse(storage?.getItem(JOURNAL_KEY_PREFIX + key) ?? "null"); return Array.isArray(value?.lines) ? value.lines : []; }
-	catch { return []; }
-};
-const keysOf = storage => { try { return Array.from({ length: storage?.length ?? 0 }, (_, i) => storage.key(i)).filter(name => typeof name === "string"); } catch { return []; } };
-const sizeOf = (storage, name) => { try { return name.length + (storage.getItem(name)?.length ?? 0); } catch { return 0; } };
-/**
- * How many characters the journals may take now: JOURNAL_LIMIT, and no more than what twice the page's own keys
- * (its scenes, its session) leave of STORAGE_ROOM, so the page's own save never finds the room taken by a journal.
- */
-export function journalRoom(storage) {
-	const own = keysOf(storage).filter(name => !name.startsWith(JOURNAL_KEY_PREFIX)).reduce((n, name) => n + sizeOf(storage, name), 0);
-	return Math.max(0, Math.min(JOURNAL_LIMIT, STORAGE_ROOM - 2 * own));
-}
-/** Writes scene `key`'s journal. Other scenes' journals go, oldest first, until all fit `room`; false when this one alone does not fit or the storage refuses it. */
-function writeLines(storage, key, lines, room) {
-	const text = JSON.stringify({ lines, at: Date.now() }), mine = JOURNAL_KEY_PREFIX + key;
-	if (mine.length + text.length > room) return false;
-	const others = keysOf(storage).filter(name => name.startsWith(JOURNAL_KEY_PREFIX) && name !== mine).map(name => {
-		let at = 0;
-		try { at = JSON.parse(storage.getItem(name))?.at ?? 0; } catch { /* not a journal this build wrote: the first to go */ }
-		return { name, at, size: sizeOf(storage, name) };
-	}).sort((a, b) => a.at - b.at);
-	let total = others.reduce((n, row) => n + row.size, 0) + mine.length + text.length;
-	try {
-		while (total > room && others.length) { const gone = others.shift(); storage.removeItem(gone.name); total -= gone.size; }
-		storage?.setItem(mine, text);
-		return true;
-	} catch { return false; }
-}
-const dropLines = (storage, key) => { try { storage?.removeItem?.(JOURNAL_KEY_PREFIX + key); } catch { /* nothing kept */ } };
-
-/** A link given as { session, request(method, params) } (the Session API asked of the owner) as the bridge uses one. */
-const asLink = link => !link || link.patch ? link : {
-	get session() { return link.session; }, set session(name) { link.session = name; },
-	patch: ({ ops, base }) => link.request("patch", { ops, base }),
-	catchUp: since => link.request("delta", { since }),
-	whole: () => link.request("doc", {}),
-	tx: params => link.request("tx", params),
-};
 
 /**
  * The bridge for one page. `kernel` is the WASM surface ({ call }) or null to load it; `link` the follower transport
  * (kernel-link.js) or null. Answers the controls App and the QA hook use.
  */
 export function createSceneKernel({ page, kernel = null, storage = globalThis.localStorage, link = null, session = "page" }) {
-	let wasm = kernel, mode = "off", revision = 0, kdoc = null, key = null, lines = [], via = asLink(link);
+	let wasm = kernel, mode = "off", revision = 0, kdoc = null, key = null, via = asLink(link);
 	// `shown`: the kernel scene the page's stores last showed, which the user's next edit is made on
 	let pending = null, showLater = false, shown = null, closed = false, syncing = false, again = false, kinds = [];
 	// `made`: the page's history entries that are the bridge's own shows (a kernel step, an owner's delta)
@@ -85,47 +39,8 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 	const changed = () => { for (const listener of listeners) try { listener(); } catch { /* a view never fails the kernel */ } };
 	const call = (method, params = {}) => kernelResult(wasm.call({ method, session, params }));
 
-	// ---- the journal this page keeps (owner mode) ----
-	// The live session's history lasts until the page is closed: what the browser's storage has room for never cuts
-	// it short. The storage keeps a copy for a reload: the whole journal when it fits; else the document as it is now,
-	// as a journal that starts there (a reload continues from the same document, with no steps back past it); else
-	// none (`kept`). `lines` is the live session's whole journal while it may still be kept whole (adopt opens the
-	// session again on it); once it passed the room it is let go (null), as it only grows: the kernel holds the history.
-	let linesChars = 0, kept = "none";
-	function keepJournal() {
-		if (mode !== "owner") return;
-		const fresh = call("journal").lines;
-		if (!fresh.length) return;
-		lines?.push(...fresh);
-		for (const line of fresh) linesChars += line.length;
-		keepLines();
-	}
-	function keepLines() {
-		const room = journalRoom(storage);
-		// a line's JSON text is its characters, two quotes and a comma, and a few more for each escaped character
-		if (lines && linesChars + 3 * lines.length <= room && writeLines(storage, key, lines, room)) { kept = "whole"; return; }
-		lines = null;
-		const start = startLines(room);
-		if (start && writeLines(storage, key, start, room)) { kept = "now"; return; }
-		dropLines(storage, key);
-		kept = "none";
-	}
-	/** The journal of a history that starts at the live session's document now (null: it does not fit `room`), made on a side session so the live one keeps its history. */
-	function startLines(room) {
-		if (!kdoc || room <= 0 || JSON.stringify(kdoc).length > room) return null;
-		const side = `${session}~kept`, as = (method, params = {}) => kernelResult(wasm.call({ method, session: side, params }));
-		try {
-			as("open", { document: call("doc").document, pageJournal: true, lines: [] });
-			return as("journal").lines;
-		} catch { return null; }
-		finally { try { as("close"); } catch { /* not opened */ } }
-	}
-	/** The live session's journal is `next` (a session opened again on it, or a new one). */
-	function startJournal(next) {
-		lines = next;
-		linesChars = next.reduce((n, line) => n + line.length, 0);
-	}
-
+	const journal = sceneJournal({ call, storage, session, kernel: () => wasm, documentNow: () => kdoc, owner: () => mode === "owner" });
+	const { keepJournal } = journal;
 	// ---- showing the kernel's document in the page ----
 	function show() {
 		if (page.composing()) { showLater = true; return; }
@@ -146,17 +61,8 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		wasm ??= await loadKernelWasm();
 		const now = page.read();
 		key = now.key;
-		startJournal(journalLines ?? readLines(storage, key));
-		let opened;
-		try { opened = call("open", { document: document ?? now.document, pageJournal: true, lines }); }
-		catch (error) {
-			// a journal this build cannot continue: start again from the page's document
-			console.warn("scene kernel: the kept history did not open; it starts again from the page", error);
-			startJournal([]);
-			opened = call("open", { document: document ?? now.document, pageJournal: true, lines });
-		}
+		const opened = journal.open(document ?? now.document, key, journalLines);
 		mode = "owner"; revision = opened.revision;
-		if (opened.continued === false) startJournal([]);
 		kdoc = call("doc").document;
 		shown = null; showLater = false;
 		keepJournal();
@@ -216,40 +122,16 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		show();
 	}
 
-	/**
-	 * The page's whole document as one commit of the kernel's history (owner mode): a journal line of kind commit with
-	 * the document (CONTRACT.md 12: "document when the changes cannot be told exactly"), and the session opened again
-	 * on its journal with that line, so undo, redo and the checkpoints go on across it. False when it did not open.
-	 */
+	// A whole-document commit preserves undo, redo and named checkpoints across edits a patch cannot express.
 	function adopt(document, reason) {
 		if (mode !== "owner") return false;
-		keepJournal();
-		const branch = call("tx", { action: "list" }).branch;
-		call("close");
-		// a journal let go (it passed the storage's room): the history starts again at the page's document
-		if (!lines) {
-			revision = call("open", { document, pageJournal: true, lines: [] }).revision;
-			startJournal([]); keepJournal();
-			kdoc = call("doc").document;
-			adopted.push({ revision, reason });
-			show();
-			return true;
-		}
-		const n = lines.reduce((most, line) => { try { return Math.max(most, JSON.parse(line).n ?? 0); } catch { return most; } }, 0) + 1;
-		const line = JSON.stringify({ n, kind: "commit", label: "page", revision: revision + 1, branch, document });
-		try {
-			const opened = call("open", { document, pageJournal: true, lines: [...lines, line] });
-			startJournal([...lines, line]);
-			revision = opened.revision; kdoc = call("doc").document;
-			keepLines();
-			adopted.push({ revision, reason });
-			show();
-			return true;
-		} catch (error) {
-			console.warn("scene kernel: the page's document did not go in whole", error);
-			call("open", { document, pageJournal: true, lines });
-			return false;
-		}
+		const opened = journal.adopt(document, revision);
+		if (!opened) return false;
+		revision = opened.revision;
+		kdoc = call("doc").document;
+		adopted.push({ revision, reason });
+		show();
+		return true;
 	}
 
 	function schedule(kind = "commit") {
@@ -276,22 +158,14 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 	function sendPatch(ops) {
 		if (pending) { again = true; return; }
 		const base = revision;
-		pending = via.patch({ ops, base }).then(answer => {
-			if (answer?.delta && answer.revision > revision) { kdoc = applyDelta(kdoc, answer.delta, base); revision = answer.revision; }
-		}, error => {
-			// no answer: the owner is gone (a sidecar that ended without handing the document back)
-			if (error.code === "TIMEOUT") return lost();
-			page.notify(error.message);
-			return catchUp();
-		}).catch(error => console.warn("scene kernel: the owner's document was not read again", error))
-			.finally(() => { pending = null; if (mode === "follower") show(); if (again) { again = false; schedule(); } });
+		pending = sendToOwner(via, { ops, base }, {
+			accept(answer) { if (answer?.delta && answer.revision > revision) { kdoc = applyDelta(kdoc, answer.delta, base); revision = answer.revision; } },
+			notify: message => page.notify(message), lost, catchUp,
+		}).finally(() => { pending = null; if (mode === "follower") show(); if (again) { again = false; schedule(); } });
 	}
 
 	async function catchUp() {
-		const answer = await via.catchUp(revision);
-		if (answer.document) { kdoc = answer.document; revision = answer.revision ?? answer.to ?? revision; return; }
-		try { kdoc = applyDelta(kdoc, answer, revision); revision = answer.to ?? revision; }
-		catch { const whole = await via.whole(); kdoc = whole.document; revision = whole.revision; }
+		({ document: kdoc, revision } = await catchUpToOwner(via, kdoc, revision));
 	}
 
 	/** The owner did not answer: this page owns the document again, from the owner's last document, and keeps what its stores hold. */
@@ -336,21 +210,25 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 	}
 
 	// ---- history: the kernel's own undo and redo, and named checkpoints ----
-	async function step(action) {
+	function advance(before, answer) {
+		try { kdoc = applyDelta(kdoc, call("delta", { since: before }), before); }
+		catch { kdoc = call("doc").document; }
+		revision = answer.revision;
+		keepJournal();
+	}
+	async function step(action, name) {
 		if (page.composing()) return { ok: false, status: "busy" };
-		const before = revision;
+		const before = revision, params = name === undefined ? { action } : { action, name };
 		let answer;
-		try { answer = mode === "follower" ? await via.tx({ action }) : call("tx", { action }); }
-		catch (error) { return { ok: error.code === "NOT_FOUND" ? true : false, status: error.code === "NOT_FOUND" ? "noop" : "refused", message: error.message }; }
-		if (mode === "follower") await catchUp();
-		else {
-			try { kdoc = applyDelta(kdoc, call("delta", { since: before }), before); }
-			catch { kdoc = call("doc").document; }
-			revision = answer.revision;
-			keepJournal();
+		try { answer = mode === "follower" ? await via.tx(params) : call("tx", params); }
+		catch (error) {
+			if (action === "rollback") throw error;
+			return { ok: error.code === "NOT_FOUND", status: error.code === "NOT_FOUND" ? "noop" : "refused", message: error.message };
 		}
+		if (mode === "follower") await catchUp();
+		else advance(before, answer);
 		show();
-		return { ok: true, status: action === "undo" ? "undone" : action === "redo" ? "applied" : "completed", ...answer };
+		return action === "rollback" ? answer : { ok: true, status: action === "undo" ? "undone" : "applied", ...answer };
 	}
 
 	const controls = {
@@ -373,10 +251,7 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 			if (mode !== "owner") throw Object.assign(new Error("Another session owns this project's document; edit it there."), { code: "TARGET_BUSY" });
 			const before = revision, answer = call(method, params);
 			if (answer?.revision !== undefined && answer.revision !== before) {
-				try { kdoc = applyDelta(kdoc, call("delta", { since: before }), before); }
-				catch { kdoc = call("doc").document; }
-				revision = answer.revision;
-				keepJournal();
+				advance(before, answer);
 				changed();
 			}
 			return answer;
@@ -392,11 +267,11 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		leads: entry => mode === "follower" ? typeof via?.tx === "function" : mode === "owner" && (!entry || made.includes(entry)),
 		undo: () => step("undo"), redo: () => step("redo"),
 		list: () => mode === "follower" ? via.tx({ action: "list" }) : call("tx", { action: "list" }),
-		journalLines: () => [...(lines ?? [])],
+		journalLines: journal.lines,
 		/** The characters of journal the live session has written since it opened (kept in the page or not). */
-		journalChars: () => linesChars,
+		journalChars: journal.chars,
 		/** What the browser's storage keeps of the journal now: "whole", "now" (a journal that starts at the document now) or "none". */
-		journalKept: () => kept,
+		journalKept: journal.kept,
 		/** How long the last syncs after a settled edit took in this page, milliseconds (newest last, up to 64). */
 		syncTimes: () => [...timing],
 		/** The page edits the kernel's patch check refused and the kernel took as a whole document: { revision, reason }. */
@@ -412,15 +287,7 @@ export function createSceneKernel({ page, kernel = null, storage = globalThis.lo
 		close() { closed = true; if (mode === "owner") { try { keepJournal(); call("close"); } catch { /* the module went with the page */ } } mode = "off"; },
 	};
 	// a named checkpoint and a rollback to one (the tx call carries the name)
-	controls.rollback = async name => {
-		if (page.composing()) return { ok: false, status: "busy" };
-		const before = revision;
-		const answer = mode === "follower" ? await via.tx({ action: "rollback", name }) : call("tx", { action: "rollback", name });
-		if (mode === "follower") await catchUp();
-		else { kdoc = applyDelta(kdoc, call("delta", { since: before }), before); revision = answer.revision; keepJournal(); }
-		show();
-		return answer;
-	};
+	controls.rollback = name => step("rollback", name);
 	controls.checkpoint = async name => {
 		const answer = mode === "follower" ? await via.tx({ action: "checkpoint", name }) : call("tx", { action: "checkpoint", ...(name ? { name } : {}) });
 		keepJournal();

@@ -20,15 +20,6 @@ import { objectMaterialFields, objectMaterialPatch, OBJECT_MENU_ENTRIES } from "
 
 export const LIGHT_KIND = "light";
 
-/** three.js intensity per authored unit of a point or spot light. Authored values are candela-like
- * (decay 2: lighter flame 0.3-0.6, candle 0.3, desk lamp 5, street lamp 40).
- * A directional light has no falloff: its authored intensity is three.js's own,
- * the unit of stage.keyLight.intensity (0.9 is the default key), 0..DIRECTIONAL_MAX.
- * The scale is tuned against the default stage key (directional, 1.12) so a
- * street lamp's pool at 4 m reads about as bright as half the key, and a
- * lighter 25 cm from a face lifts it to roughly the key. */
-export const LIGHT_INTENSITY_SCALE = 0.35;
-
 const DIRECTIONAL_MAX = 4;
 
 /** At most this many shown practical lights are drawn, in record order; the rest
@@ -233,6 +224,3 @@ export function withShadowCapWarnings(result, objects) {
 	const warnings = shadowCapWarnings(objects, result?.affectedIds ?? []);
 	return warnings.length ? { ...result, warnings: [...(result.warnings ?? []), ...warnings] } : result;
 }
-// A record's grasp sockets ride the same normalize and patch paths (object-grasp.js).
-export { objectGraspFields, objectGraspPatch } from "./object-grasp.js";
-export { objectMaterialKeys } from "./kernel/doc-store.js";

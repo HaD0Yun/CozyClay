@@ -1,7 +1,7 @@
 // A small picture of each project's stage for the start screen's Recent work.
-// The studio canvas keeps its drawing buffer (preserveDrawingBuffer), so the
-// last rendered frame is read back after a save or an open and stored per
-// project name in IndexedDB, beside the recents list it illustrates.
+// Read the viewport pixels on demand after a save or an open. The WebGPU
+// canvas has no persistent drawing buffer. Store the picture by project name
+// in IndexedDB beside the recents list it illustrates.
 const DB_NAME = "cozyclay.project-thumbs.v1";
 const STORE = "thumbs";
 const WIDTH = 480;
@@ -47,11 +47,17 @@ export async function removeProjectThumb(name) {
 }
 
 // The viewport frame, cropped to 16:9 around its centre; null without a stage.
-function viewportFrame() {
-	const source = document.querySelector(".viewport .stage canvas");
+async function viewportFrame() {
+	const image = await globalThis.__cozyclayKernelView?.snapshot?.();
+	let source;
+	if (image) {
+		source = document.createElement("canvas");
+		source.width = image.width;
+		source.height = image.height;
+		const data = new Uint8ClampedArray(image.rgba.buffer, image.rgba.byteOffset, image.rgba.byteLength);
+		source.getContext("2d").putImageData(new ImageData(data, image.width, image.height), 0, 0);
+	} else source = document.querySelector(".viewport .stage canvas");
 	if (!source?.width || !source?.height) return null;
-	// the kernel's stage canvas draws again now: a WebGPU canvas holds its picture for a copy only in the task that drew it
-	globalThis.__cozyclayKernelView?.presentNow?.();
 	const canvas = document.createElement("canvas");
 	canvas.width = WIDTH;
 	canvas.height = HEIGHT;
@@ -62,17 +68,17 @@ function viewportFrame() {
 	return canvas;
 }
 
-function viewportBlob() {
-	const frame = viewportFrame();
+async function viewportBlob() {
+	const frame = await viewportFrame();
 	return frame ? new Promise((resolve) => frame.toBlob(resolve, "image/webp", 0.82)) : Promise.resolve(null);
 }
 
 // The same picture as a PNG data URL, read now and stored nowhere: what the
 // Studio reports to a host app after a brief (src/host-agent-brief.js). null
 // when there is no stage to read.
-export function stageThumbDataUrl() {
+export async function stageThumbDataUrl() {
 	try {
-		return typeof document === "undefined" ? null : viewportFrame()?.toDataURL("image/png") ?? null;
+		return typeof document === "undefined" ? null : (await viewportFrame())?.toDataURL("image/png") ?? null;
 	} catch {
 		return null;
 	}

@@ -41,6 +41,7 @@ export function useSculptTurntable({ sculptMode, target, view, busy }) {
 	const props = useRef({ target, view, busy });
 	props.current = { target, view, busy };
 	const open = useRef(null);
+	const sceneCamera = useRef(null);
 	const size = target ? objectSize(target) : EMPTY_SIZE;
 	const sizeStep = Math.round((size?.height ?? 0) * 4);
 
@@ -69,8 +70,10 @@ export function useSculptTurntable({ sculptMode, target, view, busy }) {
 				if (!state.opened && kernel) {
 					const canvas = document.querySelector("canvas[data-kernel-view]");
 					const pane = rectOf(".vp-pane.vp-main");
+					const editor = kernel.camera("editor");
 					const opened = sculptTurntable("open", { id: state.id, clientHeight: canvas?.clientHeight ?? 1, aspect: pane ? pane[2] / pane[3] : 1, busy: Boolean(props.current.busy) });
 					if (opened) {
+						sceneCamera.current = editor;
 						state.opened = true;
 						kernel.setMode?.({ divert, navigation: false });
 						place();
@@ -93,6 +96,7 @@ export function useSculptTurntable({ sculptMode, target, view, busy }) {
 		return () => {
 			cancelAnimationFrame(state.raf);
 			open.current = null;
+			sceneCamera.current = null;
 			if (!state.opened) return;
 			try { sculptTurntable("close", { id: state.id }); } catch { /* the module went with the page */ }
 			const kernel = globalThis.__cozyclayKernelView;
@@ -111,4 +115,5 @@ export function useSculptTurntable({ sculptMode, target, view, busy }) {
 	useEffect(() => {
 		if (sculptMode && open.current?.opened) sculptTurntable("busy", { id: open.current.id, busy: Boolean(busy) });
 	}, [sculptMode, busy]);
+	return sceneCamera;
 }

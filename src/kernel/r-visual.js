@@ -13,7 +13,7 @@
 import { loadExport, pageDocument } from "./bind/export.js";
 
 /** The word a sheet tile's record carries (r_visual.rs `SIGN`). */
-export const SIGN = "kernel-visual-cc-gpu";
+const SIGN = "kernel-visual-cc-gpu";
 
 const counts = { draws: 0, ghosted: 0, redrawn: 0, last: null };
 globalThis.__cozyclayKernelVisual = {
@@ -51,7 +51,7 @@ export async function renderVisualTile(request, { ghosts = null, document = null
 	const body = requestText(ghosts ? { ...request, ghosts } : request);
 	// the module refuses with a bare string: thrown on as an Error, so verify_result's refusal carries its words
 	const draw = () => module.visual_draw(handle, body).catch((error) => { throw error instanceof Error ? error : new Error(String(error)); });
-	let bytes = null;
+	let bytes;
 	try { bytes = await draw(); } catch { bytes = null; }
 	// a colour picture is opaque wherever it is drawn: an empty one, or a refused draw, is a draw of a device the
 	// browser lost (a shared GPU out of memory); it is drawn once more on a device opened anew (capture-kernel.js)

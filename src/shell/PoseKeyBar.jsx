@@ -7,16 +7,21 @@ import { AppContext } from "../app-context.js";
 import { ko } from "../locale.js";
 import { breakdownNeighbors } from "../kernel/motion-kernel.js";
 import { useStudioShell } from "./studio-shell-context.js";
-import { registerPoseKeyer } from "../kernel/pose-kernel.js";
+import { registerPoseKeyer } from "../kernel/pose-kernel-timeline.js";
 
 export default function PoseKeyBar({ frame, frameCount, poseMode, keyedFrames = [], characterId: activeId = null }) {
 	const app = useContext(AppContext);
 	// the field shows the timeline's length unless the user is typing a new one (null: not editing)
 	const [typed, setDraft] = useState(null), [busy, setBusy] = useState(false), [status, setStatus] = useState("");
 	const [breakdownWeight, setBreakdownWeight] = useState(0.5);
-	const { autoKey, setAutoKey, setTlFrame } = useStudioShell();
+	const { autoKey, setAutoKey, setTlFrame, lookThroughShot } = useStudioShell();
 	// Ghosts of the keyed poses: a viewer setting (never saved, never undone), on by default
 	const [ghosts, setPoseGhosts] = useState(true);
+	useEffect(() => {
+		if (!app) return;
+		app.poseDisplay = { ghosts, hidden: Boolean(lookThroughShot) };
+		app.poseKernel?.display(app.poseDisplay);
+	}, [app, ghosts, lookThroughShot]);
 	const draft = typed ?? String(frameCount);
 	const say = text => { setStatus(text); app?.notify?.(text); };
 	const characterId = () => activeId;
@@ -34,9 +39,16 @@ export default function PoseKeyBar({ frame, frameCount, poseMode, keyedFrames = 
 		if (app?.poseKernel?.ready()) return app.poseKernel;
 		throw new Error(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。"));
 	};
+	// A refused key must not be followed by a "keyed" success message.
+	const checkKey = answer => {
+		const receipt = answer?.receipt;
+		if (receipt?.ok !== false) return;
+		if (receipt.message === "The character rig is not loaded.") throw new Error(ko("The character rig is not loaded.", "인물 리그가 로드되지 않았어요.", "角色的骨骼尚未加载。"));
+		throw new Error(receipt.message ?? ko("The pose could not be keyed.", "포즈를 키로 저장하지 못했어요.", "无法为姿势设置关键帧。"));
+	};
 	const key = (at = frame) => {
 		try {
-			kernelPose().key(at);
+			checkKey(kernelPose().key(at));
 			say(ko(`Pose and placement keyed at frame ${at}`, `${at}프레임에 포즈와 위치를 키로 저장했어요`, `已在第 ${at} 帧为姿势和位置设置关键帧`));
 			return true;
 		} catch (error) { say(error.message); return false; }
@@ -52,7 +64,7 @@ export default function PoseKeyBar({ frame, frameCount, poseMode, keyedFrames = 
 	const neighbors = poseMode ? breakdownNeighbors(keyedFrames, frame) : null;
 	const breakdown = () => {
 		if (!neighbors) return;
-		try { kernelPose().breakdown(breakdownWeight); say(ko(`Breakdown keyed at frame ${frame}`, `${frame}프레임에 브레이크다운 키를 저장했어요`, `已在第 ${frame} 帧设置中间姿势关键帧`)); }
+		try { checkKey(kernelPose().breakdown(breakdownWeight)); say(ko(`Breakdown keyed at frame ${frame}`, `${frame}프레임에 브레이크다운 키를 저장했어요`, `已在第 ${frame} 帧设置中间姿势关键帧`)); }
 		catch (error) { say(error.message); }
 	};
 	const fill = async () => {

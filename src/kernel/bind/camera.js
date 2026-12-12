@@ -20,7 +20,7 @@ let reason = null;
 let calls = 0;
 
 /** Use `module` ({ view(method, params) }) for the camera calls: opens this slot's session and checks that it answers. */
-export function useCameraKernel(module) {
+export function installCameraKernel(module) {
 	module.view("view.open", { view: SESSION, setup: {}, state: { cameras: { editor: EYE } } });
 	module.view("view.camera", { view: SESSION, op: "initialShots", args: [] });
 	kernel = module;
@@ -29,7 +29,7 @@ export function useCameraKernel(module) {
 }
 
 try {
-	useCameraKernel(await loadViewWasm());
+	installCameraKernel(await loadViewWasm());
 } catch (error) {
 	// no JS answers in its place: every call below throws this reason
 	reason = `the kernel's camera modules did not load: ${error?.message ?? error}`;

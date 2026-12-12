@@ -35,7 +35,7 @@ const TOOL_EDITS = [
  * file would bring the page's renderer into the sidecar (test/verify-package-agent-imports.mjs). Throws when the
  * declaration is no longer written as one quoted text after its id.
  */
-export function sculptToolDescription(source) {
+function sculptToolDescription(source) {
 	const at = source.indexOf("mutation('object.sculpt'"), open = at < 0 ? -1 : source.indexOf("description: '", at);
 	if (open < 0) throw new Error("human-kernel-shapes: src/commands/objects.js no longer declares object.sculpt's description as a quoted text");
 	let text = "", i = open + "description: '".length;

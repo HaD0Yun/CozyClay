@@ -20,3 +20,19 @@ export function timelineKeys({ run, at }) {
 		deleteKey: keyFrame => press({ deleteKey: keyFrame }),
 	};
 }
+
+// The Body lane's press keys the pose on screen at the frame pressed: the key bar (src/shell/PoseKeyBar.jsx) registers
+// its keyer while Pose mode is on, and the timeline calls it without knowing the motion owner.
+let keyer = null;
+/** fn(frame): key the pose on screen at `frame`. Answers the unregister. */
+export function registerPoseKeyer(fn) {
+	keyer = fn;
+	return () => { if (keyer === fn) keyer = null; };
+}
+/** The Body lane's pointerdown: a left press on the empty track (not on a key or a band) keys there. */
+export function ikLanePress(event, frame) {
+	if (event.button !== 0 || event.target !== event.currentTarget || !keyer) return;
+	event.preventDefault();
+	event.stopPropagation();
+	keyer(frame);
+}

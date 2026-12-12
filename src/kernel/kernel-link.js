@@ -78,7 +78,7 @@ export function createHubLink({ session = null, timeoutMs = LINK_TIMEOUTS.reques
 }
 
 /** Form B: the page's patches as kernel.patch events, the whole document asked again with kernel.hello. */
-export function createEventLink({ session = null, timeoutMs = LINK_TIMEOUTS.event } = {}) {
+function createEventLink({ session = null, timeoutMs = LINK_TIMEOUTS.event } = {}) {
 	const link = {
 		session, expecting: false, held: null,
 		patch({ ops, base }) {

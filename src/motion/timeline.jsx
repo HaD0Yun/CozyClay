@@ -10,7 +10,7 @@ import { insertPathMark, pathMarks, pathMetrics, pathProgressAt, MAX_PATH_LEAN }
 import { NumberField } from "../ui.jsx";
 import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, CUT_MIN_GAP } from "../kernel/page-math.js";
 import { checkShotAgainstPreset, presetById } from "../model-presets.js";
-import { TakeSegmentClips, TakeSegmentTools } from "./take-segments.jsx"; import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "../kernel/pose-kernel.js"; import { FixIslandBands, IkPartLabels, IkPartsToggle, useIkParts } from "./TimelineFixIslands.jsx"; import { FixTools } from "../shell/FixTools.jsx"; import { PhysicsToggle } from "../physics-toggle.jsx"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
+import { TakeSegmentClips, TakeSegmentTools } from "./take-segments.jsx"; import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "../kernel/pose-kernel-timeline.js"; import { FixIslandBands, IkPartLabels, IkPartsToggle, useIkParts } from "./TimelineFixIslands.jsx"; import { FixTools } from "../shell/FixTools.jsx"; import { PhysicsToggle } from "../physics-toggle.jsx"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
 import "./timeline.css";
 export { timelineTake } from "./take-segments.jsx";
 
@@ -1418,7 +1418,7 @@ export default function Timeline({
 		e.currentTarget.releasePointerCapture?.(e.pointerId);
 	}
 
-	function beginShotMove(e, shot, index) {
+	function beginShotMove(e, shot) {
 		if (e.button !== 0 || e.target.closest("button, input")) return;
 		const lane = e.currentTarget.closest(".tl-lane");
 		const rect = lane?.getBoundingClientRect();
@@ -1963,7 +1963,7 @@ export default function Timeline({
 												className={"tl-shot-block" + (index === cameraBlockIdx ? " selected" : "") + (index === activeShotIdx ? " active" : "") + (movingShotId === shot.id ? " moving" : "") + (!railOff && railRange && railLengthByShot.has(shot.id) ? " has-dolly" : "")}
 												style={{ "--tl-f-start": geometry.startPct, "--tl-f-end": geometry.endPct }}
 												title={ko(`${shot.name} · frames ${shot.startFrame}–${lastFrame} — drag to reorder, trim cuts at either edge, click the empty lower strip to add a camera key`, `${shot.name} · 프레임 ${shot.startFrame}–${lastFrame} — 드래그로 순서 변경, 양쪽 끝으로 컷 조절, 아래 빈 줄을 클릭해 카메라 키 추가`, `${shot.name} · 帧 ${shot.startFrame}–${lastFrame} — 拖动以重新排序，拖动两侧边缘修剪剪辑点，点击下方空白条添加摄像机关键帧`)}
-												onPointerDown={(e) => beginShotMove(e, shot, index)}
+												onPointerDown={(e) => beginShotMove(e, shot)}
 												onPointerMove={moveShot}
 												onPointerUp={endShotMove}
 												onPointerCancel={endShotMove}

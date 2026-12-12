@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 
 /** The forms of native/kernel/tools/oracle/js-value.mjs the kernel writes (typed arrays, NaN, infinities, -0, undefined) as JS values. */
-export function fromKernel(v) {
+function fromKernel(v) {
 	if (Array.isArray(v)) return v.map(fromKernel);
 	if (!v || typeof v !== "object") return v;
 	const t = v.$;

@@ -4,13 +4,13 @@
 const BUTTON = ["left", "middle", "right"];
 
 /** Modifier bits as the oracle records them: Alt 1, Ctrl 2, Meta 4, Shift 8. */
-export const modifiersOf = event => (event.altKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.metaKey ? 4 : 0) | (event.shiftKey ? 8 : 0);
+const modifiersOf = event => (event.altKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.metaKey ? 4 : 0) | (event.shiftKey ? 8 : 0);
 
 /**
  * A key typed into a text field: FlyControls' `isTyping` and App's `onKeyDown` both leave it to the field, so the
  * session never sees it.
  */
-export function typing(event) {
+function typing(event) {
 	const target = event.target;
 	const El = globalThis.HTMLElement;
 	if (!El || !(target instanceof El)) return false;

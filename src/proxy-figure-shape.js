@@ -4,10 +4,10 @@
 // - sit: a shorter box (BOX_SIT_HEIGHT, a seated person from the seat to the top of the head) resting on the seat.
 // - lie: the standing box laid flat on its surface along the heading, its depth now its height.
 // Shared by the drawing (proxy-figure-parts.js), the bounds (character-kind.js) and the measurement (box-person-path.js).
-export const BOX_WIDTH = 0.5;
+const BOX_WIDTH = 0.5;
 export const BOX_DEPTH = 0.22;
-export const BOX_HEIGHT = 1.7;
-export const BOX_SIT_HEIGHT = 0.9;
+const BOX_HEIGHT = 1.7;
+const BOX_SIT_HEIGHT = 0.9;
 
 // Where a figure's pin is, per posture, in its own frame (+z is the way it faces, the saved rot or heading):
 // - stand: under the middle of the box.
