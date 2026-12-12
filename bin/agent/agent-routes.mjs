@@ -6,6 +6,7 @@ import * as defaultAuth from "../codex-auth.mjs";
 import { liveHubPort, publishLiveEndpoint, removeLiveEndpoint } from "../live-endpoint.mjs";
 import { createCodexClient } from "./codex-client.mjs";
 import { createAgentTools, SYSTEM_PROMPT, pickWorkspace } from "./agent-tools.mjs";
+import { openWorkflowTurnSession } from "./bare-turn.mjs";
 
 import { createVideoAdapters, validateFalVideoRequest } from "./video-adapters.mjs";
 import { createSessionStore, transcriptFromHistory } from "./session-store.mjs";
@@ -780,6 +781,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 				value = path === "/agent/stop" ? protocol.validateStudioStopEnvelope(value) : protocol.validateStudioTurnEnvelope(value);
 			} else if (!value || (value.surface !== undefined && value.surface !== "workflow")
 				|| value.context !== undefined || value.turnId !== undefined || typeof value.sessionId !== "string" || !value.sessionId
+				|| (path === "/agent/turn" && value.tools !== undefined && (value.tools !== "none" || value.attachFrame === true))
 				|| (path === "/agent/turn" && (typeof value.text !== "string"
 					|| (value.attachFrame !== undefined && typeof value.attachFrame !== "boolean")
 					|| !validAttachments(value.attachments)
@@ -869,15 +871,13 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			workflowModels = await ensureWorkflowModels();
 			const dependencies = await runtime;
 			session.codex = { editImage: (args) => codex.editImage(args) };
-			const workflowTools = createAgentTools({ ...dependencies, session, emit: send });
-			let workflowRunner = workflowRunners.get(value.sessionId);
-			if (!workflowRunner) {
-				workflowRunner = createAgentRunner({ models: workflowModels, tools: workflowTools, systemPrompt: SYSTEM_PROMPT, clock, fauxProvider, sessionStore, codexBaseUrl, cliproxyBaseUrl, auth, env });
-				workflowRunners.set(value.sessionId, workflowRunner);
-			}
-			if (!session.modelSession) session.modelSession = await workflowRunner.openSession(value.sessionId, { surface: "workflow" });
+			const modelSession = await openWorkflowTurnSession({
+				workflowRunners, session, sessionId: value.sessionId, bare: value.tools === "none", sessionStore, systemPrompt: SYSTEM_PROMPT,
+				createTools: () => createAgentTools({ ...dependencies, session, emit: send }),
+				createRunner: (overrides) => createAgentRunner({ models: workflowModels, clock, fauxProvider, codexBaseUrl, cliproxyBaseUrl, auth, env, ...overrides }),
+			});
 			const turnInput = { surface: "workflow", sessionId: value.sessionId, text: value.text, model: value.model || "gpt-6-astra", effort: value.effort, attachments: value.attachments, attachFrame: value.attachFrame, signal, emit: send, quotaEvent: quotaForResponse, reportCost: true, reportModel: true };
-			for await (const frame of session.modelSession.start(turnInput)) emitFrame(frame);
+			for await (const frame of modelSession.start(turnInput)) emitFrame(frame);
 		};
 		try { await turn(); }
 		catch (error) {
