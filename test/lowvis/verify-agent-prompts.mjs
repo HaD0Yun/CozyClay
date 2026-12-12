@@ -20,7 +20,7 @@ for (const motion of [true, false]) {
 	assert.doesNotMatch(text, /Y Bot|y-bot-tpose/, "a new character is never the old Y Bot body");
 }
 // the motion tool takes the agent's note; the user's message goes to it by itself (motion-door.mjs)
-assert.match(MOTION_TOOL_PARAGRAPH, /The user's message of this turn reaches the tool by itself, as typed; request is your own note:/);
+assert.match(MOTION_TOOL_PARAGRAPH, /The user's message of this turn reaches the tool by itself, as typed\. A text request is your own note:/);
 assert.doesNotMatch(MOTION_TOOL_PARAGRAPH, /own words/);
 console.log("PASS the lowvis Studio prompt has none of the forbidden tokens");
 
@@ -105,7 +105,9 @@ assert.doesNotMatch(MOTION_TOOL_PARAGRAPH, /once the set and the characters the 
 	assert.match(MOTION_TASK_PARAGRAPH, /no footprint over the floor the feet use\. The motion's result names in gaps each contact the drawn look misses\. Place what stands/);
 	assert.match(MOTION_TASK_PARAGRAPH, /The report and its Missing line are the check of the motion: the task's summary carries its Missing line to the coordinator; do not check the body motion again with verify_result\./);
 	assert.ok(MOTION_TASK_PARAGRAPH.length < MOTION_TOOL_PARAGRAPH.length);
-	assert.match(MOTION_TOOL_PARAGRAPH, /short note with the relevant ids and any extra constraints/);
+	assert.match(MOTION_TOOL_PARAGRAPH, /request: true .*self-contained user message/);
+	assert.match(MOTION_TOOL_PARAGRAPH, /text note only for information it lacks/);
+	assert.doesNotMatch(MOTION_TASK_PARAGRAPH, /request: true/);
 	assert.match(MOTION_TOOL_PARAGRAPH, /Unless asked for detail, use two short sentences total for the result and the measured check/);
 	assert.match(MOTION_TOOL_PARAGRAPH, /Always include warnings, assumptions, partial results and unresolved issues/);
 	assert.doesNotMatch(MOTION_TASK_PARAGRAPH, /two short sentences|needs no plan/);

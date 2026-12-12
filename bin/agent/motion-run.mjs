@@ -96,8 +96,8 @@ async function realDeps(env) {
  * kept: { name, characters }, the motion that played (its scene and spec kept with its takes) the writer started from;
  * keptNone (when there is none): the listed characters that play a take that keeps no spec, so the motion was written new.
  * words: the user's message exactly as typed; wordsOf: "turn" (this turn's message, the default) or "task" (the
- * message the coordinator's task came from). note: the Studio agent's own text (the motion tool's request), or none
- * when the words go alone (the direct key). images: [{ data: <base64>, mimeType }] (at most 4). hub.command("describe") reads the scene.
+ * message the coordinator's task came from). note: the Studio agent's own text (the motion tool's string request). studioAgent also marks
+ * a Studio turn that forwarded the user's words without a note, so the writer knows who dresses the scene. images: [{ data: <base64>, mimeType }] (at most 4). hub.command("describe") reads the scene.
  * invoke(action, args): one editor action as the turn's tools run it (a refusal throws). onCompile({ n, ok, status, line }):
  * once per compile (status: the shot's, "placed" for a scene placed without a spec). What the clip has that the Studio scene lacks is added, in a task too (the motion task goes first:
  * main-prompt.mjs rule 8). The boxes of the props it used are kept per memoryKey for the fit lines (motion-fit.mjs).
@@ -141,7 +141,7 @@ async function realDeps(env) {
  * run's counts (run-counts.mjs), for the record and the measurement, not for a model.
  * deps: { runScene, installClip, addStandIn, standInOf, studioScene, readClip(file) } in place of the real ones (tests).
  */
-export async function runMotion({ words = null, wordsOf = "turn", note = null, images = [], memoryKey, hub, workspaceHandle, invoke, signal = null, env = process.env, onCompile = () => {}, onScene = () => {}, changed = () => [], onBodies = () => {}, exclusive = install => install(), drafting = null, onDraft = () => {}, onFacts = () => {}, inbox = null, writer = null, studioEdits = null, deps = null }) {
+export async function runMotion({ words = null, wordsOf = "turn", note = null, studioAgent = Boolean(note), images = [], memoryKey, hub, workspaceHandle, invoke, signal = null, env = process.env, onCompile = () => {}, onScene = () => {}, changed = () => [], onBodies = () => {}, exclusive = install => install(), drafting = null, onDraft = () => {}, onFacts = () => {}, inbox = null, writer = null, studioEdits = null, deps = null }) {
 	const { runScene, installClip, addStandIn, standInOf, studioScene, readClip, placeSetLater = () => false, eulerXYZ = null, sceneShapes = () => ({}) } = deps ?? await realDeps(env);
 	if (signal?.aborted) throw failure("aborted", "The turn was stopped.");
 	const name = `agent-${stamp()}-${randomBytes(2).toString("hex")}`, key = memoryKey ?? name;
@@ -197,7 +197,7 @@ export async function runMotion({ words = null, wordsOf = "turn", note = null, i
 		const turned = p.quat && eulerXYZ ? `, turned [${Object.values(eulerXYZ(p.quat)).map(v => r(v, 10)).join(", ")}] degrees` : "";
 		return { ...a, place: `at [${[p.x, p.y, p.z].map(v => r(v, 1000)).join(", ")}] m${turned} in that bone's frame (set by hand)` };
 	}) } : studio.scene;
-	const before = beforeOf(playing, studio), request = requestOf({ words, wordsOf, note }, images.length, told, before, body, kinds);
+	const before = beforeOf(playing, studio), request = requestOf({ words, wordsOf, note, studioAgent }, images.length, told, before, body, kinds);
 	// the shape the motion before was compiled with stays for an object a bone carries: the Studio lists it as no prop and measures no parts of it
 	const held = Object.fromEntries(Object.entries(await sceneShapes(before?.scene)).filter(([id]) => studio.ids.props[id]?.attach));
 	// what the agent is told it started from: that motion, or the listed characters whose take keeps no spec to start from

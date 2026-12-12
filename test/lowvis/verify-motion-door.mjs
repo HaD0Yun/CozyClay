@@ -126,6 +126,17 @@ const turnOf = (value, env, deps) => turnMotionDoor({ value: { context: { host: 
 		await task.handler({ request: "c1 sits." });
 		assert.ok(requests[2].startsWith(`${TASK_USER}${WORDS}\n\n${NOTE}c1 sits.\n\n`), requests[2]);
 		assert.ok(!requests[2].includes("the coordinator's task text"), "a task's words are the user's, not its task text");
+		assert.equal(task.parameters.properties.request.type, "string");
+		await assert.rejects(task.handler({ request: true }), { code: "INVALID_ARGUMENT" });
+		const direct = await turnOf({ sessionId: "relay", text: WORDS }, env, recordingDeps(requests));
+		assert.deepEqual(direct.parameters.properties.request.anyOf[0], { type: "boolean", const: true });
+		await call(direct, { request: true });
+		assert.equal(requests[3], `${USER}${WORDS}\n\n${ADDED}`, "a relay keeps the user's exact words and the Studio handoff, with no second description");
+		await assert.rejects(direct.handler({ request: false }), { code: "INVALID_ARGUMENT" });
+		const blank = await turnOf({ sessionId: "blank", text: " " }, env, recordingDeps(requests));
+		assert.equal(blank.parameters.properties.request.type, "string");
+		await assert.rejects(blank.handler({ request: true }), { code: "INVALID_ARGUMENT" });
+		assert.equal(requests.length, 4);
 	} finally { proxy.close(); }
 	console.log("PASS turnMotionDoor: the turn's user message reaches runScene verbatim on every call, the agent's request as its note");
 }

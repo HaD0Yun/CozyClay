@@ -81,7 +81,10 @@ tint), and the install sets what differs (`character.add`, `character.update`). 
   out), the old engine's readers of other people's takes (cc-motion v3 `people.rs`) and its QA numbers.
 
 The motion door. The Studio's default agent has one tool for body motion, `motion { request, images? }`
-(`bin/agent/motion-door.mjs`). It hands the user's words to `runMotion` (`bin/agent/motion-run.mjs`): the editor's
+(`bin/agent/motion-door.mjs`). In an ordinary turn, `request: true` forwards the current message without
+a second description. A string supplies a note for context or changes. Omit the field to refit existing
+takes without a writer. A delegated task still supplies its own text brief.
+The door hands the user's words to `runMotion` (`bin/agent/motion-run.mjs`): the editor's
 describe answer becomes the props and characters of the scene, the motion writer (`src/lowvis/pi/harness.mjs`: the model
 session, its prompt and tool the kernel's; variant `studio`) writes and checks the motion, and the clip is installed. The writer's model
 (`bin/agent/motion-writer.mjs`): claude-opus-5-5 at effort medium through `CLIPROXY_BASE_URL` / `CLIPROXY_API_KEY` when
