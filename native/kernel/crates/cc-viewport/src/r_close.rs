@@ -12,7 +12,7 @@
 //!   records, each node's geometry box turned by its world matrix as three's `Box3.applyMatrix4` turns it.
 //!
 //! The page module's entry points (`close_draw`, `close_box`, `close_last`) take a document opened for export
-//! (export.rs `export_open`) and draw on the export's WebGPU device.
+//! (export.rs `export_open`) and use the shared preview read-back.
 use crate::capture::{still_list, still_of, Still};
 use crate::list::Report;
 use crate::picture::{view_doc, Refused, View};
@@ -201,11 +201,9 @@ pub fn drawn_box_request(doc: &Value, request: &Value) -> Result<Value, Refused>
 #[cfg(target_arch = "wasm32")]
 pub mod page {
 	use super::*;
-	use crate::export::page::{Mapped, DOCS, RENDERER};
+	use crate::export::page::DOCS;
 	use cc_doc::json;
-	use cc_gpu::frame::Target;
 	use std::cell::RefCell;
-	use std::rc::Rc;
 	use wasm_bindgen::prelude::*;
 
 	thread_local! {
@@ -233,46 +231,7 @@ pub mod page {
 		let request = json::parse(&request).map_err(|e| err(format!("the closeup request is not JSON: {e:?}")))?;
 		let (still, list, report, lettered, stood) = with_doc(handle, |doc| close_still(doc, &request).map_err(|e| e.message().to_string()))?;
 		let (width, height) = (still.picture.width, still.picture.height);
-		let (texture, device, queue) = RENDERER
-			.with(|r| -> Result<_, String> {
-				let mut r = r.borrow_mut();
-				let renderer = r.as_mut().ok_or("the export's WebGPU device is not started (export_start)")?;
-				let tex = renderer.color_texture(&list, Target { width, height }).map_err(|e| e.0)?;
-				Ok((tex, renderer.gpu.device.clone(), renderer.gpu.queue.clone()))
-			})
-			.map_err(err)?;
-		let row = width * 4;
-		let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-		let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("closeup read-back"), size: (padded * height) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
-		let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-		enc.copy_texture_to_buffer(
-			texture.as_image_copy(),
-			wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(height) } },
-			wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-		);
-		queue.submit([enc.finish()]);
-		let state: Rc<RefCell<(Option<Result<(), wgpu::BufferAsyncError>>, Option<std::task::Waker>)>> = Rc::new(RefCell::new((None, None)));
-		let tell = state.clone();
-		buf.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-			let mut s = tell.borrow_mut();
-			s.0 = Some(r);
-			if let Some(w) = s.1.take() {
-				w.wake();
-			}
-		});
-		Mapped { state }.await.map_err(|e| err(format!("the closeup's read-back failed: {e}")))?;
-		let mut bytes = Vec::with_capacity((row * height) as usize);
-		{
-			let data = buf.slice(..).get_mapped_range().map_err(|e| err(format!("{e:?}")))?;
-			for y in 0..height {
-				let s = (y * padded) as usize;
-				bytes.extend_from_slice(&data[s..s + row as usize]);
-			}
-		}
-		buf.unmap();
-		// the browser frees a GPU object when it is destroyed or collected, not when wgpu drops it (capture.rs)
-		buf.destroy();
-		texture.destroy();
+		let bytes = crate::preview::pixels(&list, width, height).await?;
 		LAST.with(|l| *l.borrow_mut() = close_record(&still, &report, lettered, stood));
 		Ok(bytes)
 	}

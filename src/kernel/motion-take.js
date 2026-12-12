@@ -3,6 +3,7 @@
 // cc-motion's v3 ports of motion3/views.js, beats.js, sightline.js, refs.js, shot-framing.js placedOut and lenient.js
 // clampFrames). One synchronous JSON call each; the module is loaded when this file is first imported.
 import { loadKernelWasm, kernelResult } from "./kernel-wasm.js";
+import { takeInput } from "./motion-input.js";
 
 let kernel = null;
 let reason = null;
@@ -30,7 +31,7 @@ export const TRACE_COLORS = Object.freeze(traceColors);
  * compiles (look at the next subject), or { reason } when it does not compile.
  */
 export function openTake(take, { model, records }) {
-	const answer = call("takeOpen", { take: take ?? null, model: model ?? null, records: records ?? [] });
+	const answer = call("takeOpen", { take: takeInput(take), model: model ?? null, records: records ?? [] });
 	return answer.handle == null ? (answer.skip ? { skip: true } : { reason: answer.reason ?? "the take did not compile" }) : { handle: answer.handle };
 }
 export const closeTake = handle => void call("takeClose", { handle });

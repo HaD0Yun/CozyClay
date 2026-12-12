@@ -29,17 +29,40 @@ export function paintDots(data, width, height, dots) {
 	return data;
 }
 
-/** Render each frame (render(frame) -> { data, width, height }, rows bottom-up), and let the kernel shrink and tile
- * them (3x2 unless columns and rows say) into one bottom-up buffer whose longest side is at most maxSide. */
-export function buildContactSheet(frames, render, { maxSide = 1600, columns = 3, rows = 2 } = {}) {
-	const shots = [], sizes = [];
-	for (const frame of frames) {
-		const shot = render(frame);
-		// a copy: the renderer may reuse its read-back buffer
-		shots.push(Uint8Array.from(shot.data));
-		sizes.push({ width: shot.width, height: shot.height });
+/** Resolve a sheet in order under one snapshot. A standalone renderer can
+ * reuse a read-back buffer, so keep its bytes before requesting the next tile. */
+export async function drawSheetTiles(ports, cells, paint) {
+	async function draw(render, copy) {
+		const tiles = [];
+		for (const cell of cells) {
+			const tile = await paint(cell, render);
+			tiles.push(copy ? { ...tile, data: Uint8Array.from(tile.data) } : tile);
+		}
+		return tiles;
 	}
-	const pixels = new Uint8Array(shots.reduce((n, s) => n + s.length, 0));
-	shots.reduce((at, s) => (pixels.set(s, at), at + s.length), 0);
-	return sized(moduleSheet(pixels, JSON.stringify({ shots: sizes, maxSide, columns, rows })));
+	if (ports.withFrameBuffers) return ports.withFrameBuffers(render => draw(render, false));
+	return draw((...args) => ports.renderFrameBuffer(...args), true);
+}
+
+/** Concatenate the stable read-backs once for the kernel's binary interface. */
+export function packTiles(tiles) {
+	const pixels = new Uint8Array(tiles.reduce((n, s) => n + s.data.length, 0));
+	const shots = [];
+	let at = 0;
+	for (const { data, width, height } of tiles) {
+		pixels.set(data, at);
+		at += data.length;
+		shots.push({ width, height });
+	}
+	return { pixels, shots };
+}
+
+/** Render each frame synchronously or use the tiles already owned by the sheet. */
+export function buildContactSheet(frames, render, { maxSide = 1600, columns = 3, rows = 2 } = {}) {
+	const tiles = render ? frames.map(frame => {
+		const { data, width, height } = render(frame);
+		return { data: Uint8Array.from(data), width, height };
+	}) : frames;
+	const { pixels, shots } = packTiles(tiles);
+	return sized(moduleSheet(pixels, JSON.stringify({ shots, maxSide, columns, rows })));
 }

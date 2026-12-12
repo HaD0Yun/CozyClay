@@ -185,7 +185,7 @@ import { exportOffscreenVideo, pageDocument } from "./kernel/bind/export.js";
 import { inApp } from "./kernel/app-host.js";
 import { appStillPng, appVideo } from "./kernel/app-pictures.js";
 import { renderCloseupFrame } from "./kernel/r-close.js";
-import { renderVisualTile } from "./kernel/r-visual.js";
+import { withVisualFrames } from "./kernel/r-visual.js";
 import { runPoseBus } from "./kernel/pose-bus.js";
 // the shot camera's near plane (the depth ramp starts there)
 const SHOT_CAMERA_NEAR = 0.1;
@@ -3916,6 +3916,7 @@ export default function App() {
 		focalAt: hostFocalAt }));
 	// ...and its request for a video (src/host-stage-video.js): the range the video export records over the whole timeline.
 	useHostStageVideo(() => ({ ready: kernelShotReady(), busy: Boolean(recRef.current) || hostStagePicturesBusy(), project: projectHandleRef.current?.hostToken ?? null, shots, fps: TIMELINE_FPS, lastFrame: currentRecordFrameCount() - 1, size: shotOutput, focalAt: hostFocalAt, renderVideo: renderHostVideo }));
+	const withFrameBuffers = work => withVisualFrames({ captureDocument, shotOutput, exportFrameRequest, near: SHOT_CAMERA_NEAR, far: WORLD.cameraFar, toon: toonLook }, work);
 	appContext.updatePorts({
 		read: readStudioState, revision: sceneRevisionRef, bounds: studioBounds, commit: commitStudioDraft,
 		// verify_result's motion check of an installed take, on the viewport kernel's private rigs (cc-measure physics.rs)
@@ -3929,12 +3930,10 @@ export default function App() {
 		// (verify_result's own cameras: eye, quaternion, fovDeg, near and far, fade, output) that camera at view.output
 		// (src/kernel/r-visual.js). A view with `within` (verify_result's closeup, studio-closeup.js) is the kernel's
 		// closeup pass (src/kernel/r-close.js). Answered as a promise.
-		renderFrameBuffer: (frame, view = null) => {
-			if (view?.within) return captureDocument().then((document) => renderCloseupFrame(frame, view, { toon: toonLook, document }));
-			const size = view?.output ?? shotOutput;
-			const request = view ? { frame, camera: { position: view.eye, quaternion: view.quaternion, fov: view.fovDeg, near: view.near ?? SHOT_CAMERA_NEAR, far: view.far ?? WORLD.cameraFar }, width: size.width, height: size.height, toon: toonLook, fade: view.fade ?? [] } : exportFrameRequest(frame, size);
-			return captureDocument().then((document) => renderVisualTile(request, { ghosts: view?.ghosts ?? null, document }));
-		},
+		withFrameBuffers,
+		renderFrameBuffer: (frame, view = null) => view?.within
+			? captureDocument().then(document => renderCloseupFrame(frame, view, { toon: toonLook, document }))
+			: withFrameBuffers(render => render(frame, view)),
 		encodePng: (buffer, output) => bufferToPng(buffer, output),
 		// The poses a character.pose patch resolves its id against.
 		poses: () => [DEFAULT_POSE],

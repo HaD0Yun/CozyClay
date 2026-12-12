@@ -4,6 +4,7 @@
 // preview check and domains/motion/take-source.js), one synchronous JSON call each. The module is loaded when this
 // file is first imported (the same instance rig-kernel.js and the viewport use; Node reads it from disk).
 import { loadViewWasm } from "./view-wasm.js";
+import { mapTakeMetadata } from "./motion-input.js";
 
 let kernel = null;
 let reason = null;
@@ -61,10 +62,14 @@ export const ikKeyframes = (ikKeys = []) => motion("motion.keyframes", { ikKeys 
 export const sameRangePinPreview = (a, b) => motion("motion.sameRangePinPreview", { a: a ?? null, b: b ?? null });
 
 /** A saved take source checked (with the Studio take id it carried), or null when it is not one. */
-export const normalizeTakeSource = value => motion("motion.takeSource.normalize", { value: value ?? null });
+export const normalizeTakeSource = value => mapTakeMetadata(value, input => motion("motion.takeSource.normalize", { value: input ?? null }));
 
 /** What a scene saves for a motion layer's take descriptor: its source, take id, timing edit and merged fixes, or null. */
-export const savedTakeSource = descriptor => (descriptor?.source ? motion("motion.takeSource.saved", { descriptor }) : null);
+export function savedTakeSource(descriptor) {
+	if (!descriptor?.source) return null;
+	const { studioTakeId, edit, baked } = descriptor;
+	return mapTakeMetadata(descriptor.source, source => motion("motion.takeSource.saved", { descriptor: { source, studioTakeId, edit, baked } }));
+}
 
 const OBJECT_ARRAYS = { pos: Float32Array, quat: Float32Array, world: Uint8Array, vis: Uint8Array };
 

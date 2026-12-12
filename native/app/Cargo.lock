@@ -448,6 +448,7 @@ dependencies = [
  "cc-body",
  "cc-doc",
  "cc-motion",
+ "miniz_oxide 0.9.1",
 ]
 
 [[package]]

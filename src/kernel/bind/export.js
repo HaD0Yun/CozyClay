@@ -22,23 +22,29 @@ const WASM = new URL("../viewport/cc_viewport_bg.wasm", import.meta.url);
 const drawn = { frames: 0, last: null };
 let loading = null;
 
-/**
- * The viewport module with its export device started, loaded once: `{ module, device }`. The module is the one the
- * viewport loads (view-wasm.js imports the same glue, so a built page holds one instance and its launch look); its
- * export entry points keep their own WebGPU device. `from`: another build's glue (a tool serving a module of its own).
- */
-export function loadExport(from = null) {
-	if (loading) return loading;
-	loading = (async () => {
+// Verification uses the same module and launch look as exports. Loading
+// a preview does not acquire a second adapter while the stage is available.
+let prepared = null;
+
+export function loadPictureModule(from = null) {
+	if (prepared) return prepared;
+	prepared = (async () => {
 		const module = from ? await import(/* @vite-ignore */ from.href) : viewportModule;
 		await module.default({ module_or_path: from ? new URL("cc_viewport_bg.wasm", from) : WASM });
 		// the launch look (figure.js), as view-shadow.js hands it to the viewport's session (the same values again when
 		// the session has opened): exports and captures draw rig characters in the look the page was launched with
 		const launched = JSON.parse(module.call(JSON.stringify({ id: 0, method: "view.launch", params: launchValues() })));
 		if (!launched?.ok) console.warn("kernel export: the launch look did not reach the module", launched?.error);
-		const device = JSON.parse(await module.export_start());
-		return { module, device };
+		return module;
 	})();
+	prepared.catch(() => { prepared = null; });
+	return prepared;
+}
+
+/** The dedicated export device. Another build can supply its own glue via from. */
+export function loadExport(from = null) {
+	if (loading) return loading;
+	loading = loadPictureModule(from).then(async module => ({ module, device: JSON.parse(await module.export_start()) }));
 	loading.catch(() => { loading = null; });
 	return loading;
 }

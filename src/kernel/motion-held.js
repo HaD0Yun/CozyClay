@@ -5,6 +5,7 @@
 // A compile result crosses as data: `{ f0, frames: [[P]...], boxes: [{ id: box | null }...] }`; `asOut` gives it the
 // shape of a compile's `out` the camera calls read (kernel/bind/camera.js compileOf).
 import { loadKernelWasm, kernelResult } from "./kernel-wasm.js";
+import { takeInput } from "./motion-input.js";
 import { skeletonFor } from "./rig-kernel.js";
 
 let kernel = null;
@@ -35,15 +36,13 @@ export function asOut(data) {
 	return { ...data, f0, frames, objectsAt, ctx: { sk, spec: data.spec, scene: data.scene, objectsAt }, data };
 }
 
-// what the kernel reads of an installed take: never its baked arrays
-const takeOf = take => (take && typeof take === "object" ? { schema: take.schema, rig: take.rig, scale: take.scale, spec: take.spec, placement: take.placement } : null);
-
 /**
  * shot-held.js compiledSubjects for these subjects ([{ character, take }], character with `bodyScale`, figure.js):
- * the merged out's data { characters: [ids], model, f0, frames, boxes }, or null.
+ * the merged out's data { characters: [ids], model, f0, frames, boxes }, or null. With sampleFrames,
+ * other slots stay empty, preserving timeline indices. Omit it for a full camera path.
  */
-export const heldSubjects = (subjects, records, frameCount, requireAll, fps = 24) =>
-	v3("heldSubjects", { subjects: subjects.map(({ character, take }) => ({ character, take: takeOf(take) })), records: records ?? [], frameCount, requireAll: Boolean(requireAll), fps });
+export const heldSubjects = (subjects, records, frameCount, requireAll, fps = 24, sampleFrames) =>
+	v3("heldSubjects", { subjects: subjects.map(({ character, take }) => ({ character, take: takeInput(take) })), records: records ?? [], frameCount, requireAll: Boolean(requireAll), fps, sampleFrames });
 
 /**
  * literal.js rawCompile(take, records): { out, timeline: [], qa: { groups: [] }, expanded } for an installed take whose
@@ -51,13 +50,15 @@ export const heldSubjects = (subjects, records, frameCount, requireAll, fps = 24
  * throws RAW_TRACK_INVALID.
  */
 export function rawCompile(take, records = []) {
-	const answer = v3("rawCompile", { take: takeOf(take), records });
+	const answer = v3("rawCompile", { take: takeInput(take), records });
 	return answer && { ...answer, out: asOut(answer.out) };
 }
 
-/** `op` with the sight lines through a body's own solid answered by `solids[id].hits(box, eye, p)` until the kernel has them all. */
-function withSolids(op, params, solids) {
-	const ids = Object.keys(solids ?? {}), hits = [];
+// Ordinary scene geometry stays in the kernel for the entire fit. Only a
+// caller providing custom hits functions needs the question/answer protocol.
+function withSolids(op, params, solids, records) {
+	if (!solids) return v3(op, { ...params, records: records ?? [] });
+	const ids = Object.keys(solids), hits = [];
 	for (let round = 0; round < 64; round++) {
 		const answer = v3(op, { ...params, solids: { ids, hits } });
 		if (!answer || !Array.isArray(answer.$needs)) return answer;
@@ -67,11 +68,11 @@ function withSolids(op, params, solids) {
 }
 
 /** shot-framing.js fitHeld(out, frames, opts) over asOut(heldSubjects(...)): { eye, lookAt, chosen, lensFactor, hidden, outOfFrame } or null. */
-export function fitHeld(out, frames, { solids, ...opts }) {
-	return withSolids("fitHeld", { subjects: out.data, frames, opts }, solids);
+export function fitHeld(out, frames, { records, solids, ...opts }) {
+	return withSolids("fitHeld", { subjects: out.data, frames, opts }, solids, records);
 }
 
-/** shot-framing.js heldIssues(out, { eye, lookAt }, frames, { tanV, aspect, solids }): { hidden, outOfFrame }. */
-export function heldIssues(out, { eye, lookAt }, frames, { tanV, aspect, solids } = {}) {
-	return withSolids("heldIssues", { subjects: out.data, cam: { eye, lookAt }, frames, opts: { tanV, aspect } }, solids);
+/** shot-framing.js heldIssues(out, { eye, lookAt }, frames, { tanV, aspect, records, solids }): { hidden, outOfFrame }. */
+export function heldIssues(out, { eye, lookAt }, frames, { tanV, aspect, records, solids } = {}) {
+	return withSolids("heldIssues", { subjects: out.data, cam: { eye, lookAt }, frames, opts: { tanV, aspect } }, solids, records);
 }

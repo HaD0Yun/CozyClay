@@ -130,8 +130,8 @@ Commands (from `native/kernel`, `T` the traces folder select.mjs wrote):
 - The compile answer's first line holds the build's wall time (`build 275.6 ms`), and the clip file `stats.buildMs`:
   the port writes its own time there; the comparer masks it.
 - `pi/render.mjs drawSheet` returns its own wall time (`ms`); the sheet's pixels and PNG are the output.
-- The PNG of a sheet is deflated by Node's zlib at level 3: the port's PNG bytes may differ (no deflate crate is
-  permitted yet); the pixels are compared.
+- The sheet encoders use level 3 compression. Node uses zlib and Rust uses the workspace's `miniz_oxide`.
+  Compare the decoded pixels because the two compressed streams can differ.
 - The run name `agent-<stamp>-<4 hex>` and `tookSeconds` are wall clock and random.
 - Rule 1 and 2 items in the JS, kept: compile-tool.mjs `MOVERS` (carry, hold, release, place: the verbs that set
   `moves`), `NO_ASSIST` (a fixed sentence), manual parts told on use (manual-parts.mjs, prompt.mjs manualPart: the
@@ -142,8 +142,7 @@ Commands (from `native/kernel`, `T` the traces folder select.mjs wrote):
 - cc-shape: per scene object row, the triangle soups the Studio draws (buildSculptGroup; a sphere 0.5 m of 28 x 18
   segments and a 1 m box for stand-ins are three.js primitives the answer lane makes itself) and the drawn parts
   (tops.js objectParts runs on them here). `src/types.rs` `Drawn` is the seam; the last lanes give it cc-shape.
-- PNG deflate: `miniz_oxide` (MIT OR Zlib OR Apache-2.0) would give compressed PNGs; until it is added the port may
-  write stored (uncompressed) deflate blocks, which decode to the same pixels.
+- The PNG encoder shares `miniz_oxide` with the FBX reader (versions and licences in PORT-FULL.md).
 - Kernel wiring (last lanes): a kernel method for the writer's tool calls (one compile tool per writer session), and
   `fulfil` answered by cc-told (today the JS hands `told` and `ops`); `bin/agent/human-kernel-motion.mjs` then calls the
   kernel for each step (a harness patch goes to the notes of the lane that needs it).
@@ -207,8 +206,7 @@ Ported as it is (lane told-compile):
 - The offender search stops at 3 s of wall time or 60 builds (offender.mjs): on the same input a faster or slower build
   can try more or fewer actions, and the line differs.
 - The first answer line and the clip file's `stats.buildMs` hold the build's wall time; `drawSheet` gives its own `ms`.
-- The PNG of a sheet is written with stored (uncompressed) deflate blocks (no deflate crate is permitted): the bytes
-  differ from Node's level 3 stream, the decoded pixels are the same.
+- The sheet PNG is compressed before it crosses the kernel boundary and goes to the writer.
 - `checkLines` and the compile's spikes compare told rows by identity in the JS (`before.includes(t)`,
   `checks2.hushed.includes(t)`); the port compares by value (two told rows of equal value are treated alike).
 - `bodies.mjs` writes `cut` on the build's ride entries (`r.cut ??= heldFrom(...)`); the port writes it too (on the

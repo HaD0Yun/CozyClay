@@ -6,6 +6,8 @@
 //   measureKernel(method, params) -> the method's result, or null (no open session, or the session refused)
 //   globalThis.__cozyclayMeasureKernel: how many measures the kernel answered, per method (the measure's sign)
 
+import { characterPlacement } from "./motion-input.js";
+
 const counts = { tops: 0, gaps: 0, set: 0, column: 0, along: 0, front: 0, bounds: 0, attach: 0, refused: 0 };
 
 /** The open viewport session's module and name, or null. */
@@ -20,7 +22,9 @@ export function measureKernel(method, params = {}) {
 	const hook = session();
 	if (!hook) return null;
 	try {
-		const result = hook.kernel.view(method, { view: hook.name, ...params });
+		const input = { view: hook.name, ...params };
+		if (method === "measure.bounds") input.entity = characterPlacement(input.entity);
+		const result = hook.kernel.view(method, input);
 		const key = method.slice("measure.".length);
 		if (key in counts) counts[key]++;
 		globalThis.__cozyclayMeasureKernel = counts;

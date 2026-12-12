@@ -6,7 +6,13 @@ import { objectLookFields, objectLookPatch, lightLibraryEntry } from "../../src/
 import { EFFECT_ENTRY, effectFields } from "../../src/effects/effect-record.js";
 import { TEXT_ENTRY, textPatch } from "../../src/text/text-record.js";
 import { applyPlanView } from "../../src/kernel/camera-kernel.js";
-import { samplePlacement } from "../../src/kernel/motion-kernel.js";
+import { normalizeTakeSource, samplePlacement, savedTakeSource } from "../../src/kernel/motion-kernel.js";
+import { withLiveTakes } from "../../src/kernel/cast-kernel.js";
+import { loadViewWasm } from "../../src/kernel/view-wasm.js";
+import { measureKernel } from "../../src/kernel/measure-kernel.js";
+import { fitHeld, heldIssues } from "../../src/kernel/motion-held.js";
+import { solidsOf } from "../../src/kernel/solid-kernel.js";
+import { previewPixels, withPreview } from "../../src/kernel/preview.js";
 import * as rig from "../../src/kernel/rig-kernel.js";
 import { normalizeBoneName } from "../../src/poses.js";
 import { MIDDLE_BIND, TRACK_RIG, turnOnBone } from "../../src/kernel/lowvis-kernel.js";
@@ -62,6 +68,92 @@ assert.equal(normalizeBoneName(raw.bones[0].name), "mixamorighips");
 assert.equal(raw.bones[1].parent, 0);
 assert.deepEqual(raw.bones[1].localPos, [0, 1, 0]);
 console.log("PASS a registered rig, glTF skeleton, attachment and packed joint positions");
+
+// Compare the small requests with the unabridged kernel contract. A timing
+// edit, new recording or invalid source must be visible on the very next read.
+{
+	const kernel = await loadViewWasm();
+	const raw = { frames: 240, rot: Buffer.alloc(240 * 65 * 16).toString("base64"), hips: Buffer.alloc(240 * 12).toString("base64"), objects: {} };
+	const spec = { schema: "cozyclay.motion-spec.v1", frames: 240, raw };
+	const source = { schema: "cozyclay.take.v3", rig: TRACK_RIG, spec, placement: { position: [1, 0, -1], yaw: 15 }, scene: { objects: {} } };
+	const descriptor = { source, studioTakeId: "one", edit: rig.createTakeEdit(240) };
+	const saved = savedTakeSource(descriptor);
+	assert.equal(JSON.stringify(saved), JSON.stringify(kernel.view("motion.takeSource.saved", { descriptor })));
+	assert.deepEqual(normalizeTakeSource(saved), kernel.view("motion.takeSource.normalize", { value: saved }));
+	assert.equal(normalizeTakeSource({ ...saved, placement: null }), null);
+	saved.spec.raw.objects.cup = {};
+	assert.deepEqual(raw.objects, {});
+	raw.hips = Buffer.alloc(240 * 12, 1).toString("base64");
+	assert.equal(savedTakeSource(descriptor).spec.raw.hips, raw.hips);
+	const document = { characters: [{ id: "a", motionTake: saved }, { id: "b", motionTake: saved }],
+		motion: [{ id: "a", take: null }, { id: "a", take: descriptor, fullTake: descriptor }] };
+	assert.deepEqual(withLiveTakes(document).characters, kernel.view("cast.withLiveTakes", document));
+	assert.equal(document.characters[1].motionTake, saved);
+}
+console.log("PASS take metadata reads preserve encoded tracks, edits and the current layer");
+
+// A bounds query may carry a proposed placement different from the mounted
+// character. The session already has its rig and take, even for a draft.
+{
+	const placement = { id: "a", model: TRACK_RIG, x: -1, y: 0.2, z: 3, rot: 45, scale: 1.2 };
+	const entity = { ...placement, motionTake: { hips: new Float32Array(720) }, adaptedRig: file };
+	const kernel = { view: (method, params) => JSON.parse(JSON.stringify({ method, params })) };
+	const previous = globalThis.__cozyclayKernelView;
+	globalThis.__cozyclayKernelView = { name: "test", info: () => ({ opened: true }), kernel };
+	try {
+		const query = measureKernel("measure.bounds", { entity, frame: 173, look: "block" });
+		assert.deepEqual(query, { method: "measure.bounds", params: { view: "test", entity: placement, frame: 173, look: "block" } });
+		assert.equal(entity.motionTake.hips.length, 720);
+	} finally {
+		globalThis.__cozyclayKernelView = previous;
+	}
+}
+
+// Use the callback path as a reference, including a transparent body. A
+// record-backed camera must never make a per-ray trip through the page.
+{
+	const ball = { pos: [0, 0, 2], R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], half: [1, 1, 1] };
+	const out = { data: { model: TRACK_RIG, f0: 0, frames: [[[0, 0.2, 0], [0, 1, 0], [0, 1.6, 0]]], boxes: [{ ball }] } };
+	const cam = { eye: [0, 1, 5], lookAt: [0, 1, 0] };
+	const opts = { asked: 0, tanV: 0.4, aspect: 1.5, fraction: 0.8, levelShare: 0.5 };
+	const answers = options => [fitHeld(out, [0], options), heldIssues(out, cam, [0], options)];
+	const questions = () => globalThis.__cozyclaySolidKernel?.questions ?? 0;
+	for (const material of ["clay", "glass"]) {
+		const records = [{ renderer: "sphere", id: "ball", height: 2, footprint: { width: 2, depth: 2 }, material }];
+		const before = questions();
+		const direct = answers({ ...opts, records });
+		assert.equal(questions(), before);
+		assert.deepEqual(direct, answers({ ...opts, solids: solidsOf(records) }));
+		assert.ok(questions() > before);
+	}
+}
+console.log("PASS recorded solids and custom sight lines agree on a held camera");
+
+// Independent sheet handles live until the asynchronous callback settles.
+// A failed sheet must free its slot and an empty GPU read must retry once.
+{
+	const doc = { scenes: [] };
+	await assert.rejects(withPreview(doc, async (_, first) => {
+		await withPreview(doc, async (module, second) => {
+			assert.notEqual(first, second);
+			const fresh = module.export_open("{}");
+			assert.notEqual(first, fresh);
+			module.export_close(fresh);
+		});
+		throw new Error("sheet interrupted");
+	}), /sheet interrupted/);
+	await withPreview(doc, (_, id) => assert.equal(id, 0));
+	const counts = { redrawn: 0 }, calls = [];
+	const module = { export_reset: () => calls.push("reset"), export_start: async () => calls.push("start") };
+	const pixel = new Uint8Array([1, 2, 3, 255]);
+	const draw = async () => calls.length ? pixel : new Uint8Array(4);
+	assert.equal(await previewPixels(module, draw, counts), pixel);
+	assert.equal(counts.redrawn, 1);
+	assert.deepEqual(calls, ["reset", "start"]);
+	await assert.rejects(previewPixels(module, async () => new Uint8Array(4), counts), /empty frame/);
+	assert.equal(counts.redrawn, 2);
+}
+console.log("PASS a failed sheet releases its document and retries an empty preview once");
 
 const trimmed = rig.trimTakeEdit(rig.createTakeEdit(30), 3, 26);
 assert.deepEqual(rig.normalizeTakeEdit(trimmed, 30), trimmed);

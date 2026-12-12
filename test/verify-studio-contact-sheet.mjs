@@ -20,6 +20,29 @@ async function check(name, run) {
 const sheet = await import("../src/studio-contact-sheet.js").catch(error => ({ loadError: error }));
 expect("src/studio-contact-sheet.js loads", !sheet.loadError, sheet.loadError?.message);
 
+await check("snapshot lifetime", async () => {
+	let opened = 0, closed = 0;
+	const ports = {
+		async withFrameBuffers(work) {
+			const snapshot = ++opened;
+			try {
+				return await work(frame => ({ data: new Uint8Array([frame, snapshot, 0, 255]), width: 1, height: 1 }));
+			} finally {
+				closed++;
+			}
+		},
+	};
+	const draw = (frame, render) => render(frame);
+	const batch = () => sheet.drawSheetTiles(ports, [2, 5], draw);
+	const [a, b] = await Promise.all([batch(), batch()]);
+	expect("each sheet holds its own document until its last tile", opened === 2 && closed === 2
+		&& a.every(tile => tile.data[1] === 1) && b.every(tile => tile.data[1] === 2));
+	const bytes = new Uint8Array(4);
+	const single = { renderFrameBuffer: frame => ({ data: bytes.fill(frame), width: 1, height: 1 }) };
+	const packed = sheet.packTiles(await sheet.drawSheetTiles(single, [2, 5], draw));
+	expect("a reusable read-back buffer keeps both frames", packed.pixels.join() === "2,2,2,2,5,5,5,5");
+});
+
 check("sampling", () => {
 	const whole = sheet.sampleContactSheetFrames("whole_clip", 240);
 	const gaps = whole.slice(1).map((frame, i) => frame - whole[i]);

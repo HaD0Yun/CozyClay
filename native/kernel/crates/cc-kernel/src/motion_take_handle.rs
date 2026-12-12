@@ -45,14 +45,14 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
-use cc_measure::page_solid;
+use crate::motion_solids::RecordSolids;
 use cc_motion::v3;
 use cc_motion::v3::bound::raw_lanes::{raw_compile_result, RawPorts};
 use cc_motion::v3::bound::{Compiled, Ports};
-use cc_motion::v3::edit_lanes::{Body, CompiledOut, Lanes};
+use cc_motion::v3::edit_lanes::{CompiledOut, Lanes};
 use cc_motion::v3::edit_vals::{get, truthy};
 use cc_motion::v3::pipeline::CompileResult;
-use cc_motion::v3::sightline::{FocusPoint, Solid};
+use cc_motion::v3::sightline::FocusPoint;
 use cc_motion::v3::views::{TrailPoint, ViewCamera};
 use cc_pose::m::motion3_compiler_skeleton::State;
 
@@ -66,48 +66,7 @@ fn invalid(message: impl Into<String>, path: &str) -> KernelError {
 	KernelError::new(ErrorCode::InvalidArgument, message).at_path(path)
 }
 
-// ------------------------------------------------------------------------------------------------ solids
-
-/// solid-kernel.js solidOf's `hits` for a body: the kernel's solid of a record (cc-measure page_solid).
-struct RecordSolid(page_solid::Solid);
-
-impl Solid for RecordSolid {
-	fn hits(&self, b: &Body, eye: V, p: V) -> bool {
-		// boxOf(box): { pos, R, half } as the motion box has them (a field it lacks is left out)
-		let nums = |v: &[f64]| Value::Arr(v.iter().map(|x| Value::Num(*x)).collect());
-		let mut fields = vec![("pos", nums(&b.pos))];
-		if b.has_r {
-			fields.push(("R", Value::Arr(b.r.iter().map(|row| nums(row)).collect())));
-		}
-		if b.has_half {
-			fields.push(("half", nums(&b.half)));
-		}
-		match page_solid::Placed::of(Some(&Value::obj(fields))) {
-			Ok(placed) => self.0.hits(&placed, eye, p),
-			Err(_) => false,
-		}
-	}
-}
-
-/// solid-kernel.js solidsOf(records): { id: solid } for the records that are not hidden and have a shape of their own.
-fn solids_of(records: &[Value]) -> KernelResult<Vec<(String, RecordSolid)>> {
-	let mut out = Vec::new();
-	for o in records {
-		if !matches!(o, Value::Obj(_)) || truthy(get(o, "hidden")) {
-			continue;
-		}
-		if let Some(solid) = page_solid::Solid::of(o).map_err(|e| invalid(e, "$.params.records"))? {
-			let id = match get(o, "id") {
-				Value::Str(s) => s.clone(),
-				other => other.to_json(),
-			};
-			out.push((id, RecordSolid(solid)));
-		}
-	}
-	Ok(out)
-}
-
-// ------------------------------------------------------------------------------------------------ the take
+// -------------------------------------------------------------------------- the take
 
 /// The reads of one compiled take, whatever compiled it: a spec's compile (`Ports`, `Compiled`) or a raw track's
 /// (`RawPorts`, `RawOut`).
@@ -186,7 +145,7 @@ struct Take {
 	placement: Value,
 	of: f64,
 	records: Vec<Value>,
-	solids: RefCell<Option<(String, Rc<Vec<(String, RecordSolid)>>)>>,
+	solids: RefCell<Option<(String, Rc<RecordSolids>)>>,
 	placed: RefCell<Option<(String, Rc<Option<Vec<Option<State>>>>)>>,
 }
 
@@ -265,7 +224,7 @@ fn open(take: &Value, model: Option<&str>, records: &[Value]) -> Result<Option<T
 
 impl Take {
 	/// solidsOf(records), kept while the same records are asked about.
-	fn solids(&self, records: Option<&[Value]>) -> KernelResult<Rc<Vec<(String, RecordSolid)>>> {
+	fn solids(&self, records: Option<&[Value]>) -> KernelResult<Rc<RecordSolids>> {
 		let records = records.unwrap_or(&self.records);
 		let key = Value::Arr(records.to_vec()).to_json();
 		if let Some((k, s)) = self.solids.borrow().as_ref() {
@@ -273,7 +232,7 @@ impl Take {
 				return Ok(s.clone());
 			}
 		}
-		let s = Rc::new(solids_of(records)?);
+		let s = Rc::new(RecordSolids::of(records)?);
 		*self.solids.borrow_mut() = Some((key, s.clone()));
 		Ok(s)
 	}
@@ -532,7 +491,7 @@ fn blockers(params: &Value) -> KernelResult<Value> {
 	let focus = take.view.focus_points(f, &strings(get(params, "focus")));
 	let records = params.get("records").and_then(Value::as_arr);
 	let solids = take.solids(records)?;
-	let list: Vec<(String, &dyn Solid)> = solids.iter().map(|(id, s)| (id.clone(), s as &dyn Solid)).collect();
+	let list = solids.list();
 	let b = match params.get("place").filter(|p| matches!(p, Value::Obj(_))) {
 		Some(character) => {
 			let placed = take.placed(character);

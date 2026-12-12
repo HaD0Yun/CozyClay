@@ -25,6 +25,8 @@ pub mod motion;
 pub mod motion_v3;
 // the motion compile and the reads that compile, with their stores (motion_compile.rs)
 mod motion_compile;
+// The same placed solids answer camera fitting and take verification.
+mod motion_solids;
 // a compiled take kept for verify_result's visuals (motion_take_handle.rs)
 mod motion_take_handle;
 // the held framing's reads of installed takes and a raw take's compile result (motion_held.rs)

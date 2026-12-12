@@ -6,7 +6,7 @@
 // the size the take was made for (take.scale), made and read by the kernel (src/kernel/motion-take.js, crate cc-kernel
 // motion_take_handle.rs over cc-motion's ports of motion3/views.js, beats.js, sightline.js, refs.js and placedOut).
 import { StudioProtocolError } from "./studio-agent-protocol.js";
-import { buildContactSheet, paintDots, sampleContactSheetFrames, sheetGrid, viewTileSide } from "./studio-contact-sheet.js";
+import { buildContactSheet, drawSheetTiles, paintDots, sampleContactSheetFrames, sheetGrid, viewTileSide } from "./studio-contact-sheet.js";
 import { blockersAt, beatFrames, cameraAt, checkRef, clampFrames, closeTake, depthViews, HIDDEN_SHARE, openTake, projectPoints, trailPoints, traceSeries, TRACE_COLORS, viewCameras } from "./kernel/motion-take.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
 import { GHOST_COLORS, sheetGhostSettings } from "./view-ghosts.js";
@@ -80,29 +80,22 @@ function viewSheet(args, r, { s, frames, span, grid, picks, ports, added }) {
 	// with args.ghosts the kernel draws the take's poses around the tile's frame into that tile only (cc-view's
 	// ghost set), the rig's parent read where the editor stands
 	const ghosts = target ? { characterId: r.characterId, take: target.motion, settings: sheetGhostSettings(), at: s.view.frame } : null;
-	const tile = async ({ cam: view, frame }) => {
+	const tile = async ({ cam: view, frame }, render) => {
 		const cam = cameraAt(view, frame), { by: fade } = blockersAt(r.handle, cam.eye, frame, { focus });
 		if (fade.length) seen.push({ view: view.name, frame, objects: fade });
-		const drawn = await ports.renderFrameBuffer(frame, { eye: cam.eye, quaternion: cam.quaternion, fovDeg: cam.fovDeg, output: { width: side, height: side }, fade, ...(ghosts ? { ghosts } : {}) });
+		const drawn = await render(frame, { eye: cam.eye, quaternion: cam.quaternion, fovDeg: cam.fovDeg, output: { width: side, height: side }, fade, ...(ghosts ? { ghosts } : {}) });
 		const dots = trails.flatMap(t => { const pixels = projectPoints(cam, t.points.map(q => q.p), drawn.width, drawn.height); return t.points.map(({ f }, i) => [f, pixels[i], rgb(t.color)])
 			.filter(([, q]) => q).map(([f, [x, y], color]) => ({ x, y, color, r: f === frame ? 4 : 1.5, alpha: f <= frame ? 1 : 0.35, ring: f === frame })); });
 		return { ...drawn, data: paintDots(drawn.data, drawn.width, drawn.height, dots) };
 	};
-	return drawTiles(cells, tile).then(tiles => {
-		const sheet = buildContactSheet(tiles, t => t, grid);
+	return drawSheetTiles(ports, cells, tile).then(tiles => {
+		const sheet = buildContactSheet(tiles, null, grid);
 		const views = cameras.map(cam => ({ name: cam.name, eye: round2(cam.eye), target: round2(cam.target), ...(cam.ride ? { rides: "focus" } : {}) }));
 		const ref = { frames, layout: grid.layout, views, ...(added ? { addedView: added } : {}), focus: focus.length ? focus : "character", ...(trails.length ? { trails: trails.map(({ ref: of, color }) => ({ ref: of, color })) } : {}), ...(picks ? { picks } : {}),
 			...(seen.length ? { seeThrough: seen } : {}),
 			...(target ? { ghosts: { ...sheetGhostSettings(), ...GHOST_COLORS } } : {}) };
 		return [{ dataUrl: ports.encodePng(sheet.data, sheet), width: sheet.width, height: sheet.height, frames, layout: grid.layout, views: views.map(v => v.name) }, ref];
 	});
-}
-
-/** Each cell drawn by `render(cell)` (a tile or a promise of one), one after another in the sheet's order: the tiles. */
-async function drawTiles(cells, render) {
-	const tiles = [];
-	for (const cell of cells) tiles.push(await render(cell));
-	return tiles;
 }
 
 /** The sheet frames a scene body hides at least HIDDEN_SHARE of the character from the shot camera: { hidden, hint }, or nothing. */
@@ -151,8 +144,8 @@ export function studioVisual(args, { s, receipt, result, images, ports, scene })
 			// binding waits for, as for the motion checks
 			if (depth) return viewSheet({ ...args, views: depth.views }, r, { s, frames, span, grid, picks, ports, added: depth.added }).then(([image, ref]) => keep(image, said(ref)));
 			const shot = r ?? takeCompile(args, s, receipt), hidden = doneWith(shot === r ? null : shot, () => shotHidden(shot, frames, ports, scene));
-			return drawTiles(frames, frame => ports.renderFrameBuffer(frame)).then(tiles => {
-				const sheet = buildContactSheet(tiles, t => t, grid);
+			return drawSheetTiles(ports, frames, (frame, render) => render(frame)).then(tiles => {
+				const sheet = buildContactSheet(tiles, null, grid);
 				return keep({ dataUrl: ports.encodePng(sheet.data, sheet), width: sheet.width, height: sheet.height, frames, layout: grid.layout }, said({ frames, layout: grid.layout, ...(picks ? { picks } : {}), ...hidden }));
 			});
 		});

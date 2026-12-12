@@ -67,6 +67,23 @@ pub fn gpu_lost() -> bool {
 	GPU_LOST.with(|lost| lost.borrow().load(Ordering::Acquire))
 }
 
+/// A preview can submit to the stage's warm pipelines. Never keep this
+/// borrow while waiting for a read-back or publish its skipped programs
+/// as the stage's own paint report.
+pub(crate) fn with_stage_renderer<T>(draw: impl FnOnce(&mut GpuRenderer) -> T) -> Option<T> {
+	if gpu_lost() {
+		return None;
+	}
+	RENDERER.with(|slot| {
+		let mut slot = slot.try_borrow_mut().ok()?;
+		let renderer = slot.as_mut()?;
+		let skipped = std::mem::take(&mut renderer.skipped);
+		let result = draw(renderer);
+		renderer.skipped = skipped;
+		Some(result)
+	})
+}
+
 // A mapped-at-creation upload on a lost WebGPU device can throw inside wgpu.
 // Refuse that draw before entering the renderer so recovery can still replace it.
 fn check_device() -> Result<(), JsValue> {

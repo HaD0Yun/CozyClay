@@ -3,6 +3,7 @@
 //! in the Studio. No hash maps: the same input gives the same bytes on every machine.
 
 use crate::error::{ErrorCode, KernelError, KernelResult};
+use std::collections::BTreeMap;
 
 /// A JSON value. An object is a list of (key, value) in written order.
 #[derive(Clone, Debug, PartialEq)]
@@ -133,6 +134,34 @@ pub fn parse(text: &str) -> KernelResult<Value> {
 	Ok(value)
 }
 
+/// Keep the wire order in the vector. Most objects have very few keys, but
+/// scanning every earlier key for each entry of a wide record is quadratic.
+#[derive(Default)]
+struct ObjectFields {
+	fields: Vec<(String, Value)>,
+	positions: BTreeMap<String, usize>,
+}
+
+impl ObjectFields {
+	fn insert(&mut self, key: String, value: Value) {
+		const LINEAR_LIMIT: usize = 32;
+		let end = self.fields.len();
+		let i = if end < LINEAR_LIMIT {
+			self.fields.iter().position(|(k, _)| k == &key).unwrap_or(end)
+		} else {
+			if self.positions.is_empty() {
+				self.positions.extend(self.fields.iter().enumerate().map(|(i, (k, _))| (k.clone(), i)));
+			}
+			*self.positions.entry(key.clone()).or_insert(end)
+		};
+		if i == end {
+			self.fields.push((key, value));
+		} else {
+			self.fields[i].1 = value;
+		}
+	}
+}
+
 struct Parser<'a> {
 	bytes: &'a [u8],
 	at: usize,
@@ -192,11 +221,11 @@ impl Parser<'_> {
 			}
 			Some(b'{') => {
 				self.at += 1;
-				let mut fields: Vec<(String, Value)> = Vec::new();
+				let mut object = ObjectFields::default();
 				self.space();
 				if self.peek() == Some(b'}') {
 					self.at += 1;
-					return Ok(Value::Obj(fields));
+					return Ok(Value::Obj(object.fields));
 				}
 				loop {
 					self.space();
@@ -211,16 +240,13 @@ impl Parser<'_> {
 					self.at += 1;
 					self.space();
 					let value = self.value(depth + 1)?;
-					match fields.iter_mut().find(|(k, _)| *k == key) {
-						Some(slot) => slot.1 = value,
-						None => fields.push((key, value)),
-					}
+					object.insert(key, value);
 					self.space();
 					match self.peek() {
 						Some(b',') => self.at += 1,
 						Some(b'}') => {
 							self.at += 1;
-							return Ok(Value::Obj(fields));
+							return Ok(Value::Obj(object.fields));
 						}
 						_ => return Err(self.fail("expected , or }")),
 					}
@@ -503,6 +529,14 @@ mod tests {
 	#[test]
 	fn a_duplicate_key_keeps_its_first_place_and_last_value() {
 		assert_eq!(parse(r#"{"a":1,"b":2,"a":3}"#).unwrap().to_json(), r#"{"a":3,"b":2}"#);
+	}
+
+	#[test]
+	fn a_wide_object_keeps_order_and_replaces_early_and_late_keys() {
+		let body = (0..1024).map(|i| format!(r#""k{i}":{i}"#)).collect::<Vec<_>>().join(",");
+		let text = format!(r#"{{"k0":-1,{body},"\u006b0":2,"k1023":{{"a":0,"a":1}}}}"#);
+		let expected = body.replacen(r#""k0":0"#, r#""k0":2"#, 1).replace(r#""k1023":1023"#, r#""k1023":{"a":1}"#);
+		assert_eq!(parse(&text).unwrap().to_json(), format!("{{{expected}}}"));
 	}
 
 	#[test]

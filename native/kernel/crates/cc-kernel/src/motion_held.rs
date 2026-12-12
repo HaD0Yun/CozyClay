@@ -1,7 +1,7 @@
 //! The held framing's reads of installed takes and a raw take's compile result (cc-motion v3 bound `subjects`,
 //! `raw_out`). `motion.v3.<name>` methods (motion_v3.rs passes these names here):
 //!
-//!   heldSubjects { subjects: [{ character, take }], records, frameCount, requireAll?, fps? }
+//!   heldSubjects { subjects: [{ character, take }], records, frameCount, requireAll?, fps?, sampleFrames? }
 //!                                          -> shot-held.js compiledSubjects' merged out as data: { characters: [ids],
 //!                                             model, f0, frames: [[P]...], boxes: [{ id: box | null }...] }, or null.
 //!                                             character: the row (x, y, z, rot, scale, model, bodyScale: figure.js);
@@ -10,18 +10,18 @@
 //!                                             timeline: [], qa: { groups: [] }, expanded } for a take whose spec carries
 //!                                             raw, else null; a raw track that does not fit its rig is refused with the
 //!                                             JS's words (RAW_TRACK_INVALID: ...)
-//!   fitHeld { subjects, frames, opts, solids? }
+//!   fitHeld { subjects, frames, opts, records?, solids? }
 //!                                          -> shot-framing.js fitHeld over heldSubjects' data: { eye, lookAt, chosen,
 //!                                             lensFactor, hidden, outOfFrame } | null | { $needs: [[id, box, eye, p]...] }
-//!   heldIssues { subjects, cam: { eye, lookAt }, frames, opts: { tanV, aspect }, solids? }
+//!   heldIssues { subjects, cam: { eye, lookAt }, frames, opts: { tanV, aspect }, records?, solids? }
 //!                                          -> shot-framing.js heldIssues: { hidden, outOfFrame } | { $needs }
-//! solids: { ids: [records with a solid of their own], hits: [[id, box, eye, p, hit]...] }: the page answers each sight
-//! line `$needs` lists with that record's solid (solid-kernel.js) and calls again.
+//! Studio sends records. Callers with custom solids can answer `$needs` with { ids, hits } as before.
 use std::rc::Rc;
 
 use cc_doc::{ErrorCode, KernelError, KernelResult, Value};
 use cc_motion::v3;
-use cc_motion::v3::bound::subjects::{compiled_subjects, fit_held_value, held_issues_value, Subject};
+use crate::motion_solids::RecordSolids;
+use cc_motion::v3::bound::subjects::{self, compiled_subjects_at, Subject};
 use cc_motion::v3::bound::Ports;
 use cc_motion::v3::edit_vals::{get, truthy};
 
@@ -38,10 +38,27 @@ pub fn call(name: &str, params: &Value) -> Option<KernelResult<Value>> {
 	Some(match name {
 		"heldSubjects" => held_subjects(params),
 		"rawCompile" => raw_compile(params),
-		"fitHeld" => Ok(fit_held_value(get(params, "subjects"), get(params, "frames"), get(params, "opts"), get(params, "solids"))),
-		"heldIssues" => Ok(held_issues_value(get(params, "subjects"), get(params, "cam"), get(params, "frames"), get(params, "opts"), get(params, "solids"))),
+		"fitHeld" | "heldIssues" => held_camera(name, params),
 		_ => return None,
 	})
+}
+
+fn held_camera(name: &str, params: &Value) -> KernelResult<Value> {
+	let out = get(params, "subjects");
+	let frames = get(params, "frames");
+	let opts = get(params, "opts");
+	let cam = get(params, "cam");
+	if let Some(records) = params.get("records").and_then(Value::as_arr) {
+		let solids = RecordSolids::of(records)?;
+		let list = solids.list();
+		return Ok(if name == "fitHeld" {
+			subjects::fit_held_with_solids(out, frames, opts, &list)
+		} else {
+			subjects::held_issues_with_solids(out, cam, frames, opts, &list)
+		});
+	}
+	let answers = get(params, "solids");
+	Ok(if name == "fitHeld" { subjects::fit_held_value(out, frames, opts, answers) } else { subjects::held_issues_value(out, cam, frames, opts, answers) })
 }
 
 fn held_subjects(params: &Value) -> KernelResult<Value> {
@@ -50,7 +67,7 @@ fn held_subjects(params: &Value) -> KernelResult<Value> {
 	let subjects: Vec<Subject> = list(params, "subjects").iter().map(|s| Subject { character: get(s, "character"), take: get(s, "take") }).collect();
 	let frame_count = params.get("frameCount").and_then(Value::as_f64).filter(|f| *f >= 0.0).unwrap_or(0.0) as usize;
 	let fps = params.get("fps").and_then(Value::as_f64).unwrap_or(24.0);
-	let out = compiled_subjects(&subjects, list(params, "records"), frame_count, truthy(get(params, "requireAll")), fps).map_err(|e| invalid(e, "$.params.subjects"))?;
+	let out = compiled_subjects_at(&subjects, list(params, "records"), frame_count, truthy(get(params, "requireAll")), fps, params.get("sampleFrames")).map_err(|e| invalid(e, "$.params.subjects"))?;
 	Ok(out.map_or(Value::Null, |o| o.to_value()))
 }
 
@@ -83,6 +100,21 @@ mod tests {
 	}
 
 	#[test]
+	fn held_checks_use_the_drawn_solid_without_page_round_trips() {
+		let mut p = parse(r#"{
+			"subjects":{"frames":[[[0,1,0]]],"boxes":[{"ball":{"pos":[0,0,2],"R":[[1,0,0],[0,1,0],[0,0,1]],"half":[1,1,1]}}]},
+			"frames":[0],"cam":{"eye":[0,1,5],"lookAt":[0,1,0]},"opts":{"tanV":0.4,"aspect":1.5}
+		}"#).unwrap();
+		let mut ball = parse(r#"{"id":"ball","renderer":"sphere","footprint":{"width":2,"depth":2},"height":2}"#).unwrap();
+		p.set("records", Value::Arr(vec![ball.clone()]));
+		let issues = |p: &Value| call("heldIssues", p).unwrap().unwrap().to_json();
+		assert_eq!(issues(&p), r#"{"hidden":[0],"outOfFrame":[]}"#);
+		ball.set("material", Value::str("glass"));
+		p.set("records", Value::Arr(vec![ball]));
+		assert_eq!(issues(&p), r#"{"hidden":[],"outOfFrame":[]}"#);
+	}
+
+	#[test]
 	fn held_subjects_compiles_an_installed_take() {
 		let spec = r#"{"schema":"cozyclay.motion-spec.v1","fps":24,"frames":8,"flow":false,"keys":[{"f":0,"set":{"root":[0,1,0]}}]}"#;
 		let p = parse(&format!(
@@ -93,5 +125,17 @@ mod tests {
 		assert_eq!(get(&out, "characters").to_json(), r#"["a"]"#);
 		assert_eq!(get(&out, "frames").as_arr().map(<[Value]>::len), Some(12));
 		assert_eq!(get(&out, "boxes").as_arr().map(<[Value]>::len), Some(12));
+		let mut sampled = p;
+		sampled.set("sampleFrames", parse("[2,7,11]").unwrap());
+		let sparse = call("heldSubjects", &sampled).unwrap().unwrap();
+		let frames = get(&sparse, "frames").as_arr().unwrap();
+		assert_eq!(frames.len(), 12);
+		for (i, row) in frames.iter().enumerate() {
+			if [2, 7, 11].contains(&i) {
+				assert_eq!(row, &get(&out, "frames").as_arr().unwrap()[i]);
+			} else {
+				assert_eq!(row.as_arr().unwrap().len(), 0);
+			}
+		}
 	}
 }

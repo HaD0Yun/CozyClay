@@ -11,6 +11,7 @@ import { promptDescription } from '../src/character-name.js';
 import { resolveOverShot, heldReport, compiledSubjects } from '../src/commands/shot-held.js';
 import { skeletonFor } from '../src/kernel/rig-kernel.js';
 import { heldIssues } from '../src/kernel/motion-held.js';
+import { openTake, closeTake } from '../src/kernel/motion-take.js';
 import { focalMmToFov } from '../src/shot.js';
 import { frameDraft } from '../src/studio-agent-commands.js';
 import { useShotCameraTracks } from '../src/use-shot-camera-tracks.js';
@@ -149,6 +150,27 @@ function heldFixture(travelM = 0) {
   const outs = characters.map(c => compiledSubjects([c.id], raw, ports, true).out);
   return { raw, ports, shot: heldShot, outs, framing };
 }
+
+test('framing and verification read the original motion without serializing playback buffers', () => {
+  const { raw, ports, outs } = heldFixture(2);
+  const actor = raw.characters[0], take = ports.storeDomain('motion').motionFor(actor.id);
+  const rot = new Float32Array(240 * 65 * 4);
+  rot.toJSON = () => assert.fail('the baked rotations crossed the kernel boundary');
+  take.rot = rot;
+  actor.motionTake = take;
+  actor.sessionMotion = { rot };
+  const compiled = compiledSubjects([actor.id], raw, ports, true);
+  assert.deepEqual(compiled.out.data, outs[0].data);
+  const frames = [2, 5, 7], sampled = compiledSubjects([actor.id], raw, ports, true, frames).out;
+  const cam = { eye: [0, 1, 2], lookAt: [0, 1, 0] }, lens = { tanV: 0.1, aspect: 1, solids: {} };
+  assert.deepEqual(sampled.data.frames.map((p, i) => p.length ? i : null).filter(i => i !== null), frames);
+  assert.deepEqual(heldIssues(sampled, cam, frames, lens), heldIssues(outs[0], cam, frames, lens));
+  assert.equal(compiled.characters[0], actor);
+  const { handle } = openTake(take, { model: actor.model, records: [] });
+  assert.ok(handle != null);
+  closeTake(handle);
+  assert.equal(take.rot, rot);
+});
 
 test('a held camera fits all three installed takes rather than the first alone', () => {
   const f = heldFixture(), subjectIds = f.raw.characters.map(c => c.id);

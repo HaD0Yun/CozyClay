@@ -41,4 +41,7 @@ export const takeScaleOf = (source, model, look = LAUNCHED) => figure("takeScale
 /** A stored character row whose scale is of the body `stored` (a stage's figureBody, scenes.js; 1 when not given) as a
  *  row of this page's look: a character of the rig the looks are drawn over gets the scale that stands it as large as
  *  before; any other row, or one of the same body, is the row itself. */
-export const carriedOver = (row, stored, look = LAUNCHED) => figure("carriedOver", row, stored, look);
+export function carriedOver(row, stored, look = LAUNCHED) {
+	const body = figure("carriedOver", bodyOf(row), stored, look);
+	return body?.scale === row?.scale ? row : { ...row, scale: body.scale };
+}

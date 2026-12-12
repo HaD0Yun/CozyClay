@@ -380,6 +380,8 @@ pub mod page {
 	/// Holds a project document (JSON text, as the project file writes it) for export; answers its handle.
 	#[wasm_bindgen]
 	pub fn export_open(document: &str) -> Result<u32, JsValue> {
+		// Agent previews open a document without starting a dedicated export device.
+		crate::list::bind();
 		let doc = json::parse(document).map_err(|e| err(format!("the document is not JSON: {e:?}")))?;
 		Ok(DOCS.with(|d| {
 			let mut d = d.borrow_mut();

@@ -34,6 +34,8 @@ pub mod sm_picture;
 pub mod route;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
+#[cfg(target_arch = "wasm32")]
+mod preview;
 
 pub use paint::SIGN;
 

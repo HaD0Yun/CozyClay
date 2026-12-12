@@ -47,7 +47,7 @@ cc-told = { path = "crates/cc-told" }
 # PORT-BIND.md lane bind-video: cozykernel draws the Studio's pictures through the viewport crate
 cc-viewport = { path = "crates/cc-viewport" }
 cc-pose = { path = "crates/cc-pose" }
-# Lane fbx (PORT-FULL.md): inflate for binary FBX arrays, pure Rust (MIT OR Zlib OR Apache-2.0).
+# Binary FBX arrays and the motion writer's PNGs, pure Rust (MIT OR Zlib OR Apache-2.0).
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 
 [profile.release]

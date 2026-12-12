@@ -43,7 +43,12 @@ export const readStage = (stage, named) => (stage == null || typeof stage !== "o
 
 /** A document whose cast rows carry the take the motion owner holds now (as document-mirrors.js saves it). */
 export function withLiveTakes(document) {
-	const characters = cast("cast.withLiveTakes", { characters: document?.characters, motion: document?.motion });
+	if (!Array.isArray(document?.characters) || !Array.isArray(document?.motion)) return document;
+	// The kernel replaces motionTake from the layer. Neither the previous
+	// take nor the fullTake kept for undo contributes to that replacement.
+	const rows = document.characters.map(row => (row?.motionTake ? { ...row, motionTake: null } : row));
+	const motion = document.motion.map(row => ({ id: row?.id, take: row?.take }));
+	const characters = cast("cast.withLiveTakes", { characters: rows, motion });
 	return characters ? { ...document, characters } : document;
 }
 

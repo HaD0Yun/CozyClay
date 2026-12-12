@@ -10,16 +10,15 @@
 //! own objects (its spec.objects) as that take has them.
 //!
 //! The merged out crosses to the page as plain data (`SubjectsOut::to_value`, the shape the camera calls read:
-//! kernel/bind/camera.js compileOf) and comes back for the held framing (`SubjectsOut::from_value`). A body's own solid
-//! (solid-kernel.js, the viewport module's) stays the page's: `Asked` carries the answers the page gave; a sight line
-//! through such a body with no answer yet counts as hidden and is listed in `needs`, the page answers and calls again.
+//! kernel/bind/camera.js compileOf) and comes back for the held framing (`SubjectsOut::from_value`). Studio passes its records to the kernel for
+//! native sight lines. For callers providing their own shapes, `Asked` still carries the page's answers.
 use super::super::edit_lanes::{Body, CompiledOut};
 use super::super::edit_vals::{entries, get, v3_of};
 use super::super::pipeline::{compile_spec, CompileOpts};
 use super::super::rigs::posted::skeleton_at;
 use super::super::scene::motion_scene;
 use super::super::shot_framing::{fit_held, held_issues, placed_move, Held, HeldOpts};
-use super::super::sightline::Solid;
+use super::super::sightline::{Solid, Solids};
 use super::raw_out::{box_value, boxes_value, points_value, raw_compile};
 use super::Ports;
 use cc_doc::json::Value;
@@ -124,6 +123,13 @@ pub struct Subject<'a> {
 /// None where an id names none): None when no subject has a compiled frame, or `require_all` and one has none.
 /// `frame_count` is the timeline's (raw.frameCount); `fps` the compile's (24 in frame_shot).
 pub fn compiled_subjects(subjects: &[Subject], records: &[Value], frame_count: usize, require_all: bool, fps: f64) -> Result<Option<SubjectsOut>, String> {
+	compiled_subjects_at(subjects, records, frame_count, require_all, fps, None)
+}
+
+/// Held cameras read only their sheet samples. Leave the other slots empty so the
+/// camera, occlusion checks and warnings still use the original timeline indices.
+/// Travelling cameras omit the selection and keep the entire path.
+pub fn compiled_subjects_at(subjects: &[Subject], records: &[Value], frame_count: usize, require_all: bool, fps: f64, samples: Option<&Value>) -> Result<Option<SubjectsOut>, String> {
 	if subjects.is_empty() {
 		return Ok(None);
 	}
@@ -137,11 +143,19 @@ pub fn compiled_subjects(subjects: &[Subject], records: &[Value], frame_count: u
 	}
 	let parts: Vec<(&Value, Part)> = candidates.into_iter().filter_map(|(c, p)| Some((c, p?))).collect();
 	let Some((_, first)) = parts.first() else { return Ok(None) };
+	let selected = samples.filter(|v| v.as_arr().is_some()).map(|v| frames_of(v).into_iter().collect::<HashSet<_>>());
+	let wanted = |f: i64| selected.as_ref().is_none_or(|set| set.contains(&f));
 	let frames = (0..frame_count as i64)
-		.map(|frame| State { p: parts.iter().flat_map(|(_, part)| part.points(part.index_at(frame))).collect(), r: Vec::new() })
+		.map(|frame| {
+			let p = if wanted(frame) { parts.iter().flat_map(|(_, part)| part.points(part.index_at(frame))).collect() } else { Vec::new() };
+			State { p, r: Vec::new() }
+		})
 		.collect();
 	let boxes = (0..frame_count as i64)
 		.map(|frame| {
+			if !wanted(frame) {
+				return Vec::new();
+			}
 			let mut list: Vec<(String, Option<Body>)> = first.boxes(first.index_at(frame)).into_iter().map(|(id, b)| (id, Some(b))).collect();
 			for (_, part) in &parts {
 				let values = part.boxes(part.index_at(frame));
@@ -351,46 +365,50 @@ fn with_solids(asked: &Asked, f: impl FnOnce(&[(String, &dyn Solid)]) -> Value) 
 /// outOfFrame }`, null with no poses, or `{ $needs }`. opts: { asked, mirror?, tanV, aspect, fraction, levelShare,
 /// fixedLens }; solids: `Asked`'s data.
 pub fn fit_held_value(subjects: &Value, frames: &Value, opts: &Value, solids: &Value) -> Value {
+	with_solids(&Asked::from_value(solids), |list| fit_held_with_solids(subjects, frames, opts, list))
+}
+
+/// Fit the held camera with solids supplied by the caller.
+pub fn fit_held_with_solids(subjects: &Value, frames: &Value, opts: &Value, list: Solids) -> Value {
 	let out = SubjectsOut::from_value(subjects);
-	let asked = Asked::from_value(solids);
 	let frames = frames_of(frames);
-	with_solids(&asked, |list| {
-		let o = HeldOpts {
-			asked: num(opts, "asked"),
-			mirror: opts.get("mirror").and_then(Value::as_f64),
-			tan_v: num(opts, "tanV"),
-			aspect: num(opts, "aspect"),
-			fraction: num(opts, "fraction"),
-			level_share: num(opts, "levelShare"),
-			fixed_lens: super::super::edit_vals::truthy(get(opts, "fixedLens")),
-			solids: list,
-		};
-		match fit_held(&out, &frames, &o) {
-			None => Value::Null,
-			Some(fit) => Value::obj(vec![
-				("eye", v3v(fit.held.eye)),
-				("lookAt", v3v(fit.held.look_at)),
-				("chosen", Value::Num(fit.chosen)),
-				("lensFactor", Value::Num(fit.lens_factor)),
-				("hidden", ints(&fit.issues.hidden)),
-				("outOfFrame", ints(&fit.issues.out_of_frame)),
-			]),
-		}
-	})
+	let o = HeldOpts {
+		asked: num(opts, "asked"),
+		mirror: opts.get("mirror").and_then(Value::as_f64),
+		tan_v: num(opts, "tanV"),
+		aspect: num(opts, "aspect"),
+		fraction: num(opts, "fraction"),
+		level_share: num(opts, "levelShare"),
+		fixed_lens: super::super::edit_vals::truthy(get(opts, "fixedLens")),
+		solids: list,
+	};
+	match fit_held(&out, &frames, &o) {
+		None => Value::Null,
+		Some(fit) => Value::obj(vec![
+			("eye", v3v(fit.held.eye)),
+			("lookAt", v3v(fit.held.look_at)),
+			("chosen", Value::Num(fit.chosen)),
+			("lensFactor", Value::Num(fit.lens_factor)),
+			("hidden", ints(&fit.issues.hidden)),
+			("outOfFrame", ints(&fit.issues.out_of_frame)),
+		]),
+	}
 }
 
 /// shot-framing.js `heldIssues(out, { eye, lookAt }, frames, { tanV, aspect, solids })` over the merged out's data:
 /// `{ hidden, outOfFrame }` or `{ $needs }`.
 pub fn held_issues_value(subjects: &Value, cam: &Value, frames: &Value, opts: &Value, solids: &Value) -> Value {
+	with_solids(&Asked::from_value(solids), |list| held_issues_with_solids(subjects, cam, frames, opts, list))
+}
+
+/// Check the held camera with solids supplied by the caller.
+pub fn held_issues_with_solids(subjects: &Value, cam: &Value, frames: &Value, opts: &Value, list: Solids) -> Value {
 	let out = SubjectsOut::from_value(subjects);
-	let asked = Asked::from_value(solids);
 	let frames = frames_of(frames);
 	let at = |k: &str| v3_of(get(cam, k)).unwrap_or([f64::NAN; 3]);
 	let held = Held { eye: at("eye"), look_at: at("lookAt") };
-	with_solids(&asked, |list| {
-		let issues = held_issues(&out, held, &frames, num(opts, "tanV"), num(opts, "aspect"), list);
-		Value::obj(vec![("hidden", ints(&issues.hidden)), ("outOfFrame", ints(&issues.out_of_frame))])
-	})
+	let issues = held_issues(&out, held, &frames, num(opts, "tanV"), num(opts, "aspect"), list);
+	Value::obj(vec![("hidden", ints(&issues.hidden)), ("outOfFrame", ints(&issues.out_of_frame))])
 }
 
 #[cfg(test)]

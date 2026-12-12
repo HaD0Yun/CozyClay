@@ -3,25 +3,26 @@
 // for (take.scale), so its joints are where the stage draws them; a raw take is its own track.
 // over: "shot" fits one camera to every pose of the shot; any other framing that holds the shot still says what it will miss.
 import { asOut, fitHeld, heldIssues, heldSubjects } from "../kernel/motion-held.js";
+import { characterPlacement } from "../kernel/motion-input.js";
 import { bodyScale } from "../lowvis/studio/figure.js";
 import { shotAtFrame, travelSpan } from "../kernel/bind/camera.js";
 import { sampleContactSheetFrames } from "../studio-contact-sheet.js";
 import { FRAMING_ANGLES, FRAMING_FRACTIONS, FRAMING_LEVELS } from "../studio-agent-commands.js";
 import { focalMmToFov } from "../shot.js";
-import { solidsOf } from "../kernel/solid-kernel.js";
 import { fail } from "./shared.js";
 
 const SAMPLES = 24, FPS = 24;
 
 /** { characters, out } of the named subjects' installed takes merged into one compile `out` (kernel/motion-held.js asOut), or null. */
-export function compiledSubjects(ids, raw, ports, requireAll) {
+export function compiledSubjects(ids, raw, ports, requireAll, sampleFrames) {
 	const characters = ids.map(id => raw.characters.find(character => character.id === id));
 	if (!characters.length || characters.some(character => !character)) return null;
-	const subjects = characters.map(character => {
-		const { adaptedRig: _rig, rigImport: _import, ...row } = character;
-		return { character: { ...row, bodyScale: bodyScale(character) }, take: ports.storeDomain?.("motion")?.motionFor?.(character.id) ?? null };
-	});
-	const data = heldSubjects(subjects, ports.state().objects, raw.frameCount, requireAll, FPS);
+	const motion = ports.storeDomain?.("motion");
+	const subjects = characters.map(character => ({
+		character: characterPlacement(character, bodyScale(character)),
+		take: motion?.motionFor?.(character.id) ?? null,
+	}));
+	const data = heldSubjects(subjects, ports.state().objects, raw.frameCount, requireAll, FPS, sampleFrames);
 	return data && { characters: data.characters.map(id => characters.find(character => character.id === id)), out: asOut(data) };
 }
 
@@ -38,12 +39,12 @@ export function resolveOverShot(args, { raw, shots, ports }) {
 	const intent = args.framing?.intent;
 	if (!intent) fail("INVALID_ARGUMENT", 'over: "shot" fits a camera to the framing intent; framing.exact already names one.');
 	if (args.keyAtFrame !== undefined) fail("INVALID_ARGUMENT", 'over: "shot" holds one camera for the whole shot; keyAtFrame adds a key at one frame.');
-	const { over: _, ...rest } = args, compiled = compiledSubjects(args.subjectIds, raw, ports, true), out = compiled?.out;
+	const shot = args.shotId ? shots.find(s => s.id === args.shotId) : shotAtFrame(shots, raw.view?.frame ?? 0), frames = shotFrames(shot, raw.frameCount);
+	const { over: _, ...rest } = args, compiled = compiledSubjects(args.subjectIds, raw, ports, true, frames), out = compiled?.out;
 	if (!out) fail("TARGET_NOT_READY", 'over: "shot" reads every named subject\'s installed take; run motion.compile with install: true for each first, or frame one pose without over.');
 	const character = compiled.characters[0];
-	const shot = args.shotId ? shots.find(s => s.id === args.shotId) : shotAtFrame(shots, raw.view?.frame ?? 0), frames = shotFrames(shot, raw.frameCount);
 	const lens = lensOf(raw, intent.focalMm), turn = (intent.side === "right" ? -1 : 1) * FRAMING_ANGLES[intent.view], asked = (character.rot ?? 0) + turn;
-	const fit = fitHeld(out, frames, { asked, mirror: (character.rot ?? 0) - turn, fixedLens: intent.focalMm !== undefined, ...lens, solids: solidsOf(ports.state().objects), fraction: FRAMING_FRACTIONS[intent.size], levelShare: FRAMING_LEVELS[intent.level] });
+	const fit = fitHeld(out, frames, { asked, mirror: (character.rot ?? 0) - turn, fixedLens: intent.focalMm !== undefined, ...lens, records: ports.state().objects, fraction: FRAMING_FRACTIONS[intent.size], levelShare: FRAMING_LEVELS[intent.level] });
 	if (!fit) fail("TARGET_NOT_READY", "The subject's take has no compiled frame in this shot.");
 	const point = ([x, y, z]) => ({ x, y, z }), focalMm = Math.round((intent.focalMm ?? raw.camera?.focalMm ?? DEFAULT_FOCAL_MM) * fit.lensFactor);
 	return { args: { ...rest, over: "shot", framing: { exact: { position: point(fit.eye), lookAt: point(fit.lookAt), focalMm } } },
@@ -53,10 +54,11 @@ export function resolveOverShot(args, { raw, shots, ports }) {
 /** { checks.held, warning } for a shot that now holds one camera: what it misses over the shot's frames. Nothing to say: {}. */
 export function heldReport(plan, shot, { raw, ports, over }) {
 	if (!over && (shot.cameraKeys?.length ?? 0) > 1) return {};
-	const out = over ? null : compiledSubjects(plan.details.subjectIds, raw, ports, false)?.out;
+	const frames = over?.frames ?? shotFrames(shot, raw.frameCount);
+	const out = over ? null : compiledSubjects(plan.details.subjectIds, raw, ports, false, frames)?.out;
 	if (!out && !over) return {};
 	const { framing } = plan.details, cam = { eye: [framing.pos.x, framing.pos.y, framing.pos.z], lookAt: lookOf(framing) };
-	const frames = over?.frames ?? shotFrames(shot, raw.frameCount), { hidden, outOfFrame } = over ?? heldIssues(out, cam, frames, { tanV: Math.tan((framing.fovDeg * Math.PI) / 360), aspect: raw.filmback.aspectRatio, solids: solidsOf(ports.state().objects) });
+	const { hidden, outOfFrame } = over ?? heldIssues(out, cam, frames, { tanV: Math.tan((framing.fovDeg * Math.PI) / 360), aspect: raw.filmback.aspectRatio, records: ports.state().objects });
 	if (!over && !hidden.length && !outOfFrame.length) return {};
 	const missing = hidden.length || outOfFrame.length;
 	// the travelling camera is named where it would move: the subjects' middle goes over more than half the width this picture holds at them

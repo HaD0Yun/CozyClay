@@ -1,6 +1,5 @@
-// The scene kernel inside the page (native/kernel, crate cc-wasm; CONTRACT.md 15): one WASM module, no imports, JSON
-// requests in and JSON responses out. It is fetched only when a box project asks for it (scene-kernel.js), so a human
-// project never loads the file. Node (tests) reads the file from disk.
+// Shared scene and motion kernel (native/kernel, crate cc-wasm; CONTRACT.md 15).
+// Both human and box projects use the JSON interface. Node reads the module from disk.
 const url = new URL("./cc-kernel.wasm", import.meta.url);
 let loading = null;
 
