@@ -15,6 +15,9 @@ const PLAIN = "A new prop is only ever a plain box, ball or line, never an objec
 // said while the body step is on (motion-engine.mjs motionOff): what a character's scale and tint are in the Studio
 const BODIES = "A character's scale and tint are the Studio character's own scale and tint: the ones your scene gives are set on it, one it leaves out stays as the Studio has it.";
 const DRESSED = "After you, the Studio agent gives your props a look over the same box and adds what the body does not touch (background, light, camera); it keeps their place, size and turn.";
+// The Studio agent still has to set the camera. Give it the timing and every
+// limitation of the motion without asking it to relay two copies of the brief.
+const HANDOFF = "Give the Studio agent two short sentences with the actions and their frame ranges so it can place the shots. In missing, list every unmet motion, contact or prop requirement. Camera and lighting are the Studio agent's next steps.";
 
 /** The request the motion writer reads: the user's words, the agent's note, the pictures' count, the Studio's scene and the last motion. */
 export function requestOf({ words, wordsOf, note }, pictures, studio, before, body = false, kinds = false) {
@@ -31,7 +34,7 @@ export function requestOf({ words, wordsOf, note }, pictures, studio, before, bo
 	if (studio.attached?.length) parts.push(`These objects ride a bone of a character (attached in the Studio, so they go with that bone and are not props above), each with the size of its box or, when it has no box of its own, its kind: ${studio.attached.map(a => `${a.id} (${a.kind ?? `size ${JSON.stringify(a.size)}`}) on ${a.on}'s ${a.bone}${a.place ? ` ${a.place}` : ""}`).join(", ")}. A prop of your scene with such an id is that object: one bone carrying it the whole clip keeps it attached, anything else takes it off the body.${studio.attached.some(a => a.place) ? " One set by hand keeps that place and turn while your clip keeps it on that bone: your clip's place for it is not drawn." : ""}`);
 	if (studio.studioIds) parts.push(`The objects a take already moves or a bone carries, as your ids and the Studio's: ${Object.entries(studio.studioIds).map(([id, studioId]) => `${id} = ${studioId}${studio.tilted?.includes(id) ? " (tilted in the Studio, upright here about the same centre)" : ""}`).join(", ")}.`);
 	if (studio.others?.length) parts.push(`These characters cannot be animated by the engine and stand as they are: ${studio.others.map(other => `${other.id} (${other.why})`).join(", ")}.`);
-	parts.push(`${ADDED}${kinds ? ` ${PLAIN}` : ""}${body ? ` ${BODIES}` : ""}${note ? ` ${DRESSED}` : ""}`);
+	parts.push([ADDED, kinds && PLAIN, body && BODIES, note && DRESSED, note && kinds && HANDOFF].filter(Boolean).join(" "));
 	if (before) {
 		// the tool starts from them (harness.mjs kept); from the spec alone where the Studio scene is no longer that scene
 		const held = `The motion tool already holds them, as if you had sent them: a call may send only edit, scene or look.${before.since.length ? ` The scene it holds is your last scene as the Studio has it now; since it: ${before.since.join("; ")}.` : ""}`;
