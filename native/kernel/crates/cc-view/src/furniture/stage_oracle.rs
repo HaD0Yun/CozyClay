@@ -94,7 +94,7 @@ fn apply_route(s: &mut Studio, owner: &str, next: Value) -> bool {
 		})
 		.collect();
 	if changed {
-		edits::set_objects(&mut s.doc, rows);
+		edits::set_objects(s.doc.edit(), rows);
 	}
 	changed
 }
@@ -152,7 +152,7 @@ fn apply_crane_with(s: &mut Studio, patch: Option<&sg::CranePatch>, rows: Option
 	sd.set("shots", Value::Arr(all));
 	let mut sc = scene;
 	sc.set("shotDocument", sd);
-	s.doc.set("scene", sc);
+	s.doc.edit().set("scene", sc);
 }
 
 enum Held {

@@ -198,7 +198,7 @@ pub fn commit(s: &mut Studio, params: &Value) -> Result<Value, String> {
 	// Compare the settled document with the start of the gesture. On Escape
 	// there may be no patch to apply, so restore the preview's cameras too.
 	if let Some(doc) = s.before_preview.take() {
-		s.doc = doc;
+		*s.doc.edit() = doc;
 		s.settle();
 	}
 	let before_doc = s.doc.clone();
@@ -212,7 +212,7 @@ pub fn commit(s: &mut Studio, params: &Value) -> Result<Value, String> {
 				s.handles.selected.clear();
 				s.handles.active_handle = None;
 			} else {
-				s.handles.select_hierarchy(id, &mut s.doc);
+				s.handles.select_hierarchy(id, s.doc.edit());
 			}
 		}
 	}
@@ -229,7 +229,7 @@ fn apply(s: &mut Studio, name: &str, page: &Value, page_scene: &Value, kind: &st
 		let fresh = |doc: &Value| Log { store: Store::new(Document { root: wrap(doc) }) };
 		// another scene is open in the page: taken whole, as the bridge opens the kernel again (`reopen`)
 		if page.get("activeSceneId") != s.doc.get("activeSceneId") || page_scene.get("id") != scene_of(&s.doc).and_then(|sc| sc.get("id")) {
-			s.doc = page.clone();
+			*s.doc.edit() = page.clone();
 			logs.insert(name.clone(), fresh(&s.doc));
 			s.settle();
 			return Ok(("scene", 0, 1, None));
@@ -288,7 +288,7 @@ fn apply(s: &mut Studio, name: &str, page: &Value, page_scene: &Value, kind: &st
 		}
 		let delta = log.store.delta(before).map_err(err_text)?.to_value();
 		let next = kernel_doc::apply_delta(&wrap(&s.doc), &delta, Some(before as f64))?;
-		s.doc = unwrap(&next, s.doc.get("activeSceneId").unwrap_or(&Value::Null));
+		*s.doc.edit() = unwrap(&next, s.doc.get("activeSceneId").unwrap_or(&Value::Null));
 		s.settle();
 		Ok((how, count, log.store.revision(), reason))
 	}

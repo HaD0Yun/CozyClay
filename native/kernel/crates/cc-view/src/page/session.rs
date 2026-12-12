@@ -24,10 +24,13 @@ use cc_doc::json::Value;
 /// A cursor no listener writes: set before a listener runs, so a write (even of the same value) is seen.
 const UNWRITTEN: &str = "\u{0}";
 
+mod document;
+pub use document::ViewDocument;
+
 pub struct Studio {
 	pub setup: Setup,
 	/// `{ activeSceneId, scene }`, as the oracle records the document.
-	pub doc: Value,
+	pub doc: ViewDocument,
 	/// The document before a panel's first live preview. Its final commit
 	/// records just one change, even if the author scrubbed many values.
 	pub(crate) before_preview: Option<Value>,
@@ -60,7 +63,7 @@ impl Studio {
 		eye.cursor = s.cursor.clone();
 		Studio {
 			setup: setup.clone(),
-			doc: s.doc.clone(),
+			doc: ViewDocument::new(s.doc.clone()),
 			before_preview: None,
 			eye,
 			shot: s.shot.clone(),
@@ -79,7 +82,7 @@ impl Studio {
 
 	/// The active scene (`doc.scene`).
 	pub fn scene(&self) -> &Value {
-		self.doc.get("scene").unwrap_or(&Value::Null)
+		self.doc.scene()
 	}
 
 	/// The shot camera as the page holds it now (the preset seed before any rig ran).
@@ -138,13 +141,13 @@ impl Studio {
 
 	/// The shot envelope with the cast where its takes, placements, routes and carries put it at each frame
 	/// (App.jsx `playbackScene`: camera-direction.js `createShotSubjectSampler`, `castAimPoint`, `castBodyPoints`).
-	pub fn shot_scene(&self) -> camera::shot_camera::ShotScene {
-		camera::stage_canvas_rigs::playback_shot_scene(self.scene())
+	pub fn shot_scene(&self) -> &camera::shot_camera::ShotScene {
+		self.doc.tracks()
 	}
 
 	/// The shot camera at the playhead from the one the page holds (MoveRig, FollowCamRig).
 	fn shot_follow(&self) -> CamState {
-		camera::shot_camera::shot_camera_follow(&self.shot_camera(), &self.shot_scene(), self.frame as f64)
+		camera::shot_camera::shot_camera_follow(&self.shot_camera(), self.shot_scene(), self.frame as f64)
 	}
 
 	fn take_cursor(&mut self, written: String) -> String {
@@ -171,7 +174,7 @@ impl Studio {
 				let c = std::mem::take(&mut self.eye.cursor);
 				self.eye.cursor = self.take_cursor(c);
 			}
-			Input::Mouse { kind, .. } => {
+			Input::Mouse { kind, x, y, buttons, .. } => {
 				let pivot = self.pivot();
 				// Only a primary press or a hover can pick the scene. A drag already has its target.
 				let pick = match input {
@@ -184,8 +187,14 @@ impl Studio {
 				let draw = pick.then(|| self.scene_draw());
 				let stage = (*kind != MouseKind::Moved || self.handles.stage_drag.is_some()).then(|| self.stage_input());
 				self.handles.cursor = UNWRITTEN.into();
-				let taken = {
-					let mut ctx = HandleCtx { setup: &setup, doc: &mut self.doc, view: &view, draw: draw.as_ref(), frame: self.frame, frame_count: setup.frame_count, recorded_pick: self.recorded_pick.clone() };
+				let taken = if *kind == MouseKind::Moved && !self.handles.dragging() {
+					if *buttons == 0 {
+						let ctx = HandleCtx { setup: &setup, doc: &*self.doc, view: &view, draw: draw.as_ref(), frame: self.frame, frame_count: setup.frame_count, recorded_pick: self.recorded_pick.clone() };
+						handles::hover(&mut self.handles, &ctx, *x, *y);
+					}
+					Claim::Passed
+				} else {
+					let mut ctx = HandleCtx { setup: &setup, doc: self.doc.edit(), view: &view, draw: draw.as_ref(), frame: self.frame, frame_count: setup.frame_count, recorded_pick: self.recorded_pick.clone() };
 					handles::pointer_with(&mut self.handles, input, &mut ctx, stage.as_ref())
 				};
 				let c = std::mem::take(&mut self.handles.cursor);
@@ -203,7 +212,7 @@ impl Studio {
 				let stage = self.stage_input();
 				// ObjectPathHandles' key listener is on the window's capture phase, before the camera's
 				let claim = {
-					let mut ctx = HandleCtx { setup: &setup, doc: &mut self.doc, view: &view, draw: None, frame: self.frame, frame_count: setup.frame_count, recorded_pick: self.recorded_pick.clone() };
+					let mut ctx = HandleCtx { setup: &setup, doc: self.doc.edit(), view: &view, draw: None, frame: self.frame, frame_count: setup.frame_count, recorded_pick: self.recorded_pick.clone() };
 					handles::stage_key_capture(&mut self.handles, input, &mut ctx, Some(&stage))
 				};
 				if claim == Claim::Taken {
@@ -219,7 +228,7 @@ impl Studio {
 				}
 				self.handles.cursor = UNWRITTEN.into();
 				{
-					let mut ctx = HandleCtx { setup: &setup, doc: &mut self.doc, view: &view, draw: None, frame: self.frame, frame_count: setup.frame_count, recorded_pick: self.recorded_pick.clone() };
+					let mut ctx = HandleCtx { setup: &setup, doc: self.doc.edit(), view: &view, draw: None, frame: self.frame, frame_count: setup.frame_count, recorded_pick: self.recorded_pick.clone() };
 					handles::key_with(&mut self.handles, input, &mut ctx, &mut self.eye, Some(&stage));
 				}
 				let c = std::mem::take(&mut self.handles.cursor);
@@ -241,9 +250,9 @@ impl Studio {
 		self.snapshot(self.doc.clone())
 	}
 
-	/// A clock or playhead update cannot edit the document. Its caller already
-	/// holds the document and still needs current cameras, handles and history.
-	pub(crate) fn frame_state(&self) -> Value {
+	/// For read-only input the caller already holds the document, but still
+	/// needs current cameras, handles, cursor and history.
+	pub(crate) fn state_without_doc(&self) -> Value {
 		let mut state = oracle::state_value(&self.snapshot(Value::Null));
 		state.remove("doc");
 		state
@@ -292,7 +301,7 @@ impl Studio {
 		out.set("frame", Value::Num(self.frame as f64));
 		let active = if self.look_through_shot { shot.clone() } else { self.eye.cam.clone() };
 		out.set("cameras", Value::obj(vec![("editor", oracle::cam_value(&Some(self.eye.cam.clone()))), ("active", oracle::cam_value(&Some(active))), ("shot", oracle::cam_value(&Some(shot.clone())))]));
-		out.set("exportCamera", camera::shot_camera::export_camera_from(&shot, self.scene(), &self.shot_scene(), self.frame as f64));
+		out.set("exportCamera", camera::shot_camera::export_camera_from(&shot, self.scene(), self.shot_scene(), self.frame as f64));
 		out
 	}
 }
@@ -439,7 +448,7 @@ pub fn view_draw(s: &Studio) -> SceneDraw {
 /// gizmos' pick proxies, the stage's marks), as the JS pickers cast the whole scene.
 pub fn pick_draw(s: &Studio) -> SceneDraw {
 	let mut draw = view_draw(s);
-	let mounted = crate::furniture::mounted(&crate::furniture::Ctx { studio: s, draw: &draw });
+	let mounted = crate::furniture::pick_targets(&crate::furniture::Ctx { studio: s, draw: &draw });
 	crate::furniture::add_to_draw(&mut draw, &mounted);
 	draw
 }

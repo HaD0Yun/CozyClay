@@ -144,9 +144,9 @@ pub struct Handles {
 /// What the handles read and change: the document, the camera the pane shows, the draw to pick in, the frame. Until
 /// the scene lane draws, `recorded_pick` answers a pick with what the JS page's picker answered at that pixel (the
 /// case's gesture); `None` means pick for real.
-pub struct HandleCtx<'a> {
+pub struct HandleCtx<'a, D = &'a mut Value> {
 	pub setup: &'a Setup,
-	pub doc: &'a mut Value,
+	pub doc: D,
 	pub view: &'a CamState,
 	pub draw: Option<&'a SceneDraw>,
 	pub frame: u32,
@@ -167,6 +167,10 @@ fn mode_of(handles: &[Handle]) -> Option<&'static str> {
 }
 
 impl Handles {
+	pub(crate) fn dragging(&self) -> bool {
+		self.gizmo_drag.is_some() || self.puck_drag.is_some() || self.stage_drag.is_some()
+	}
+
 	/// The tools as a recorded state shows them (selection from the hierarchy, history depths as entries whose
 	/// documents are not known). The gizmo tool is not in these two: "move", the page's default.
 	pub fn from_state(selection: &[String], history: Option<History>) -> Handles {
@@ -656,16 +660,16 @@ fn on_change(h: &mut Handles, ctx: &mut HandleCtx, inst: Instance, id: &str, pat
 
 /// `onHover`: the canvas cursor over a handle ("grab"), an object ("pointer") or nothing (""). The character
 /// instance runs first, then the primary, whose answer stands.
-fn hover(h: &mut Handles, ctx: &mut HandleCtx, x: f64, y: f64) {
+pub(crate) fn hover<D: std::ops::Deref<Target = Value>>(h: &mut Handles, ctx: &HandleCtx<'_, D>, x: f64, y: f64) {
 	let pane = ctx.setup.main_pane;
-	if let Some((g, _, _)) = h.character_gizmo(ctx.doc, ctx.frame) {
+	if let Some((g, _, _)) = h.character_gizmo(&ctx.doc, ctx.frame) {
 		let picked = object_gizmo::pick_handle(&g, ctx.view, &pane, x, y);
 		h.char_hovered = picked.as_ref().map(|e| (object_gizmo_parts::handle_key(e), h.selected.clone(), h.mode.clone()));
 		if picked.is_some() {
 			h.cursor = "grab".into();
 		}
 	}
-	let grabbed = h.primary_gizmo_at(ctx.doc, ctx.frame).and_then(|g| object_gizmo::pick_handle(&g, ctx.view, &pane, x, y));
+	let grabbed = h.primary_gizmo_at(&ctx.doc, ctx.frame).and_then(|g| object_gizmo::pick_handle(&g, ctx.view, &pane, x, y));
 	h.hovered = grabbed.as_ref().map(object_gizmo_parts::handle_key);
 	if grabbed.is_some() {
 		h.cursor = "grab".into();
@@ -718,7 +722,7 @@ pub(crate) fn project_handles(h: &Handles, doc: &Value, frame: u32, view: &CamSt
 
 /// `__objectPick(x, y)`: the id the page's object picker answers at a window pixel. Until the scene lane draws, the
 /// press a case recorded answers with what the JS picker said; without either, nothing is under the pointer.
-pub fn pick(ctx: &HandleCtx, x: f64, y: f64) -> Option<String> {
+pub fn pick<D>(ctx: &HandleCtx<'_, D>, x: f64, y: f64) -> Option<String> {
 	if let Some(recorded) = &ctx.recorded_pick {
 		return recorded.clone();
 	}

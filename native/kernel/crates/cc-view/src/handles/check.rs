@@ -48,7 +48,7 @@ fn run_step(h: &mut Handles, doc: &mut Value, setup: &Setup, before: &ViewState,
 			None
 		};
 		let r = catch_unwind(AssertUnwindSafe(|| {
-			let mut ctx = HandleCtx { setup, doc, view: &view_before, draw: draw.as_ref(), frame, frame_count: setup.frame_count, recorded_pick: pick.clone() };
+			let mut ctx = HandleCtx { setup, doc: &mut *doc, view: &view_before, draw: draw.as_ref(), frame, frame_count: setup.frame_count, recorded_pick: pick.clone() };
 			match input {
 				Input::Mouse { .. } => {
 					pointer(h, input, &mut ctx);

@@ -25,7 +25,7 @@ const state = {
 	history: null, cursor: "", doc: { activeSceneId, scene },
 };
 const setup = { window: [1280, 800], dpr: 1, canvas: [0, 0, 1280, 800], buffer: [1280, 800], mainPane: [0, 0, 1280, 800], insetPane: null, lookThroughShot: false, frameCount: 240 };
-const event = (name, events) => view("view.event", { view: name, events, cameraOnly: name === "compact" });
+const event = (name, events) => view("view.event", { view: name, events, cameraOnly: name === "compact", reuseDoc: name === "compact" });
 for (const altKey of [false, true]) {
 	const button = altKey ? 0 : 2;
 	const pointer = (type, x) => viewEvent({ type, x, clientX: x, clientY: 400, button, buttons: type === "pointerup" ? 0 : altKey ? 1 : 2, altKey, pointerType: "mouse" });
@@ -54,7 +54,10 @@ for (const altKey of [false, true]) {
 	}
 	const [frame, mixed] = both([{ type: "frame", frame: 2 }, pointer("pointermove", 682)]);
 	assert.deepEqual(mixed, frame, "a scrub while navigating still sends the document");
-	const [end, up] = both([pointer("pointerup", 682)]);
+	const [held, lost] = both([{ ...pointer("pointermove", 684), buttons: 0 }]);
+	assert.ok(held.state.doc);
+	assert.deepEqual(lost, held, "zero buttons during an active drag is not a hover");
+	const [end, up] = both([pointer("pointerup", 684)]);
 	assert.deepEqual(up, end);
 	assert.equal(up.navigating, false);
 	assert.notDeepEqual(end.state.cameras.editor.quaternion, start.state.cameras.editor.quaternion);
@@ -95,8 +98,13 @@ console.log("PASS right drag and Alt-orbit preserve the camera, document, releas
 
 	const send = (name, events) => view("view.event", { view: name, events, reuseDoc: name === compact });
 	let doc = start.state.doc;
-	for (const frames of [[1], [2, 3], [95], [239], [0]]) {
-		const events = frames.map(frame => ({ type: "frame", frame }));
+	const hover = viewEvent({ type: "pointermove", clientX: 520, clientY: 380, buttons: 0 });
+	const wheel = viewEvent({ type: "wheel", clientX: 640, clientY: 400, deltaY: -20 });
+	const scrub = n => ({ type: "frame", frame: n });
+	for (const events of [
+		[scrub(1)], [scrub(2), scrub(3)], [scrub(95)], [scrub(239)], [scrub(0)],
+		[hover], [wheel], [scrub(18), hover], [hover, wheel, scrub(27), hover],
+	]) {
 		const expected = send(full, events);
 		const { sameDoc, ...update } = send(compact, events);
 		assert.equal(sameDoc, true);
@@ -104,19 +112,26 @@ console.log("PASS right drag and Alt-orbit preserve the camera, document, releas
 		update.state.doc = doc;
 		assert.deepEqual(update, expected);
 	}
-	for (const events of [[], [{ type: "frame", frame: 7 }, { type: "blur" }], [{ type: "select", id: "" }]]) {
+	const previous = send(full, [hover]);
+	assert.ok(previous.state.doc);
+	assert.ok(send(compact, [hover]).sameDoc);
+	for (const events of [
+		[], [scrub(7), { type: "blur" }], [hover, { type: "select", id: "" }, wheel],
+		[{ ...hover, buttons: 1 }], [{ ...hover, buttons: undefined }], [{ type: "rawKeyDown", key: "Escape", code: "Escape" }],
+	]) {
 		const expected = send(full, events);
-		assert.deepEqual(send(compact, events), expected, "only a pure frame batch can omit the document");
+		assert.ok(expected.state.doc);
+		assert.deepEqual(send(compact, events), expected, "ambiguous or editable events must return the full document");
 	}
 	doc = { ...doc, scene: { ...doc.scene, name: "Updated during playback" } };
 	for (const name of [full, compact]) view("view.doc", { view: name, doc });
-	const frames = [{ type: "frame", frame: 8 }];
+	const frames = [scrub(8), hover, wheel];
 	const partial = send(compact, frames);
 	assert.equal(partial.sameDoc, true);
 	assert.deepEqual({ ...partial.state, doc }, send(full, frames).state);
 	for (const name of [full, compact]) view("view.close", { view: name });
 }
-console.log("PASS compact clock and playhead responses preserve state across scrubs, edits, loops, and preview end");
+console.log("PASS compact clock, playhead, hover and wheel responses preserve state across edits, loops and preview end");
 
 // A slow device must not queue every pointer sample or skip the release frame.
 const savedDocument = globalThis.document;

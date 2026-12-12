@@ -59,7 +59,7 @@ export async function installKernelView({ host, appContext = null, onReady, fram
 	function send(events, how = {}) {
 		if (!opened || !events.length) return null;
 		try {
-			const reuseDoc = Boolean(last?.doc) && events.every(e => e.type === "frame");
+			const reuseDoc = Boolean(last?.doc);
 			const answer = kernel.view("view.event", { view, events, cameraOnly: Boolean(last), reuseDoc });
 			if (answer.sameDoc) answer.state.doc = last.doc;
 			inputs += events.length;

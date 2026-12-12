@@ -124,6 +124,15 @@ impl Mounted {
 
 /// What the session's viewport mounts now (`studio` and the document's draw at its frame).
 pub fn mounted(ctx: &Ctx) -> Mounted {
+	assemble(ctx, true)
+}
+
+/// The plan and motion overlays have no pickable meshes in the main pane.
+pub(crate) fn pick_targets(ctx: &Ctx) -> Mounted {
+	assemble(ctx, false)
+}
+
+fn assemble(ctx: &Ctx, include_visuals: bool) -> Mounted {
 	use crate::handles::object_gizmo::Gizmo;
 	let s = ctx.studio;
 	let cam = gizmo::view_camera(s);
@@ -133,8 +142,10 @@ pub fn mounted(ctx: &Ctx) -> Mounted {
 	if let Some((g, _, _)) = s.handles.character_gizmo(&s.doc, s.frame) {
 		after.push(Piece::built(Kind::Gizmo, gizmo_of(&g, s.handles.character_hovered())));
 	}
-	for st in plan_board::stages(s) {
-		after.push(Piece::staged(Kind::PlanBoard, &st));
+	if include_visuals {
+		for st in plan_board::stages(s) {
+			after.push(Piece::staged(Kind::PlanBoard, &st));
+		}
 	}
 	// HeldTrail mounts inside the primary ObjectGizmo, before the gizmo's own root
 	if let Some((points, keys)) = s.handles.selected_object_id().and_then(|id| crate::handles::held_object_edit::trail_of(&s.doc, id)) {
@@ -153,7 +164,9 @@ pub fn mounted(ctx: &Ctx) -> Mounted {
 	after.push(Piece::built(Kind::Measurement, measurement::build_measure(&s.handles.measure, &s.setup)));
 	after.push(Piece::staged(Kind::ShotGhost, &shot_ghost::ghost(&shot_ghost::props(s))));
 	// ViewGhosts, DraftGhost, PhysicsOverlayLayer: their groups join the scene's root when they turn on (page/overlays.rs)
-	after.extend(crate::page::overlays::pieces(s, ctx.draw));
+	if include_visuals {
+		after.extend(crate::page::overlays::pieces(s, ctx.draw));
+	}
 	Mounted { before: before.into_iter().filter(Piece::drawn).collect(), after: after.into_iter().filter(Piece::drawn).collect() }
 }
 

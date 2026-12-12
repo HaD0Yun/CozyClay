@@ -19,9 +19,9 @@
 //! button is held (what the page's QA hook `takeMoves` gives), and whether a camera navigation is held (FlyControls
 //! `gesture`: the page asks for the pointer lock then). The cursor the canvas shows is `state.cursor`. Edits the
 //! gestures make are in `state.doc` and `state.history`; the page shows them in its stores (view-shadow.js).
-//! With `reuseDoc`, a nonempty frame-only batch returns `sameDoc` and all state fields except `doc`.
+//! With `reuseDoc`, frames, idle hover and wheel events can return `sameDoc` and all state fields except `doc`.
 //! With `cameraOnly`, held editor navigation can return `moves` and `cursor` instead of `state`.
-//! A press, release, edit, or a batch containing another event always gives the complete state.
+//! A press, release, edit or unrecognized batch always gives the complete state.
 use crate::camera::viewport_visible_rect::{Chrome, DomRect};
 use crate::handles::{self, HandleCtx};
 use crate::oracle;
@@ -57,9 +57,44 @@ pub fn page_start(params: &Value) -> PageStart {
 pub fn pick(s: &Studio, x: f64, y: f64) -> Option<String> {
 	let draw = crate::page::session::view_draw(s);
 	let view = if s.look_through_shot { s.shot_camera() } else { s.eye.cam.clone() };
-	let mut doc = s.doc.clone();
-	let ctx = HandleCtx { setup: &s.setup, doc: &mut doc, view: &view, draw: Some(&draw), frame: s.frame, frame_count: s.setup.frame_count, recorded_pick: None };
+	let ctx = HandleCtx { setup: &s.setup, doc: &*s.doc, view: &view, draw: Some(&draw), frame: s.frame, frame_count: s.setup.frame_count, recorded_pick: None };
 	handles::pick(&ctx, x, y)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reply {
+	Full,
+	SameDocument,
+	Camera,
+}
+
+// The caller opts in to each shortcut. Only the session knows whether an edit is in
+// progress: a lost button report during a drag can still move a handle.
+fn reply_for(s: &Studio, events: &[Value], params: &Value) -> Reply {
+	if events.is_empty() {
+		return Reply::Full;
+	}
+	let dragging = s.handles.dragging();
+	let idle = !dragging && !s.pressed && s.eye.gesture.is_none();
+	fn kind(e: &Value) -> Option<&str> { e.get("type").and_then(Value::as_str) }
+	if params.get("cameraOnly").and_then(Value::as_bool) == Some(true)
+		&& !dragging && s.pressed && s.eye.gesture.is_some() && !s.look_through_shot
+		&& events.iter().all(|e| kind(e) == Some("mouseMoved")
+			&& e.get("buttons").and_then(Value::as_f64).is_some_and(|b| b > 0.0))
+	{
+		return Reply::Camera;
+	}
+	if params.get("reuseDoc").and_then(Value::as_bool) == Some(true)
+		&& events.iter().all(|e| match kind(e) {
+			Some("frame") => true,
+			Some("mouseWheel") => idle,
+			Some("mouseMoved") => idle && e.get("buttons").and_then(Value::as_f64) == Some(0.0),
+			_ => false,
+		})
+	{
+		return Reply::SameDocument;
+	}
+	Reply::Full
 }
 
 pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
@@ -67,13 +102,7 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 	let settle = params.get("settle").and_then(Value::as_bool).unwrap_or(true);
 	let mut moves = Vec::new();
 	let initial_speed = s.eye.speed;
-	// A second button can start an editable drag while the camera is held.
-	let h = &s.handles;
-	let camera_only = params.get("cameraOnly").and_then(Value::as_bool) == Some(true)
-		&& !events.is_empty() && s.pressed && s.eye.gesture.is_some() && !s.look_through_shot
-		&& h.gizmo_drag.is_none() && h.puck_drag.is_none() && h.stage_drag.is_none()
-		&& events.iter().all(|e| e.get("type").and_then(Value::as_str) == Some("mouseMoved")
-			&& e.get("buttons").and_then(Value::as_f64).is_some_and(|b| b > 0.0));
+	let reply = reply_for(s, events, params);
 	let mut settled = false;
 	// nav-signal.js: only this call's gesture starts are answered (one made outside a page event call is dropped)
 	crate::camera::nav_signal::take_signals();
@@ -91,7 +120,7 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 			}
 			"select" => {
 				let id = e.get("id").and_then(Value::as_str).ok_or("a select event needs \"id\"")?.to_string();
-				s.handles.select_hierarchy(&id, &mut s.doc);
+				s.handles.select_hierarchy(&id, s.doc.edit());
 			}
 			"overlays" => s.overlays.apply(e),
 			"tool" => {
@@ -110,7 +139,7 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 						MouseKind::Pressed => s.pressed = true,
 						MouseKind::Released => s.pressed = false,
 						MouseKind::Moved if s.pressed => {
-							if camera_only {
+							if reply == Reply::Camera {
 								// The playhead and shot are unchanged. Avoid sampling every motion track.
 								crate::camera::tick(&mut s.eye, 0.0);
 							} else {
@@ -132,15 +161,13 @@ pub fn event(s: &mut Studio, params: &Value) -> Result<Value, String> {
 	if initial_speed != s.eye.speed {
 		out.push(("flySpeed", Value::num(s.eye.speed)));
 	}
-	if camera_only {
-		out.push(("cursor", Value::str(s.cursor.clone())));
-	} else if params.get("reuseDoc").and_then(Value::as_bool) == Some(true)
-		&& !events.is_empty() && events.iter().all(|e| e.get("type").and_then(Value::as_str) == Some("frame"))
-	{
-		out.push(("state", s.frame_state()));
-		out.push(("sameDoc", Value::Bool(true)));
-	} else {
-		out.push(("state", oracle::state_value(&s.state())));
+	match reply {
+		Reply::Camera => out.push(("cursor", Value::str(s.cursor.clone()))),
+		Reply::SameDocument => {
+			out.push(("state", s.state_without_doc()));
+			out.push(("sameDoc", Value::Bool(true)));
+		}
+		Reply::Full => out.push(("state", oracle::state_value(&s.state()))),
 	}
 	let ruler = &s.handles.measure;
 	if ruler.page_label {
