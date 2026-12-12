@@ -149,7 +149,7 @@ impl Sidecar {
             "window.__COZYCLAY_APP__ = Object.freeze({{ studioVersion: {}, capabilities: {}, nativeVideo: {} }});",
             serde_json::Value::String(self.studio_version.clone()),
             serde_json::Value::from(self.capabilities.clone()),
-            cfg!(target_os = "macos")
+            cfg!(any(target_os = "macos", windows))
         )
     }
 

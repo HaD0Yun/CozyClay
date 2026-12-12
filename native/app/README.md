@@ -65,10 +65,11 @@ focus loss. Overlays, picking, pose edits, shot recordings and exports keep thei
 If native rendering fails, the page resumes drawing its canvas. Set `COZYCLAY_APP_STAGE=web` before starting the
 app to use this path from launch. The canvas path needs WebGPU in the system web view.
 
-The File menu uses `src/kernel/app-pictures.js` for captures and export. The kernel can draw stills on either
-platform. macOS encodes native H.264 video with VideoToolbox. Windows uses the Studio's WebCodecs encoder in
-WebView2. Decorated video and a refused native export also use the page path, which needs WebGPU and an available
-H.264 encoder. No separate browser window opens.
+The File menu uses `src/kernel/app-pictures.js` for captures and export. The kernel draws stills and video frames
+on both platforms. The app encodes H.264 with VideoToolbox on macOS and Media Foundation on Windows. Windows
+loads the media libraries at export time, so an edition without the Media Feature Pack can still open the Studio.
+Decorated video and a refused native export use the page path, which needs WebGPU and a WebCodecs H.264 encoder.
+No separate browser window opens.
 
 | Request | Purpose |
 |---|---|
@@ -79,7 +80,7 @@ H.264 encoder. No separate browser window opens.
 | `stage.times` | Drawn frames, timing statistics and message sizes, with optional reset |
 | `native.info` | Native export device and encoder |
 | `native.still` | One PNG and its capture record |
-| `native.video` | MP4 and encoding details on macOS |
+| `native.video` | MP4 and encoding details on macOS and Windows |
 
 The page sends JSON `{ id, method, params }` via `src/kernel/app-host.js`. The shell calls
 `window.__cozyclayAppAnswer(id, ok, value)` with the answer or error. Only the command-line `--native` entry point

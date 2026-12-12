@@ -3,8 +3,7 @@
 //! The page hands over what it would draw itself (src/kernel/app-pictures.js): the project document as the project
 //! file writes it, the frames and the view settings, the launch look and its overlay settings. The frames are made by
 //! the same Rust as the page's (cc-viewport export.rs and capture.rs make each frame's draw list, cc-gpu draws it), here
-//! on Metal in this process instead of WebGPU in the page. The video is encoded by the system's H.264 encoder and
-//! written by the kernel's MP4 muxer (native_pictures/encoder.rs).
+//! on this machine's GPU. The system encodes H.264 (native_pictures/encoder.rs).
 //!
 //! Methods (README.md): `native.info`, `native.still`, `native.video`. The answer is JSON text
 //! `{ "ok": true, "value": ... }` or `{ "ok": false, "value": "<why>" }`: the two last arguments of
@@ -135,7 +134,9 @@ fn info() -> Result<Value, String> {
 /// What encodes the video here.
 #[cfg(target_os = "macos")]
 const VIDEO_ENCODER: &str = "the system's H.264 encoder";
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+const VIDEO_ENCODER: &str = "Media Foundation H.264";
+#[cfg(not(any(target_os = "macos", windows)))]
 const VIDEO_ENCODER: &str = "none";
 
 /// The params every picture shares: the document (JSON text), and the page's launch look and overlay settings, set on
@@ -264,6 +265,10 @@ fn video(params: &Value, files: bool) -> Result<Value, String> {
     };
     let t_finish = Instant::now();
     let encoded = sink.encoder.take().ok_or("the encoder is closed")?.finish()?;
+    let encoded_count = encoded.frame_count();
+    if encoded_count != count as usize {
+        return Err(format!("the encoder wrote {encoded_count} frames, expected {count}"));
+    }
     let (mp4, codec) = encoded.mp4(width, height)?;
     let finish_ms = t_finish.elapsed().as_secs_f64() * 1000.0;
     let mut out = vec![
@@ -276,7 +281,7 @@ fn video(params: &Value, files: bool) -> Result<Value, String> {
         ("height", Value::num(height as f64)),
         ("codec", Value::str(codec)),
         ("mimeType", Value::str("video/mp4")),
-        ("encodedFrameCount", Value::num(encoded.chunks.len() as f64)),
+        ("encodedFrameCount", Value::num(encoded_count as f64)),
         ("hashes", Value::Arr(sink.hashes)),
         ("bytes", Value::num(mp4.len() as f64)),
         ("renderer", device),
@@ -298,21 +303,14 @@ fn video(params: &Value, files: bool) -> Result<Value, String> {
 }
 
 /// SHA-256 of `bytes` as lower-case hex (the page's `pixelHash`).
-#[cfg(target_os = "macos")]
 fn sha256_hex(bytes: &[u8]) -> String {
-    // the system's digest (libSystem's CommonCrypto)
-    extern "C" {
-        fn CC_SHA256(data: *const std::ffi::c_void, len: u32, md: *mut u8) -> *mut u8;
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write;
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        write!(&mut hex, "{byte:02x}").expect("writing to a string");
     }
-    let mut md = [0u8; 32];
-    // SAFETY: CC_SHA256 reads `len` bytes of `data` and writes 32 bytes into `md`
-    unsafe { CC_SHA256(bytes.as_ptr() as *const _, bytes.len() as u32, md.as_mut_ptr()) };
-    md.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-#[cfg(not(target_os = "macos"))]
-fn sha256_hex(_bytes: &[u8]) -> String {
-    String::new()
+    hex
 }
 
 #[cfg(test)]
@@ -349,7 +347,6 @@ mod tests {
         assert_eq!(cli(&args), Some(0));
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn sha256_is_the_standard_one() {
         assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");

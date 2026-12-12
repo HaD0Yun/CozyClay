@@ -21,6 +21,7 @@ console.info = () => {};
 
 const { appVideo, appStillPng } = await import("../src/kernel/app-pictures.js");
 
+window.__COZYCLAY_APP__ = { nativeVideo: true };
 // a refusal: null and the reason in the console, never a thrown error
 assert.equal(await appVideo({ document: "{}", startFrame: 0, endFrame: 1, fps: 24, width: 2, height: 2 }), null);
 assert.equal(await appStillPng({ document: "{}", request: { frame: 3 } }), null);
@@ -48,6 +49,6 @@ assert.equal(await appStillPng({ document: "{}", request: {} }), `data:image/png
 window.__COZYCLAY_APP__ = { nativeVideo: false };
 const previous = asked.length;
 assert.equal(await appVideo({ document: "{}", startFrame: 0, endFrame: 1, fps: 24, width: 2, height: 2 }), null);
-assert.equal(asked.length, previous, "Windows goes straight to the page encoder");
+assert.equal(asked.length, previous, "a shell without native video goes straight to the page encoder");
 assert.equal(await appStillPng({ document: "{}", request: {} }), `data:image/png;base64,${btoa("png")}`);
 console.log("app pictures checks PASS");

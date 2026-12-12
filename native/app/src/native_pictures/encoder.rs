@@ -1,13 +1,19 @@
-//! The video encoder of the native pictures: the system's own H.264 encoder (macOS), set as the page's
-//! WebCodecs encoder is set in src/offscreen-export.js (H.264 High, the same bit rate, a key frame every two seconds,
-//! no reordered frames), its chunks written into an MP4 by the kernel's muxer (cc-gpu mp4.rs, the page's muxer too).
-//! Every macOS has this encoder, so no outside program is looked for. Elsewhere there is no encoder here: the page's
-//! own path is used.
+//! Encode the kernel's top-down RGBA frames with the platform's H.264 encoder.
+//! VideoToolbox hands AVC chunks to the kernel muxer. Media Foundation writes
+//! an MP4 to memory. The Studio can retry either path using WebCodecs.
 
+#[cfg(any(windows, test))]
+mod video_format;
+#[cfg(windows)]
+mod media_foundation;
+#[cfg(windows)]
+pub use media_foundation::Encoder;
+
+#[cfg(not(windows))]
 use cc_gpu::mp4::Chunk;
 
 /// The page's bit rate (offscreen-export.js `supportedEncoderConfig`): at least 2 Mbit/s, else 0.24 bit a pixel.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", windows, test))]
 pub fn bit_rate(width: u32, height: u32, fps: f64) -> u32 {
     (width as f64 * height as f64 * fps * 0.24).round().max(2_000_000.0) as u32
 }
@@ -28,14 +34,20 @@ pub fn codec_of(avcc: &[u8]) -> Result<String, String> {
 }
 
 /// Encoded frames of one video, in order.
+#[cfg(not(windows))]
 pub struct Encoded {
     pub chunks: Vec<Chunk>,
     pub avcc: Vec<u8>,
 }
 
+#[cfg(not(windows))]
 impl Encoded {
+    pub fn frame_count(&self) -> usize {
+        self.chunks.len()
+    }
+
     /// The MP4 file (the kernel's muxer) and the codec string.
-    pub fn mp4(&self, width: u32, height: u32) -> Result<(Vec<u8>, String), String> {
+    pub fn mp4(self, width: u32, height: u32) -> Result<(Vec<u8>, String), String> {
         let codec = codec_of(&self.avcc)?;
         let bytes = cc_gpu::mp4::mux_mp4(&self.chunks, &codec, Some(&self.avcc), width, height)?;
         Ok((bytes, codec))
@@ -45,10 +57,10 @@ impl Encoded {
 #[cfg(target_os = "macos")]
 pub use mac::Encoder;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub struct Encoder;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 impl Encoder {
     pub fn new(_width: u32, _height: u32, _fps: f64) -> Result<Encoder, String> {
         Err("this system has no video encoder the app can use".into())
