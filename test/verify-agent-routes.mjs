@@ -5,7 +5,8 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createModels, getCurrentSystemPrompt } from "@earendil-works/pi-ai";
-import { createAgentHandler as createHandler, REASONING_EFFORTS, HOST_TURN_PROMPT } from "../bin/agent/agent-routes.mjs";
+import { createAgentHandler as createHandler, REASONING_EFFORTS } from "../bin/agent/agent-routes.mjs";
+import { HOST_TURN_PROMPT } from "../bin/agent/bare-turn.mjs";
 import { scriptedEditorJobs } from './fixtures/scripted-editor-jobs.mjs';
 import { withTurnControls } from './fixtures/turn-controls.mjs';
 function createAgentHandler(options) {
@@ -360,7 +361,14 @@ try {
 	// A bare turn (host capability "agent-bare-turn"): no Workflow tools and the host prompt; a normal turn of the same
 	// session keeps its tools and SYSTEM_PROMPT; the bare turn reads the session's history without tool calls.
 	const bareFaux = createFakeModel();
-	bareFaux.script([[{ type: "toolCall", id: "w1", name: "describe_workflow", arguments: {} }], [{ type: "text", text: "normal" }], [{ type: "toolCall", id: "w2", name: "describe_workflow", arguments: {} }], [{ type: "text", text: "bare" }], [{ type: "text", text: "normal again" }]]);
+	bareFaux.script([
+		[{ type: "toolCall", id: "w1", name: "describe_workflow", arguments: {} }],
+		[{ type: "text", text: "normal" }],
+		[{ type: "toolCall", id: "w2", name: "describe_workflow", arguments: {} }],
+		[{ type: "text", text: "bare" }],
+		[{ type: "text", text: "normal again" }],
+		[{ type: "text", text: "bare again" }],
+	]);
 	let bareServer;
 	const bareHandler = createAgentHandler({ auth: { getAccessToken: async () => "token" }, codex: fakeCodex, models: bareFaux.models, fauxProvider: bareFaux.fauxProvider, liveHub: fakeLive, port: () => bareServer.address().port });
 	bareServer = createServer((req, res) => bareHandler(req, res).catch(() => {})); bareServer.listen(0, "127.0.0.1"); await once(bareServer, "listening");
@@ -375,12 +383,17 @@ try {
 	assert.ok(bare.some((frame) => frame.type === "tool.done" && frame.callId === "w2" && !frame.ok) && bare.some((frame) => frame.type === "text.delta" && frame.text.includes("bare")), "a bare turn has no tool to call: a call the model makes anyway is answered as unknown, and the turn goes on");
 	const again = await framesOf({ sessionId: "bare-1", text: "and again", model: "faux/scripted" });
 	assert.equal(again.some((frame) => frame.type === "error"), false, "a normal turn after a bare one still runs");
-	const [first, , bareCall, , lastCall] = bareFaux.calls;
+	const bareAgain = await framesOf({ sessionId: "bare-1", text: "bare round two", model: "faux/scripted", tools: "none" });
+	assert.equal(bareAgain.some((frame) => frame.type === "error"), false, "a second bare turn after returning to normal still runs");
+	const [first, , bareCall, , normalAgainCall, bareAgainCall] = bareFaux.calls;
 	assert.ok(getCurrentSystemPrompt(first.messages).includes("describe_workflow"), "the normal turn reads SYSTEM_PROMPT");
 	assert.equal(getCurrentSystemPrompt(bareCall.messages), HOST_TURN_PROMPT, "the bare turn reads the host prompt");
+	assert.equal(HOST_TURN_PROMPT.includes("describe_workflow"), false, "the host prompt never tells the model to call describe_workflow");
 	assert.equal(JSON.stringify(bareCall.messages).includes("toolCall") || bareCall.messages.some((message) => message.role === "toolResult"), false, "the bare turn reads the history without tool calls or results");
 	assert.ok(bareCall.messages.some((message) => message.role === "user" && JSON.stringify(message.content).includes("hi again")), "the bare turn carries its own text");
-	assert.ok(getCurrentSystemPrompt(lastCall.messages).includes("describe_workflow"), "back to a normal turn: SYSTEM_PROMPT again");
+	assert.ok(getCurrentSystemPrompt(normalAgainCall.messages).includes("describe_workflow"), "back to a normal turn: SYSTEM_PROMPT again");
+	assert.ok(normalAgainCall.messages.some((message) => message.role === "user" && JSON.stringify(message.content).includes("hi again")), "returning to normal sees the bare turn persisted on disk");
+	assert.ok(bareAgainCall.messages.some((message) => message.role === "user" && JSON.stringify(message.content).includes("and again")), "returning to bare sees the normal turn persisted on disk");
 	await bareHandler.close?.();
 	bareServer.close(); bareServer.closeAllConnections();
 	console.log("PASS bare turn: tools \"none\" runs without Workflow tools under the host prompt; normal turns unchanged");

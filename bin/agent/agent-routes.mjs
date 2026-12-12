@@ -7,6 +7,7 @@ import * as defaultAuth from "../codex-auth.mjs";
 import { liveHubPort, publishLiveEndpoint, removeLiveEndpoint } from "../live-endpoint.mjs";
 import { createCodexClient } from "./codex-client.mjs";
 import { createAgentTools, SYSTEM_PROMPT, pickWorkspace } from "./agent-tools.mjs";
+import { openWorkflowTurnSession } from "./bare-turn.mjs";
 
 import { createVideoAdapters, validateFalVideoRequest } from "./video-adapters.mjs";
 import { createSessionStore, transcriptFromHistory } from "./session-store.mjs";
@@ -36,22 +37,6 @@ function allowAgentOrigin(req, port) {
 const IMAGE_BODY_LIMIT = 24 * 1024 * 1024;
 // The sizes gpt-image-2 accepts; omitted means the backend's own choice.
 const IMAGE_SIZES = ["auto", "1024x1024", "1536x1024", "1024x1536"];
-
-// A bare turn ({ tools: "none" }, host capability "agent-bare-turn"): a host that brings its own canvas and rules in
-// the turn's text asks for a model with no Workflow tools and this short prompt instead of SYSTEM_PROMPT, so the model
-// never calls an editor tool that cannot answer there. Its runner is kept apart from the session's normal one.
-export const HOST_TURN_PROMPT = "You answer in a chat of an app that hosts the CozyClay Studio. Each message holds a block from that app that says what it can do and how to answer. You have no tools in this chat: answer in text only, as that block describes.";
-// The saved history as a bare turn reads it: calls of tools and their results (from turns that had tools) are left
-// out, since a request that holds tool calls must also name tools. The history kept on disk is not changed.
-function withoutToolCalls(store) {
-	const strip = (history) => (Array.isArray(history) ? history : []).flatMap((message) => {
-		if (message?.role === "toolResult") return [];
-		if (message?.role !== "assistant" || !Array.isArray(message.content)) return [message];
-		const content = message.content.filter((part) => part?.type !== "toolCall");
-		return content.length ? [{ ...message, content }] : [];
-	});
-	return { ...store, read: (id) => { const saved = store.read(id); return saved ? { ...saved, history: strip(saved.history) } : saved; } };
-}
 
 // How long GET /agent/turn/<id>/supervisor holds a request for a review that
 // is still running before it answers 204 (#728).
@@ -860,20 +845,13 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			workflowModels = await ensureWorkflowModels();
 			const dependencies = await runtime;
 			session.codex = { editImage: (args) => codex.editImage(args) };
-			const bare = value.tools === "none";
-			const workflowTools = bare ? [] : createAgentTools({ ...dependencies, session, emit: send });
-			const runnerKey = bare ? `bare:${value.sessionId}` : value.sessionId;
-			let workflowRunner = workflowRunners.get(runnerKey);
-			if (!workflowRunner) {
-				workflowRunner = bare
-					? createAgentRunner({ models: workflowModels, tools: [], systemPrompt: HOST_TURN_PROMPT, clock, fauxProvider, sessionStore: withoutToolCalls(sessionStore), codexBaseUrl, cliproxyBaseUrl, auth, env })
-					: createAgentRunner({ models: workflowModels, tools: workflowTools, systemPrompt: SYSTEM_PROMPT, clock, fauxProvider, sessionStore, codexBaseUrl, cliproxyBaseUrl, auth, env });
-				workflowRunners.set(runnerKey, workflowRunner);
-			}
-			// A session switches runners only when the kind of turn changes (a bare turn after a normal one, or back).
-			if (!session.modelSession || Boolean(session.modelBare) !== bare) { session.modelSession = await workflowRunner.openSession(value.sessionId, { surface: "workflow" }); session.modelBare = bare; }
+			const modelSession = await openWorkflowTurnSession({
+				workflowRunners, session, sessionId: value.sessionId, bare: value.tools === "none", sessionStore, systemPrompt: SYSTEM_PROMPT,
+				createTools: () => createAgentTools({ ...dependencies, session, emit: send }),
+				createRunner: (overrides) => createAgentRunner({ models: workflowModels, clock, fauxProvider, codexBaseUrl, cliproxyBaseUrl, auth, env, ...overrides }),
+			});
 			const turnInput = { surface: "workflow", sessionId: value.sessionId, text: value.text, model: value.model || "gpt-6-astra", effort: value.effort, attachments: value.attachments, attachFrame: value.attachFrame, signal, emit: send, quotaEvent: quotaForResponse, reportCost: true, reportModel: true };
-			for await (const frame of session.modelSession.start(turnInput)) emitFrame(frame);
+			for await (const frame of modelSession.start(turnInput)) emitFrame(frame);
 		};
 		try { await turn(); }
 		catch (error) {

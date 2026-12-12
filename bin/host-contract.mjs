@@ -36,7 +36,7 @@
 //   window.cozyclayHost.stageVideo (src/host-stage-video.js).
 //   "agent-bare-turn": POST /agent/turn takes { tools: "none" }: that turn's
 //   model has no Workflow tools and a short host prompt instead of the
-//   Workflow agent's (bin/agent/agent-routes.mjs HOST_TURN_PROMPT), for a host
+//   Workflow agent's (bin/agent/bare-turn.mjs HOST_TURN_PROMPT), for a host
 //   that brings its own canvas and rules in the turn's text. A new
 //   capability is not a break: a host that does not know a name ignores it.
 export const HOST_CONTRACT_VERSION = 1;
