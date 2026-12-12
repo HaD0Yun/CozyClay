@@ -78,7 +78,7 @@ function sandboxSource(source, names, shapes, keys) {
 	const seen = names.map((name) => `try { __cozySketch.see(${name}); } catch {}`).join(" ");
 	return [
 		`const __cozySketch = (${sandboxPrelude})(${JSON.stringify(shapes)}, ${JSON.stringify(fields)}, ${SKETCH_MAX_PARTS});`,
-		"tools = __cozySketch.tools;",
+		"var tools = __cozySketch.tools;",
 		`try {\n${source}\n} finally { ${seen} return __cozySketch.dump(); }`,
 	].join("\n");
 }

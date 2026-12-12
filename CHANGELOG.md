@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.3.8 - 2026-12-12
+
+- Updated pi packages to 1.10.0 so `gpt-6.3-astra` appears in the ChatGPT sign-in (`openai-codex`) model list. (#1503)
+
 ## 3.3.7 - 2026-12-04
 
 Hands meet surfaces with the palm, bodies step up onto raised ground, the agent hears the Studio and sees what the pen draws, restoring a project keeps newer work, and analytics is quieter and more exact.
