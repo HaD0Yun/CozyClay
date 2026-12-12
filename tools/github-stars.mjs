@@ -1,4 +1,4 @@
-// Writes the repo's GitHub star count into dist/index.html after `vite build`,
+// Writes the repo's GitHub star count into the Desktop and Studio pages after `vite build`,
 // rounded down to the hundred ("1.4k"). The Pages workflow also runs once a
 // day, so the number on cozyclay.org is at most a day old. Any failure (no
 // network, rate limit, missing dist) leaves the badge hidden and the build green.
@@ -33,10 +33,13 @@ async function fetchStars() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-	const file = resolve(import.meta.dirname, "..", "dist", "index.html");
+	const dist = resolve(import.meta.dirname, "..", "dist");
 	try {
 		const label = formatStars(await fetchStars());
-		writeFileSync(file, fillStars(readFileSync(file, "utf8"), label));
+		for (const page of ["index.html", "studio/index.html"]) {
+			const file = resolve(dist, page);
+			writeFileSync(file, fillStars(readFileSync(file, "utf8"), label));
+		}
 		console.log(`github-stars: ${label}`);
 	} catch (error) {
 		console.log(`github-stars: skipped (${error.message})`);
