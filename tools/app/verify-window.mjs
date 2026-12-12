@@ -66,7 +66,8 @@ try {
 	const active = saved.scenes.scenes.find(s => s.id === saved.scenes.activeSceneId);
 	const cube = active.objects.find(o => o.id === added.id);
 	assert.equal(cube.name, name);
-	assert.deepEqual({ x: cube.x, y: cube.y ?? 0, z: cube.z }, world);
+	// Placement lifts a solid 3 mm off the deck to avoid flicker (studio-support-gap.js).
+	assert.deepEqual({ x: cube.x, y: cube.y, z: cube.z }, { ...world, y: 0.003 });
 	console.log("PASS the packaged app opened a live editor, added a cube and saved its placement");
 } finally {
 	if (child.exitCode === null && child.signalCode === null) child.kill();
