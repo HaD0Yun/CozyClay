@@ -415,7 +415,7 @@ pub mod page {
 			.with(|d| {
 				let d = d.borrow();
 				let doc = d.get(handle as usize).and_then(Option::as_ref).ok_or_else(|| format!("no document open for export under {handle}"))?;
-				light_scene(doc, &request).map_err(|e| e.message().to_string())
+				light_scene(doc.project(), &request).map_err(|e| e.message().to_string())
 			})
 			.map_err(|e| JsValue::from_str(&e))?;
 		Ok(SCENES.with(|s| {

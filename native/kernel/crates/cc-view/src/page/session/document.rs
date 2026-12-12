@@ -25,7 +25,7 @@ impl ViewDocument {
 		self.value.get("scene").unwrap_or(&Value::Null)
 	}
 
-	pub(super) fn tracks(&self) -> &ShotScene {
+	pub fn tracks(&self) -> &ShotScene {
 		self.tracks.get_or_init(|| playback_shot_scene(self.scene()))
 	}
 }

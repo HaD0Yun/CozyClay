@@ -62,28 +62,38 @@ const cli = fileURLToPath(new URL("../bin/cozyclay.mjs", import.meta.url));
 const live = (...args) => JSON.parse(execFileSync(process.execPath, [cli, "live", ...args, "--live-port", livePort], { encoding: "utf8", timeout: 120000 }));
 const md5 = (path) => createHash("md5").update(readFileSync(path)).digest("hex");
 
-// The export path poses the shot camera with position.set and puts it back with
-// copy; the live rigs set it only when the playhead moves, which nothing does
-// while a sheet or an export renders. So a recorder on that one call lists the
-// export camera per rendered frame, in render order.
-const record = `(() => { const cam = window.__cozyclay.shotCam; window.__qaPoses = [];
-	if (!cam.position.__qaRecorder) { const set = cam.position.set; cam.position.set = function (x, y, z) { window.__qaPoses?.push([x, y, z]); return set.call(this, x, y, z); }; cam.position.__qaRecorder = true; }
-	return true; })()`;
-const poses = async () => { const list = await evaluate("window.__qaPoses"); await evaluate("window.__qaPoses = null"); return list; };
+// The renderer records the camera used by the GPU for each sheet tile and
+// video frame. The live editor camera no longer moves during either operation.
 const livePose = () => evaluate("window.__cozyclay.shotCam.position.toArray()");
 const near = (a, b) => a.length === b.length && a.every((value, index) => Math.abs(value - b[index]) < 1e-6);
 const run = (action, args = {}) => { const receipt = live("run", action, "--args", JSON.stringify(args)); if (!receipt.ok) throw new Error(`${action}: ${JSON.stringify(receipt)}`); return receipt; };
 const sheet = async (name, range = "0:265") => {
-	await evaluate(record);
+	const count = await evaluate("window.__cozyclayKernelVisual?.counts.draws ?? 0");
 	// Six frames spread over the shot (the timeline runs on past it, into no shot).
 	const value = live("verify", "--targets", "char-a", "--checks", "framing", "--range", range, "--visual", "contact_sheet", "--frames", "even", "--out", join(out, `${name}.png`));
-	return { frames: value.visualRefs[0].frames, poses: await poses(), md5: md5(value.visual[0].path) };
+	const { frames } = value.visualRefs[0];
+	const { draws, tiles } = await evaluate("({ draws: window.__cozyclayKernelVisual.counts.draws, tiles: window.__cozyclayKernelVisual.last.tiles })");
+	expect(name + " drew each requested tile once", draws - count === frames.length && frames.length > 0);
+	expect(name + " returned all tile cameras in order", tiles?.length === frames.length && tiles.every((t, i) => t.frame === frames[i]));
+	return { frames, poses: (tiles ?? []).map(t => t.camera.position), md5: md5(value.visual[0].path) };
 };
 const frame = async (name) => {
 	const value = live("verify", "--targets", "char-a", "--checks", "framing", "--visual", "frame", "--out", join(out, `${name}.png`));
 	return { md5: md5(value.visual[0].path), pose: await livePose() };
 };
 
+// The QA browser runs in an isolated profile. Start with a known actor even
+// when Studio opens a blank project on first launch.
+await send("Page.enable");
+await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+	if (location.pathname !== "/app/") return;
+	const actor = { id: "char-a", model: "y-bot-tpose", x: 0, y: 0, z: 0, rot: 0, hidden: false, pose: null, subject: "a performer" };
+	const scene = { id: "camera-qa", name: "Camera QA", objects: [], shotDocument: { version: 4, frameCount: 265, shots: [], waypoints: [] },
+		stage: { characters: [actor], hasCharSheet: false, shotAspect: "16:9" } };
+	localStorage.setItem("cozyclay.scenes.v5", JSON.stringify({ version: 4, activeSceneId: scene.id, scenes: [scene] }));
+	localStorage.setItem("cozyclay.project-session.v1", JSON.stringify({ name: "Camera QA", updatedAt: Date.now() }));
+})()` });
+await send("Page.navigate", { url: process.env.QA_URL || page.url });
 expect("the studio is ready", await waitFor("!!window.__cozyclay?.runStudioAction && !!window.__cozyclay?.rigA && !!window.__cozyclay?.shotCam", 60000));
 live("status", "--wait");
 await sleep(1000);
@@ -115,13 +125,28 @@ const after = await frame("frame-120-exact-2");
 expect("the live view and verify frame show the third framing", near(after.pose, [2.6, 1, 4]), JSON.stringify(after.pose));
 expect("the contact sheet renders the third framing at every frame", thirdSheet.poses.length === thirdSheet.frames.length && thirdSheet.poses.every((pose) => near(pose, [2.6, 1, 4])),
 	JSON.stringify(thirdSheet.poses));
+expect("the single-frame PNG changes after reframing", before.md5 !== after.md5);
 expect("the third sheet differs from the second", thirdSheet.md5 !== secondSheet.md5, thirdSheet.md5);
 
-// The video export, recorded the same way: one pose per encoded frame.
-await evaluate(record);
-const exported = await evaluate("window.__cozyclay.exportShotVideo({ download: false }).then((result) => ({ ok: !!result, frames: result?.frameCount ?? result?.frames ?? null }))");
-const exportPoses = await poses();
-expect("the video export ran", exported.ok && exportPoses.length >= 240, `${JSON.stringify(exported)} poses ${exportPoses.length}`);
+// Observe the actual camera at each encoder submission. Always put encode
+// back, including a failed render, and avoid retaining any image data.
+const exported = await evaluate(`(async () => {
+	const encode = VideoEncoder.prototype.encode, poses = [];
+	VideoEncoder.prototype.encode = function (...args) {
+		const observation = window.__cozyclayKernelExport.last;
+		if (observation?.sign !== "kernel-export-cc-gpu" || observation.frame !== poses.length) throw new Error("Unexpected frame order");
+		poses.push(observation.camera.position);
+		return encode.apply(this, args);
+	};
+	try {
+		const result = await window.__cozyclay.exportShotVideo({ download: false });
+		return { frames: result?.frameCount ?? result?.frames, poses };
+	} finally {
+		VideoEncoder.prototype.encode = encode;
+	}
+})()`);
+const exportPoses = exported.poses;
+expect("the entire video reached the encoder", exported.frames === 265 && exportPoses.length === 265, String(exportPoses.length));
 expect("every exported frame uses the third framing (frames 10 and 200 included)", exportPoses.length > 200 && near(exportPoses[10], [2.6, 1, 4]) && near(exportPoses[200], [2.6, 1, 4]) && exportPoses.every((pose) => near(pose, [2.6, 1, 4])),
 	JSON.stringify([exportPoses[10], exportPoses[200], exportPoses.find((pose) => !near(pose, [2.6, 1, 4]))]));
 expect("the live view is unchanged by the export", near(await livePose(), [2.6, 1, 4]));

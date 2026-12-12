@@ -9,13 +9,12 @@
 //! export camera or the given one, its faded bodies see-through) with the ghosts added to its list (`add_ghosts`, the
 //! ghost set cc-view draws for the viewport, `view_ghosts_draw.rs`), drawn offscreen on the preview device and read back in GL's
 //! row order, as the rig read it.
-use crate::capture::{record, still_list, still_of, Still};
+use crate::capture::{draw_still, read_still, record, Still};
 use crate::list::Report;
-use crate::picture::{view_doc, Refused};
+use crate::picture::{view_doc, PictureSource, Refused};
 use cc_doc::json::Value;
 use cc_gpu::frame::{DrawList, Layer, MaterialId, MeshId, PickId};
-use cc_view::scene::{EditorShow, SceneDraw};
-use cc_view::types::{Setup, ViewCams};
+use cc_view::scene::SceneDraw;
 
 /// The word a sheet tile's record carries (the page's QA hook `__cozyclayKernelVisual`): only this file writes it.
 pub const SIGN: &str = "kernel-visual-cc-gpu";
@@ -24,14 +23,17 @@ pub const SIGN: &str = "kernel-visual-cc-gpu";
 /// and `ghosts` (see `add_ghosts`). Answers the still, its list, the binding's report, the cards lettered, the items
 /// faded and the ghost slots drawn.
 pub fn visual_list(doc: &Value, request: &Value) -> Result<(Still, DrawList, Report, usize, usize, usize), Refused> {
-	let still = still_of(doc, request)?;
-	let (mut list, report, lettered, faded) = still_list(doc, &still)?;
+	visual_from(&PictureSource::new(doc), request)
+}
+
+fn visual_from(source: &PictureSource, request: &Value) -> Result<(Still, DrawList, Report, usize, usize, usize), Refused> {
+	let still = read_still(source, request)?;
+	let (mut frame, faded) = draw_still(source, &still)?;
 	let mut slots = 0;
 	if let Some(g) = request.get("ghosts").filter(|g| !g.is_null()) {
-		let draw = scene_draw(doc, &still)?;
-		slots = add_ghosts(&mut list, doc, still.picture.frame as f64, g, &draw);
+		slots = ghost_items(&mut frame.list, source.view()?, still.picture.frame as f64, g, &frame.draw);
 	}
-	Ok((still, list, report, lettered, faded, slots))
+	Ok((still, frame.list, frame.report, frame.lettered, faded, slots))
 }
 
 /// ghost-set.js `renderWithGhosts` into a still's list. `ghosts` is `{ characterId, take, settings, at }`: the
@@ -43,6 +45,10 @@ pub fn visual_list(doc: &Value, request: &Value) -> Result<(Still, DrawList, Rep
 /// tracked place), on the picture's layer, for this still only. Answers the slots drawn; none for a take that is not
 /// v3 (renderWithGhosts then just renders) or a figure with no rig.
 pub fn add_ghosts(list: &mut DrawList, doc: &Value, frame: f64, ghosts: &Value, draw: &SceneDraw) -> usize {
+	ghost_items(list, &view_doc(doc), frame, ghosts, draw)
+}
+
+fn ghost_items(list: &mut DrawList, vdoc: &Value, frame: f64, ghosts: &Value, draw: &SceneDraw) -> usize {
 	use cc_view::page::overlays::take_of;
 	use cc_view::page::view_ghosts::{ghost_defaults, normalize_ghost_settings};
 	use cc_view::page::view_ghosts_draw::{draw_slots, prop_sources, ride_ids_of, view_ghost_slots, Props, Subject};
@@ -56,7 +62,6 @@ pub fn add_ghosts(list: &mut DrawList, doc: &Value, frame: f64, ghosts: &Value, 
 	crate::overlays::bind();
 	let at = ghosts.get("at").and_then(Value::as_f64).unwrap_or(frame);
 	let settings = normalize_ghost_settings(ghosts.get("settings").unwrap_or(&Value::Null), &ghost_defaults());
-	let vdoc = view_doc(doc);
 	let Some(stage) = vdoc.path(&["scene", "stage"]) else { return 0 };
 	let rows = cc_view::scene::figure::opened_cast(stage);
 	let Some(view) = cc_view::scene::stage_characters::character_views(&rows, at).into_iter().find(|v| v.pick_id == id) else { return 0 };
@@ -99,17 +104,6 @@ pub fn add_ghosts(list: &mut DrawList, doc: &Value, frame: f64, ghosts: &Value, 
 	slots
 }
 
-/// cc-view's draw of a still (what export.rs `draw_owners_cam` draws): its items with their owners and f64 world
-/// matrices, what `prop_sources` reads of the records' drawn meshes.
-fn scene_draw(doc: &Value, still: &Still) -> Result<SceneDraw, Refused> {
-	let vdoc = view_doc(doc);
-	let scene = vdoc.get("scene").filter(|s| !s.is_null()).ok_or_else(|| Refused::Invalid("the document has no scene".into()))?;
-	let (w, h) = (still.picture.width as f64, still.picture.height as f64);
-	let setup = Setup { window: [w, h], dpr: 1.0, canvas: [0.0, 0.0, w, h], buffer: [w, h], main_pane: [0.0, 0.0, w, h], inset_pane: [0.0; 4], look_through_shot: true, frame_count: scene.path(&["shotDocument", "frameCount"]).and_then(Value::as_f64).unwrap_or(360.0) as u32 };
-	let cams = ViewCams { editor: still.cam.clone(), shot: still.cam.clone(), look_through_shot: true };
-	Ok(cc_view::scene::draw_at(&vdoc, still.picture.frame, &cams, &setup, &EditorShow::default()))
-}
-
 /// The record of a drawn tile (`visual_last`): capture.rs's record signed `SIGN`, with the ghost slots drawn.
 pub fn visual_record(still: &Still, report: &Report, lettered: usize, faded: usize, slots: usize) -> Value {
 	let mut out = record(still, report, lettered, faded, 4);
@@ -150,7 +144,7 @@ pub mod page {
 			.with(|d| {
 				let d = d.borrow();
 				let doc = d.get(handle as usize).and_then(Option::as_ref).ok_or_else(|| format!("no document open for export under {handle}"))?;
-				visual_list(doc, request).map_err(|e| e.message().to_string())
+				visual_from(doc, request).map_err(|e| e.message().to_string())
 			})
 			.map_err(err)?;
 		let target = Target { width: still.picture.width, height: still.picture.height };
@@ -177,6 +171,12 @@ pub mod page {
 			return Err(err("invalid shot grid"));
 		}
 		let (first, list, mut last) = tile(handle, &cells[0])?;
+		// QA reads the actual cameras from this draw, without rendering each tile again.
+		let tile_pose = |r: &Value| Value::obj(vec![
+			("frame", r.get("frame").cloned().unwrap_or(Value::Null)),
+			("camera", r.get("camera").cloned().unwrap_or(Value::Null)),
+		]);
+		let mut poses = vec![tile_pose(&last)];
 		let (tw, th) = tile_size(first.width as usize, first.height as usize, MAX_SIDE, columns, rows);
 		let bytes = crate::preview::render(|renderer| {
 			let sheet = Sheet::new(renderer, [tw as u32, th as u32], columns as u32, rows as u32);
@@ -192,6 +192,7 @@ pub mod page {
 					return Err(err("shot sizes do not match"));
 				}
 				place(i as u32, &list)?;
+				poses.push(tile_pose(&record));
 				last = record;
 			}
 			Ok(sheet.texture)
@@ -208,6 +209,7 @@ pub mod page {
 				return Err(err("empty shot in the preview sheet"));
 			}
 		}
+		last.set("tiles", Value::Arr(poses));
 		LAST.with(|l| *l.borrow_mut() = last);
 		Ok(crate::web::sized(bytes, width, th * rows))
 	}

@@ -218,7 +218,7 @@ pub mod page {
 		DOCS.with(|d| {
 			let d = d.borrow();
 			let doc = d.get(handle as usize).and_then(Option::as_ref).ok_or_else(|| format!("no document open for export under {handle}"))?;
-			f(doc)
+			f(doc.project())
 		})
 		.map_err(err)
 	}

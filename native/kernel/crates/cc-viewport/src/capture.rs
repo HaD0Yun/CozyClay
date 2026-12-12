@@ -12,9 +12,9 @@
 //!
 //! Every answer is in GL's row order (bottom row first), what the rig's `readRenderTargetPixels` answered, so the page's
 //! encoders and plate makers take it unchanged.
-use crate::export::{draw_owners_cam, export_list_cam};
+use crate::export::ExportFrame;
 use crate::list::Report;
-use crate::picture::{export_camera, view_doc, Picture, Refused, View};
+use crate::picture::{Picture, PictureSource, Refused, View};
 use cc_doc::json::Value;
 use cc_gpu::frame::{DrawList, Layer, Material, MaterialBase, Side, Topology};
 use cc_view::camera::controls::update_world;
@@ -94,6 +94,10 @@ pub fn camera_at(position: [f64; 3], quaternion: [f64; 4], fov: f64, near: f64, 
 /// "shot" / "timeline" with `shotId`: the export camera of the frame), `fade` (scene object ids drawn see-through),
 /// `pass` ("color", "normal", "depth" with `depthCurve` and `depthRange: { near, far }`).
 pub fn still_of(doc: &Value, request: &Value) -> Result<Still, Refused> {
+	read_still(&PictureSource::new(doc), request)
+}
+
+pub(crate) fn read_still(source: &PictureSource, request: &Value) -> Result<Still, Refused> {
 	let frame = num(request, "frame").unwrap_or(0.0).round().max(0.0) as u32;
 	let width = num(request, "width").unwrap_or(1920.0).round() as u32;
 	let height = num(request, "height").unwrap_or(1080.0).round() as u32;
@@ -116,11 +120,7 @@ pub fn still_of(doc: &Value, request: &Value) -> Result<Still, Refused> {
 			let far = num(c, "far").filter(|f| *f > near).unwrap_or(100.0);
 			camera_at(position, quaternion, fov, near, far, width, height)
 		}
-		None => {
-			let vdoc = view_doc(doc);
-			let scene = vdoc.get("scene").filter(|s| !s.is_null()).ok_or_else(|| Refused::Invalid("the document has no scene".into()))?;
-			export_camera(scene, &picture.view, frame, width, height)?
-		}
+		None => source.camera(&picture)?,
 	};
 	let fade = request.get("fade").and_then(Value::as_arr).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
 	let pass = match request.get("pass").and_then(Value::as_str).unwrap_or("color") {
@@ -232,13 +232,18 @@ fn stock_copy(m: &mut Material) -> bool {
 /// The draw list of a still and what the binding did: the export's list through the still's camera, its faded bodies
 /// see-through; with the count of cards lettered and of items faded.
 pub fn still_list(doc: &Value, still: &Still) -> Result<(DrawList, Report, usize, usize), Refused> {
-	let (mut list, report, lettered) = export_list_cam(doc, &still.picture, still.cam.clone())?;
+	let (frame, faded) = draw_still(&PictureSource::new(doc), still)?;
+	Ok((frame.list, frame.report, frame.lettered, faded))
+}
+
+pub(crate) fn draw_still(source: &PictureSource, still: &Still) -> Result<(ExportFrame, usize), Refused> {
+	let mut frame = source.export_at(&still.picture, still.cam.clone())?;
 	let mut faded = 0;
 	if !still.fade.is_empty() {
-		let owners = draw_owners_cam(doc, &still.picture, still.cam.clone())?;
-		faded = fade_items(&mut list, &owners, &still.fade);
+		let owners: Vec<_> = frame.draw.info.iter().map(|i| i.owner.clone()).collect();
+		faded = fade_items(&mut frame.list, &owners, &still.fade);
 	}
-	Ok((list, report, lettered, faded))
+	Ok((frame, faded))
 }
 
 /// The depth ramp of a depth still (render-passes.js `passMaterial("depth", camera, depthRange, depthCurve)`): the
@@ -248,6 +253,14 @@ pub fn ramp_of(still: &Still) -> Option<cc_gpu::passes::DepthRamp> {
 		Pass::Depth { curve, range } => Some(cc_gpu::passes::depth_ramp(Some(still.cam.near), *range, curve)),
 		_ => None,
 	}
+}
+
+pub(crate) fn camera_record(cam: &CamState) -> Value {
+	Value::obj(vec![
+		("position", Value::Arr(cam.position.iter().copied().map(Value::Num).collect())),
+		("quaternion", Value::Arr(cam.quaternion.iter().copied().map(Value::Num).collect())),
+		("fov", Value::Num(cam.fov.unwrap_or(f64::NAN))),
+	])
 }
 
 /// The record of a drawn still (`capture_last`).
@@ -264,7 +277,7 @@ pub fn record(still: &Still, report: &Report, lettered: usize, faded: usize, byt
 		("width", Value::Num(still.picture.width as f64)),
 		("height", Value::Num(still.picture.height as f64)),
 		("bytesPerPixel", Value::Num(bytes_per_pixel as f64)),
-		("camera", Value::obj(vec![("position", Value::Arr(still.cam.position.iter().map(|v| Value::Num(*v)).collect())), ("quaternion", Value::Arr(still.cam.quaternion.iter().map(|v| Value::Num(*v)).collect())), ("fov", Value::Num(still.cam.fov.unwrap_or(f64::NAN)))])),
+		("camera", camera_record(&still.cam)),
 		("lettered", Value::Num(lettered as f64)),
 		("faded", Value::Num(faded as f64)),
 		("report", report.to_value()),
@@ -429,8 +442,8 @@ fn hit(o: V3, d: V3, solid: &Solid) -> Option<f64> {
 /// distanceToFloor, occludedBy, visiblePixelCount }`, in the characters' order. A character is drawn by the items
 /// cc-view marks with its pick (`characterPick`); one with none drawn is not renderable, as a rig not loaded is.
 pub fn probe(doc: &Value, still: &Still, characters: &[(String, bool)], objects: &[String]) -> Result<Value, Refused> {
-	let (list, _, _) = export_list_cam(doc, &still.picture, still.cam.clone())?;
-	let owners = draw_owners_cam(doc, &still.picture, still.cam.clone())?;
+	let ExportFrame { list, draw, .. } = PictureSource::new(doc).export_at(&still.picture, still.cam.clone())?;
+	let owners: Vec<_> = draw.info.into_iter().map(|i| i.owner).collect();
 	let drawn = solids(&list, &owners);
 	let (width, height) = (still.picture.width, still.picture.height);
 	let cam = &still.cam;
@@ -545,7 +558,7 @@ pub mod page {
 		JsValue::from_str(&e.into())
 	}
 
-	fn with_doc<T>(handle: u32, f: impl FnOnce(&Value) -> Result<T, String>) -> Result<T, JsValue> {
+	fn with_doc<T>(handle: u32, f: impl FnOnce(&PictureSource) -> Result<T, String>) -> Result<T, JsValue> {
 		DOCS.with(|d| {
 			let d = d.borrow();
 			let doc = d.get(handle as usize).and_then(Option::as_ref).ok_or_else(|| format!("no document open for export under {handle}"))?;
@@ -561,8 +574,8 @@ pub mod page {
 	pub async fn capture_draw(handle: u32, request: String) -> Result<Vec<u8>, JsValue> {
 		let request = json::parse(&request).map_err(|e| err(format!("the capture request is not JSON: {e:?}")))?;
 		let (still, list, report, lettered, faded) = with_doc(handle, |doc| {
-			let still = still_of(doc, &request).map_err(|e| e.message().to_string())?;
-			let (list, report, lettered, faded) = still_list(doc, &still).map_err(|e| e.message().to_string())?;
+			let still = read_still(doc, &request).map_err(|e| e.message().to_string())?;
+			let (ExportFrame { list, report, lettered, .. }, faded) = draw_still(doc, &still).map_err(|e| e.message().to_string())?;
 			Ok((still, list, report, lettered, faded))
 		})?;
 		let (width, height) = (still.picture.width, still.picture.height);
@@ -621,7 +634,7 @@ pub mod page {
 	#[wasm_bindgen]
 	pub fn capture_probe(handle: u32, request: String) -> Result<String, JsValue> {
 		let request = json::parse(&request).map_err(|e| err(format!("the probe request is not JSON: {e:?}")))?;
-		with_doc(handle, |doc| probe_request(doc, &request).map(|v| v.to_json()).map_err(|e| e.message().to_string()))
+		with_doc(handle, |doc| probe_request(doc.project(), &request).map(|v| v.to_json()).map_err(|e| e.message().to_string()))
 	}
 
 	/// The last capture's record (JSON text): sign, pass, frame, size, bytes a pixel, camera, cards lettered, items
@@ -680,7 +693,7 @@ mod tests {
 		for e in std::fs::read_dir(dir).unwrap() {
 			let p = e.unwrap().path();
 			let doc = cc_doc::json::parse(&std::fs::read_to_string(&p).unwrap()).unwrap();
-			let vdoc = view_doc(&doc);
+			let vdoc = crate::picture::view_doc(&doc);
 			let scene = vdoc.get("scene").cloned().unwrap_or(Value::Null);
 			let ids = |k: &str| -> Vec<Value> { scene.get(k).and_then(Value::as_arr).unwrap_or(&[]).iter().filter_map(|o| o.get("id").cloned()).collect() };
 			let characters = Value::Arr(scene.path(&["stage", "characters"]).and_then(Value::as_arr).unwrap_or(&[]).iter().filter_map(|c| c.get("id").cloned()).map(|id| Value::obj(vec![("id", id)])).collect());

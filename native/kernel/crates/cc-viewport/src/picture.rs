@@ -19,7 +19,10 @@ use cc_view::camera::cuts::shot_at_frame;
 use cc_view::camera::shot_camera::{apply_sample, opened_page_camera, sample_camera_at, seed_shot_camera, ShotScene};
 use cc_view::camera::three_math::perspective_projection;
 use cc_view::scene::EditorShow;
-use cc_view::types::{CamState, Setup, ViewCams};
+use cc_view::types::CamState;
+
+mod source;
+pub use source::PictureSource;
 
 /// Which camera the picture is drawn through (the kernel's `--view`).
 #[derive(Debug, Clone, PartialEq)]
@@ -85,10 +88,6 @@ fn transform_limits(object: &mut Value) {
 	}
 }
 
-fn num(v: &Value, key: &str) -> Option<f64> {
-	v.get(key).and_then(Value::as_f64)
-}
-
 /// The shot and the frame of it whose camera draws `frame` through `view`. None: a timeline frame no shot owns, drawn
 /// through the shot camera of the page opened on the document (`opened_page_camera`: with no shot at all the seeded
 /// shot camera, ShotRig's preset framing of the active character), as the Studio's export draws such a frame through
@@ -116,19 +115,30 @@ pub fn shot_scene(scene: &Value) -> ShotScene {
 /// shot camera of the page opened on the document (`applyExportFrame`: `sampleAt(..).camera ?? context?.framing`).
 /// The capture rig's clone takes the output's aspect (`cam.aspect = width / height`, no view offset).
 pub fn export_camera(scene: &Value, view: &View, frame: u32, width: u32, height: u32) -> Result<CamState, Refused> {
+	camera_with_tracks(scene, view, frame, width, height, None)
+}
+
+fn camera_with_tracks(scene: &Value, view: &View, frame: u32, width: u32, height: u32, cached: Option<&ShotScene>) -> Result<CamState, Refused> {
 	if let View::Camera(given) = view {
 		return crate::tool_picture::given_camera(scene, given, frame, width, height);
 	}
-	let shots = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
-	let source = camera_source(&shots, view, frame)?;
-	let shot_scene = shot_scene(scene);
+	let shots = scene.path(&["shotDocument", "shots"]).and_then(Value::as_arr).unwrap_or(&[]);
+	let source = camera_source(shots, view, frame)?;
+	let compiled;
+	let shot_scene = match cached {
+		Some(tracks) => tracks,
+		None => {
+			compiled = shot_scene(scene);
+			&compiled
+		}
+	};
 	let seed = seed_shot_camera(scene);
 	let mut cam = match source {
-		Some((shot, at)) => match sample_camera_at(&shot_scene, Some(shot), at, false) {
+		Some((shot, at)) => match sample_camera_at(shot_scene, Some(shot), at, false) {
 			Some(sample) => apply_sample(&seed, &sample),
-			None => opened_page_camera(&seed, &shot_scene),
+			None => opened_page_camera(&seed, shot_scene),
 		},
-		None => opened_page_camera(&seed, &shot_scene),
+		None => opened_page_camera(&seed, shot_scene),
 	};
 	let aspect = width as f64 / height as f64;
 	cam.aspect = Some(aspect);
@@ -140,26 +150,21 @@ pub fn export_camera(scene: &Value, view: &View, frame: u32, width: u32, height:
 
 /// The draw list of `doc` (a project document, as the kernel holds it) for `picture`, with what the binding did.
 pub fn picture_draw(doc: &Value, picture: &Picture) -> Result<(DrawList, Report), Refused> {
-	let vdoc = view_doc(doc);
-	let scene = vdoc.get("scene").filter(|s| !s.is_null()).ok_or_else(|| Refused::Invalid("the document has no scene".into()))?;
-	let cam = export_camera(scene, &picture.view, picture.frame, picture.width, picture.height)?;
-	picture_draw_cam(doc, picture, cam)
+	let source = PictureSource::new(doc);
+	picture_draw_cam_from(&source, picture, source.camera(picture)?).map(|(list, report, _)| (list, report))
 }
 
 /// `picture_draw` through a camera the caller gives (the page's stills: the shot camera as the session holds it, a
 /// verify view's own eye), not the export camera of the frame; `picture.view` is not read.
 pub fn picture_draw_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result<(DrawList, Report), Refused> {
-	let vdoc = view_doc(doc);
-	let scene = vdoc.get("scene").filter(|s| !s.is_null()).ok_or_else(|| Refused::Invalid("the document has no scene".into()))?;
-	let stage = scene.get("stage").cloned().unwrap_or(Value::Null);
-	let (w, h) = (picture.width as f64, picture.height as f64);
-	// the capture draws offscreen at its own size; the page around it is not read by the draw
-	let setup = Setup { window: [w, h], dpr: 1.0, canvas: [0.0, 0.0, w, h], buffer: [w, h], main_pane: [0.0, 0.0, w, h], inset_pane: [0.0; 4], look_through_shot: true, frame_count: scene.path(&["shotDocument", "frameCount"]).and_then(Value::as_f64).unwrap_or(360.0) as u32 };
-	let cams = ViewCams { editor: cam.clone(), shot: cam, look_through_shot: true };
-	// nothing selected, no grid view; the light UI theme (the recorded pages': 31 of 31 studio-lit captures carry its
-	// hemisphere ground)
+	picture_draw_cam_from(&PictureSource::new(doc), picture, cam).map(|(list, report, _)| (list, report))
+}
+
+pub(crate) fn picture_draw_cam_from(source: &PictureSource, picture: &Picture, cam: CamState) -> Result<(DrawList, Report, cc_view::scene::SceneDraw), Refused> {
+	let scene = source.view()?.scene();
+	let stage = scene.get("stage").unwrap_or(&Value::Null);
 	let show = EditorShow::default();
-	let mut draw = cc_view::scene::draw_at(&vdoc, picture.frame, &cams, &setup, &show);
+	let mut draw = source.draw(picture, cam)?;
 	// the capture camera's layers: an item is in the picture when it is on a layer the camera draws (set on cc-view's
 	// items, one per info, before `gpu_list` turns a scatter part into one item per instance)
 	let mask = cc_gpu::capture::capture_layers(SHOT_CAMERA_LAYERS);
@@ -175,27 +180,29 @@ pub fn picture_draw_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result
 	// the effects' particles and ribbons (EffectsLayer, the picture group's; cc-view draws only their editor markers):
 	// crate cc-gpu's effect meshes of the document's emitters at the frame, in the Studio's take (the shot document's
 	// length, 24 fps, the cast's object tracks)
-	let objects = scene.get("objects").and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
-	let take = cc_gpu::effects::Take { frame_count: setup.frame_count as f64, fps: 24.0, tracks: Some(cc_gpu::effect_meshes::object_tracks_of(doc)) };
-	// an attached emitter emits from its bone where the cast is posed at each particle's birth frame (attach_history.rs)
-	let history = cc_view::scene::attach_history::AttachHistory::new(&stage);
-	let now = picture.frame as f64;
-	let live = |id: &str, at: f64| cc_view::scene::attach_history::live_world(&history, &objects, now, id, at);
-	cc_gpu::effect_meshes::add_to(&mut list, cc_gpu::effect_meshes::document_effects_live(&objects, take, now, 1.0, None, &live));
+	let objects = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
+	if objects.iter().any(|o| o.get("renderer").and_then(Value::as_str) == Some(cc_gpu::effects::EFFECT_KIND)) {
+		let frame_count = scene.path(&["shotDocument", "frameCount"]).and_then(Value::as_f64).unwrap_or(360.0) as u32;
+		let take = cc_gpu::effects::Take { frame_count: frame_count as f64, fps: 24.0, tracks: Some(cc_gpu::effect_meshes::object_tracks_of(source.project())) };
+		let history = cc_view::scene::attach_history::AttachHistory::new(stage);
+		let now = picture.frame as f64;
+		let live = |id: &str, at: f64| cc_view::scene::attach_history::live_world(&history, objects, now, id, at);
+		cc_gpu::effect_meshes::add_to(&mut list, cc_gpu::effect_meshes::document_effects_live(objects, take, now, 1.0, None, &live));
+	}
 	// the canvas's tone curve: the Studio's Canvas keeps react-three-fiber's default, ACES Filmic (129 of 129 recorded
 	// captures drawn without the finish: three's constant 4); with the finish on, its pass draws in the look's own curve
 	list.look.tone_mapping = cc_gpu::frame::ToneMapping::AcesFilmic;
 	list.overlays.clear();
 	// the capture's fog: the haze's own range, else the horizon of the room
-	let atmosphere = cc_gpu::stage_set::atmosphere(&stage, show.light_theme, show.grid);
+	let atmosphere = cc_gpu::stage_set::atmosphere(stage, show.light_theme, show.grid);
 	let (near, far) = cc_gpu::capture::capture_fog(atmosphere.capture_fog);
 	if let Some(Fog::Linear { near: n, far: f, .. }) = &mut list.look.fog {
 		*n = near as f32;
 		*f = far as f32;
 	}
 	// the finish look: stage-finish-view.jsx's choice for the project's form and the view setting
-	let form = doc.get("form").and_then(Value::as_str);
-	list.look.passes = cc_view::scene::finish_look::passes_for(&stage, form, picture.toon);
+	let form = source.project().get("form").and_then(Value::as_str);
+	list.look.passes = cc_view::scene::finish_look::passes_for(stage, form, picture.toon);
 	// the look's surface layer (stage-finish-surface.js reads FINISH_LOOKS[look].surface; the device reads it from the
 	// finish pass, device.rs `surface_of_list`), which `finish::stage_pass` does not carry
 	let look = cc_gpu::composite::look_for(form, picture.toon).and_then(cc_gpu::finish::finish_look);
@@ -205,8 +212,8 @@ pub fn picture_draw_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result
 		}
 	}
 	let bands = look.as_ref().is_some_and(|l| matches!(l.surface, cc_gpu::finish::Surface::Bands { .. }));
-	aim_fill_lights(&mut list, &draw, &stage, bands);
-	Ok((list, report))
+	aim_fill_lights(&mut list, &draw, stage, bands);
+	Ok((list, report, draw))
 }
 
 /// The draw list of `doc` for `picture`.

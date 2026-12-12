@@ -11,10 +11,10 @@
 //! The sculpt and made card pictures (`sculpt-thumb.js`, `made-thumb.js`) are `thumb_list` / `sculpt_thumb_list`:
 //! drawn natively and measured against the page's (`thumbs_check`); the page has no entry point for them yet.
 use crate::list::Report;
-use crate::picture::{export_camera, picture_draw_cam, view_doc, Picture, Refused, View};
+use crate::picture::{picture_draw_cam_from, Picture, PictureSource, Refused, View};
 use cc_doc::json::Value;
 use cc_gpu::frame::{DrawList, PickId};
-use cc_view::scene::EditorShow;
+use cc_view::scene::{EditorShow, SceneDraw};
 use cc_view::types::{CamState, Setup, ViewCams};
 
 /// The word an exported frame's record carries (`export_last`, the page's QA hook `__cozyclayKernelExport`): only
@@ -39,22 +39,14 @@ fn has_flat_text(scene: &Value) -> bool {
 /// pick from 1 in draw order; the binding keeps it on every item it makes from one). The same draw `picture_draw_cam`
 /// makes.
 pub fn draw_owners_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result<Vec<Value>, Refused> {
-	let vdoc = view_doc(doc);
-	let scene = vdoc.get("scene").filter(|s| !s.is_null()).ok_or_else(|| Refused::Invalid("the document has no scene".into()))?;
-	let (w, h) = (picture.width as f64, picture.height as f64);
-	let setup = Setup { window: [w, h], dpr: 1.0, canvas: [0.0, 0.0, w, h], buffer: [w, h], main_pane: [0.0, 0.0, w, h], inset_pane: [0.0; 4], look_through_shot: true, frame_count: scene.path(&["shotDocument", "frameCount"]).and_then(Value::as_f64).unwrap_or(360.0) as u32 };
-	let cams = ViewCams { editor: cam.clone(), shot: cam, look_through_shot: true };
-	let draw = cc_view::scene::draw_at(&vdoc, picture.frame, &cams, &setup, &EditorShow::default());
+	let draw = PictureSource::new(doc).draw(picture, cam)?;
 	Ok(draw.info.into_iter().map(|i| i.owner).collect())
 }
 
 /// One exported frame's draw list: the picture chain's list of `doc` (a project document) for `picture`, with the
 /// lettering of its text cards; and what the binding did, with the count of cards lettered.
 pub fn export_list(doc: &Value, picture: &Picture) -> Result<(DrawList, Report, usize), Refused> {
-	let vdoc = view_doc(doc);
-	let scene = vdoc.get("scene").filter(|s| !s.is_null()).ok_or_else(|| Refused::Invalid("the document has no scene".into()))?;
-	let cam = export_camera(scene, &picture.view, picture.frame, picture.width, picture.height)?;
-	export_list_cam(doc, picture, cam)
+	PictureSource::new(doc).export(picture)
 }
 
 /// The page's overlay settings an export, a capture or a picture of the page draws with (`export_overlays`): the
@@ -102,18 +94,39 @@ fn physics_overlay(list: &mut DrawList, vdoc: &Value, picture: &Picture) -> usiz
 
 /// `export_list` through a camera the caller gives (`picture_draw_cam`).
 pub fn export_list_cam(doc: &Value, picture: &Picture, cam: CamState) -> Result<(DrawList, Report, usize), Refused> {
-	let (mut list, mut report) = picture_draw_cam(doc, picture, cam.clone())?;
-	let vdoc = view_doc(doc);
-	report.physics_overlay = physics_overlay(&mut list, &vdoc, picture);
-	let scene = vdoc.get("scene").cloned().unwrap_or(Value::Null);
-	let mut lettered = 0;
-	if has_flat_text(&scene) {
-		let owners = draw_owners_cam(doc, picture, cam)?;
-		let objects = scene.get("objects").and_then(Value::as_arr).map(<[Value]>::to_vec).unwrap_or_default();
-		let owner = |pick: PickId| -> Option<String> { owners.get((pick.0 as usize).checked_sub(1)?)?.get("sceneObjectId").and_then(Value::as_str).map(String::from) };
-		lettered = cc_gpu::graph::lettering::letter_cards(&mut list, &objects, &owner);
+	PictureSource::new(doc).export_at(picture, cam).map(|f| (f.list, f.report, f.lettered))
+}
+
+/// Keep the pose used by the renderer until text, fading, ghosts and probes
+/// have read its owners. They must all refer to the same pick IDs.
+pub(crate) struct ExportFrame {
+	pub list: DrawList,
+	pub report: Report,
+	pub lettered: usize,
+	pub draw: SceneDraw,
+}
+
+impl PictureSource<'_> {
+	pub fn export(&self, picture: &Picture) -> Result<(DrawList, Report, usize), Refused> {
+		let frame = self.export_at(picture, self.camera(picture)?)?;
+		Ok((frame.list, frame.report, frame.lettered))
 	}
-	Ok((list, report, lettered))
+
+	pub(crate) fn export_at(&self, picture: &Picture, cam: CamState) -> Result<ExportFrame, Refused> {
+		let (mut list, mut report, draw) = picture_draw_cam_from(self, picture, cam)?;
+		let doc = self.view()?;
+		report.physics_overlay = physics_overlay(&mut list, doc, picture);
+		let scene = doc.scene();
+		let mut lettered = 0;
+		if has_flat_text(scene) {
+			let objects = scene.get("objects").and_then(Value::as_arr).unwrap_or(&[]);
+			let owner = |pick: PickId| -> Option<String> {
+				draw.info.get((pick.0 as usize).checked_sub(1)?)?.owner.get("sceneObjectId").and_then(Value::as_str).map(String::from)
+			};
+			lettered = cc_gpu::graph::lettering::letter_cards(&mut list, objects, &owner);
+		}
+		Ok(ExportFrame { list, report, lettered, draw })
+	}
 }
 
 /// The side of a sculpt or made card's picture (sculpt-thumb.js `SCULPT_THUMB_SIZE`, made-thumb.js `SIZE`).
@@ -334,7 +347,7 @@ pub mod page {
 		/// The export's own WebGPU device (the viewport's is `web.rs`'s): opened once, kept for the page's life.
 		pub(crate) static RENDERER: RefCell<Option<GpuRenderer>> = const { RefCell::new(None) };
 		/// Documents opened for export, by handle (a slot emptied when closed).
-		pub(crate) static DOCS: RefCell<Vec<Option<Value>>> = const { RefCell::new(Vec::new()) };
+		pub(crate) static DOCS: RefCell<Vec<Option<PictureSource<'static>>>> = const { RefCell::new(Vec::new()) };
 		static LAST: RefCell<Value> = const { RefCell::new(Value::Null) };
 		static DEVICE: RefCell<Value> = const { RefCell::new(Value::Null) };
 	}
@@ -381,6 +394,7 @@ pub mod page {
 		// Agent previews open a document without starting a dedicated export device.
 		crate::list::bind();
 		let doc = json::parse(document).map_err(|e| err(format!("the document is not JSON: {e:?}")))?;
+		let doc = PictureSource::owned(doc);
 		Ok(DOCS.with(|d| {
 			let mut d = d.borrow_mut();
 			match d.iter().position(Option::is_none) {
@@ -449,11 +463,14 @@ pub mod page {
 	pub async fn export_frame(handle: u32, frame: u32, view: String, shot_id: Option<String>, width: u32, height: u32, toon: bool, gl_rows: bool) -> Result<Vec<u8>, JsValue> {
 		let view = super::view_named(&view, shot_id.as_deref()).map_err(|e| err(e.message()))?;
 		let picture = Picture { frame, view, width, height, toon };
-		let (list, report, lettered) = DOCS
+		let (list, report, lettered, camera) = DOCS
 			.with(|d| -> Result<_, String> {
 				let d = d.borrow();
 				let doc = d.get(handle as usize).and_then(Option::as_ref).ok_or_else(|| format!("no document open for export under {handle}"))?;
-				super::export_list(doc, &picture).map_err(|e| e.message().to_string())
+				let cam = doc.camera(&picture).map_err(|e| e.message().to_string())?;
+				let camera = crate::capture::camera_record(&cam);
+				let frame = doc.export_at(&picture, cam).map_err(|e| e.message().to_string())?;
+				Ok((frame.list, frame.report, frame.lettered, camera))
 			})
 			.map_err(err)?;
 		let target = Target { width, height };
@@ -506,6 +523,7 @@ pub mod page {
 			*l.borrow_mut() = Value::obj(vec![
 				("sign", Value::str(SIGN)),
 				("frame", Value::Num(frame as f64)),
+				("camera", camera),
 				("width", Value::Num(width as f64)),
 				("height", Value::Num(height as f64)),
 				("lettered", Value::Num(lettered as f64)),
