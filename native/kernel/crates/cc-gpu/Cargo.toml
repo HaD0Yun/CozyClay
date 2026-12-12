@@ -10,3 +10,7 @@ publish.workspace = true
 wgpu = { workspace = true }
 # the JSON reader of the oracle's records and of documents (crates/cc-doc)
 cc-doc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+# Windows also has Direct3D 12 on machines without a Vulkan driver.
+wgpu = { workspace = true, features = ["dx12"] }

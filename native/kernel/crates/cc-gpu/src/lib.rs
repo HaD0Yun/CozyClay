@@ -104,7 +104,7 @@ impl Gpu {
 	/// The first high-performance adapter of the native backends (Metal on macOS, Vulkan elsewhere).
 	pub fn headless() -> Result<Gpu, String> {
 		let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-			backends: wgpu::Backends::METAL | wgpu::Backends::VULKAN,
+			backends: wgpu::Backends::METAL | wgpu::Backends::VULKAN | wgpu::Backends::DX12,
 			..wgpu::InstanceDescriptor::new_without_display_handle_from_env()
 		});
 		let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {

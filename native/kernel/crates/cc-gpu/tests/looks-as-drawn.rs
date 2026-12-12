@@ -3,7 +3,7 @@
 //!   looks' solids as drawn, number for number; `CC_WRITE_DRAWN_SOLIDS=1` writes it again from the looks
 //! - test/lowvis/verify-look-slab.mjs: the slab look standing, sitting, turned, with and without arms, one box
 //! - test/lowvis/verify-look-body.mjs part 3: the cube look's drawn height at its body, and every look's drawn
-//!   standing height as figure.js STANDS states it
+//!   standing height as the Studio reports it
 //! - test/lowvis/verify-body-studio.mjs, the viewer's figure: a sized block look puts its joints where the clip has them
 //!
 //! Heights are three's `Box3.setFromObject(object3D)` (not precise): each geometry's box through its node's world
@@ -14,7 +14,6 @@ use cc_gpu::look_solids::{solid_of, Solid};
 use cc_gpu::looks::{self, color_style, q_mul, q_rotate, rig17, Kind, Look, Q, V3, JOINT_COUNT};
 
 const DRAWN_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../cc-body/data/drawn-solids.txt");
-const FIGURE_JS: &str = include_str!("../../../../../src/lowvis/studio/figure.js");
 const SIT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/lowvis/clips/simple/sit.json");
 
 const STAND_POS: [f64; 51] = [
@@ -89,9 +88,9 @@ fn tpose() -> (Vec<f64>, Vec<f64>) {
 	(rest.iter().flat_map(|p| p.iter().map(|x| f32r(*x))).collect(), (0..JOINT_COUNT).flat_map(|_| [0.0, 0.0, 0.0, 1.0]).collect())
 }
 
-/// drawn-solids.js DRAWN as { look: [(joint, v, t)] } (the module's object literal read as JSON).
+/// drawn-solids.txt DRAWN as { look: [(joint, v, t)] } (the module's object literal read as JSON).
 fn drawn_solids() -> Vec<(String, Vec<(usize, Vec<V3>, Vec<Vec<usize>>)>)> {
-	let text = std::fs::read_to_string(DRAWN_PATH).expect("drawn-solids.js");
+	let text = std::fs::read_to_string(DRAWN_PATH).expect("drawn-solids.txt");
 	let body = text.split_once("export const DRAWN =").expect("DRAWN").1.trim().trim_end_matches(';');
 	let mut lines: Vec<String> = vec![];
 	for line in body.lines() {
@@ -107,7 +106,7 @@ fn drawn_solids() -> Vec<(String, Vec<(usize, Vec<V3>, Vec<Vec<usize>>)>)> {
 	for (a, b) in [("},\n]", "}\n]"), ("],\n}", "]\n}")] {
 		json_text = json_text.replace(a, b);
 	}
-	let v = json::parse(&json_text).expect("drawn-solids.js reads as JSON");
+	let v = json::parse(&json_text).expect("drawn-solids.txt reads as JSON");
 	let nums = |x: &Value| -> Vec<f64> { x.as_arr().unwrap().iter().map(|n| n.as_f64().unwrap()).collect() };
 	v.as_obj()
 		.unwrap()
@@ -129,7 +128,7 @@ fn drawn_solids() -> Vec<(String, Vec<(usize, Vec<V3>, Vec<Vec<usize>>)>)> {
 		.collect()
 }
 
-/// The test's `--write`: drawn-solids.js from the looks as drawn, in the JS writer's text (a -0 written "-0").
+/// The test's `--write`: drawn-solids.txt from the looks as drawn, in the JS writer's text (a -0 written "-0").
 fn write_drawn_solids(looks: &[(&str, Vec<Solid>)]) {
 	let num = |x: f64| if x == 0.0 && x.is_sign_negative() { "-0".to_string() } else { json::fmt_number(x) };
 	let list = |items: Vec<String>| format!("[{}]", items.join(","));
@@ -144,7 +143,7 @@ fn write_drawn_solids(looks: &[(&str, Vec<Solid>)]) {
 		out.push_str("\t],\n");
 	}
 	out.push_str("};\n");
-	std::fs::write(DRAWN_PATH, out).expect("write drawn-solids.js");
+	std::fs::write(DRAWN_PATH, out).expect("write drawn-solids.txt");
 }
 
 fn same(a: f64, b: f64) -> bool {
@@ -158,7 +157,7 @@ fn drawn_solids_are_the_looks_as_drawn() {
 		write_drawn_solids(&looks);
 	}
 	let stored = drawn_solids();
-	assert_eq!(stored.iter().map(|(l, _)| l.as_str()).collect::<Vec<_>>(), vec!["block", "cube"], "drawn-solids.js keeps the looks that state solids");
+	assert_eq!(stored.iter().map(|(l, _)| l.as_str()).collect::<Vec<_>>(), vec!["block", "cube"], "drawn-solids.txt keeps the looks that state solids");
 	for (look, want) in &looks {
 		let rows = &stored.iter().find(|(l, _)| l == look).unwrap().1;
 		assert_eq!(rows.len(), want.len(), "{look}: solid count");
@@ -233,34 +232,20 @@ fn slab_look_as_verify_look_slab() {
 	assert_eq!(colour_of(&built("slab", Some("#88aacc"), Some("#112233"))), color_style("#112233").unwrap(), "or the character's own colour");
 }
 
-/// figure.js STANDS: each look's drawn standing height at scale 1 (m).
-fn stands() -> Vec<(String, f64)> {
-	let line = FIGURE_JS.lines().find(|l| l.starts_with("const STANDS = {")).expect("figure.js STANDS");
-	let inner = line.split_once('{').unwrap().1.split_once('}').unwrap().0;
-	inner
-		.split(',')
-		.map(|pair| {
-			let (k, v) = pair.split_once(':').unwrap();
-			(k.trim().trim_matches('"').to_string(), v.trim().parse::<f64>().unwrap())
-		})
-		.collect()
-}
-
 #[test]
 fn drawn_heights_as_verify_look_body() {
-	// figure.js BODY.cube: the cube look's body as a share of the rig's own
-	let body = 0.943;
+	let body = cc_doc::model::DEFAULT_FIGURE_BODY;
 	let stand = drawn("cube", None, &STAND_POS, &STAND_QUAT, 0).2[1] * body;
 	let (tp, tq) = tpose();
 	let t = drawn("cube", None, &tp, &tq, 0).2[1] * body;
 	assert!((stand - 1.653).abs() < 0.002, "the cube look stands {stand} m tall with the arms down at its body");
 	assert!((t - 1.658).abs() < 0.002, "and {t} m in the T-pose");
-	let table = stands();
-	assert_eq!(table.len(), looks::NAMES.len(), "STANDS names every look");
+	let table = cc_doc::model::FIGURE_HEIGHTS;
+	assert_eq!(table.len(), looks::NAMES.len(), "FIGURE_HEIGHTS names every look");
 	for name in looks::NAMES {
-		let want = table.iter().find(|(k, _)| k == name).unwrap_or_else(|| panic!("STANDS has no {name}")).1;
+		let want = table.iter().find(|(k, _)| *k == name).unwrap_or_else(|| panic!("FIGURE_HEIGHTS has no {name}")).1;
 		let got = drawn(name, None, &STAND_POS, &STAND_QUAT, 0).2[1];
-		assert!((want - got).abs() < 0.0006, "{name}: STANDS {want} against the drawn {got} m");
+		assert!((want - got).abs() < 0.0006, "{name}: FIGURE_HEIGHTS {want} against the drawn {got} m");
 	}
 }
 

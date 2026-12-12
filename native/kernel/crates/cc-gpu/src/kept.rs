@@ -12,6 +12,7 @@
 //! frame (the list is borrowed for the whole frame, so its arrays cannot move or change), and what a frame of that
 //! device did not draw is let go (destroyed: a WebGPU object is freed when destroyed or collected, not when dropped)
 //! when the device's next frame begins. Outside a frame nothing is kept and every call makes its own.
+use crate::device::GpuRenderer;
 use crate::frame::{DrawList, Mesh, Texture};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -68,14 +69,15 @@ impl Held {
 }
 
 /// What one device holds: its frame count and the uploads with the frame that last drew them.
-struct OnDevice {
-	device: wgpu::Device,
+#[derive(Default)]
+pub(crate) struct Uploads {
 	frame: u64,
 	held: HashMap<(Kind, Key), (Held, u64)>,
 }
 
 /// The list a frame draws, by the address and length of its arrays, with the keys hashed so far.
 struct Open {
+	uploads: Uploads,
 	device: wgpu::Device,
 	meshes: (usize, usize),
 	textures: (usize, usize),
@@ -87,7 +89,6 @@ struct Open {
 const SPHERES_HELD: usize = 4096;
 
 thread_local! {
-	static DEVICES: RefCell<Vec<OnDevice>> = const { RefCell::new(Vec::new()) };
 	static OPEN: RefCell<Vec<Open>> = const { RefCell::new(Vec::new()) };
 	static SPHERES: RefCell<HashMap<Key, ([f64; 3], f64)>> = RefCell::new(HashMap::new());
 	/// copies of a frame's list alive now ([`Copied`]): their meshes' and textures' arrays and the frame they read
@@ -206,31 +207,23 @@ fn array<T>(v: &[T]) -> (usize, usize) {
 
 /// Runs `body` as one frame of `device` drawing `list`: what the device kept and did not draw in its last frame is
 /// let go first. Frames may nest (a pass drawing a list of its own).
-pub fn frame<T>(device: &wgpu::Device, list: &DrawList, body: impl FnOnce() -> T) -> T {
+pub(crate) fn frame<T>(renderer: &mut GpuRenderer, list: &DrawList, body: impl FnOnce(&mut GpuRenderer) -> T) -> T {
 	// a frame that is not inside another: the targets the last one drew into are free again (`target`)
 	#[cfg(target_arch = "wasm32")]
 	if OPEN.with(|o| o.borrow().is_empty()) {
 		next_target_frame();
 	}
-	DEVICES.with(|d| {
-		let mut d = d.borrow_mut();
-		let at = match d.iter().position(|o| o.device == *device) {
-			Some(i) => i,
-			None => {
-				d.push(OnDevice { device: device.clone(), frame: 0, held: HashMap::new() });
-				d.len() - 1
-			}
-		};
-		let on = &mut d[at];
-		on.frame += 1;
-		let now = on.frame;
-		let gone: Vec<(Kind, Key)> = on.held.iter().filter(|(_, (_, last))| last + 1 < now).map(|(k, _)| *k).collect();
-		for k in gone {
-			if let Some((held, _)) = on.held.remove(&k) {
-				held.destroy();
-			}
+	// Keep GPU resources on their renderer between draws. Thread-local destructors can run
+	// after wgpu's lock tracking has shut down, when dropping a buffer would abort the process.
+	let mut uploads = std::mem::take(&mut renderer.uploads);
+	uploads.frame += 1;
+	let now = uploads.frame;
+	let gone: Vec<_> = uploads.held.iter().filter(|(_, (_, last))| last + 1 < now).map(|(k, _)| *k).collect();
+	for k in gone {
+		if let Some((held, _)) = uploads.held.remove(&k) {
+			held.destroy();
 		}
-	});
+	}
 	// the keys the list's producer named (`Extras::mesh_keys`) are the frame's from the start
 	let mut mesh_keys = vec![None; list.meshes.len()];
 	for (id, key, check) in &list.ext.mesh_keys {
@@ -240,25 +233,21 @@ pub fn frame<T>(device: &wgpu::Device, list: &DrawList, body: impl FnOnce() -> T
 			}
 		}
 	}
-	OPEN.with(|o| o.borrow_mut().push(Open { device: device.clone(), meshes: array(&list.meshes), textures: array(&list.textures), mesh_keys, texture_keys: vec![None; list.textures.len()] }));
-	struct Close;
-	impl Drop for Close {
+	OPEN.with(|o| o.borrow_mut().push(Open { uploads, device: renderer.gpu.device.clone(), meshes: array(&list.meshes), textures: array(&list.textures), mesh_keys, texture_keys: vec![None; list.textures.len()] }));
+	struct Close<'a>(&'a mut GpuRenderer);
+	impl Drop for Close<'_> {
 		fn drop(&mut self) {
-			OPEN.with(|o| {
-				o.borrow_mut().pop();
-			});
+			self.0.uploads = OPEN.with(|o| o.borrow_mut().pop().unwrap().uploads);
 		}
 	}
-	let _close = Close;
-	body()
+	let close = Close(renderer);
+	body(close.0)
 }
 
-/// Lets go of everything kept on `device` (a device destroyed or lost: its objects are gone with it).
+/// Drop the page's shared targets and pipelines when its WebGPU device is lost.
+#[cfg(target_arch = "wasm32")]
 pub fn forget(device: &wgpu::Device) {
-	DEVICES.with(|d| d.borrow_mut().retain(|o| o.device != *device));
-	#[cfg(target_arch = "wasm32")]
 	MADE.with(|m| m.borrow_mut().retain(|(d, _)| d != device));
-	#[cfg(target_arch = "wasm32")]
 	TARGETS.with(|t| {
 		let mut t = t.borrow_mut();
 		t.1.retain(|e| e.device != *device);
@@ -535,9 +524,9 @@ fn open_on(device: &wgpu::Device) -> bool {
 
 /// What `device` keeps under `(kind, key)`, or `make` made now and kept.
 fn kept<T>(device: &wgpu::Device, kind: Kind, key: Key, unwrap: impl Fn(&Held) -> Option<T>, make: impl FnOnce() -> (Held, T)) -> T {
-	let found = DEVICES.with(|d| {
+	let found = OPEN.with(|d| {
 		let mut d = d.borrow_mut();
-		let on = d.iter_mut().find(|o| o.device == *device)?;
+		let on = &mut d.iter_mut().rfind(|o| o.device == *device)?.uploads;
 		let now = on.frame;
 		let (held, last) = on.held.get_mut(&(kind, key))?;
 		*last = now;
@@ -547,9 +536,9 @@ fn kept<T>(device: &wgpu::Device, kind: Kind, key: Key, unwrap: impl Fn(&Held) -
 		return t;
 	}
 	let (held, t) = make();
-	DEVICES.with(|d| {
+	OPEN.with(|d| {
 		let mut d = d.borrow_mut();
-		match d.iter_mut().find(|o| o.device == *device) {
+		match d.iter_mut().rfind(|o| o.device == *device).map(|o| &mut o.uploads) {
 			Some(on) => {
 				let now = on.frame;
 				if let Some((old, _)) = on.held.insert((kind, key), (held, now)) {
@@ -687,7 +676,8 @@ mod tests {
 		s.look.exposure = 2.0;
 		assert!(s.meshes.is_empty());
 		let gpu = match crate::Gpu::headless() { Ok(g) => g, Err(_) => return };
-		frame(&gpu.device, &a, || {
+		let mut renderer = GpuRenderer::new(gpu);
+		frame(&mut renderer, &a, |_| {
 			let copy = Copied::shared(&a, s);
 			assert_eq!(copy.meshes.as_ptr(), a.meshes.as_ptr());
 			assert_eq!(copy.meshes[1].positions, a.meshes[1].positions);
@@ -707,7 +697,8 @@ mod tests {
 		let wrong = [1u64, 2];
 		l.ext.mesh_keys = vec![(crate::frame::MeshId(0), wrong, mesh_check(&a)), (crate::frame::MeshId(1), wrong, mesh_check(&a))];
 		let gpu = match crate::Gpu::headless() { Ok(g) => g, Err(_) => return };
-		frame(&gpu.device, &l, || {
+		let mut renderer = GpuRenderer::new(gpu);
+		frame(&mut renderer, &l, |_| {
 			assert_eq!(key_of_mesh(&l, 0), Some(wrong));
 			assert_eq!(key_of_mesh(&l, 1), Some(mesh_key(&b)));
 		});
@@ -769,14 +760,14 @@ mod tests {
 		assert_eq!(measured.get(), 2);
 		let Ok(gpu) = crate::Gpu::headless() else { return };
 		measured.set(0);
-		frame(&gpu.device, &a, || {
+		let mut renderer = GpuRenderer::new(gpu);
+		frame(&mut renderer, &a, |_| {
 			// the two meshes are the same content: one measure for both, over two calls each
 			for id in [0, 1, 0, 1] {
 				assert_eq!(sphere(&a, id, measure), crate::order::bounding_sphere(&a.meshes[id]));
 			}
 		});
 		assert_eq!(measured.get(), 1);
-		forget(&gpu.device);
 	}
 
 	fn an_upload_is_kept_while_drawn_and_let_go_after() {
@@ -793,32 +784,35 @@ mod tests {
 		mesh(&gpu.device, &first, 0, Layout::Full, up);
 		assert_eq!(made.get(), 2);
 		made.set(0);
-		frame(&gpu.device, &first, || {
-			mesh(&gpu.device, &first, 0, Layout::Full, up);
-			mesh(&gpu.device, &first, 0, Layout::Full, up);
+		let mut renderer = GpuRenderer::new(gpu);
+		frame(&mut renderer, &first, |r| {
+			mesh(&r.gpu.device, &first, 0, Layout::Full, up);
+			mesh(&r.gpu.device, &first, 0, Layout::Full, up);
 			// another layout is another upload
-			mesh(&gpu.device, &first, 0, Layout::PositionUv, up);
+			mesh(&r.gpu.device, &first, 0, Layout::PositionUv, up);
 		});
 		assert_eq!(made.get(), 2);
 		// a new list of the same content, next frame: kept
 		let again = list(vec![tri(0.0)]);
-		frame(&gpu.device, &again, || mesh(&gpu.device, &again, 0, Layout::Full, up));
+		frame(&mut renderer, &again, |r| mesh(&r.gpu.device, &again, 0, Layout::Full, up));
 		assert_eq!(made.get(), 2);
 		// other content: made
 		let moved = list(vec![tri(1.0)]);
-		frame(&gpu.device, &moved, || mesh(&gpu.device, &moved, 0, Layout::Full, up));
+		frame(&mut renderer, &moved, |r| mesh(&r.gpu.device, &moved, 0, Layout::Full, up));
 		assert_eq!(made.get(), 3);
 		// the first content was drawn two frames ago (not in the last one): let go, so made again
-		frame(&gpu.device, &again, || mesh(&gpu.device, &again, 0, Layout::Full, up));
-		frame(&gpu.device, &again, || mesh(&gpu.device, &again, 0, Layout::Full, up));
+		frame(&mut renderer, &again, |r| mesh(&r.gpu.device, &again, 0, Layout::Full, up));
+		frame(&mut renderer, &again, |r| mesh(&r.gpu.device, &again, 0, Layout::Full, up));
 		assert_eq!(made.get(), 4);
-		forget(&gpu.device);
+		assert!(OPEN.with(|o| o.borrow().is_empty()));
+		assert_eq!(renderer.uploads.held.len(), 1);
 	}
 
 	fn a_copy_reads_its_frames_keys_while_it_lives() {
 		let Ok(gpu) = crate::Gpu::headless() else { return };
 		let a = list(vec![tri(0.0), tri(1.0)]);
-		frame(&gpu.device, &a, || {
+		let mut renderer = GpuRenderer::new(gpu);
+		frame(&mut renderer, &a, |_| {
 			let mut changed = a.clone();
 			changed.items.clear();
 			let copy = Copied::of(&a, changed);
@@ -837,6 +831,5 @@ mod tests {
 		// outside a frame a copy is shared with nothing
 		let outside = Copied::of(&a, a.clone());
 		assert_eq!(frame_of(&outside), None);
-		forget(&gpu.device);
 	}
 }

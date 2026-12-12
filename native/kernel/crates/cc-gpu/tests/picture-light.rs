@@ -103,20 +103,23 @@ fn picture_light_shadow_wgsl() {
 	let Ok(gpu) = cc_gpu::Gpu::headless() else { return };
 	let info = gpu.info();
 	let mut r = cc_gpu::device::GpuRenderer::new(gpu);
+	// The environment and transmission shaders also need the production lit helpers.
+	let helpers = cc_gpu::lit::WGSL.replace("fn lit_fragment(", "fn original_lit_fragment(");
 	let lit = format!(
-		"{}{}{}",
+		"{helpers}{}{}{}",
 		cc_gpu::stage_set::DECK_GRID_WGSL,
 		cc_gpu::stage_set::GRID_FLOOR_WGSL,
 		r#"
 fn lit_fragment(v: VsOut, front: bool) -> vec4<f32> {
-	let c = shadow_coord(0, v.world_position, vec3(0.0, 1.0, 0.0));
+	// The dummy shadow record has a zero matrix. Supply a point inside the map so the taps actually run.
+	let c = vec4(0.5, 0.5, 0.5, 1.0);
 	let a = get_shadow(0, vec2(1.0), 1.0, 0.0, 1.0, c, v.clip.xy, false);
 	let b = get_shadow(0, vec2(1.0), 1.0, 0.0, 4.0, c, v.clip.xy, true);
 	let d = get_shadow_basic(0, 1.0, 0.0, c, false);
 	let e = get_shadow_vsm(1.0, 0.0, c, vec2(1.0, 0.0), false);
 	let p = get_point_shadow(0, vec2(1.0), 0.0, 0.0, 1.0, vec4(0.0, 0.0, -1.0, 0.0), 0.5, 500.0, v.clip.xy, false);
 	let g = deck_grid(vec3(1.0), v.world_position.xz, vec2(0.0));
-	let h = grid_floor(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), 120.0, v.world_position, frame.camera_position.xyz);
+	let h = grid_floor(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), 120.0, v.world_position.xzy, frame.camera_position.xyz);
 	let k = min(min(a, b), min(min(d, e), p)) * g.x + h.w * 0.0;
 	return vec4(material.p[0].rgb * k, 1.0);
 }

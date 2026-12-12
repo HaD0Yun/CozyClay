@@ -132,8 +132,7 @@ pub fn draw<'a>(r: &mut GpuRenderer, list: &'a DrawList, target: Target) -> Resu
 	let mut f = Frame { list, target, res: Resources::default(), scene: None, normal: None, prepass_depth: None, marks: None, out: None, log: vec![] };
 	let off = passes_off();
 	// one frame of the device: the list's uploads and bounding spheres kept by content for the next (kept.rs)
-	let device = r.gpu.device.clone();
-	crate::kept::frame(&device, list, || -> Result<(), GpuError> {
+	crate::kept::frame(r, list, |r| -> Result<(), GpuError> {
 		for (name, pass) in PASSES {
 			if name != "scene" && off.iter().any(|o| o == name) {
 				f.log.push((name, "off (CC_GPU_PASSES_OFF)".into()));

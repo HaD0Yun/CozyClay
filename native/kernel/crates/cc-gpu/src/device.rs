@@ -279,6 +279,7 @@ const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// The cc-gpu renderer: headless (Metal, Vulkan) natively, WebGPU in the page.
 pub struct GpuRenderer {
 	pub gpu: Gpu,
+	pub(crate) uploads: crate::kept::Uploads,
 	layouts: Option<Layouts>,
 	modules: HashMap<Program, wgpu::ShaderModule>,
 	pipelines: HashMap<PipeKey, wgpu::RenderPipeline>,
@@ -330,7 +331,7 @@ enum Mode {
 
 impl GpuRenderer {
 	pub fn new(gpu: Gpu) -> GpuRenderer {
-		GpuRenderer { gpu, layouts: None, modules: HashMap::new(), pipelines: HashMap::new(), skipped: vec![], lit_source: None, env_cache: None, mip_blit: None, room_cache: None }
+		GpuRenderer { gpu, uploads: Default::default(), layouts: None, modules: HashMap::new(), pipelines: HashMap::new(), skipped: vec![], lit_source: None, env_cache: None, mip_blit: None, room_cache: None }
 	}
 
 	fn layouts(&mut self) -> &Layouts {
@@ -529,8 +530,7 @@ impl GpuRenderer {
 	/// `draw` up to the resolved target (and its bytes per pixel), before the read-back.
 	fn draw_target(&mut self, list: &DrawList, target: Target, mode: Mode) -> Result<(wgpu::Texture, u32), GpuError> {
 		// one frame of the device: its uploads kept by content for the next (kept.rs)
-		let device = self.gpu.device.clone();
-		let s = crate::kept::frame(&device, list, || self.draw_scene_mode(list, target, mode, None))?;
+		let s = crate::kept::frame(self, list, |r| r.draw_scene_mode(list, target, mode, None))?;
 		let bpp = if s.format == wgpu::TextureFormat::Rgba16Float { 8 } else { 4 };
 		// the caller's from now on (it may destroy it): no later frame draws into it (kept.rs `release`)
 		crate::kept::release(&s.color);
