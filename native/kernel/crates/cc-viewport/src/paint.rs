@@ -3,6 +3,7 @@
 //! output). Natively the read-back waits on the device; in the page `web.rs` reads the same texture back with the
 //! browser's asynchronous map and finishes it here (`finish`).
 use crate::list::Report;
+use std::borrow::Cow;
 use cc_doc::json::Value;
 use cc_gpu::device::GpuRenderer;
 use cc_gpu::frame::*;
@@ -43,11 +44,17 @@ pub struct Frame {
 /// on the full view, holding the shifted window, and the window is cut out of it (three's
 /// `updateProjectionMatrix` with `view`: the window's edges moved by offset / full size of the frustum's extent).
 pub fn session_list(s: &Studio) -> (DrawList, Report, Frame) {
-	let draw = session_draw(s);
+	session_picture(s, Cow::Owned(session_draw(s)))
+}
+
+pub(crate) fn session_picture(s: &Studio, draw: Cow<'_, scene::SceneDraw>) -> (DrawList, Report, Frame) {
 	// the editor furniture (cc-view furniture/, PORT-BIND.md): each kind's meshes and overlays after the document's
 	let furniture = cc_view::furniture::all(&cc_view::furniture::Ctx { studio: s, draw: &draw });
-	// the draw is not read after the binding: its meshes move into the list
-	let (mut list, report) = crate::list::gpu_list_owned(draw, s.doc.get("scene").unwrap_or(&Value::Null));
+	let scene = s.doc.get("scene").unwrap_or(&Value::Null);
+	let (mut list, report) = match draw {
+		Cow::Owned(draw) => crate::list::gpu_list_owned(draw, scene),
+		Cow::Borrowed(draw) => crate::list::gpu_list(draw, scene),
+	};
 	cc_view::furniture::merge(&mut list, furniture);
 	let cam = if s.look_through_shot { s.shot_camera() } else { s.eye.cam.clone() };
 	let frame = framed(&mut list, &cam, &s.setup);

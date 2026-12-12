@@ -91,7 +91,8 @@ fn graph_with(doc: &Value, frame: u32, show: &EditorShow, inspect: impl FnOnce(&
 	graph
 }
 
-fn camera_of(c: &CamState) -> f::Camera {
+/// The drawing camera for a session camera, before the viewport crops it.
+pub fn camera_of(c: &CamState) -> f::Camera {
 	f::Camera {
 		world: c.world.map(|v| v as f32),
 		projection: f::Projection::Perspective { fov_y_deg: c.fov.unwrap_or(50.0) as f32, aspect: c.aspect.unwrap_or(1.0) as f32, near: c.near as f32, far: c.far as f32, zoom: c.zoom as f32 },

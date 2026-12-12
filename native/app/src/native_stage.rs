@@ -3,7 +3,7 @@
 //! Set `COZYCLAY_APP_STAGE=web` to use the web canvas. The page keeps its viewport session (the cc-viewport module in WASM): it
 //! answers every synchronous read of the page as before and stops painting. The page forwards, in order, each
 //! state-changing request it makes of that module and every stored file it hands it (`stage.calls`, src/kernel/app-stage.js); a
-//! twin of the session here takes them through the same routing (`cc_viewport::route::call`). The kernel is
+//! twin of the session here takes them through the same router (`cc_viewport::route`). The kernel is
 //! deterministic, so the twin holds the same document, camera, playhead, selection and overlays, and each frame it
 //! draws the page's own draw list (`cc_viewport::route::page_list`) with cc-gpu on the window's surface, in the stage
 //! rectangle the page reports (`stage.show`). Files and documents cross once; a frame's message is the page's own
@@ -29,6 +29,7 @@ const KEPT_TIMES: usize = 4096;
 /// The native stage of one window.
 pub struct Stage {
 	gpu: draw::Surfaced,
+	navigation: cc_viewport::route::Navigation,
 	/// the page's session the stage shows, and the stage rectangle in window pixels
 	view: Option<String>,
 	rect: Option<[f64; 4]>,
@@ -70,7 +71,7 @@ impl Stage {
 		let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::METAL | wgpu::Backends::VULKAN | wgpu::Backends::DX12, ..wgpu::InstanceDescriptor::new_without_display_handle_from_env() });
 		let surface = instance.create_surface(window).map_err(|e| format!("no surface on the window: {e}"))?;
 		cc_viewport::list::bind();
-		Ok(Stage { gpu: draw::Surfaced::new(&instance, surface)?, view: None, rect: None, times: Vec::new(), frames: 0, failed: None, calls: 0, call_bytes: 0 })
+		Ok(Stage { navigation: Default::default(), gpu: draw::Surfaced::new(&instance, surface)?, view: None, rect: None, times: Vec::new(), frames: 0, failed: None, calls: 0, call_bytes: 0 })
 	}
 
 	/// One request of the page as JSON text (`{ "method": "stage.<name>", "params": ... }`); the answer as JSON
@@ -97,6 +98,7 @@ impl Stage {
 
 	/// The window's size in physical pixels changed.
 	pub fn resize(&mut self, width: u32, height: u32) {
+		self.navigation.clear();
 		self.gpu.resize(width, height);
 	}
 
@@ -109,7 +111,7 @@ impl Stage {
 		let rect = self.rect.unwrap_or([0.0; 4]);
 		let t = Instant::now();
 		let listed = match (&self.view, self.rect) {
-			(Some(view), Some(_)) => match cc_viewport::route::page_list(view) {
+			(Some(view), Some(_)) => match self.navigation.list(view) {
 				Ok((list, _report, frame)) => Some((list, frame)),
 				Err(e) => {
 					self.failed = Some(e);
@@ -154,11 +156,13 @@ impl Stage {
 		let items = wire::items(params)?;
 		let mut refused = 0;
 		for item in &items {
+			if !matches!(item, Item::Call(_)) {
+				self.navigation.clear();
+			}
 			match item {
 				Item::Call(text) => {
 					self.call_bytes += text.len() as u64;
-					let answer = cc_viewport::route::call(text);
-					if answer.split_once(",\"ok\":").is_some_and(|(_, rest)| rest.starts_with("false,")) {
+					if self.navigation.apply(text).is_err() {
 						refused += 1;
 					}
 				}

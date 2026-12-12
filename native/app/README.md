@@ -62,6 +62,11 @@ While steering the editor camera on a high-density display, the native renderer 
 for the 3D image, with a minimum of one pixel per logical pixel. It draws the full image again on release or
 focus loss. Overlays, picking, pose edits, shot recordings and exports keep their full resolution.
 
+When the input handler confirms a held camera move, the stage keeps the scene at the current frame. It updates
+its camera and rebuilds the editor handles, labels and crop for every draw. Releasing the button, sending other
+input, resizing or changing an asset discards the retained scene. The renderer owns the reusable pipelines,
+samplers and render targets for its device. A target stays out of the pool while a picture still uses it.
+
 If native rendering fails, the page resumes drawing its canvas. Set `COZYCLAY_APP_STAGE=web` before starting the
 app to use this path from launch. The canvas path needs WebGPU in the system web view.
 
