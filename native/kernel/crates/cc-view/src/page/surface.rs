@@ -96,7 +96,12 @@ pub fn call(method: &str, params: &Value) -> Result<Value, String> {
 		"view.doc" => {
 			let doc = params.get("doc").cloned().ok_or("view.doc needs \"doc\"")?;
 			with(&name, |s| {
-				s.doc = doc;
+				let previous = std::mem::replace(&mut s.doc, doc);
+				if params.get("preview").and_then(Value::as_bool) == Some(true) {
+					s.before_preview.get_or_insert(previous);
+				} else {
+					s.before_preview = None;
+				}
 				s.settle();
 				Value::obj(vec![("state", state_of(s))])
 			})

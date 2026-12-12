@@ -24,7 +24,7 @@ export async function commitNow(ctx, kind = "commit") {
 	return ctx.call("view.commit", selection ? { doc, kind, selection } : { doc, kind });
 }
 
-/** ctx = { call(method, params) -> Promise, view, appContext, repaint? } (index.js). Answers the uninstall. */
+/** ctx = { call(method, params) -> Promise, view, appContext, page, repaint? } (index.js). Answers the uninstall. */
 export function install(ctx) {
 	const app = ctx?.appContext;
 	if (!app?.onDocumentSettled || !ctx.call) return null;
@@ -44,12 +44,53 @@ export function install(ctx) {
 			});
 		}).catch(error => console.warn("kernel view: a panel's change did not reach the session", error));
 	};
-	const stopSettled = app.onDocumentSettled(kind => { if (kind !== "load") send(kind); });
+	// The object store publishes each inspector edit, but the history only
+	// settles on Enter, blur or pointer release. Preview at most once per
+	// display frame, with the active scene alone (no project serialization).
+	let frame = null, previewed = false;
+	const clearPreview = () => {
+		if (frame !== null) globalThis.cancelAnimationFrame(frame);
+		frame = null;
+		previewed = false;
+	};
+	const finishPreview = () => {
+		if (previewed) send("commit"); // Escape or a no-op gesture has no history entry.
+		clearPreview();
+	};
+	const stopObjects = app.storeDomain?.("objects")?.documentStore.subscribe(() => {
+		if (!app.composing()) return finishPreview();
+		if (frame !== null || !globalThis.requestAnimationFrame) return;
+		frame = globalThis.requestAnimationFrame(() => {
+			frame = null;
+			if (stopped || !app.composing()) return;
+			const scene = ctx.page?.read().scene;
+			if (!scene) return;
+			previewed = true;
+			const doc = { activeSceneId: scene.id, scene };
+			ctx.call("view.doc", { doc, preview: true }).then(answer => {
+				if (!stopped && previewed && answer?.state) ctx.answered?.(answer.state);
+			}).catch(error => console.warn("kernel view: could not preview an object edit", error));
+		});
+	});
+	const stopGesture = app.bus?.subscribe(event => {
+		if (event.type === "gesture.ended" || event.type === "transaction.cancelled") finishPreview();
+	});
+	const stopSettled = app.onDocumentSettled(kind => {
+		clearPreview();
+		if (kind !== "load") send(kind);
+	});
 	// a tree row selected changes no document: the selection alone goes as a commit
 	let observer = null;
 	if (globalThis.MutationObserver && globalThis.document?.body) {
 		observer = new MutationObserver(records => { if (records.some(r => r.target?.getAttribute?.("role") === "treeitem")) send("commit"); });
 		observer.observe(globalThis.document.body, { subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
 	}
-	return () => { stopped = true; stopSettled?.(); observer?.disconnect(); };
+	return () => {
+		stopped = true;
+		clearPreview();
+		stopObjects?.();
+		stopGesture?.();
+		stopSettled?.();
+		observer?.disconnect();
+	};
 }

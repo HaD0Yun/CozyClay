@@ -195,6 +195,12 @@ pub fn commit(s: &mut Studio, params: &Value) -> Result<Value, String> {
 	if !["commit", "undo", "redo"].contains(&kind) {
 		return Err(format!("view.commit: kind \"{kind}\" is commit, undo or redo"));
 	}
+	// Compare the settled document with the start of the gesture. On Escape
+	// there may be no patch to apply, so restore the preview's cameras too.
+	if let Some(doc) = s.before_preview.take() {
+		s.doc = doc;
+		s.settle();
+	}
 	let before_doc = s.doc.clone();
 	let (how, count, revision, reason) = LOGS.with(|logs| apply(s, &name, page, &page_scene, kind, &mut logs.borrow_mut()))?;
 	record_history(&mut s.handles, kind, &before_doc, &s.doc);

@@ -28,6 +28,9 @@ pub struct Studio {
 	pub setup: Setup,
 	/// `{ activeSceneId, scene }`, as the oracle records the document.
 	pub doc: Value,
+	/// The document before a panel's first live preview. Its final commit
+	/// records just one change, even if the author scrubbed many values.
+	pub(crate) before_preview: Option<Value>,
 	pub eye: EditorEye,
 	pub shot: Option<CamState>,
 	pub plan: Option<CamState>,
@@ -58,6 +61,7 @@ impl Studio {
 		Studio {
 			setup: setup.clone(),
 			doc: s.doc.clone(),
+			before_preview: None,
 			eye,
 			shot: s.shot.clone(),
 			plan: s.plan.clone(),

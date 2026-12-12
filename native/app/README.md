@@ -69,7 +69,9 @@ The File menu uses `src/kernel/app-pictures.js` for captures and export. The ker
 on both platforms. The app encodes H.264 with VideoToolbox on macOS and Media Foundation on Windows. Windows
 loads the media libraries at export time, so an edition without the Media Feature Pack can still open the Studio.
 Decorated video and a refused native export use the page path, which needs WebGPU and a WebCodecs H.264 encoder.
-No separate browser window opens.
+The export waits for active imports. The stage shares a snapshot of the models and decoded pictures with the
+export worker, so replacing or deleting a file during export cannot change later frames. No separate browser
+window opens.
 
 | Request | Purpose |
 |---|---|

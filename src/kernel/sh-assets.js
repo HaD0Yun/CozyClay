@@ -15,6 +15,11 @@ const records = new Map(), evicted = new Set();
 /** The feeders of the open viewports: a forgotten id is fed to them again when a scene names it. */
 const feeders = new Set();
 
+/** Wait for imports already started by the view, including a model's embedded pictures. */
+export async function settleSceneAssets() {
+	await Promise.allSettled([...feeders].flatMap(feeder => feeder.pending()));
+}
+
 /** The stored record behind an id (the bytes), read once per session; null for none or a forgotten one. */
 export async function assetRecord(id) {
 	if (typeof id !== "string" || !id || evicted.has(id)) return null;
@@ -62,9 +67,10 @@ async function decode(bytes, type, options = {}) {
  * hold yet, then calls `arrived()`. Answers the feeder; `state()` says what was handed over and what failed.
  */
 export function assetFeeder(assets, arrived = () => {}) {
-	const done = new Set(), failed = new Map();
-	async function one(id) {
+	const done = new Set(), failed = new Map(), pending = new Map();
+	async function one(id, current) {
 		const record = await getAsset(await store(), id);
+		if (!current()) return;
 		if (!record) throw new Error("the file is not in the asset store");
 		const bytes = new Uint8Array(record.bytes);
 		if (isMeshAssetId(id)) {
@@ -74,10 +80,12 @@ export function assetFeeder(assets, arrived = () => {}) {
 			registerSolidModel(id, record);
 			for (const { index, mime } of answer.images) {
 				const picture = await decode(assets.modelImage(id, index), mime, { colorSpaceConversion: "none" });
+				if (!current()) return;
 				assets.texels(id, index, picture.width, picture.height, picture.rgba);
 			}
 		} else {
 			const picture = await decode(bytes, record.type);
+			if (!current()) return;
 			assets.texels(id, -1, picture.width, picture.height, picture.rgba);
 		}
 	}
@@ -88,21 +96,35 @@ export function assetFeeder(assets, arrived = () => {}) {
 			const wanted = (object.renderer === "mesh" && isMeshAssetId(id)) || (object.renderer === "cutout" && isImageAssetId(id));
 			if (!wanted || done.has(id)) continue;
 			done.add(id);
-			one(id).then(() => { failed.delete(id); arrived(id); }, error => {
+			const current = () => pending.get(id) === load;
+			const load = one(id, current).then(() => {
+				if (current()) failed.delete(id);
+			}, error => {
+				if (!current()) return;
 				failed.set(id, String(error?.message ?? error));
 				console.warn(`kernel view: the file of ${id} did not reach the viewport`, error);
+			}).finally(() => {
+				if (!current()) return;
+				pending.delete(id);
 				arrived(id);
 			});
+			pending.set(id, load);
 		}
 	}
 	/** The module lets go of the file of `id`; a later feed hands it over again. */
 	function forget(id) {
 		if (!done.has(id) && !failed.has(id)) return;
+		pending.delete(id);
 		done.delete(id);
 		failed.delete(id);
 		try { assets?.forget?.(id); } catch { /* the module went with the page */ }
 	}
-	const feeder = { feed, forget, state: () => ({ handed: [...done], failed: Object.fromEntries(failed) }) };
+	const feeder = {
+		feed, forget,
+		state: () => ({ handed: [...done], failed: Object.fromEntries(failed) }),
+		pending: () => [...pending.values()],
+		close() { pending.clear(); feeders.delete(feeder); },
+	};
 	feeders.add(feeder);
 	return feeder;
 }

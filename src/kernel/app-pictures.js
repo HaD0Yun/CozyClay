@@ -4,6 +4,8 @@
 // Each function answers null when the app refuses (the reason goes to the console): the caller then draws it the
 // page's way, so an export never fails because of the app.
 import { appCall } from "./app-host.js";
+import { flush } from "./app-stage.js";
+import { settleSceneAssets } from "./sh-assets.js";
 import { launchValues } from "./bind/launch.js";
 import { pageOverlays } from "./bind/export.js";
 
@@ -20,7 +22,11 @@ const shared = () => ({ launch: launchValues(), overlays: pageOverlays() });
 
 async function ask(method, params, what) {
 	try {
-		return await appCall(method, { ...params, ...shared() });
+		// Queue file uploads ahead of the snapshot requested by the export worker.
+		const settings = shared();
+		await settleSceneAssets();
+		flush();
+		return await appCall(method, { ...params, ...settings });
 	} catch (error) {
 		console.warn(`[cozyclay] the app did not draw the ${what}; the page draws it:`, error?.message ?? error);
 		return null;

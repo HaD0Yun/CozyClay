@@ -1,11 +1,13 @@
 //! Keep the window thread available for the menu, pointer events, and web view. The
 //! renderer can block on presentation. Consume a burst in order and draw its last state.
 use super::{AppEvent, EventLoopProxy, Stage, Window};
+use cc_view::scene::sh_assets::Snapshot;
 use std::sync::{mpsc, Arc};
 
 pub(super) enum Command {
     Resize(u32, u32),
     Redraw,
+    Snapshot(mpsc::Sender<Snapshot>),
     Message { id: u64, text: String, repaint: bool },
 }
 
@@ -32,6 +34,9 @@ impl WindowStage {
                                 dirty = true;
                             }
                             Command::Redraw => dirty = true,
+                            Command::Snapshot(reply) => {
+                                let _ = reply.send(Snapshot::capture());
+                            }
                             Command::Message { id, text, repaint } => {
                                 let result = stage.handle(&text).ok_or_else(|| "unknown stage method".to_owned());
                                 if proxy.send_event(AppEvent::Answer(id, result)).is_err() {
@@ -58,6 +63,14 @@ impl WindowStage {
             }
         });
         worker.ok().map(|_| Self(sender))
+    }
+
+    // Queue the snapshot behind preceding uploads. The IPC worker waits for it,
+    // leaving the window thread free for edits during an export.
+    pub fn snapshot(&self) -> Result<mpsc::Receiver<Snapshot>, String> {
+        let (tx, rx) = mpsc::channel();
+        self.send(Command::Snapshot(tx))?;
+        Ok(rx)
     }
 
     pub fn send(&self, command: Command) -> Result<(), String> {

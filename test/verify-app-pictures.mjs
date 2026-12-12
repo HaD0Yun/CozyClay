@@ -5,13 +5,18 @@
 import assert from "node:assert/strict";
 
 globalThis.window = globalThis;
-const asked = [];
+const asked = [], order = [];
 let answer = () => [false, "no device here"];
 window.ipc = {
 	postMessage(text) {
 		const { id, method, params } = JSON.parse(text);
-		// the stage's own hello (src/kernel/app-stage.js, posted when the viewport module loads) is not this part's
-		if (method.startsWith("native.")) asked.push({ method, params });
+		order.push(method);
+		if (method.startsWith("stage.")) {
+			const value = method === "stage.hello" ? { on: true } : { taken: params.items.length };
+			queueMicrotask(() => window.__cozyclayAppAnswer(id, true, value));
+			return;
+		}
+		asked.push({ method, params });
 		setTimeout(() => window.__cozyclayAppAnswer(id, ...answer(method)), 0);
 	},
 };
@@ -51,4 +56,45 @@ const previous = asked.length;
 assert.equal(await appVideo({ document: "{}", startFrame: 0, endFrame: 1, fps: 24, width: 2, height: 2 }), null);
 assert.equal(asked.length, previous, "a shell without native video goes straight to the page encoder");
 assert.equal(await appStillPng({ document: "{}", request: {} }), `data:image/png;base64,${btoa("png")}`);
+// Hold an import in the asset store. The user can start an export while it is still loading.
+const { assetFeeder } = await import("../src/kernel/sh-assets.js");
+const { nativeStage, forwardAsset } = await import("../src/kernel/app-stage.js");
+assert.equal(await nativeStage(), true);
+const id = "img-" + "e".repeat(32);
+let read;
+globalThis.indexedDB = {
+	open() {
+		const get = () => (read = { result: { id, type: "image/png", width: 1, height: 1, bytes: new ArrayBuffer(1) } });
+		const request = { result: { transaction: () => ({ objectStore: () => ({ get }) }) } };
+		queueMicrotask(() => request.onsuccess());
+		return request;
+	},
+};
+globalThis.createImageBitmap = async () => ({ width: 1, height: 1 });
+globalThis.OffscreenCanvas = class {
+	getContext() { return { drawImage() {}, getImageData: () => ({ data: new Uint8Array([255, 0, 0, 255]) }) }; }
+};
+const feed = assetFeeder({
+	texels: (id, image, width, height, rgba) => forwardAsset("texels", { id, image, width, height }, rgba),
+});
+const scene = { id: "scene", objects: [{ renderer: "cutout", assetId: id }] };
+feed.feed(scene);
+const document = JSON.stringify({ scenes: { activeSceneId: scene.id, scenes: [scene] } });
+const n = order.length;
+const image = appStillPng({ document, request: {} });
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(order.length, n, "the picture waits for the bytes");
+read.onsuccess();
+assert.ok(await image);
+assert.deepEqual(order.slice(n), ["stage.calls", "native.still"], "the export follows the texture upload");
+
+// A deletion while reading a file cannot bring the old texture back.
+feed.forget(id);
+feed.feed(scene);
+await new Promise(resolve => setImmediate(resolve));
+feed.forget(id);
+read.onsuccess();
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(order.length, n + 2);
+feed.close();
 console.log("app pictures checks PASS");

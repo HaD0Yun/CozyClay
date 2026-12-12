@@ -18,7 +18,15 @@ use cc_gpu::frame::{Filter, Texture, Wrap};
 use cc_shape::sh_assets::{self as model, Kind, Model};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
+#[cfg(target_arch = "wasm32")]
+use std::rc::Rc as Shared;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Arc as Shared;
+
+#[cfg(not(target_arch = "wasm32"))]
+mod snapshot;
+#[cfg(not(target_arch = "wasm32"))]
+pub use snapshot::{missing_asset, Snapshot};
 
 /// The program names the binder (crate cc-viewport) turns into cc-gpu materials.
 pub const MESH_PROGRAM: &str = "src/imported-mesh.jsx#ImportedMesh";
@@ -48,9 +56,10 @@ pub fn geometry_summary(node: &Node, mut summary: Value) -> Value {
 }
 
 /// What the kernel holds for an asset id.
+#[derive(Clone)]
 enum Held {
 	/// A model and, per glTF texture, the slot of its picture once the picture's texels came.
-	Model { model: Rc<Model>, textures: Vec<Option<usize>> },
+	Model { model: Shared<Model>, textures: Vec<Option<usize>> },
 	/// A picture (a card's), in its slot.
 	Picture(usize),
 	/// The bytes did not read (the JS cache's `failed`): drawn as when the file is gone.
@@ -59,7 +68,7 @@ enum Held {
 
 thread_local! {
 	static HELD: RefCell<HashMap<String, Held>> = RefCell::new(HashMap::new());
-	static SLOTS: RefCell<Vec<Option<Rc<Texture>>>> = const { RefCell::new(Vec::new()) };
+	static SLOTS: RefCell<Vec<Option<Shared<Texture>>>> = const { RefCell::new(Vec::new()) };
 	/// What the draws did since the last report (for the page's QA hook): models drawn, placeholders, cards with and
 	/// without their picture.
 	static DRAWN: RefCell<[u32; 4]> = const { RefCell::new([0; 4]) };
@@ -68,7 +77,7 @@ thread_local! {
 fn slot(t: Texture) -> usize {
 	SLOTS.with(|s| {
 		let mut s = s.borrow_mut();
-		s.push(Some(Rc::new(t)));
+		s.push(Some(Shared::new(t)));
 		s.len() - 1
 	})
 }
@@ -82,7 +91,7 @@ fn free(slot: usize) {
 }
 
 /// The texture in a slot (the binder adds it to a draw list).
-pub fn texture(slot: usize) -> Option<Rc<Texture>> {
+pub fn texture(slot: usize) -> Option<Shared<Texture>> {
 	SLOTS.with(|s| s.borrow().get(slot).cloned().flatten())
 }
 
@@ -106,7 +115,7 @@ pub fn put_model(id: &str, kind: &str, bytes: &[u8]) -> Result<Value, String> {
 		Ok(m) => {
 			let images: Vec<Value> = m.images.iter().enumerate().filter(|(i, _)| m.textures.iter().any(|t| t.image == *i)).map(|(i, im)| Value::obj(vec![("index", Value::Num(i as f64)), ("mime", Value::str(im.mime.clone()))])).collect();
 			let n = m.textures.len();
-			HELD.with(|h| h.borrow_mut().insert(id.to_string(), Held::Model { model: Rc::new(m), textures: vec![None; n] }));
+			HELD.with(|h| h.borrow_mut().insert(id.to_string(), Held::Model { model: Shared::new(m), textures: vec![None; n] }));
 			Ok(Value::obj(vec![("images", Value::Arr(images))]))
 		}
 		Err(e) => {
@@ -208,7 +217,7 @@ fn rgb(c: [f64; 3]) -> Value {
 }
 
 /// A file material as the instance's own copy (cloneMeshGraph), with the record's auto colour over its colour.
-fn file_material(m: &model::Material, textures: &[Option<usize>], auto_color: Option<&Value>) -> Mat {
+fn file_material(m: &model::Material, textures: &[Option<usize>], auto_color: Option<&Value>, missing_normals: bool) -> Mat {
 	let color = match auto_color {
 		Some(c) => c.clone(),
 		None => rgb(m.color),
@@ -225,7 +234,7 @@ fn file_material(m: &model::Material, textures: &[Option<usize>], auto_color: Op
 		("emissive", rgb(m.emissive)),
 		("emissiveIntensity", Value::Num(m.emissive_intensity)),
 		("vertexColors", Value::Bool(m.vertex_colors)),
-		("flatShading", Value::Bool(m.flat_shading)),
+		("flatShading", Value::Bool(m.flat_shading || missing_normals)),
 		("transmission", Value::Num(m.transmission)),
 		("thickness", Value::Num(m.thickness)),
 		("ior", Value::Num(m.ior)),
@@ -293,33 +302,34 @@ pub fn imported_mesh(graph: &mut Graph, parent: usize, object: &Value) {
 		let n = &m.nodes[i];
 		let at = ids[n.parent.unwrap_or(0)];
 		let mut node = match (n.kind.draw_name(), &n.geometry) {
-			(Some(kind), Some(_)) => {
+			(Some(kind), Some(geometry)) => {
 				let gid = graph.geometry(geometry_of(&m, i));
+				let mesh = matches!(n.kind, Kind::Mesh | Kind::SkinnedMesh);
+				// A model with no vertex normals needs face normals, including when
+				// clay replaces a loader's original flat-shaded material.
+				let missing_normals = mesh && geometry.normals.is_empty();
 				let mats: Vec<Mat> = n
 					.materials
 					.iter()
 					.map(|fm| {
-						let mesh = matches!(n.kind, Kind::Mesh | Kind::SkinnedMesh);
 						if clay && mesh {
-							standard(MESH_PROGRAM, vec![("color", clay_color.clone()), ("roughness", Value::Num(0.9)), ("metalness", Value::Num(0.0))])
+							standard(MESH_PROGRAM, vec![("color", clay_color.clone()), ("roughness", Value::Num(0.9)), ("metalness", Value::Num(0.0)), ("flatShading", Value::Bool(missing_normals))])
 						} else {
-							file_material(fm, &textures, auto_color)
+							file_material(fm, &textures, auto_color, missing_normals)
 						}
 					})
 					.collect();
-				let mesh = matches!(n.kind, Kind::Mesh | Kind::SkinnedMesh);
 				let mut item = Node::item(kind, gid, mats).shadows(mesh, mesh);
 				// the loader's `geometry.boundingBox` (glTF accessor min / max, widened by morph targets), which the
 				// draw reader reports instead of a box of the drawn vertices
-				if let Some((lo, hi)) = n.geometry.as_ref().and_then(|g| g.bounding_box) {
+				if let Some((lo, hi)) = geometry.bounding_box {
 					item.user.push((LOADER_BOX.into(), Value::Arr([lo, hi].concat().into_iter().map(Value::Num).collect())));
 				}
 				// a skinned mesh draws its vertices through its bones (on the CPU here, in the vertex shader in three):
 				// the reader sums the stored position attribute, as page.js does
 				if n.kind == Kind::SkinnedMesh {
-					let g = n.geometry.as_ref().unwrap();
 					let mut sum = [0.0f64; 3];
-					for p in &g.positions {
+					for p in &geometry.positions {
 						for k in 0..3 {
 							sum[k] += p[k] as f32 as f64;
 						}

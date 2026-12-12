@@ -166,7 +166,7 @@ export async function installKernelView({ host, appContext = null, onReady, fram
 			const answer = kernel.view("view.open", { view, setup, state, ...readStart(layout()) });
 			opened = true; frame = state?.frame ?? frameNow(); failed = null; moves = []; laidOut = text(layoutNow());
 			answered(answer.state);
-			unbind ??= installAll({ view, appContext, repaint: hook.repaint, answered: state => answered(state, { fromPage: true }), call: async (method, params = {}) => kernel.view(method, { view, ...params }) });
+			unbind ??= installAll({ view, appContext, page, repaint: hook.repaint, answered: state => answered(state, { fromPage: true }), call: async (method, params = {}) => kernel.view(method, { view, ...params }) });
 			if (appContext && !posing) {
 				const unpose = installPoseKernel({ appContext, kernel, view, doc: d => hook.doc(d), repaint });
 				posing = appContext.poseKernel;
@@ -228,6 +228,7 @@ export async function installKernelView({ host, appContext = null, onReady, fram
 	};
 	return () => {
 		stopped = true;
+		files.close();
 		input.remove();
 		ruler.remove();
 		globalThis.removeEventListener("resize", resized);

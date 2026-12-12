@@ -16,6 +16,7 @@ mod encoder;
 
 use cc_doc::json::{self, Value};
 use cc_gpu::frame::{DrawList, FrameSource, GpuError, Output, Pixels, Renderer, Target, VideoSink};
+use cc_view::scene::sh_assets::{missing_asset, Snapshot};
 use cc_viewport::capture::{still_list, still_of, Pass};
 use cc_viewport::picture::{Picture, Refused, View};
 use std::sync::mpsc;
@@ -30,12 +31,12 @@ pub const SIGN: &str = "app-native-cc-gpu";
 
 /// One request of the page as JSON text (`{ "method": "native.<name>", "params": ... }`); the answer as JSON text.
 /// `None`: not a method of this part. May take long: the shell calls it off the window's thread.
-pub fn handle(request: &str) -> Option<String> {
+pub fn handle(request: &str, assets: Snapshot) -> Option<String> {
     let method = json::parse(request).ok()?.get("method")?.as_str()?.to_string();
     if !method.starts_with("native.") {
         return None;
     }
-    Some(ask(request, false))
+    Some(ask(request, false, assets))
 }
 
 /// `cozyclay-app --native <request file> [<more request files>]`: each request answered as the page's would be, on
@@ -58,7 +59,7 @@ pub fn cli(args: &[String]) -> Option<i32> {
                 return Some(1);
             }
         };
-        let answer = ask(&text, true);
+        let answer = ask(&text, true, Snapshot::default());
         if !answer.starts_with("{\"ok\":true") {
             code = 1;
         }
@@ -67,10 +68,10 @@ pub fn cli(args: &[String]) -> Option<i32> {
     Some(code)
 }
 
-type Job = (String, bool, mpsc::Sender<String>);
+type Job = (String, bool, Snapshot, mpsc::Sender<String>);
 
 /// Sends a request to the drawing thread (started at the first request) and waits for its answer.
-fn ask(request: &str, files: bool) -> String {
+fn ask(request: &str, files: bool, assets: Snapshot) -> String {
     static WORKER: OnceLock<Mutex<mpsc::Sender<Job>>> = OnceLock::new();
     let sender = WORKER.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<Job>();
@@ -80,8 +81,9 @@ fn ask(request: &str, files: bool) -> String {
                 cc_viewport::list::bind();
                 cc_viewport::pose::bind();
                 cc_viewport::overlays::bind();
-                for (request, files, reply) in rx {
-                    let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| answer(&request, files))).unwrap_or_else(|_| Err("the native pictures stopped on this request".into()));
+                for (request, files, assets, reply) in rx {
+                    let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| assets.with(|| answer(&request, files))))
+                        .unwrap_or_else(|_| Err("the native pictures stopped on this request".into()));
                     let _ = reply.send(envelope(answer));
                 }
             })
@@ -89,7 +91,7 @@ fn ask(request: &str, files: bool) -> String {
         Mutex::new(tx)
     });
     let (tx, rx) = mpsc::channel();
-    let sent = sender.lock().map_err(|_| ()).and_then(|s| s.send((request.to_string(), files, tx)).map_err(|_| ()));
+    let sent = sender.lock().map_err(|_| ()).and_then(|s| s.send((request.to_string(), files, assets, tx)).map_err(|_| ()));
     if sent.is_err() {
         return envelope(Err("the native pictures thread is gone".into()));
     }
@@ -141,14 +143,20 @@ const VIDEO_ENCODER: &str = "none";
 
 /// The params every picture shares: the document (JSON text), and the page's launch look and overlay settings, set on
 /// this thread as the page sets them on its module (view-shadow.js `view.launch`, export.js `sendOverlays`).
-fn document_of(params: &Value) -> Result<Value, String> {
+fn document_of(params: &Value, files: bool) -> Result<Value, String> {
     if let Some(launch) = params.get("launch").filter(|v| !v.is_null()) {
         cc_viewport::overlays::launch(launch)?;
     }
     let overlays = params.get("overlays").filter(|v| !v.is_null());
     cc_viewport::export::set_page_overlays(overlays.map(cc_viewport::export::page_overlays_of));
     let text = params.get("document").and_then(Value::as_str).ok_or("no document was handed over")?;
-    json::parse(text).map_err(|e| format!("the document is not JSON: {}", e.message))
+    let doc = json::parse(text).map_err(|e| format!("the document is not JSON: {}", e.message))?;
+    if !files {
+        if let Some(id) = cc_view::page::kernel_doc::active_scene(&doc).and_then(missing_asset) {
+            return Err(format!("the stage has no complete copy of asset {id}"));
+        }
+    }
+    Ok(doc)
 }
 
 fn write_file(params: &Value, files: bool, bytes: &[u8]) -> Result<Option<String>, String> {
@@ -169,7 +177,7 @@ fn ms(t: Instant) -> Value {
 /// capture request), PNG. Answers `{ png (base64) | file, width, height, record, renderer, ms }`.
 fn still(params: &Value, files: bool) -> Result<Value, String> {
     let t = Instant::now();
-    let doc = document_of(params)?;
+    let doc = document_of(params, files)?;
     let request = params.get("request").ok_or("no capture request was handed over")?;
     let still = still_of(&doc, request).map_err(refused)?;
     if still.pass != Pass::Color {
@@ -252,7 +260,7 @@ fn video(params: &Value, files: bool) -> Result<Value, String> {
     let height = num("height").filter(|h| h.fract() == 0.0 && (1.0..=8192.0).contains(h)).ok_or("Offscreen export has invalid dimensions")? as u32;
     let toon = params.get("toon").and_then(Value::as_bool).unwrap_or(true);
     let view = cc_viewport::export::view_named(params.get("view").and_then(Value::as_str).unwrap_or("timeline"), params.get("shotId").and_then(Value::as_str)).map_err(refused)?;
-    let doc = document_of(params)?;
+    let doc = document_of(params, files)?;
     // the device before the encoder: a machine without a GPU is refused before anything is encoded
     let device = info()?;
     let mut sink = Sink { encoder: Some(encoder::Encoder::new(width, height, fps)?), hashes: Vec::with_capacity(count as usize), encode_ms: 0.0 };
@@ -317,6 +325,10 @@ fn sha256_hex(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    fn handle(request: &str) -> Option<String> {
+        super::handle(request, Snapshot::default())
+    }
+
     #[test]
     fn only_native_methods_are_this_parts() {
         assert_eq!(handle(r#"{"method":"stage.draw","params":null}"#), None);
@@ -334,6 +346,49 @@ mod tests {
         // the page names no file
         let a = handle(r#"{"method":"native.still","params":{"document":"{}","request":{},"file":"/tmp/x.png"}}"#).unwrap();
         assert!(a.starts_with(r#"{"ok":false"#), "{a}");
+    }
+
+    fn cutout_request() -> String {
+        use serde_json::json;
+        let scene = json!({
+            "id": "s", "stage": { "characters": [] },
+            "objects": [{
+                "id": "card", "renderer": "cutout", "assetId": "img-1",
+                "x": 0, "y": 0, "z": 0, "rot": 0, "height": 2, "footprint": { "width": 2 },
+            }],
+        });
+        let document = json!({ "scenes": { "activeSceneId": "s", "scenes": [scene] } });
+        json!({ "method": "native.still", "params": {
+            "document": document.to_string(),
+            "request": { "width": 128, "height": 128, "camera": { "position": [0, 1, 4], "quaternion": [0, 0, 0, 1], "fov": 45 } }
+        }}).to_string()
+    }
+
+    #[test]
+    fn missing_images_go_back_to_the_page_before_rendering() {
+        let reply = handle(&cutout_request()).unwrap();
+        assert!(reply.contains("no complete copy of asset img-1"), "{reply}");
+    }
+
+    #[test]
+    #[ignore = "uses a native graphics device"]
+    fn the_export_worker_draws_the_submitted_texture_even_after_an_edit() {
+        use cc_view::scene::sh_assets::put_picture;
+        Snapshot::default().with(|| {
+            let capture = |assets| {
+                let reply = super::handle(&cutout_request(), assets).unwrap();
+                let value: serde_json::Value = serde_json::from_str(&reply).unwrap();
+                assert_eq!(value["ok"], true, "{}", value["value"]);
+                value["value"]["png"].as_str().unwrap().to_owned()
+            };
+            assert!(put_picture("img-1", 1, 1, &[255, 0, 0, 255]));
+            let before = capture(Snapshot::capture());
+            let pinned = Snapshot::capture();
+            assert!(put_picture("img-1", 1, 1, &[0, 0, 255, 255]));
+            assert_eq!(capture(pinned), before);
+            assert_ne!(capture(Snapshot::capture()), before);
+            assert!(handle(&cutout_request()).unwrap().contains("no complete copy of asset img-1"));
+        });
     }
 
     /// The windowless run of `--native`: `NATIVE_REQUESTS="<request file> ..." cargo test --release -- --ignored

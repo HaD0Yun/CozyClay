@@ -393,13 +393,19 @@ impl Shell {
             m if m.starts_with("native.") => {
                 let proxy = self.proxy.clone();
                 let request = text.to_string();
+                let assets = self.stage.as_ref().filter(|_| matches!(m, "native.still" | "native.video"))
+                    .map(WindowStage::snapshot).transpose();
                 std::thread::spawn(move || {
-                    let result = std::panic::catch_unwind(|| native_pictures::handle(&request));
-                    let answer = match result {
-                        Ok(Some(answer)) => native_answer(&answer),
-                        Ok(None) => Err(format!("the app has no method {}", method_of(&request))),
-                        Err(_) => Err(format!("the app failed while answering {}", method_of(&request))),
-                    };
+                    let answer = std::panic::catch_unwind(move || {
+                        let snapshot = match assets? {
+                            Some(rx) => rx.recv_timeout(std::time::Duration::from_secs(15))
+                                .map_err(|e| format!("could not read the stage assets: {e}"))?,
+                            None => Default::default(),
+                        };
+                        let response = native_pictures::handle(&request, snapshot)
+                            .ok_or_else(|| format!("the app has no method {method}"))?;
+                        native_answer(&response)
+                    }).unwrap_or_else(|_| Err("the app failed to draw the picture".into()));
                     let _ = proxy.send_event(AppEvent::Answer(id, answer));
                 });
             }
@@ -444,10 +450,6 @@ impl Shell {
             sidecar.stop();
         }
     }
-}
-
-fn method_of(request: &str) -> String {
-    serde_json::from_str::<Value>(request).ok().and_then(|v| v.get("method").and_then(Value::as_str).map(str::to_string)).unwrap_or_default()
 }
 
 /// The native pictures answer `{ "ok": bool, "value": ... }` (native_pictures.rs); the page is handed the value, or
