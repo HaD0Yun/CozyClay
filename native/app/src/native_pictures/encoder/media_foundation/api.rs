@@ -3,11 +3,13 @@
 use libloading::os::windows::{Library, LOAD_LIBRARY_SEARCH_SYSTEM32};
 use std::ffi::c_void;
 use std::marker::PhantomData;
-use std::ptr::{null, null_mut};
+use std::os::windows::ffi::OsStrExt;
+use std::path::Path;
+use std::ptr::null_mut;
 use std::rc::Rc;
 use windows::core::{Interface, HRESULT};
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, IStream, COINIT_MULTITHREADED};
+use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 
 type Raw = *mut c_void;
 type Out = *mut Raw;
@@ -97,34 +99,26 @@ impl Runtime {
         }
     }
 
-    pub fn byte_stream(&self, stream: &IStream) -> Result<IMFByteStream> {
-        type Stream = unsafe extern "system" fn(Raw, Out) -> HRESULT;
-        unsafe {
-            let create = self
-                .platform
-                .get::<Stream>(b"MFCreateMFByteStreamOnStream\0")?;
-            object(|out| create(stream.as_raw(), out))
-        }
-    }
-
-    pub fn writer(&self, stream: &IMFByteStream, attrs: &IMFAttributes) -> Result<IMFSinkWriter> {
+    pub fn writer(&self, file: &Path, attrs: &IMFAttributes) -> Result<IMFSinkWriter> {
         type Writer = unsafe extern "system" fn(*const u16, Raw, Raw, Out) -> HRESULT;
         unsafe {
             let create = self
                 .read_write
                 .get::<Writer>(b"MFCreateSinkWriterFromURL\0")?;
-            object(|out| create(null(), stream.as_raw(), attrs.as_raw(), out))
+            let name: Vec<_> = file.as_os_str().encode_wide().chain([0]).collect();
+            object(|out| create(name.as_ptr(), null_mut(), attrs.as_raw(), out))
         }
     }
 
     #[cfg(test)]
-    pub fn reader(&self, stream: &IMFByteStream) -> Result<IMFSourceReader> {
-        type Reader = unsafe extern "system" fn(Raw, Raw, Out) -> HRESULT;
+    pub fn reader(&self, file: &Path) -> Result<IMFSourceReader> {
+        type Reader = unsafe extern "system" fn(*const u16, Raw, Out) -> HRESULT;
         unsafe {
             let create = self
                 .read_write
-                .get::<Reader>(b"MFCreateSourceReaderFromByteStream\0")?;
-            object(|out| create(stream.as_raw(), null_mut(), out))
+                .get::<Reader>(b"MFCreateSourceReaderFromURL\0")?;
+            let name: Vec<_> = file.as_os_str().encode_wide().chain([0]).collect();
+            object(|out| create(name.as_ptr(), null_mut(), out))
         }
     }
 }

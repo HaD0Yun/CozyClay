@@ -1,6 +1,6 @@
 //! Encode the kernel's top-down RGBA frames with the platform's H.264 encoder.
 //! VideoToolbox hands AVC chunks to the kernel muxer. Media Foundation writes
-//! an MP4 to memory. The Studio can retry either path using WebCodecs.
+//! a temporary MP4. The Studio can retry either path using WebCodecs.
 
 #[cfg(any(windows, test))]
 mod video_format;

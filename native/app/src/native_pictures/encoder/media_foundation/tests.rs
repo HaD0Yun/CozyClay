@@ -4,6 +4,7 @@ use super::*;
 fn read_back_each_frame_of_the_system_mp4() -> MediaResult<()> {
     let (width, height, fps) = (320, 180, 24.0);
     let mut encoder = Encoder::new(width, height, fps)?;
+    let path = encoder.output.0.clone();
     for i in 0..30u32 {
         let mut rgba = vec![255; (width * height * 4) as usize];
         // From black to near white at the top, with the reverse at the bottom.
@@ -18,6 +19,7 @@ fn read_back_each_frame_of_the_system_mp4() -> MediaResult<()> {
         encoder.frame(i, &rgba)?;
     }
     let encoded = encoder.finish()?;
+    assert!(!path.parent().unwrap().exists());
     assert_eq!(encoded.frame_count(), 30);
     let (bytes, codec) = encoded.mp4(width, height)?;
     assert!(codec.starts_with("avc1."), "{codec}");
@@ -26,26 +28,20 @@ fn read_back_each_frame_of_the_system_mp4() -> MediaResult<()> {
     // table can advertise the right count while failing to decode.
     let runtime = Runtime::start()?;
     unsafe {
-        let output = CreateStreamOnHGlobal(Default::default(), true)?;
-        let mut written = 0;
-        output
-            .Write(
-                bytes.as_ptr().cast(),
-                bytes.len() as u32,
-                Some(&mut written),
-            )
-            .ok()?;
-        assert_eq!(written as usize, bytes.len());
-        output.Seek(0, STREAM_SEEK_SET, None)?;
-        let stream = runtime.byte_stream(&output)?;
-        let reader = runtime.reader(&stream)?;
+        let output = MovieFile::create()?;
+        fs::write(&output.0, bytes)?;
+        let reader = runtime
+            .reader(&output.0)
+            .map_err(|e| format!("reopen movie: {e}"))?;
         let track = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
         let native = reader.GetNativeMediaType(track, 0)?;
         assert_eq!(native.GetUINT64(&MF_MT_FRAME_SIZE)?, pair(width, height));
         let decoded = runtime.media_type()?;
         decoded.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
         decoded.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)?;
-        reader.SetCurrentMediaType(track, None, &decoded)?;
+        reader
+            .SetCurrentMediaType(track, None, &decoded)
+            .map_err(|e| format!("request decoded NV12: {e}"))?;
 
         let mut frames = 0;
         for _ in 0..64 {

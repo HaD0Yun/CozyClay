@@ -1,18 +1,41 @@
-//! Windows H.264 export into an in-memory, seekable MP4. The system chooses
+//! Windows H.264 export into a temporary MP4. The system chooses
 //! an available hardware or software encoder. The page never supplies a path.
 mod api;
 
 use super::video_format::{movie_info, nv12};
 use api::{Result as MediaResult, Runtime};
+use std::fs;
+use std::path::PathBuf;
 use windows::core::GUID;
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{
-    IStream, StructuredStorage::CreateStreamOnHGlobal, STREAM_SEEK_END, STREAM_SEEK_SET,
-};
+
+// Give the MP4 sink a real, seekable file. Own the directory exclusively,
+// and remove only our own file on success, cancellation or an encoder error.
+struct MovieFile(PathBuf);
+
+impl MovieFile {
+    fn create() -> MediaResult<Self> {
+        let mut bytes = [0; 16];
+        getrandom::fill(&mut bytes).map_err(|e| format!("temporary movie name: {e}"))?;
+        let id = u128::from_le_bytes(bytes);
+        let dir = std::env::temp_dir().join(format!("cozyclay-{id:032x}"));
+        fs::create_dir(&dir)?;
+        Ok(Self(dir.join("video.mp4")))
+    }
+}
+
+impl Drop for MovieFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+        if let Some(parent) = self.0.parent() {
+            let _ = fs::remove_dir(parent);
+        }
+    }
+}
 
 pub struct Encoder {
     writer: IMFSinkWriter,
-    output: IStream,
+    output: MovieFile,
     track: u32,
     width: u32,
     height: u32,
@@ -90,22 +113,26 @@ impl Encoder {
     }
 
     fn open(width: u32, height: u32, fps: f64) -> MediaResult<Self> {
-        let runtime = Runtime::start()?;
-        let output = unsafe { CreateStreamOnHGlobal(Default::default(), true)? };
-        let stream = runtime.byte_stream(&output)?;
+        let runtime = Runtime::start().map_err(|e| format!("initialize runtime: {e}"))?;
+        let output = MovieFile::create()?;
         let attrs = runtime.attributes()?;
         unsafe {
-            attrs.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)?;
             attrs.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)?;
-            let writer = runtime.writer(&stream, &attrs)?;
+            let writer = runtime
+                .writer(&output.0, &attrs)
+                .map_err(|e| format!("open MP4 writer: {e}"))?;
             let h264 = format(&runtime, &MFVideoFormat_H264, width, height, fps)?;
             h264.SetUINT32(&MF_MT_AVG_BITRATE, super::bit_rate(width, height, fps))?;
-            h264.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High.0 as u32)?;
-            let track = writer.AddStream(&h264)?;
+            let track = writer
+                .AddStream(&h264)
+                .map_err(|e| format!("add H.264 stream: {e}"))?;
             let input = format(&runtime, &MFVideoFormat_NV12, width, height, fps)?;
-            input.SetUINT32(&MF_MT_DEFAULT_STRIDE, width)?;
-            writer.SetInputMediaType(track, &input, None)?;
-            writer.BeginWriting()?;
+            writer
+                .SetInputMediaType(track, &input, None)
+                .map_err(|e| format!("connect NV12 input: {e}"))?;
+            writer
+                .BeginWriting()
+                .map_err(|e| format!("begin encoding: {e}"))?;
             Ok(Self {
                 writer,
                 output,
@@ -159,24 +186,7 @@ impl Encoder {
     fn finalize(self) -> MediaResult<Encoded> {
         unsafe { self.writer.Finalize()? };
         drop(self.writer);
-        let mut size = 0;
-        unsafe {
-            self.output.Seek(0, STREAM_SEEK_END, Some(&mut size))?;
-            self.output.Seek(0, STREAM_SEEK_SET, None)?;
-        }
-        let length = u32::try_from(size)?;
-        let mut bytes = Vec::<u8>::new();
-        bytes.try_reserve_exact(length as usize)?;
-        bytes.resize(length as usize, 0);
-        let mut read = 0;
-        unsafe {
-            self.output
-                .Read(bytes.as_mut_ptr().cast(), length, Some(&mut read))
-                .ok()?
-        };
-        if read != length {
-            return Err("incomplete MP4 stream".into());
-        }
+        let bytes = fs::read(&self.output.0)?;
         let (codec, count) = movie_info(&bytes).ok_or("no H.264 video track in the MP4")?;
         Ok(Encoded {
             bytes,
