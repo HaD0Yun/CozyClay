@@ -46,7 +46,7 @@ if (missing.length) {
 	const obs = (await kernel.call("measure", "s", {}));
 	const text = textOf(first);
 	assert.match(text, /^ok: \+table \+bench \+ana \+s1 \| 2 things \(2 boxes\), 1 person, 1 shot/);
-	assert.ok(imageOf(first)?.data.length > 1000, "look=sheet adds a picture");
+	assert.ok(imageOf(first)?.data.length > 1000, `look=sheet adds a picture: ${text}`);
 	assert.match(text, /contact sheet frames 0, 19, 38, 57, 76, 95$/m, "six frames spread over the shot");
 	// every fact line the model read is a fact the kernel measures on the document now
 	const lines = text.split("\n").slice(1).filter(l => !/^contact sheet/.test(l));

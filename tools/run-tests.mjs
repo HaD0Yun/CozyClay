@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { kernelBinary } from "../bin/agent/kernel-process.mjs";
-import { execFileSync, spawn } from "node:child_process";
+import { prepareKernel } from "./test-kernel.mjs";
+import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -398,12 +398,7 @@ for (const file of scoped) {
 }
 
 if (!listOnly) {
-	// Motion compilation writes files through the native kernel. Build it once before
-	// starting workers, and keep --list and the CI shard assignment independent of it.
-	if (selected.some(file => file.startsWith("test/lowvis/") || file === "test/kernel/verify-kernel-follower.mjs") && !kernelBinary()) {
-		if (process.env.COZYCLAY_KERNEL_BIN) throw new Error("COZYCLAY_KERNEL_BIN does not point to a file");
-		execFileSync("cargo", ["build", "--release", "--locked", "--manifest-path", "native/kernel/Cargo.toml", "-p", "cc-cli"], { stdio: "inherit" });
-	}
+	prepareKernel(selected);
 	process.on("exit", () => reportDurations(timings, { out: durationsOut, selected: selected.length, predicted }));
 	if (jobs === 1) {
 		for (const file of selected) {

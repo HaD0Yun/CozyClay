@@ -13,6 +13,10 @@ path = "src/lib.rs"
 name = "cozykernel"
 path = "src/main.rs"
 
+[features]
+# Opt in only for headless integration tests on runners without a GPU.
+test-software-adapter = []
+
 [dependencies]
 cc-doc = { workspace = true }
 cc-kernel = { workspace = true }

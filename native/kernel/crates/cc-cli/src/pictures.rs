@@ -1,7 +1,8 @@
 //! The Studio's pictures for the kernel (PORT-BIND.md, lane bind-video): a document at a frame through cc-view's draw
 //! list (cc-viewport picture.rs) drawn by cc-gpu's pass graph on a headless device (Metal on macOS, Vulkan on Linux),
 //! read back as RGBA rows top first. The device opens at the first picture asked, once per process. A machine with no
-//! GPU adapter, or only a software one, is refused with the cause: nothing falls back to drawing on the CPU.
+//! GPU adapter, or only a software one, is refused with the cause. A test-only build can opt into a software
+//! Vulkan adapter to exercise the same renderer on headless CI runners.
 //!
 //! The plan is not drawn on the GPU: it is the Studio's plan diagram (cc-viewport tool_picture/plan_diagram.rs), drawn
 //! on the CPU from the document's records.
@@ -33,13 +34,14 @@ thread_local! {
 }
 
 /// Runs `f` on the thread's renderer, opening it on first use. Refused: no adapter, no device, or an adapter that
-/// is the CPU.
+/// is the CPU (except in the test build).
 pub fn with_renderer<T>(f: impl FnOnce(&mut GpuRenderer) -> KernelResult<T>) -> KernelResult<T> {
 	DEVICE.with(|d| {
 		let mut d = d.borrow_mut();
 		if d.is_none() {
 			cc_viewport::list::bind();
 			*d = Some(match cc_gpu::Gpu::headless() {
+				#[cfg(not(feature = "test-software-adapter"))]
 				Ok(gpu) if gpu.adapter.get_info().device_type == wgpu::DeviceType::Cpu => Err(format!("the only GPU adapter is a software one ({}): the pictures are drawn on a GPU, not on the CPU", gpu.adapter.get_info().name)),
 				Ok(gpu) => Ok(Box::leak(Box::new(GpuRenderer::new(gpu)))),
 				Err(e) => Err(e),
