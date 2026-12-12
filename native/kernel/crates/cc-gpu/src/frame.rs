@@ -616,6 +616,12 @@ pub trait FrameSource {
 pub trait VideoSink {
 	fn begin(&mut self, width: u32, height: u32, fps: f32, frames: u32) -> Result<(), GpuError>;
 	fn frame(&mut self, index: u32, pixels: &Pixels) -> Result<(), GpuError>;
+	/// Accept the completed image and return storage for the next readback.
+	/// Synchronous sinks reuse it immediately. A pipeline can return a spare.
+	fn submit(&mut self, index: u32, pixels: Pixels) -> Result<Pixels, GpuError> {
+		self.frame(index, &pixels)?;
+		Ok(pixels)
+	}
 	fn end(&mut self) -> Result<(), GpuError>;
 }
 

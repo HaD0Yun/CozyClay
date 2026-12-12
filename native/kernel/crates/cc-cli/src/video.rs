@@ -20,11 +20,8 @@ use std::process::{Command, Stdio};
 
 use cc_doc::{ErrorCode, KernelError, Value};
 use cc_gpu::capture::RawSink;
-use cc_gpu::frame::{DrawList, FrameSource, GpuError, Renderer, Target};
 use cc_kernel::Kernel;
-// the exported frame's list: the picture chain's with the lettering of its text cards (export.rs)
-use cc_viewport::picture::PictureSource;
-use cc_viewport::picture::{Picture, Refused, View};
+use cc_viewport::picture::{Picture, View};
 
 use super::{open_file, toon_value, usage, Flags};
 
@@ -49,31 +46,6 @@ fn encoder() -> Option<(&'static str, Vec<&'static str>)> {
 		Some(("libx264", vec!["-c:v", "libx264", "-crf", "20", "-preset", "veryfast"]))
 	} else {
 		Some(("mpeg4", vec!["-c:v", "mpeg4", "-q:v", "3"]))
-	}
-}
-
-/// Each frame's draw list from the document; the first refusal kept with its kind for the answer.
-struct Lists<'a> {
-	source: PictureSource<'a>,
-	view: View,
-	width: u32,
-	height: u32,
-	toon: bool,
-	refusal: Option<KernelError>,
-}
-
-impl FrameSource for Lists<'_> {
-	fn frame(&mut self, frame: u32) -> Result<DrawList, GpuError> {
-		let view = self.view.clone();
-		self.source.export(&Picture { frame, view, width: self.width, height: self.height, toon: self.toon }).map(|(list, _, _)| list).map_err(|e| {
-			let error = match e {
-				Refused::NotFound(m) => KernelError::new(ErrorCode::NotFound, m),
-				Refused::Invalid(m) => KernelError::new(ErrorCode::InvalidArgument, m),
-			};
-			let said = GpuError(error.message.clone());
-			self.refusal.get_or_insert(error);
-			said
-		})
 	}
 }
 
@@ -167,17 +139,11 @@ pub fn video_file(flags: &Flags) -> i32 {
 			cc_cli::pictures::log(&cc_kernel::Pictures::info(&pictures), &ask, &drawn.as_ref().map(|_| ()).map_err(Clone::clone));
 			drawn
 		} else {
-			let mut lists = Lists { source: PictureSource::new(&doc.root), view: view.clone(), width, height, toon, refusal: None };
-			let mut sink = RawSink::new(&mut pipe);
-			let range = cc_cli::pictures::with_renderer(|r| r.render_range(&mut lists, from, to, fps as f32, Target { width, height }, &mut sink).map_err(|e| KernelError::new(ErrorCode::Io, e.0)));
-			let drawn = match (range, lists.refusal) {
-				(Ok(report), _) => {
-					timing = (report.frames, report.draw_ms);
-					Ok(report.frames)
-				}
-				(Err(_), Some(first)) => Err(first),
-				(Err(e), None) => Err(e),
-			};
+			let first = Picture { frame: from, view: view.clone(), width, height, toon };
+			let drawn = cc_cli::pictures::render_video(&doc.root, first, to, fps as f32, || Ok(RawSink::new(&mut pipe)), |_| Ok(())).map(|(report, ())| {
+				timing = (report.frames, report.draw_ms);
+				report.frames
+			});
 			let ask = cc_kernel::PictureAsk { view: match &view { View::Timeline => cc_kernel::PictureView::Timeline, View::Shot(Some(id)) => cc_kernel::PictureView::Shot(id.clone()), _ => cc_kernel::PictureView::ShotAtFrame }, from, to, width, height, toon };
 			cc_cli::pictures::log(&cc_kernel::Pictures::info(&pictures), &ask, &drawn.as_ref().map(|_| ()).map_err(Clone::clone));
 			drawn

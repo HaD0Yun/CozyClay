@@ -72,7 +72,9 @@ app to use this path from launch. The canvas path needs WebGPU in the system web
 
 The File menu uses `src/kernel/app-pictures.js` for captures and export. The kernel draws stills and video frames
 on both platforms. During a native video export it submits the next frame while the previous one is still in
-flight. It reuses up to two GPU readback buffers and hands frames to the encoder in timeline order.
+flight. It prepares the project once and reuses two GPU readback buffers. A dedicated thread hashes and
+encodes the images in timeline order, passing each pixel buffer back for reuse. The two stages overlap,
+so the reported draw and encode times can add up to more than the elapsed time.
 The app encodes H.264 with VideoToolbox on macOS and Media Foundation on Windows. Windows
 loads the media libraries at export time, so an edition without the Media Feature Pack can still open the Studio.
 Decorated video and a refused native export use the page path, which needs WebGPU and a WebCodecs H.264 encoder.

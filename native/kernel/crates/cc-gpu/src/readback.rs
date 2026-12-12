@@ -130,7 +130,7 @@ pub(crate) fn render_range(
 			let read = t.elapsed().as_secs_f64() * 1000.0;
 			report.read_ms += read;
 			report.draw_ms += read;
-			sink.frame(report.frames, &pixels)?;
+			pixels = sink.submit(report.frames, pixels)?;
 			report.frames += 1;
 		}
 		// A later source error must not discard an earlier valid frame.

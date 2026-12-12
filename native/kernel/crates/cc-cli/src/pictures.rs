@@ -13,9 +13,12 @@ use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Value};
 use cc_gpu::device::GpuRenderer;
 use cc_gpu::frame::{Output, Renderer, Target};
 use cc_kernel::{PictureAsk, PictureView, Pictures};
-// the exported frame's list: the picture chain's with the lettering of its text cards (export.rs)
-use cc_viewport::export::export_list;
-use cc_viewport::picture::{Picture, Refused, View};
+use cc_viewport::picture::{Picture, PictureSource, View};
+
+mod pipe;
+mod sequence;
+pub use sequence::render_video;
+use sequence::refused;
 
 /// The word a frames answer's `renderer` carries when these pictures drew the frames: only this file writes it.
 pub const SIGN: &str = "kernel-picture-cc-gpu";
@@ -73,10 +76,11 @@ impl GpuPictures {
 
 	/// One frame of `doc` (the project document's JSON) for `picture`: RGBA rows top first.
 	pub fn draw_one(&mut self, doc: &Value, picture: &Picture) -> KernelResult<Vec<u8>> {
-		let (list, _report, _lettered) = export_list(doc, picture).map_err(|e| match e {
-			Refused::NotFound(m) => KernelError::new(ErrorCode::NotFound, m),
-			Refused::Invalid(m) => KernelError::new(ErrorCode::InvalidArgument, m),
-		})?;
+		self.draw_prepared(&PictureSource::new(doc), picture)
+	}
+
+	fn draw_prepared(&mut self, source: &PictureSource<'_>, picture: &Picture) -> KernelResult<Vec<u8>> {
+		let (list, _, _) = source.export(picture).map_err(refused)?;
 		let target = Target { width: picture.width, height: picture.height };
 		let t = std::time::Instant::now();
 		let (pixels, skipped) = with_renderer(|r| {
@@ -99,10 +103,7 @@ impl GpuPictures {
 	/// bytes on any number of cores).
 	pub fn draw_plans(&mut self, doc: &Value, from: u32, to: u32, width: u32, height: u32, take: &mut dyn FnMut(u32, &[u8]) -> KernelResult<()>) -> KernelResult<()> {
 		let one = |frame: u32| -> KernelResult<Vec<u8>> {
-			let (canvas, _) = cc_viewport::tool_picture::plan_diagram::document_plan(doc, frame, width, height, false).map_err(|e| match e {
-				Refused::NotFound(m) => KernelError::new(ErrorCode::NotFound, m),
-				Refused::Invalid(m) => KernelError::new(ErrorCode::InvalidArgument, m),
-			})?;
+			let (canvas, _) = cc_viewport::tool_picture::plan_diagram::document_plan(doc, frame, width, height, false).map_err(refused)?;
 			Ok(canvas.rgba)
 		};
 		let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as u32;
@@ -150,9 +151,11 @@ impl Pictures for GpuPictures {
 			if ask.view == PictureView::Plan {
 				return self.draw_plans(&doc.root, ask.from, ask.to, ask.width, ask.height, take);
 			}
+			let source = PictureSource::new(&doc.root);
+			let mut picture = Picture { frame: ask.from, view: view_of(&ask.view)?, width: ask.width, height: ask.height, toon: ask.toon };
 			for frame in ask.from..=ask.to {
-				let view = view_of(&ask.view)?;
-				let rgba = self.draw_one(&doc.root, &Picture { frame, view, width: ask.width, height: ask.height, toon: ask.toon })?;
+				picture.frame = frame;
+				let rgba = self.draw_prepared(&source, &picture)?;
 				take(frame, &rgba)?;
 			}
 			Ok(())

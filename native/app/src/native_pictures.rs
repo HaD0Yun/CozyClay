@@ -9,16 +9,16 @@
 //! `{ "ok": true, "value": ... }` or `{ "ok": false, "value": "<why>" }`: the two last arguments of
 //! `window.__cozyclayAppAnswer`. A refusal is never the end of an export: the page then draws it the page's way.
 //!
-//! Every request is drawn on one thread of this part, which owns the GPU device for the app's life (cc-gpu keeps its
-//! pipelines per thread, and the page's overlay settings are the thread's).
+//! The device thread owns the GPU pipelines and overlay settings for the app's life. During a video export,
+//! a second thread owns the encoder and hashes completed frames while the device thread draws the next one.
 
 mod encoder;
 
 use cc_doc::json::{self, Value};
-use cc_gpu::frame::{DrawList, FrameSource, GpuError, Output, Pixels, Renderer, Target, VideoSink};
+use cc_gpu::frame::{GpuError, Output, Pixels, Renderer, Target, VideoSink};
 use cc_view::scene::sh_assets::{missing_asset, Snapshot};
 use cc_viewport::capture::{still_list, still_of, Pass};
-use cc_viewport::picture::{Picture, Refused, View};
+use cc_viewport::picture::{Picture, Refused};
 use std::sync::mpsc;
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
@@ -202,30 +202,9 @@ fn still(params: &Value, files: bool) -> Result<Value, String> {
     Ok(Value::obj(out))
 }
 
-/// Each frame's draw list, as the page's export draws it (export.rs `export_list`); the first refusal kept.
-struct Lists<'a> {
-    doc: &'a Value,
-    view: View,
-    width: u32,
-    height: u32,
-    toon: bool,
-    refusal: Option<String>,
-}
-
-impl FrameSource for Lists<'_> {
-    fn frame(&mut self, frame: u32) -> Result<DrawList, GpuError> {
-        let picture = Picture { frame, view: self.view.clone(), width: self.width, height: self.height, toon: self.toon };
-        cc_viewport::export::export_list(self.doc, &picture).map(|(list, _, _)| list).map_err(|e| {
-            let why = refused(e);
-            self.refusal.get_or_insert(why.clone());
-            GpuError(why)
-        })
-    }
-}
-
 /// The frames into the encoder, each one's SHA-256 kept (the page's export answers them as `hashes`).
 struct Sink {
-    encoder: Option<encoder::Encoder>,
+    encoder: encoder::Encoder,
     hashes: Vec<Value>,
     encode_ms: f64,
 }
@@ -237,8 +216,7 @@ impl VideoSink for Sink {
     fn frame(&mut self, index: u32, pixels: &Pixels) -> Result<(), GpuError> {
         let t = Instant::now();
         self.hashes.push(Value::str(sha256_hex(&pixels.rgba)));
-        let encoder = self.encoder.as_mut().ok_or_else(|| GpuError("the encoder is closed".into()))?;
-        encoder.frame(index, &pixels.rgba).map_err(GpuError)?;
+        self.encoder.frame(index, &pixels.rgba).map_err(GpuError)?;
         self.encode_ms += t.elapsed().as_secs_f64() * 1000.0;
         Ok(())
     }
@@ -263,22 +241,23 @@ fn video(params: &Value, files: bool) -> Result<Value, String> {
     let doc = document_of(params, files)?;
     // the device before the encoder: a machine without a GPU is refused before anything is encoded
     let device = info()?;
-    let mut sink = Sink { encoder: Some(encoder::Encoder::new(width, height, fps)?), hashes: Vec::with_capacity(count as usize), encode_ms: 0.0 };
-    let mut lists = Lists { doc: &doc, view, width, height, toon, refusal: None };
-    let drawn = cc_cli::pictures::with_renderer(|r| r.render_range(&mut lists, start, end, fps as f32, Target { width, height }, &mut sink).map_err(|e| cc_doc::KernelError::new(cc_doc::ErrorCode::Io, e.0)));
-    let report = match (drawn, lists.refusal) {
-        (Ok(report), _) => report,
-        (Err(_), Some(first)) => return Err(first),
-        (Err(e), None) => return Err(e.message),
-    };
-    let t_finish = Instant::now();
-    let encoded = sink.encoder.take().ok_or("the encoder is closed")?.finish()?;
-    let encoded_count = encoded.frame_count();
-    if encoded_count != count as usize {
-        return Err(format!("the encoder wrote {encoded_count} frames, expected {count}"));
-    }
-    let (mp4, codec) = encoded.mp4(width, height)?;
-    let finish_ms = t_finish.elapsed().as_secs_f64() * 1000.0;
+    let first = Picture { frame: start, view, width, height, toon };
+    // Open, feed and finalize the system encoder on the same thread.
+    // In particular, Media Foundation's runtime and writer stay together.
+    let (report, (mp4, codec, hashes, encode_ms)) = cc_cli::pictures::render_video(
+        &doc, first, end, fps as f32,
+        || Ok(Sink { encoder: encoder::Encoder::new(width, height, fps)?, hashes: Vec::with_capacity(count as usize), encode_ms: 0.0 }),
+        |sink| {
+            let t_finish = Instant::now();
+            let encoded = sink.encoder.finish()?;
+            let written = encoded.frame_count();
+            if written != count as usize {
+                return Err(format!("the encoder wrote {written} frames, expected {count}"));
+            }
+            let (mp4, codec) = encoded.mp4(width, height)?;
+            Ok((mp4, codec, sink.hashes, sink.encode_ms + t_finish.elapsed().as_secs_f64() * 1000.0))
+        },
+    ).map_err(|e| e.message)?;
     let mut out = vec![
         ("sign", Value::str(SIGN)),
         ("startFrame", Value::num(start as f64)),
@@ -289,8 +268,8 @@ fn video(params: &Value, files: bool) -> Result<Value, String> {
         ("height", Value::num(height as f64)),
         ("codec", Value::str(codec)),
         ("mimeType", Value::str("video/mp4")),
-        ("encodedFrameCount", Value::num(encoded_count as f64)),
-        ("hashes", Value::Arr(sink.hashes)),
+        ("encodedFrameCount", Value::num(count as f64)),
+        ("hashes", Value::Arr(hashes)),
         ("bytes", Value::num(mp4.len() as f64)),
         ("renderer", device),
         ("encoder", Value::str(VIDEO_ENCODER)),
@@ -298,7 +277,7 @@ fn video(params: &Value, files: bool) -> Result<Value, String> {
             "ms",
             Value::obj(vec![
                 ("draw", Value::num((report.draw_ms * 10.0).round() / 10.0)),
-                ("encode", Value::num(((sink.encode_ms + finish_ms) * 10.0).round() / 10.0)),
+                ("encode", Value::num((encode_ms * 10.0).round() / 10.0)),
                 ("total", ms(t)),
             ]),
         ),

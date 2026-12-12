@@ -262,9 +262,6 @@ mod mac {
         sent: u32,
     }
 
-    // the session is used from the one thread that owns the Encoder; the callback's state is behind a Mutex
-    unsafe impl Send for Encoder {}
-
     impl Encoder {
         pub fn new(width: u32, height: u32, fps: f64) -> Result<Encoder, String> {
             if width == 0 || height == 0 || !(fps > 0.0) {
