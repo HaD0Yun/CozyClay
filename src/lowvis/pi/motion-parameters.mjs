@@ -6,7 +6,7 @@ const MOTION_PARAMETERS = Type.Object({
 		characters: Type.Array(Type.Object({ id: Type.String(), at: Type.Array(Type.Number()), heading: Type.Number() })),
 		props: Type.Optional(Type.Array(Type.Object({ id: Type.String(), size: Type.Optional(Type.Array(Type.Number())), line: Type.Optional(Type.Object({ length: Type.Number(), thick: Type.Number() })), at: Type.Array(Type.Number()), turn: Type.Optional(Type.Number()), moves: Type.Optional(Type.Boolean()), shape: Type.Optional(Type.String()) }))),
 	}, { description: "The scene: in the first call, then only when it changes." })),
-	spec: Type.Optional(Type.Record(Type.String(), Type.Array(Type.Any()), { description: "The motion spec: { <characterId or propId>: [[frame, verb, options], ...] }. It replaces the kept spec whole." })),
+	spec: Type.Optional(Type.Record(Type.String(), Type.Array(Type.Any()), { description: "The motion spec: { <characterId or propId>: [[frame, verb, options], ...] }. It replaces the kept spec whole. In pose, nod counts full cycles within over frames. For conversational nods allow about 12 frames per cycle unless the user asks for another pace." })),
 	look: Type.Optional(Type.Object({
 		frames: Type.Optional(Type.Array(Type.Number())), view: Type.Optional(Type.String()), focus: Type.Optional(Type.Union([Type.String(), Type.Object({ joint: Type.String(), of: Type.String() })])), props: Type.Optional(Type.String()),
 	}, { description: "Other frames (at most 12), another view (three, side, front, top), a close framing on one id or joint ({ joint, of }), props \"outline\" for props as edges, in place of the default sheet." })),

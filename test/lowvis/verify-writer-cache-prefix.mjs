@@ -50,6 +50,8 @@ for (const [label, calls] of Object.entries(SCRIPTS)) for (const keepImages of [
 	assert.equal(record.infraError, null, JSON.stringify(record.infraError));
 	assert.equal(record.modelCalls, calls.length + 1);
 	const wires = provider.requests.map(wireBlocks), parsed = provider.requests.map(body => JSON.parse(body));
+	const spec = parsed[0].tools.find(t => t.name === "motion").input_schema.properties.spec;
+	assert.match(spec.description, /nod counts full cycles within over frames/, "the writer sees how to time repeated nods before its first compile");
 	wires.forEach((wire, n) => {
 		assert.ok(wire.marks.length <= 4, `request ${n + 1}: at most four marks`);
 		assert.ok(wire.marks.some(m => wire.blocks[m].includes(n ? ".user:" : "0.user:")), `request ${n + 1}: a mark in the conversation`);
