@@ -15,9 +15,9 @@ const PLAIN = "A new prop is only ever a plain box, ball or line, never an objec
 // said while the body step is on (motion-engine.mjs motionOff): what a character's scale and tint are in the Studio
 const BODIES = "A character's scale and tint are the Studio character's own scale and tint: the ones your scene gives are set on it, one it leaves out stays as the Studio has it.";
 const DRESSED = "After you, the Studio agent gives your props a look over the same box and adds what the body does not touch (background, light, camera); it keeps their place, size and turn.";
-// The Studio agent still has to set the camera. Give it the timing and every
-// limitation of the motion without asking it to relay two copies of the brief.
-const HANDOFF = "Give the Studio agent two short sentences with the actions and their frame ranges so it can place the shots. In missing, list every unmet motion, contact or prop requirement. Camera and lighting are the Studio agent's next steps.";
+// The compile can return a requested view with its own checks. Studio gets
+// the action timeline from motion-facts.mjs and the limitations from the writer.
+const HANDOFF = "If a special view or key frames will help you check the action, send look with scene and spec on the first call. Inspect the pictures and numbers and fix defects. When the action reads, send the report. The Studio agent receives the action timeline separately. Give it two short sentences with the result and any timing it needs for cuts. In missing, list every unmet motion, contact or prop requirement. Camera and lighting are the Studio agent's next steps.";
 
 /** The request the motion writer reads: the user's words, the agent's note, the pictures' count, the Studio's scene and the last motion. */
 export function requestOf({ words, wordsOf, note }, pictures, studio, before, body = false, kinds = false) {

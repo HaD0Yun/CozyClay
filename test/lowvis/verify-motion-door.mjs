@@ -97,7 +97,7 @@ const ADDED_BEFORE = "What your scene adds becomes Studio content: a new charact
 // PLAIN: said while the kinds step is on (a new prop is never an object of another kind); with it off the line is as before
 const PLAIN = " A new prop is only ever a plain box, ball or line, never an object of another kind: when the request needs one the scene does not list with its kind, say so in missing.";
 const ADDED = ADDED_BEFORE.replace(" After you,", `${PLAIN} A character's scale and tint are the Studio character's own scale and tint: the ones your scene gives are set on it, one it leaves out stays as the Studio has it. After you,`)
-	+ " Give the Studio agent two short sentences with the actions and their frame ranges so it can place the shots. In missing, list every unmet motion, contact or prop requirement. Camera and lighting are the Studio agent's next steps.";
+	+ " If a special view or key frames will help you check the action, send look with scene and spec on the first call. Inspect the pictures and numbers and fix defects. When the action reads, send the report. The Studio agent receives the action timeline separately. Give it two short sentences with the result and any timing it needs for cuts. In missing, list every unmet motion, contact or prop requirement. Camera and lighting are the Studio agent's next steps.";
 const recordingDeps = requests => ({
 	studioScene: () => ({ scene: { characters: [], props: [], others: [] }, ids: { characters: {}, props: {}, switch: [] } }),
 	runScene: async options => { requests.push(options.request); return { wallMs: 0, compiles: 0, report: "Done.\nMissing: none", missing: "none", final: null }; },
