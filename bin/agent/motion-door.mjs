@@ -23,11 +23,12 @@ const RESULT_DESCRIPTION = "Answers the result of the motion that motion started
 // labelled as the editor's own message (session-store.mjs OBSERVATION_LABEL): a restored transcript does not show it as the user's words
 const ENDED = "Studio motion observation: the motion started in this turn has ended. Its result, as motion_result answers it:";
 const ENDED_LATER = ENDED.replace("the motion started in this turn", "the motion an earlier turn started"); // one this turn took over
-const PARAMETERS = {
-	type: "object",
-	properties: { request: { type: "string", minLength: 1, maxLength: 4000 }, images: { type: "boolean" } },
-	required: [], additionalProperties: false,
-};
+// The writer gets the user's words separately. A task may also need to pass on its coordinator's brief.
+function parameters(background) {
+	const request = { type: "string", minLength: 1, maxLength: 4000 };
+	if (background) request.description = "One line of scene ids and extra constraints. The writer reads the original user message, so do not repeat it. Omit only for a refit.";
+	return { type: "object", properties: { request, images: { type: "boolean" } }, required: [], additionalProperties: false };
+}
 const RESULT_PARAMETERS = { type: "object", properties: { install: { type: "boolean" }, stop: { type: "boolean" } }, required: [], additionalProperties: false };
 
 /** The pictures of a turn's attachments ([{ dataUrl }]) as the motion writer takes them: [{ data, mimeType }], at most 4. */
@@ -230,7 +231,7 @@ export function createMotionDoor({ run, mark, rollback, images = () => [], backg
 		name: "motion",
 		label: "Make the motion",
 		description: background ? `${DESCRIPTION}${STARTED}${REFIT}` : `${DESCRIPTION}${REFIT}`,
-		parameters: PARAMETERS,
+		parameters: parameters(background),
 		handler: (args, call) => (typeof args?.request === "string" && args.request ? (background ? starting : waiting)(args, call) : refitting()),
 		with: list => (background ? linkMotionFraming([...list.map(guard), door, resultTool], sceneOf) : [...list, door]),
 		nested,

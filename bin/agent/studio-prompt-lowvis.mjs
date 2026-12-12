@@ -14,7 +14,7 @@ function motionInstructions(background) {
 			: "The motion's result names in gaps each contact the drawn look misses.",
 		"Place what stands at the objects the motion uses, and the camera, from where the result puts the bodies and those objects. Do not move, resize, turn or remove an object the motion uses. An edit of such an object answers motionFit: the differences between the object and the box the motion used where the body meets it, and its gaps; fit the look there. The report and its Missing line are the check of the motion:",
 		background
-			? "tell the user what was made and repeat what is Missing without softening it. Unless asked for detail, summarize the result and what you checked in two short sentences. Always include warnings, assumptions, partial results and unresolved issues even if they take more space;"
+			? "tell the user what was made and repeat what is Missing without softening it. Unless asked for detail, use two short sentences total for the result and the measured check. Skip the beat-by-beat recap, frame lists and tool log. Always include warnings, assumptions, partial results and unresolved issues even if they take more space;"
 			: "the task's summary carries its Missing line to the coordinator;",
 		"do not check the body motion again with verify_result. A change to a motion is another call whose note says what to change and keep; it starts from the dressed scene. Do not pose, key or path a rig character's body yourself.",
 	].filter(Boolean).join(" ");

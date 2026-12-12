@@ -26,6 +26,7 @@ const call = async (tool, args) => {
 	const { tool, calls } = door({ run: async ({ onCompile }) => { onCompile({ n: 1, ok: false, line: "motion 1: problems" }); onCompile({ n: 2, ok: true, line: "motion 2: ok" }); return DONE; } });
 	assert.equal(tool.name, "motion");
 	assert.deepEqual(tool.parameters.required, [], "a call without request refits (motion-refit.mjs)");
+	assert.equal(tool.parameters.properties.request.description, undefined, "a task still supplies its own brief");
 	assert.match(tool.description, /The user's message of this turn reaches it by itself, as typed; request is your note:/, "request is the agent's note");
 	const frames = [];
 	const answer = await tool.handler({ request: "she waves" }, { toolCallId: "call-1", emit: frame => frames.push(frame) });
@@ -248,5 +249,6 @@ const turnOf = (value, env, deps) => turnMotionDoor({ value: { context: { host: 
 	assert.deepEqual(await tool.handler({}), { ok: true, refit: [], kept: [], skipped: [] });
 	assert.equal(refits, 1);
 	assert.match(tool.description, /In this turn a call with a request answers started .* Called without request, it writes nothing/s, "the refit is said after what a call with a request answers");
+	assert.match(tool.parameters.properties.request.description, /original user message.*Omit only for a refit/);
 	console.log("PASS a refit waits for this turn's motion: refused while it is written, run after its result");
 }
