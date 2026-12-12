@@ -13,12 +13,18 @@ fn err(e: impl Into<String>) -> JsValue {
 }
 
 pub(crate) async fn pixels(list: &DrawList, width: u32, height: u32) -> Result<Vec<u8>, JsValue> {
-	let draw = |renderer: &mut GpuRenderer| {
-		let texture = renderer.color_texture(list, Target { width, height }).map_err(|e| err(e.0))?;
+	render(|renderer| renderer.color_texture(list, Target { width, height }).map_err(|e| err(e.0))).await
+}
+
+/// A still or a whole sheet submits on one device. Release the renderer
+/// before waiting for the final texture so the stage can keep drawing.
+pub(crate) async fn render(mut picture: impl FnMut(&mut GpuRenderer) -> Result<wgpu::Texture, JsValue>) -> Result<Vec<u8>, JsValue> {
+	let mut draw = |renderer: &mut GpuRenderer| {
+		let texture = picture(renderer)?;
 		Ok::<_, JsValue>((texture, renderer.gpu.device.clone(), renderer.gpu.queue.clone()))
 	};
 	// Once export_start has opened a device (also the recovery path), use it.
-	let stage = if RENDERER.with(|r| r.borrow().is_none()) { crate::web::with_stage_renderer(draw) } else { None };
+	let stage = if RENDERER.with(|r| r.borrow().is_none()) { crate::web::with_stage_renderer(&mut draw) } else { None };
 	let (texture, device, queue) = match stage {
 		Some(answer) => answer?,
 		None => {
@@ -28,14 +34,15 @@ pub(crate) async fn pixels(list: &DrawList, width: u32, height: u32) -> Result<V
 			RENDERER.with(|slot| draw(slot.borrow_mut().as_mut().ok_or_else(|| err("the export renderer is not available"))?))?
 		}
 	};
-	let row = width * 4;
+	let row = texture.width() * 4;
+	let height = texture.height();
 	let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 	let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("preview read-back"), size: (padded * height) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
 	let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
 	enc.copy_texture_to_buffer(
 		texture.as_image_copy(),
 		wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(height) } },
-		wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+		texture.size(),
 	);
 	queue.submit([enc.finish()]);
 	let state: Rc<RefCell<(Option<Result<(), wgpu::BufferAsyncError>>, Option<std::task::Waker>)>> = Rc::new(RefCell::new((None, None)));

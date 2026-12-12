@@ -112,13 +112,17 @@ pub struct Shot<'a> {
 	pub data: &'a [u8],
 }
 
+/// Both render paths round the cell size down before computing the total sheet dimensions.
+pub(crate) fn tile_size(width: usize, height: usize, max_side: f64, columns: usize, rows: usize) -> (usize, usize) {
+	let scale = 1f64.min(max_side / ((width * columns) as f64).max((height * rows) as f64));
+	(1f64.max((width as f64 * scale).floor()) as usize, 1f64.max((height as f64 * scale).floor()) as usize)
+}
+
 /// buildContactSheet after the renders: the tile size from the first shot (the whole sheet's longest side at most
 /// `max_side`), every shot box-filtered to it, tiled row-major into one bottom-up buffer. No shot: an empty 0x0 sheet.
 pub fn build(shots: &[Shot], max_side: f64, columns: usize, rows: usize) -> (Vec<u8>, usize, usize) {
 	let Some(first) = shots.first() else { return (Vec::new(), 0, 0) };
-	let scale = 1f64.min(max_side / ((first.width * columns) as f64).max((first.height * rows) as f64));
-	let tw = 1f64.max((first.width as f64 * scale).floor()) as usize;
-	let th = 1f64.max((first.height as f64 * scale).floor()) as usize;
+	let (tw, th) = tile_size(first.width, first.height, max_side, columns, rows);
 	let tiles: Vec<Vec<u8>> = shots.iter().map(|s| box_downscale_rgba(s.data, s.width, s.height, tw, th)).collect();
 	tile_rgba(&tiles, tw, th, columns, rows, true)
 }

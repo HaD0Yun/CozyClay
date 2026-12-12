@@ -6,7 +6,7 @@
 // the size the take was made for (take.scale), made and read by the kernel (src/kernel/motion-take.js, crate cc-kernel
 // motion_take_handle.rs over cc-motion's ports of motion3/views.js, beats.js, sightline.js, refs.js and placedOut).
 import { StudioProtocolError } from "./studio-agent-protocol.js";
-import { buildContactSheet, drawSheetTiles, paintDots, sampleContactSheetFrames, sheetGrid, viewTileSide } from "./studio-contact-sheet.js";
+import { buildContactSheet, drawSheetTiles, paintDots, renderShotSheet, sampleContactSheetFrames, sheetGrid, viewTileSide } from "./studio-contact-sheet.js";
 import { blockersAt, beatFrames, cameraAt, checkRef, clampFrames, closeTake, depthViews, HIDDEN_SHARE, openTake, projectPoints, trailPoints, traceSeries, TRACE_COLORS, viewCameras } from "./kernel/motion-take.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
 import { GHOST_COLORS, sheetGhostSettings } from "./view-ghosts.js";
@@ -146,8 +146,7 @@ export function studioVisual(args, { s, receipt, result, images, ports, scene, c
 			// binding waits for, as for the motion checks
 			if (depth) return viewSheet({ ...args, views: depth.views }, r, { s, frames, span, grid, picks, ports, added: depth.added }).then(([image, ref]) => keep(image, said(ref)));
 			const shot = r ?? takeCompile(args, s, receipt), hidden = doneWith(shot === r ? null : shot, () => shotHidden(shot, frames, ports, scene));
-			return drawSheetTiles(ports, frames, (frame, render) => render(frame)).then(tiles => {
-				const sheet = buildContactSheet(tiles, null, grid);
+			return renderShotSheet(ports, frames, grid).then(sheet => {
 				return keep({ dataUrl: ports.encodePng(sheet.data, sheet), width: sheet.width, height: sheet.height, frames, layout: grid.layout }, said({ frames, layout: grid.layout, ...(picks ? { picks } : {}), ...hidden }));
 			});
 		});

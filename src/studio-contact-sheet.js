@@ -29,19 +29,35 @@ export function paintDots(data, width, height, dots) {
 	return data;
 }
 
-/** Resolve a sheet in order under one snapshot. A standalone renderer can
- * reuse a read-back buffer, so keep its bytes before requesting the next tile. */
+/** Every renderer here yields owned pixels. A standalone port is allowed
+ * to reuse its buffer, so copy it before the next tile can overwrite it. */
+function withRenderers(ports, work) {
+	if (ports.withFrameBuffers) return ports.withFrameBuffers(work);
+	return work(async (...args) => {
+		const tile = await ports.renderFrameBuffer(...args);
+		return { ...tile, data: Uint8Array.from(tile.data) };
+	});
+}
+
+async function orderedTiles(cells, paint, render) {
+	const tiles = [];
+	for (const cell of cells) tiles.push(await paint(cell, render));
+	return tiles;
+}
+
 export async function drawSheetTiles(ports, cells, paint) {
-	async function draw(render, copy) {
-		const tiles = [];
-		for (const cell of cells) {
-			const tile = await paint(cell, render);
-			tiles.push(copy ? { ...tile, data: Uint8Array.from(tile.data) } : tile);
-		}
-		return tiles;
-	}
-	if (ports.withFrameBuffers) return ports.withFrameBuffers(render => draw(render, false));
-	return draw((...args) => ports.renderFrameBuffer(...args), true);
+	return withRenderers(ports, render => orderedTiles(cells, paint, render));
+}
+
+/** One snapshot and one compact read-back for the shot camera. Ports without
+ * sheet support and devices that decline it use the same layout on the CPU. */
+export async function renderShotSheet(ports, frames, grid) {
+	return withRenderers(ports, async (render, renderSheet) => {
+		const bytes = grid.maxSide === undefined && await renderSheet?.(frames, grid);
+		if (bytes) return sized(bytes);
+		const tiles = await orderedTiles(frames, (frame, draw) => draw(frame), render);
+		return buildContactSheet(tiles, null, grid);
+	});
 }
 
 /** Concatenate the stable read-backs once for the kernel's binary interface. */

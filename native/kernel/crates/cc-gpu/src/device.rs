@@ -291,6 +291,8 @@ pub struct GpuRenderer {
 	env_cache: Option<(u64, wgpu::TextureView, wgpu::Sampler, u32)>,
 	/// the mip chain program of the transmission target
 	mip_blit: Option<(wgpu::RenderPipeline, wgpu::BindGroupLayout, wgpu::Sampler)>,
+	/// Shot sheets share a program across sizes, for the life of this device.
+	pub(crate) sheet_pipeline: Option<wgpu::RenderPipeline>,
 	/// the studio room's atlas (`room_environment`), made on first use
 	room_cache: Option<(wgpu::TextureView, wgpu::Sampler, u32)>,
 }
@@ -331,7 +333,7 @@ enum Mode {
 
 impl GpuRenderer {
 	pub fn new(gpu: Gpu) -> GpuRenderer {
-		GpuRenderer { gpu, uploads: Default::default(), layouts: None, modules: HashMap::new(), pipelines: HashMap::new(), skipped: vec![], lit_source: None, env_cache: None, mip_blit: None, room_cache: None }
+		GpuRenderer { gpu, uploads: Default::default(), layouts: None, modules: HashMap::new(), pipelines: HashMap::new(), skipped: vec![], lit_source: None, env_cache: None, mip_blit: None, sheet_pipeline: None, room_cache: None }
 	}
 
 	fn layouts(&mut self) -> &Layouts {

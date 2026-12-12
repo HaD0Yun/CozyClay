@@ -129,8 +129,11 @@ pub fn visual_record(still: &Still, report: &Report, lettered: usize, faded: usi
 #[cfg(target_arch = "wasm32")]
 pub mod page {
 	use super::*;
+	use crate::contact_sheet::{tile_size, MAX_SIDE};
 	use crate::export::page::DOCS;
 	use cc_doc::json;
+	use cc_gpu::frame::Target;
+	use cc_gpu::sheet::Sheet;
 	use std::cell::RefCell;
 	use wasm_bindgen::prelude::*;
 
@@ -142,22 +145,72 @@ pub mod page {
 		JsValue::from_str(&e.into())
 	}
 
-	/// One sheet tile of the document `handle` (`visual_list`, JSON text), RGBA bytes in GL's row order (bottom row
-	/// first). The record is `visual_last()`.
-	#[wasm_bindgen]
-	pub async fn visual_draw(handle: u32, request: String) -> Result<Vec<u8>, JsValue> {
-		let request = json::parse(&request).map_err(|e| err(format!("the sheet tile's request is not JSON: {e:?}")))?;
+	fn tile(handle: u32, request: &Value) -> Result<(Target, DrawList, Value), JsValue> {
 		let (still, list, report, lettered, faded, slots) = DOCS
 			.with(|d| {
 				let d = d.borrow();
 				let doc = d.get(handle as usize).and_then(Option::as_ref).ok_or_else(|| format!("no document open for export under {handle}"))?;
-				visual_list(doc, &request).map_err(|e| e.message().to_string())
+				visual_list(doc, request).map_err(|e| e.message().to_string())
 			})
 			.map_err(err)?;
-		let (width, height) = (still.picture.width, still.picture.height);
-		let bytes = crate::preview::pixels(&list, width, height).await?;
-		LAST.with(|l| *l.borrow_mut() = visual_record(&still, &report, lettered, faded, slots));
+		let target = Target { width: still.picture.width, height: still.picture.height };
+		Ok((target, list, visual_record(&still, &report, lettered, faded, slots)))
+	}
+
+	/// One sheet tile of the document `handle`, RGBA bytes in GL's row order (bottom row first).
+	#[wasm_bindgen]
+	pub async fn visual_draw(handle: u32, request: String) -> Result<Vec<u8>, JsValue> {
+		let request = json::parse(&request).map_err(|e| err(format!("the sheet tile's request is not JSON: {e:?}")))?;
+		let (target, list, record) = tile(handle, &request)?;
+		let bytes = crate::preview::pixels(&list, target.width, target.height).await?;
+		LAST.with(|l| *l.borrow_mut() = record);
 		Ok(bytes)
+	}
+
+	/// Full-resolution shot renders, a single read-back at sheet size. Each tile is
+	/// consumed as it is drawn so a sheet never keeps a stack of full-sized images.
+	#[wasm_bindgen]
+	pub async fn visual_sheet(handle: u32, requests: String, columns: usize, rows: usize) -> Result<Vec<u8>, JsValue> {
+		let input = json::parse(&requests).map_err(|e| err(format!("invalid sheet requests: {e:?}")))?;
+		let cells = input.as_arr().ok_or_else(|| err("expected sheet requests"))?;
+		if !(1..=8).contains(&columns) || !(1..=8).contains(&rows) || !(1..=8).contains(&cells.len()) || cells.len() > columns * rows {
+			return Err(err("invalid shot grid"));
+		}
+		let (first, list, mut last) = tile(handle, &cells[0])?;
+		let (tw, th) = tile_size(first.width as usize, first.height as usize, MAX_SIDE, columns, rows);
+		let bytes = crate::preview::render(|renderer| {
+			let sheet = Sheet::new(renderer, [tw as u32, th as u32], columns as u32, rows as u32);
+			let mut place = |i, list: &DrawList| {
+				let picture = renderer.color_texture(list, first).map_err(|e| err(e.0))?;
+				sheet.place(&renderer.gpu, i, &picture);
+				picture.destroy();
+				Ok::<_, JsValue>(())
+			};
+			place(0, &list)?;
+			for (i, request) in cells.iter().enumerate().skip(1) {
+				let (target, list, record) = tile(handle, request)?;
+				if target != first {
+					return Err(err("shot sizes do not match"));
+				}
+				place(i as u32, &list)?;
+				last = record;
+			}
+			Ok(sheet.texture)
+		}).await?;
+		let width = tw * columns;
+		// A lost device may return an empty tile. Opaque padding in unused cells
+		// must not mask it when the page decides whether to retry the preview.
+		for i in 0..cells.len() {
+			let start = ((rows - 1 - i / columns) * th * width + i % columns * tw) * 4;
+			if !(0..th).any(|y| {
+				let row = start + y * width * 4;
+				bytes[row..row + tw * 4].chunks_exact(4).any(|px| px[3] != 0)
+			}) {
+				return Err(err("empty shot in the preview sheet"));
+			}
+		}
+		LAST.with(|l| *l.borrow_mut() = last);
+		Ok(crate::web::sized(bytes, width, th * rows))
 	}
 
 	/// The last sheet tile's record (JSON text): capture.rs's record signed `SIGN`, with `ghosts` (slots drawn).

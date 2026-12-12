@@ -43,6 +43,39 @@ await check("snapshot lifetime", async () => {
 	expect("a reusable read-back buffer keeps both frames", packed.pixels.join() === "2,2,2,2,5,5,5,5");
 });
 
+await check("shot sheet read-back", async () => {
+	const frames = [18, 7, 10, 2], grid = sheet.sheetGrid(frames.length);
+	const render = frame => ({ data: new Uint8Array([frame, 0, 0, 255]), width: 1, height: 1 });
+	const expected = sheet.buildContactSheet(frames, render, grid);
+	const bytes = new Uint8Array(8 + expected.data.length);
+	const header = new DataView(bytes.buffer);
+	header.setUint32(0, expected.width, true);
+	header.setUint32(4, expected.height, true);
+	bytes.set(expected.data, 8);
+	let opened = 0, reads = 0, tiles = 0;
+	const draw = (result, layout = grid) => sheet.renderShotSheet({
+		withFrameBuffers(work) {
+			opened++;
+			return work(frame => { tiles++; return render(frame); }, async (order, layout) => {
+				reads++;
+				expect("the kernel gets the original order and grid", order === frames && layout === grid);
+				return result;
+			});
+		},
+	}, frames, layout);
+	const same = a => a.width === expected.width && a.height === expected.height && String(a.data) === String(expected.data);
+	expect("the kernel answers one sized sheet without individual reads", same(await draw(bytes)) && opened === 1 && reads === 1 && tiles === 0);
+	expect("a declined batch reuses the open document for every tile", same(await draw(null)) && opened === 2 && reads === 2 && tiles === frames.length);
+	const custom = await draw(bytes, { ...grid, maxSide: 3 });
+	expect("custom sizing stays on the configurable path", same(custom) && reads === 2 && tiles === 2 * frames.length);
+	const buffer = new Uint8Array(4);
+	const legacy = await sheet.renderShotSheet({ renderFrameBuffer(frame) {
+		buffer.set(render(frame).data);
+		return { data: buffer, width: 1, height: 1 };
+	} }, frames, grid);
+	expect("standalone renderers can still reuse one read-back buffer", same(legacy));
+});
+
 check("sampling", () => {
 	const whole = sheet.sampleContactSheetFrames("whole_clip", 240);
 	const gaps = whole.slice(1).map((frame, i) => frame - whole[i]);
@@ -104,7 +137,7 @@ check("binding verify_result branch", () => {
 	expect("verify_result hands the visual to studio-motion-visual.js in one call", branch.includes("studioVisual(args,") && !branch.includes("buildContactSheet("));
 	const visual = readFileSync(new URL("../src/studio-motion-visual.js", import.meta.url), "utf8");
 	const sheetBranch = visual.slice(visual.indexOf('if (args.visual === "contact_sheet") {'), visual.indexOf('if (args.visual === "trace") {'));
-	expect("the visual module builds the contact sheet through the module", sheetBranch.includes("buildContactSheet(") && sheetBranch.includes("sampleContactSheetFrames("));
+	expect("the visual module builds the contact sheet through the module", sheetBranch.includes("renderShotSheet(") && sheetBranch.includes("sampleContactSheetFrames("));
 	expect("even frames stay the default; beats only on frames: \"beats\"", sheetBranch.includes('if (args.frames === "beats")') && sheetBranch.includes("encodePng(sheet.data, sheet)"));
 });
 

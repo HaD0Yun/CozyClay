@@ -441,7 +441,7 @@ pub fn paint_label(data: &mut [u8], width: u32, height: u32, x: f64, y: f64, tex
 }
 
 /// Width and height (two little-endian u32) followed by RGBA rows.
-fn sized(rgba: Vec<u8>, width: usize, height: usize) -> Vec<u8> {
+pub(crate) fn sized(rgba: Vec<u8>, width: usize, height: usize) -> Vec<u8> {
 	let mut answer = Vec::with_capacity(8 + rgba.len());
 	answer.extend_from_slice(&(width as u32).to_le_bytes());
 	answer.extend_from_slice(&(height as u32).to_le_bytes());

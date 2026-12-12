@@ -68,6 +68,7 @@ pub mod graph;
 pub mod kept;
 // the page's live stage and a window's surface: a picture put on a shown surface without a read-back
 pub mod present;
+pub mod sheet;
 
 use std::future::Future;
 use std::pin::pin;
