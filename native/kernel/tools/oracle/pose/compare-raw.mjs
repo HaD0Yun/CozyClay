@@ -4,7 +4,7 @@
 // those of a selected sample of the same function must give the same outputs (result or throw, arguments after, the
 // results of its traced calls). Writes nothing; prints per function matched / same and the first difference.
 // Usage: node compare-raw.mjs <traces a> <run b> [--report <file>] [--no-subs]
-import { readdirSync, readFileSync, writeFileSync, createReadStream, existsSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync, createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { createGunzip } from "node:zlib";
 import { join } from "node:path";

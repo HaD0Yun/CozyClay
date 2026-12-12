@@ -990,8 +990,8 @@ impl Take {
 				.iter()
 				.map(|(id, tr)| {
 					let opt = |k: &str| tr.get(k).filter(|x| !x.is_null()).map(|x| floats(Some(x)));
-					let vis = tr.get("vis").and_then(Value::as_arr).map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as u8).collect());
-					(id.clone(), Track { frame_count: if frame_count.is_finite() && frame_count > 0.0 { frame_count as usize } else { 0 }, pos: opt("pos"), quat: opt("quat"), world: true, vis })
+					let flags = |key| tr.get(key).and_then(Value::as_arr).map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as u8).collect());
+					(id.clone(), Track { frame_count: if frame_count.is_finite() && frame_count > 0.0 { frame_count as usize } else { 0 }, pos: opt("pos"), quat: opt("quat"), world: flags("world"), hold: flags("hold"), vis: flags("vis") })
 				})
 				.collect(),
 			_ => Vec::new(),

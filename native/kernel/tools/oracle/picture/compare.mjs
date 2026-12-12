@@ -13,7 +13,7 @@
 // --scenes also compares the <doc>/<name>.scene.json pairs (the JS draws): equal after uuids are renamed in order
 // of first appearance; numbers by |a - b| <= 1e-5 * max(1, |a|, |b|), blob hashes exactly; prints the first path
 // that differs. Prints a summary line and writes every case to --out.
-import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { readPng, shrink } from "./png.mjs";
 

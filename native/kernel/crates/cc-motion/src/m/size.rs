@@ -384,7 +384,8 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 			let f: f64 = call.arg(2);
 			let ctx: JsVal = call.arg(3);
 			let s = if call.args.get(4).is_none_or(|x| matches!(x, JsVal::Undef)) { 1.0 } else { call.arg(4) };
-			call.done(build_body_sized(&c, &acts, f, &ctx, s))
+			let mut fns = crate::m::spec_layers::jsv::Fns::recorded(call, &ctx, "");
+			call.done(build_body_sized_with(&c, &acts, f, &ctx, &mut fns, s))
 		}),
 		("solveSized", |call: &mut Call| {
 			let b: JsVal = call.arg(0);

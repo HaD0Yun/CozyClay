@@ -1,0 +1,23 @@
+{
+  "samples": [{
+    "in": { "args": [[
+      { "p": [0, 1, 0], "reach": {} },
+      { "p": [1, 1, 0], "reach": {} },
+      { "p": [1, 1, 0], "reach": { "$": "ref", "to": "/args/0/1/reach" } }
+    ]] },
+    "out": { "$": "ref", "to": "/args/0" },
+    "writes": [
+      { "path": "/args/0/0/reach/set", "value": {
+        "frames": [
+          { "$": "ref", "to": "/args/0/0" },
+          { "p": [1, 1, 0], "reach": { "set": { "$": "ref", "to": "/args/0/0/reach/set" }, "t": 1 } }
+        ],
+        "over": [], "high": null
+      } },
+      { "path": "/args/0/0/reach/t", "value": 0 },
+      { "path": "/args/0/1/reach/set", "deleted": true },
+      { "path": "/args/0/1/reach/t", "deleted": true },
+      { "path": "/args/0/2/reach", "deleted": true }
+    ]
+  }]
+}

@@ -1,10 +1,13 @@
+//! The checked-in regression samples run by default. Set the directory below to replay the full external recording.
 //! One test per engine module: its port against its traces (src/trace.rs). Written by tools/oracle/stubs.mjs.
 //!   CC_MOTION_TRACES=<traces dir> cargo test -p cc-motion --test traces -- --exact <module>
 use cc_motion::m;
 use cc_motion::trace::{check_module, Adapter};
 
 fn check(module: &str, adapters: Vec<(&'static str, Adapter)>) {
-	let r = check_module(module, adapters).unwrap_or_else(|e| panic!("{e}"));
+	let dir = std::env::var_os("CC_MOTION_TRACES").map(std::path::PathBuf::from)
+		.unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/recordings"));
+	let r = check_module(&dir, module, adapters).unwrap_or_else(|e| panic!("{e}"));
 	let ok = r.not_ported.is_empty() && r.no_adapter.is_empty() && r.failures.is_empty();
 	if r.functions == 0 {
 		println!("{module}: no traced function (its values and functions are checked through its callers' traces, engine.js by the whole-engine oracle)");

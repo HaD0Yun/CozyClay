@@ -526,6 +526,22 @@ fn high_of(p: V3, b: &Bx) -> f64 {
 	p[1] - max_of(&b.feet.iter().map(|f| f.floor.unwrap_or(0.0)).collect::<Vec<_>>())
 }
 
+/// Lowering for a travelling body and the heights and overreach calculated for its neighbours.
+pub(super) fn travel_lower(mark: &mut JsVal, yaw: f64, mv: V3, turn: f64, bb: f64) -> Res<f64> {
+	let plain = !jx::tn(turn) && !jx::tn(bb) && !mv.iter().any(|v| v.abs() > 1e-12);
+	let mut over_of = |nv: &JsVal| -> Option<f64> {
+		let nb = Bx::from_js(nv);
+		let hp = if plain { nb.p } else { add(nb.p, q_rotate(q_y(nb.yaw - yaw), mv)) };
+		let qp = if plain { pelvis_of(&nb) } else { q_mul(q_mul(q_y(turn), pelvis_of(&nb)), q_x(0.6 * bb)) };
+		in_reach(hp, qp, &nb, &on_floor(&nb)).1
+	};
+	let mut high = |nv: &JsVal| -> f64 {
+		let nb = Bx::from_js(nv);
+		high_of(nb.p, &nb)
+	};
+	leg_reach::reach_around_x(mark, &mut over_of, plain, &mut high)
+}
+
 /// A torso of posed: the Hips, pelvis, spine and chest turns and shoulders, and the hands' points.
 #[derive(Clone, Debug)]
 pub struct Torso {
@@ -864,19 +880,8 @@ pub fn posed(bx: &Bx, ux: &Ux, back: f64, later: Later) -> Res<(JsVal, Option<Ar
 		let mv = sub(t.hips, bx.p);
 		let turn = jx::or(ux.get("hipTurn"), 0.0);
 		let bb = bend + fr.bow;
-		let plain = !jx::tn(turn) && !jx::tn(bb) && !mv.iter().any(|v| v.abs() > 1e-12);
-		let mut over_of = |nv: &JsVal| -> Option<f64> {
-			let nb = Bx::from_js(nv);
-			let hp = if plain { nb.p } else { add(nb.p, q_rotate(q_y(nb.yaw - bx.yaw), mv)) };
-			let qp = if plain { pelvis_of(&nb) } else { q_mul(q_mul(q_y(turn), pelvis_of(&nb)), q_x(0.6 * bb)) };
-			in_reach(hp, qp, &nb, &on_floor(&nb)).1
-		};
-		let mut high = |nv: &JsVal| -> f64 {
-			let nb = Bx::from_js(nv);
-			high_of(nb.p, &nb)
-		};
 		let mut mark = bx.reach().clone();
-		lower = max(lower, leg_reach::reach_around_x(&mut mark, &mut over_of, plain, &mut high)?);
+		lower = max(lower, travel_lower(&mut mark, bx.yaw, mv, turn, bb)?);
 	}
 	if lower > 0.0 {
 		t = fr.torso(bend, drop, lower, Some(sh0));

@@ -97,15 +97,14 @@ use std::sync::Arc;
 ///
 /// # Example
 /// ```
-/// use manifold_rust::cancel::CancelToken;
-/// use manifold_rust::manifold::Manifold;
-/// use manifold_rust::linalg::Vec3;
-/// use manifold_rust::types::{Error, OpType};
+/// use cc_shape::solid::cancel::CancelToken;
+/// use cc_shape::solid::manifold::Manifold;
+/// use cc_shape::solid::types::{Error, OpType};
 ///
 /// let token = CancelToken::new();
 /// token.cancel();
-/// let a = Manifold::cube(Vec3::splat(1.0), true);
-/// let b = Manifold::cube(Vec3::splat(1.0), true);
+/// let a = Manifold::new();
+/// let b = Manifold::new();
 /// let result = a.boolean_with_token(&b, OpType::Add, Some(&token));
 /// assert_eq!(result.status(), Error::Cancelled);
 /// ```

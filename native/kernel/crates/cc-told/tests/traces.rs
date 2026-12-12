@@ -1,13 +1,12 @@
+//! The checked-in regression samples run by default. Set the directory below to replay the full external recording.
 //! One test per told module: its port against its traces (cc_motion::trace). Written by tools/oracle/told/stubs.mjs.
 //!   CC_TOLD_TRACES=<traces dir> cargo test -j 2 -p cc-told --test traces -- --exact <folder>_<module>
 use cc_motion::trace::{check_module, Adapter};
 
 fn check(module: &str, adapters: Vec<(&'static str, Adapter)>) {
-	// the told traces sit where cc_motion::trace reads them (CC_MOTION_TRACES), one folder per module key
-	if let Ok(dir) = std::env::var("CC_TOLD_TRACES") {
-		std::env::set_var("CC_MOTION_TRACES", dir);
-	}
-	let r = check_module(module, adapters).unwrap_or_else(|e| panic!("{e}"));
+	let dir = std::env::var_os("CC_TOLD_TRACES").map(std::path::PathBuf::from)
+		.unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/recordings"));
+	let r = check_module(&dir, module, adapters).unwrap_or_else(|e| panic!("{e}"));
 	let ok = r.not_ported.is_empty() && r.no_adapter.is_empty() && r.failures.is_empty();
 	if r.functions == 0 {
 		println!("{module}: no traced function (checked through its callers' traces and the told oracles)");

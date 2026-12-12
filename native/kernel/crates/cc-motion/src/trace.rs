@@ -9,7 +9,7 @@
 //! engine refusal ("engine-simple: ..."). The test passes when every sample of every traced function of the module
 //! passes; a stub that is still `todo!` counts as not ported (a failure).
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::Path;
 use std::rc::Rc;
 
 use crate::js::{self, JsVal};
@@ -107,11 +107,6 @@ fn merge(into: &mut JsVal, from: JsVal) {
 	}
 }
 
-/// The folder of the traces: CC_MOTION_TRACES.
-pub fn traces_dir() -> Result<PathBuf, String> {
-	std::env::var("CC_MOTION_TRACES").map(PathBuf::from).map_err(|_| "CC_MOTION_TRACES is not set: the folder trace-select.mjs wrote (one folder per module)".to_string())
-}
-
 /// What one module's check found.
 #[derive(Debug, Default)]
 pub struct Report {
@@ -125,20 +120,16 @@ pub struct Report {
 
 /// Checks a module's adapters against its traces. JS function names of the module with a trace and no adapter count
 /// as not ported.
-pub fn check_module(module: &str, adapters: Vec<(&'static str, Adapter)>) -> Result<Report, String> {
-	let hook = std::panic::take_hook();
-	std::panic::set_hook(Box::new(|_| {})); // a stub's todo! is counted, not printed
-	let r = check_all(module, adapters);
-	std::panic::set_hook(hook);
-	r
-}
-
-fn check_all(module: &str, adapters: Vec<(&'static str, Adapter)>) -> Result<Report, String> {
-	let dir = traces_dir()?.join(module);
+pub fn check_module(root: &Path, module: &str, adapters: Vec<(&'static str, Adapter)>) -> Result<Report, String> {
+	if !root.is_dir() {
+		return Err(format!("no trace directory at {}", root.display()));
+	}
+	let dir = root.join(module);
 	let mut report = Report::default();
 	let mut names: Vec<String> = match std::fs::read_dir(&dir) {
 		Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.ends_with(".json")).collect(),
-		Err(_) => Vec::new(),
+		Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+		Err(e) => return Err(format!("{}: {e}", dir.display())),
 	};
 	names.sort();
 	for file in names {
@@ -201,30 +192,57 @@ fn check_sample(adapter: Adapter, s: &cc_doc::json::Value) -> Result<(), String>
 		Err(e) => return Err(format!("the port threw {e:?}")),
 	};
 	let full = JsVal::object(vec![("args".into(), JsVal::array(call.args.clone())), ("out".into(), out.clone())]);
-	// what the recording's refs name: the inputs as the call left them (the inputs with the recorded writes made)
-	let mut after = inputs.clone();
-	for w in s.get("writes").and_then(|x| x.as_arr()).unwrap_or(&[]) {
-		let path = w.get("path").and_then(|p| p.as_str()).unwrap_or("");
-		let value = if w.get("deleted").is_some() { JsVal::Undef } else { w.get("value").map(|v| resolve_in(v, &inputs)).unwrap_or(JsVal::Undef) };
-		set_path(&mut after, path, value);
-	}
-	let inputs = after;
-	let want_out = s.get("out").map(|v| resolve_in(v, &inputs)).unwrap_or(JsVal::Undef);
-	js::same(&want_out, &out, TOLERANCE).map_err(|(p, w)| format!("result{p}: {w}"))?;
-	for w in s.get("writes").and_then(|x| x.as_arr()).unwrap_or(&[]) {
-		let path = w.get("path").and_then(|p| p.as_str()).unwrap_or("");
-		let got = full.at(path);
-		if w.get("deleted").is_some() {
-			if got.is_some_and(|g| *g != JsVal::Undef) {
-				return Err(format!("{path}: JS deleted it, the port kept it"));
-			}
-			continue;
-		}
-		let want = w.get("value").map(|v| resolve_in(v, &inputs)).unwrap_or(JsVal::Undef);
-		let got = got.cloned().unwrap_or(JsVal::Undef);
-		js::same(&want, &got, TOLERANCE).map_err(|(p, d)| format!("{path}{p}: {d}"))?;
+	let writes = s.get("writes").and_then(|x| x.as_arr()).unwrap_or(&[]);
+	let after = recorded_after(&inputs, s, writes);
+	js::same(after.get("out"), &out, TOLERANCE).map_err(|(p, w)| format!("result{p}: {w}"))?;
+	for write in writes {
+		let path = write.get("path").and_then(|p| p.as_str()).ok_or("write without path")?;
+		let want = after.at(path).unwrap_or(&JsVal::Undef);
+		let got = full.at(path).unwrap_or(&JsVal::Undef);
+		js::same(want, got, TOLERANCE).map_err(|(p, d)| format!("{path}{p}: {d}"))?;
 	}
 	Ok(())
+}
+
+// Recordings use paths into the whole graph *after* the call. A write can refer to a sibling, a later
+// write or a part of itself. Resolve them together, keeping refs intact until every write is in place.
+fn recorded_after(inputs: &JsVal, s: &cc_doc::json::Value, writes: &[cc_doc::json::Value]) -> JsVal {
+	let read = |v| js::read(v, &|_, _, _| Vec::new());
+	// Old refs need their original target even if that name moves elsewhere during the call.
+	let mut raw = inputs.clone();
+	set_path(&mut raw, "/out", s.get("out").map(read).unwrap_or_default());
+	let mut aliases = Vec::new();
+	for w in writes {
+		let Some(path) = w.get("path").and_then(|p| p.as_str()) else { continue };
+		let value = w.get("value").map(read).unwrap_or_default();
+		// The trace writer walks the encoded object. Below a repeated reference it reports "deleted"
+		// even when the original object still owns the field. Compare both names against the first one.
+		if let Some(prefix) = path.strip_suffix("/reach/set") {
+			if let (Some((list, index)), Some(frames)) = (prefix.rsplit_once('/'), value.get("frames").arr()) {
+				if let Ok(start) = index.parse::<usize>() {
+					for i in 1..frames.len() {
+						aliases.push((format!("{list}/{}", start + i), format!("{path}/frames/{i}")));
+					}
+				}
+			}
+		}
+		if let Some(prefix) = path.strip_suffix("/palm") {
+			if let Some((c, i)) = prefix.rsplit_once("/U/hands/") {
+				if value.get("slot") != &JsVal::Undef {
+					aliases.push((format!("{c}/palms/{i}"), format!("{path}/slot")));
+				}
+			}
+		}
+		set_path(&mut raw, path, value);
+	}
+	for (path, target) in aliases {
+		if raw.at(&path).is_some() {
+			set_path(&mut raw, &path, JsVal::object(vec![("$ref".into(), JsVal::Str(target))]));
+		}
+	}
+	let mut after = raw.clone();
+	js::resolve(&mut after, &raw, None, 0);
+	after
 }
 
 /// Puts a value at a path ("/args/0/x"), making objects on the way.
@@ -242,6 +260,9 @@ fn set_path(root: &mut JsVal, path: &str, value: JsVal) {
 				&mut items[i]
 			}
 			JsVal::Obj(fields) => {
+				if fields.len() == 1 && fields[0].0 == "$ref" {
+					return;
+				}
 				if !fields.iter().any(|(f, _)| f == k) {
 					fields.push((k.to_string(), JsVal::object(Vec::new())));
 				}
@@ -256,10 +277,15 @@ fn set_path(root: &mut JsVal, path: &str, value: JsVal) {
 	}
 }
 
-/// A result or write value: its refs name paths of { args, out } of the recording: "/args/..." the inputs' (the args
-/// as they went in: the recording was written after the call, so a ref names a part the call did not replace),
-/// "/out/..." the result's own.
-fn resolve_in(v: &cc_doc::json::Value, inputs: &JsVal) -> JsVal {
-	let text = format!("{{\"out\":{}}}", v.to_json().replace("{\"$\":\"ref\",\"to\":\"/args", "{\"$\":\"ref\",\"in\":\"/args"));
-	cc_doc::json::parse(&text).map(|x| js::from_json_in(&x, inputs).get("out").clone()).unwrap_or(JsVal::Undef)
+#[test]
+fn a_write_checks_the_value_behind_a_repeated_name() {
+	let sample = cc_doc::json::parse(r#"{
+		"in":{"args":[[2,3], [0,0]]},
+		"writes":[{"path":"/args/1","value":{"$":"ref","to":"/args/0"}},{"path":"/args/1/0","deleted":true}]
+	}"#).unwrap();
+	assert!(check_sample(|call| {
+		call.args[1] = call.args[0].clone();
+		call.done(Ok(JsVal::Undef));
+	}, &sample).is_ok());
+	assert!(check_sample(|call| call.done(Ok(JsVal::Undef)), &sample).is_err());
 }

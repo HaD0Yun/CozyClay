@@ -587,6 +587,18 @@ pub fn adapters() -> Vec<(&'static str, Adapter)> {
 	let w = TouchWorld { props: &props, by_id: &by_id, figure: &figure };
 	let mut caller = slots_caller(call);
 	let result_ = key_touch(&c, i, &k, &to, f, &w, &env, &mut raw, keep, &mut caller);
+	// An unposed hand solves the plain body. The JS leaves its reach cache on the shared input;
+	// the solver uses a local copy. Reconstruct those observable writes with the same calculation.
+	if result_.is_ok() && !keep && c.pose.is_none() {
+		if let Some(mark) = call.args[0].at_mut(&format!("/body/{}/reach", f as usize)) {
+			if truthy(mark.get("set")) {
+				if let Err(err) = super::solve::travel_lower(mark, body_at(&c, f).yaw.unwrap_or_default(), [0.0; 3], 0.0, 0.0) {
+					call.done::<JsVal>(Err(err));
+					return;
+				}
+			}
+		}
+	}
 	call.done(result_)
 	}),
 	("meetPoints", |call: &mut Call| {

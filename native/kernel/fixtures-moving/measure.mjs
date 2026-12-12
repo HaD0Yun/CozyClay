@@ -102,7 +102,7 @@ for (const [pn, [place, want]] of Object.entries(PLACES)) {
 	}
 }
 // with each word that changes a thing after its pins
-for (const [op, spot] of [["move(1, 1)", [1, 0, 1]], ["turn(45)", [0, 0, 0]], ["at(2, 3)", [2, 0, 3]], ["color(\"blue\")", [0, 0, 0]]]) {
+for (const op of ["move(1, 1)", "turn(45)", "at(2, 3)", "color(\"blue\")"]) {
 	add(`pins then ${op}`, "box", BOX("c", "(0, 0)", ` | pin(30, (4, 0)) | ${op}`), "ok", ["c"], [["c", 30, [4, 0, 0]]]);
 }
 add("pins then group", "box", [BOX("c", "(0, 0)", " | pin(30, (4, 0))"), "g = group(c, box(1, 1, 1, at=(2, 2)))"].join("\n"), "refused", ["c"]);

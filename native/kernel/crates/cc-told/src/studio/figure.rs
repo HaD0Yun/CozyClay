@@ -14,9 +14,8 @@ use crate::pi::instances::jsx::*;
 /// The rig the looks are drawn over.
 pub const LOOK_RIG: &str = "x-bot-tpose";
 /// The body of each look, as a share of the rig's own body.
-const BODY: [(&str, f64); 1] = [("cube", 0.943)];
-/// How tall each look stands at the rig's own body with the arms down.
-const STANDS: [(&str, f64); 9] = [("block", 1.7385), ("box", 1.8104), ("capsule", 1.8111), ("stick", 1.8046), ("man", 1.7679), ("woman", 1.7635), ("cube", 1.7524), ("slab", 1.7526), ("slab-core", 1.7526)];
+const BODY: [(&str, f64); 1] = [("cube", cc_doc::model::DEFAULT_FIGURE_BODY)];
+use cc_doc::model::FIGURE_HEIGHTS as STANDS;
 const DEFAULT_LOOK: &str = "cube";
 
 fn table(t: &[(&str, f64)], k: &JsVal) -> Option<f64> {

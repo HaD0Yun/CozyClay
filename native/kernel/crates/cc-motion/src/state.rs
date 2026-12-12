@@ -623,7 +623,7 @@ impl FromJs for Char {
 					"palmLog" => s.palm_log = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"palmed" => s.palmed = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"palms" => s.palms = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
-					"pose" => s.pose = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"pose" => s.pose = if x.is_nullish() { None } else { Some(FromJs::from_js(x)) },
 					"poseNow" => s.pose_now = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"prevB" => s.prev_b = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"rest" => s.rest = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -632,7 +632,7 @@ impl FromJs for Char {
 					"scale" => s.scale = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"snap" => s.snap = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"snapF" => s.snap_f = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
-					"solved" => s.solved = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
+					"solved" => s.solved = if x.is_nullish() { None } else { Some(FromJs::from_js(x)) },
 					"solvedF" => s.solved_f = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"spot" => s.spot = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
 					"spun" => s.spun = if *x == JsVal::Undef { None } else { Some(FromJs::from_js(x)) },
@@ -1847,4 +1847,10 @@ impl ToJs for Line {
 		f.extend(self.more.iter().cloned());
 		JsVal::object(f)
 	}
+}
+
+#[test]
+fn null_pose_needs_a_solve() {
+	let c = Char::from_js(&JsVal::object(vec![("pose".into(), JsVal::Null), ("solved".into(), JsVal::Null)]));
+	assert!(c.pose.is_none() && c.solved.is_none());
 }

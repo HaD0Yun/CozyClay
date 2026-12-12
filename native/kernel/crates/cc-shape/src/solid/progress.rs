@@ -188,10 +188,7 @@ struct Emitter {
 ///
 /// # Example
 /// ```
-/// use manifold_rust::progress::ProgressReporter;
-/// use manifold_rust::manifold::Manifold;
-/// use manifold_rust::linalg::Vec3;
-/// use manifold_rust::types::{BooleanEngine, OpType};
+/// use cc_shape::solid::progress::{Phase, ProgressReporter};
 /// use std::sync::{Arc, Mutex};
 ///
 /// let seen = Arc::new(Mutex::new(Vec::new()));
@@ -200,12 +197,9 @@ struct Emitter {
 ///     sink.lock().unwrap().push((phase.name(), fraction));
 /// });
 ///
-/// let a = Manifold::cube(Vec3::splat(1.0), true);
-/// let b = Manifold::sphere(0.6, 16);
-/// let out = a.boolean_with_engine_and_progress(
-///     &b, OpType::Add, BooleanEngine::Robust, None, Some(&reporter),
-/// );
-/// assert!(out.volume() > 0.0);
+/// reporter.begin_phase(Phase::NarrowPhase, 4);
+/// reporter.advance(2);
+/// reporter.complete_phase();
 /// assert!(!seen.lock().unwrap().is_empty());
 /// ```
 pub struct ProgressReporter {

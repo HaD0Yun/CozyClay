@@ -151,7 +151,11 @@ impl JsVal {
 		for k in path[1..].split('/') {
 			v = match v {
 				JsVal::Obj(fields) => &fields.iter().find(|(f, _)| f == k)?.1,
-				JsVal::Arr(items) => items.get(k.parse::<usize>().ok()?)?,
+				JsVal::Arr(items) | JsVal::Set(items) => items.get(k.parse::<usize>().ok()?)?,
+				JsVal::Map(items) => match k.strip_prefix('k') {
+					Some(i) => &items.get(i.parse::<usize>().ok()?)?.0,
+					None => &items.get(k.parse::<usize>().ok()?)?.1,
+				},
 				_ => return None,
 			};
 		}
@@ -165,7 +169,11 @@ impl JsVal {
 		for k in path[1..].split('/') {
 			v = match v {
 				JsVal::Obj(fields) => &mut fields.iter_mut().find(|(f, _)| f == k)?.1,
-				JsVal::Arr(items) => items.get_mut(k.parse::<usize>().ok()?)?,
+				JsVal::Arr(items) | JsVal::Set(items) => items.get_mut(k.parse::<usize>().ok()?)?,
+				JsVal::Map(items) => match k.strip_prefix('k') {
+					Some(i) => &mut items.get_mut(i.parse::<usize>().ok()?)?.0,
+					None => &mut items.get_mut(k.parse::<usize>().ok()?)?.1,
+				},
 				_ => return None,
 			};
 		}
@@ -194,7 +202,7 @@ pub fn from_json_in(v: &Value, inputs: &JsVal) -> JsVal {
 }
 
 /// A ref, before it is resolved: kept as an object { "$ref": path } or { "$in": path }.
-fn read(v: &Value, bin: &dyn Fn(&str, usize, usize) -> Vec<f64>) -> JsVal {
+pub(crate) fn read(v: &Value, bin: &dyn Fn(&str, usize, usize) -> Vec<f64>) -> JsVal {
 	match v {
 		Value::Null => JsVal::Null,
 		Value::Bool(b) => JsVal::Bool(*b),
@@ -262,7 +270,7 @@ fn ref_of(v: &JsVal) -> Option<(bool, &str)> {
 	None
 }
 
-fn resolve(v: &mut JsVal, root: &JsVal, inputs: Option<&JsVal>, depth: usize) {
+pub(crate) fn resolve(v: &mut JsVal, root: &JsVal, inputs: Option<&JsVal>, depth: usize) {
 	let mut done = std::collections::HashMap::new();
 	resolve_in(v, root, inputs, depth, &mut done);
 }
@@ -291,7 +299,30 @@ fn resolve_in(v: &mut JsVal, root: &JsVal, inputs: Option<&JsVal>, depth: usize,
 	}
 	match v {
 		JsVal::Arr(items) | JsVal::Set(items) => items.iter_mut().for_each(|x| resolve_in(x, root, inputs, depth + 1, done)),
-		JsVal::Obj(fields) => fields.iter_mut().for_each(|(_, x)| resolve_in(x, root, inputs, depth + 1, done)),
+		// Empty reach marks carry object identity. Mutating their shared storage just to visit zero fields
+		// would detach the original from every ref to it.
+		JsVal::Obj(fields) if !fields.is_empty() => {
+			let travel = fields.iter().any(|(k, _)| k == "over") && fields.iter().any(|(k, _)| k == "high");
+			for (k, x) in fields.iter_mut() {
+				// The JS mark points to its set, whose frames point back to the mark. Match the finite
+				// representation used by leg_reach::reach_together. Keep every frame and all outer marks.
+				if travel && k == "frames" {
+					if let JsVal::Arr(frames) = x {
+						for b in frames.iter_mut() {
+							if let Some((false, path)) = ref_of(b) {
+								if let Some(frame) = root.at(path) {
+									*b = frame.clone();
+								}
+							}
+							if let JsVal::Obj(f) = b {
+								f.retain(|(k, _)| k != "reach");
+							}
+						}
+					}
+				}
+				resolve_in(x, root, inputs, depth + 1, done);
+			}
+		}
 		JsVal::Map(items) => items.iter_mut().for_each(|(k, x)| {
 			resolve_in(k, root, inputs, depth + 1, done);
 			resolve_in(x, root, inputs, depth + 1, done)
@@ -534,4 +565,13 @@ impl<T: Default + Clone> Default for Shared<T> {
 	fn default() -> Self {
 		Shared(Arc::new(T::default()))
 	}
+}
+
+#[test]
+fn collection_paths_address_keys_values_and_members() {
+	let mut m = JsVal::map(vec![(JsVal::Str("line".into()), JsVal::set(vec![JsVal::Num(3.0)]))]);
+	assert_eq!(m.at("/k0"), Some(&JsVal::Str("line".into())));
+	*m.at_mut("/0/0").unwrap() = JsVal::Num(4.0);
+	assert_eq!(m.at("/0/0"), Some(&JsVal::Num(4.0)));
+	assert!(m.at("/k1").is_none());
 }

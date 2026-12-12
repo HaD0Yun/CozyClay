@@ -149,29 +149,8 @@ fn compile_job(job: &Value) -> Value {
 /// was made for, baked at the source's placement and kept in the rig's own size, with `frames`. null when the source's
 /// rig has no skeleton or its spec is not an object.
 fn compile_take(source: &Value) -> KernelResult<Value> {
-	ready();
-	let spec = get(source, "spec");
+	let Some((take, size)) = v3::saved::bake(source)? else { return Ok(Value::Null) };
 	let rig = text(get(source, "rig")).unwrap_or("");
-	// sizeOf: a source made for another size than its rig's own keeps that size
-	let size = match source.get("scale").and_then(Value::as_f64) {
-		Some(s) if s.is_finite() && get(spec, "raw").is_null() && !v3::rigs::posted::own_size(s) => s,
-		_ => 1.0,
-	};
-	let sk = v3::rigs::posted::skeleton_at(rig, size).map_err(|e| invalid(e, "$.params.source.rig"))?;
-	let (Some(sk), Value::Obj(_)) = (sk, spec) else { return Ok(Value::Null) };
-	let mut sent = Value::obj(vec![("fps", Value::Num(24.0))]);
-	for (k, v) in spec.as_obj().unwrap_or(&[]) {
-		sent.set(k, v.clone());
-	}
-	let empty = Value::obj(vec![("objects", Value::Obj(Vec::new()))]);
-	let scene = source.get("scene").filter(|s| !s.is_null()).unwrap_or(&empty);
-	let r = v3::pipeline::compile_spec(&Ports, &sent, &sk, scene, &v3::pipeline::CompileOpts { lenient: true, ..Default::default() }).map_err(|e| invalid(e, "$.params.source.spec"))?;
-	let prompt = match get(spec, "label") {
-		Value::Null => Value::str(""),
-		l => l.clone(),
-	};
-	let placement = source.get("placement").filter(|p| !p.is_null());
-	let take = v3::take::bake_take(&Ports, &sk, &r.out, placement, vec![("spec".into(), spec.clone()), ("prompt".into(), prompt)]);
 	let mut take = v3::rigs::posted::unit_take(&take.to_value(), rig, size);
 	let frames = get(&take, "frameCount").clone();
 	take.set("frames", frames);

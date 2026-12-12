@@ -89,6 +89,7 @@ mod edge_test_host;
 // ---- wire 024j: the real types the seam traits are implemented for (Compiled, Ports) and the conversions between the
 // lanes' shapes of the same JS object
 pub mod bound;
+pub mod saved;
 pub mod qa_label;
 // ---- lane m3-views 024k: shot-framing.js placedOut as a compile result (the moved joints over the compile's other reads)
 pub mod placed_out;

@@ -27,6 +27,8 @@ pub const RIG_FIGURE_MODEL: &str = "x-bot-tpose";
 /// (src/lowvis/studio/figure.js:18, :26). Written as the stage's `figureBody` (src/scenes.js:262-277), without
 /// which a Studio of that look would read the rows as of the rig's own body and resize them.
 pub const DEFAULT_FIGURE_BODY: f64 = 0.943;
+/// Drawn height of each rig look at body size one, with the arms down (metres).
+pub const FIGURE_HEIGHTS: [(&str, f64); 9] = [("block", 1.7385), ("box", 1.8104), ("capsule", 1.8111), ("stick", 1.8046), ("man", 1.7679), ("woman", 1.7635), ("cube", 1.7524), ("slab", 1.7526), ("slab-core", 1.7526)];
 /// The renderer of an object made of parts (src/scene-objects.js SCULPT_KIND).
 pub const SCULPT_RENDERER: &str = "sculpt";
 /// Where the kernel keeps its own state inside a scene's stage envelope (CONTRACT.md, "The kernel block").

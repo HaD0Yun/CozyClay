@@ -205,6 +205,8 @@ impl Session {
 
 	/// Answer one request. `params` is the request's `params` object (or null).
 	pub fn call(&mut self, method: &str, params: &Value) -> KernelResult<Value> {
+		cc_motion::v3::saved::bind();
+		cc_pose::bind::playback::bind();
 		match method {
 			"doc" => ok(Value::obj(vec![("revision", Value::num(self.store.revision() as f64)), ("document", self.store.doc().root.clone())])),
 			"revision" => ok(self.summary()),
