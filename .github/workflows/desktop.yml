@@ -52,7 +52,7 @@ jobs:
       - run: npm run build:app
       - run: node test/verify-app-package.mjs "${{ matrix.app }}"
       - name: Test system H.264 export
-        run: cargo test --release --locked --manifest-path native/app/Cargo.toml --bin cozyclay-app native_pictures::
+        run: cargo test --release --locked --manifest-path native/app/Cargo.toml --bin cozyclay-app native_pictures
         timeout-minutes: 15
       - name: Open the packaged Studio and save a project
         run: node tools/app/verify-window.mjs "${{ matrix.app }}"
