@@ -16,9 +16,31 @@ const OBJECT_TOOLS = new Set(["arrange_objects", "patch_elements", "run_action"]
 const STUDIO_MUTATION_TOOLS = new Set(["operate_studio", "arrange_objects", "arrange_characters", "patch_elements", "frame_shot", "verify_result", "undo_edit", "run_action"]);
 // run_action's confirmationToken only the trusted UI can mint (src/command-bus.js confirm), so the model's copy of the schema leaves it out.
 const modelSchema = name => (name === "run_action" ? { ...STUDIO_TOOL_SCHEMAS[name], properties: Object.fromEntries(Object.entries(STUDIO_TOOL_SCHEMAS[name].properties).filter(([key]) => key !== "confirmationToken")) } : STUDIO_TOOL_SCHEMAS[name]);
-const schema = name => ({ type: "function", name, description: `Studio ${name.replaceAll("_", " ")} command.${name === "verify_result" ? " Pass exactly one of receiptId or targets (not both). An earlier receipt stays verifiable after later edits: it answers stale: true with evidenceRevision (the revision that receipt describes) beside revision (the current one), and a requested frame is captured from the current scene; report the evidence as stale, never as current." : ""}${name === "frame_shot" ? ' On an empty timeline call frame_shot directly for one full-length shot. For cuts, call it once per range { startFrame, endFrameExclusive } in free time. Neither needs shot.create, seeking or shot.setRange. A direct call attaches look: framing measurements and a contact sheet for checks.shotRange. Scripts get the receipt only. Use verify_result for the whole sequence.' : ""}${name === "inspect_studio" ? `${STUDIO_INSPECT_NOTE} Scope "actions" lists run_action's actions and their availability; with ids, their input schemas.` : ""}${name === "run_action" ? " Run one editor action by id (actionIndex in the context lists them) with args matching its input schema; inspect_studio scope \"actions\" with ids reads it, and a turn's first refusal of an action's args carries it unless the turn has read it. A mutating action answers with a receipt (action, summary, delta) that undo_edit reverts; a job action answers status \"started\", or \"completed\" with its output when it runs to its end. A document action (scenes, the project file) answers status \"completed\" and is not undoable; when it opens another scene, its host names that scene and later commands are admitted there." : ""}${name === "patch_elements" ? " Ops of several target kinds run as one command per kind, each with its own receipt and undo entry; the answer then has splitByDomain: true and commands[] { kind, opIndices, receipt | error }." : ""}${STUDIO_MUTATION_TOOLS.has(name) ? STUDIO_TOOL_RECEIPT_NOTE : ""}${OBJECT_TOOLS.has(name) ? OBJECT_SIZE_NOTE : ""}`, parameters: modelSchema(name) });
+const GUIDANCE = {
+	verify_result: " Pass exactly one of receiptId or targets (not both). An earlier receipt stays verifiable after later edits: it answers stale: true with evidenceRevision (the revision that receipt describes) beside revision (the current one), and a requested frame is captured from the current scene; report the evidence as stale, never as current.",
+	frame_shot: " On an empty timeline call frame_shot directly for one full-length shot. For cuts, call it once per range { startFrame, endFrameExclusive } in free time. Neither needs shot.create, seeking or shot.setRange. Make independent cuts in the same message. In an over-the-shoulder shot, use subjectIds for the actor beyond the foreground shoulder. The edge check measures whole bodies. For intentional crops, check that all requested features stay visible. A direct call attaches look: framing measurements and a contact sheet for checks.shotRange. This checks the cut. Scripts get the receipt only. Use verify_result for the whole sequence.",
+	inspect_studio: `${STUDIO_INSPECT_NOTE} Scope "actions" lists run_action's actions and their availability; with ids, their input schemas.`,
+	run_action: " Run one editor action by id (actionIndex in the context lists them) with args matching its input schema; inspect_studio scope \"actions\" with ids reads it, and a turn's first refusal of an action's args carries it unless the turn has read it. A mutating action answers with a receipt (action, summary, delta) that undo_edit reverts; a job action answers status \"started\", or \"completed\" with its output when it runs to its end. A document action (scenes, the project file) answers status \"completed\" and is not undoable; when it opens another scene, its host names that scene and later commands are admitted there.",
+	patch_elements: " Ops of several target kinds run as one command per kind, each with its own receipt and undo entry; the answer then has splitByDomain: true and commands[] { kind, opIndices, receipt | error }.",
+};
 
-export function createStudioTools({ liveHub, workspaceHandle, session, resolveImage } = {}) {
+// Every standalone command describes its own receipt. When the agent sees the
+// whole catalogue, put the shared rules in one place beside the action index.
+function schema(name, bundled) {
+	const receipts = bundled ? name === "inspect_studio" : STUDIO_MUTATION_TOOLS.has(name);
+	const sizes = bundled ? name === "arrange_objects" : OBJECT_TOOLS.has(name);
+	const notes = [
+		"Studio " + name.replaceAll("_", " ") + " command.",
+		GUIDANCE[name] ?? "",
+		receipts && bundled ? " Receipt rules for all Studio commands." : "",
+		receipts ? STUDIO_TOOL_RECEIPT_NOTE : "",
+		sizes ? OBJECT_SIZE_NOTE : "",
+	];
+	return { type: "function", name, description: notes.join(""), parameters: modelSchema(name) };
+}
+
+
+export function createStudioTools({ liveHub, workspaceHandle, session, resolveImage, bundled = false } = {}) {
   if (!liveHub?.command || !workspaceHandle) throw new StudioProtocolError("LIVE_HUB_UNAVAILABLE", "An exact Studio workspace is required.");
   const mutationNames = STUDIO_MUTATION_TOOLS;
   // The turn's command index (the context's actionIndex, from the editor's own
@@ -91,7 +113,7 @@ export function createStudioTools({ liveHub, workspaceHandle, session, resolveIm
 		} catch { /* the refusal stands without it */ }
 		return error;
 	};
-	const tools = availableTools.map(name => ({ ...schema(name), handler: async (args, call = {}) => {
+	const tools = availableTools.map(name => ({ ...schema(name, bundled), handler: async (args, call = {}) => {
 		let result;
 		try { result = await run(name, args, call.callId ?? call.toolCallId); } catch (error) { throw name === "run_action" ? await withSchema(args, error) : error; }
 		if (name === "inspect_studio" && args?.scope === "actions" && Array.isArray(args.ids)) for (const row of result?.actions ?? []) if (row?.input) schemaSent.add(row.id);

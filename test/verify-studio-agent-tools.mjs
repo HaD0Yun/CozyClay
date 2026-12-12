@@ -185,6 +185,15 @@ if (shouldRun("studio-tool-catalogue")) {
     assert.ok(tool.description.includes("STALE_SCENE"), `${tool.name} description explains STALE_SCENE`);
     assert.ok(/inspect_studio/.test(tool.description) && /resubmit|re-?issue/i.test(tool.description), `${tool.name} description teaches inspect-then-resubmit for STALE_SCENE`);
   }
+  const bundled = createStudioTools({ liveHub: { command: async () => ({}) }, workspaceHandle: "schemas", bundled: true });
+  const contract = tools => tools.map(({ name, parameters }) => ({ name, parameters }));
+  assert.deepEqual(contract(bundled), contract(studioToolSchemas()));
+  const guidance = bundled.map(tool => tool.description).join("\n");
+  for (const rule of ["ops[].droppedPaths", "delta[].after", "STALE_SCENE", "TARGET_BUSY", "output.sizeM", "SIZES_INLINE"]) {
+    assert.equal(guidance.split(rule).length - 1, 1, `the full catalogue carries ${rule} once`);
+  }
+  assert.match(bundled.find(tool => tool.name === "frame_shot").description, /a contact sheet for checks.shotRange/);
+  assert.match(bundled.find(tool => tool.name === "frame_shot").description, /subjectIds for the actor beyond the foreground shoulder/);
   console.log("PASS the Studio tool list is exactly the nine families and patch_elements is admitted");
 }
 
