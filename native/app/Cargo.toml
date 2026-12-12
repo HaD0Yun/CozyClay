@@ -17,13 +17,8 @@ path = "src/main.rs"
 [dependencies]
 # the window handle the native stage draws on (the version wgpu takes)
 raw-window-handle = "0.6"
-# shell: the window and its menu, the system's own web view in it, the messages as JSON
-tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
-wry = { version = "0.58", default-features = false }
-muda = { version = "0.22", default-features = false }
 serde_json = "1"
-# sidecar: the launcher's process group, stopped as one
-libc = "0.2"
+getrandom = "0.4"
 # native pictures: the kernel's own crates, drawing exports and captures on this machine's GPU (no new outside crate)
 cc-doc = { path = "../kernel/crates/cc-doc" }
 cc-kernel = { path = "../kernel/crates/cc-kernel" }
@@ -35,6 +30,18 @@ cc-cli = { path = "../kernel/crates/cc-cli" }
 cc-view = { path = "../kernel/crates/cc-view" }
 # native stage: the surface of the window (the version and features the kernel's cc-gpu takes)
 wgpu = { version = "=30.0.2", default-features = false, features = ["std", "parking_lot", "metal", "vulkan", "wgsl"] }
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+# shell: the window and its menu, the system's own web view in it, the messages as JSON
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+wry = { version = "0.58", default-features = false }
+muda = { version = "0.22", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [dev-dependencies]
 # native stage: the development window of examples/stage-window.rs

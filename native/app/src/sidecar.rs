@@ -6,13 +6,14 @@
 //! it over a loopback socket inside this machine.
 //!
 //! A guard stands between the app and the launcher: this same binary run as `--sidecar-guard`. It starts the
-//! launcher as the leader of a process group of its own and watches its own standard input, a pipe from the app.
-//! When the app ends in any way, even killed, the pipe closes and the guard stops the whole group (the launcher and
-//! every process it started, such as the scene kernel), first asking, then forcing.
+//! launcher in a process group on Unix or a job on Windows. When the pipe from the app closes, even on a
+//! crash, the guard stops the launcher and its descendants, including the scene kernel.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -29,6 +30,8 @@ const STOP_WAIT: Duration = Duration::from_secs(5);
 /// The running launcher of this app.
 pub struct Sidecar {
     guard: Option<Child>,
+    // Hold the project origin lock until the launcher is gone.
+    origin: StudioOrigin,
     /// The write end of the guard's watch pipe: dropping it stops the launcher.
     watch: Option<ChildStdin>,
     url: String,
@@ -47,11 +50,12 @@ impl Sidecar {
             return Err(format!("no launcher at {}", script.display()));
         }
         let node = node_program(resources);
-        let port = studio_port();
+        let origin = StudioOrigin::reserve(&app_dir())?;
+        let port = origin.port;
         let secret = new_secret()?;
-        let secret_file = write_secret_file(&secret)?;
         let me = std::env::current_exe().map_err(|e| format!("this program's own path: {e}"))?;
 
+        let secret_file = write_secret_file(&secret)?;
         let mut command = Command::new(me);
         command
             .arg(GUARD_FLAG)
@@ -66,7 +70,7 @@ impl Sidecar {
             .stderr(Stdio::inherit());
         // Only what this launch needs and the caller did not set: the rest of the environment passes as it is.
         if std::env::var_os("COZYCLAY_LIVE_PORT").is_none() {
-            if let Some(live) = free_port() {
+            if let Some(live) = free_port().filter(|&p| p != port) {
                 command.env("COZYCLAY_LIVE_PORT", live.to_string());
             }
         }
@@ -105,15 +109,19 @@ impl Sidecar {
             }
         });
 
-        let mut sidecar = Sidecar { guard: Some(guard), watch, url: String::new(), secret, studio_version: String::new(), capabilities: Vec::new() };
-        match rx.recv_timeout(READY_WAIT) {
-            Ok(Ok(ready)) => {
+        let mut sidecar = Sidecar { origin, guard: Some(guard), watch, url: String::new(), secret, studio_version: String::new(), capabilities: Vec::new() };
+        let ready = rx.recv_timeout(READY_WAIT);
+        // Normally takeHostSecret already removed it. Also clean up if Node failed to start.
+        let _ = std::fs::remove_file(&secret_file);
+        match ready {
+            Ok(Ok(ready)) if ready.url.ends_with(&format!(":{port}/app/")) => {
                 sidecar.url = ready.url;
                 sidecar.studio_version = ready.version;
                 sidecar.capabilities = ready.capabilities;
-                remember_port(port);
+                sidecar.origin.remember()?;
                 Ok(sidecar)
             }
+            Ok(Ok(_)) => Err("the launcher chose a different origin".to_string()),
             Ok(Err(why)) => {
                 sidecar.stop();
                 Err(why)
@@ -138,9 +146,10 @@ impl Sidecar {
     /// Script evaluated in the page before its own scripts run (what the page must know about this launch).
     pub fn init_script(&self) -> String {
         format!(
-            "window.__COZYCLAY_APP__ = Object.freeze({{ studioVersion: {}, capabilities: {} }});",
+            "window.__COZYCLAY_APP__ = Object.freeze({{ studioVersion: {}, capabilities: {}, nativeVideo: {} }});",
             serde_json::Value::String(self.studio_version.clone()),
-            serde_json::Value::from(self.capabilities.clone())
+            serde_json::Value::from(self.capabilities.clone()),
+            cfg!(target_os = "macos")
         )
     }
 
@@ -185,7 +194,9 @@ fn parse_ready_line(line: &str) -> Option<ReadyLine> {
         return None;
     }
     let url = value.get("url")?.as_str()?.to_string();
-    if !(url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:")) {
+    let address = url.strip_suffix("/app/")?;
+    let port = address.strip_prefix("http://127.0.0.1:").or_else(|| address.strip_prefix("http://localhost:"))?;
+    if port.parse::<u16>().ok()? == 0 || !port.bytes().all(|c| c.is_ascii_digit()) {
         return None;
     }
     let version = value.get("version").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -204,7 +215,7 @@ fn node_program(resources: &Path) -> PathBuf {
 
 /// A program the bundle ships beside the package (`Resources/runtime/<name>`, tools/app/bundle-mac.mjs).
 fn bundled(resources: &Path, name: &str) -> Option<PathBuf> {
-    let path = resources.parent()?.join("runtime").join(name);
+    let path = resources.parent()?.join("runtime").join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     path.is_file().then_some(path)
 }
 
@@ -213,54 +224,78 @@ fn free_port() -> Option<u16> {
     TcpListener::bind(("127.0.0.1", 0)).ok()?.local_addr().ok().map(|a| a.port())
 }
 
-/// The Studio keeps its projects in the page's own storage, which belongs to one origin (address and port). The
-/// port the system chose the first time is asked for again so that the projects are there on the next start; when
-/// it is taken the system chooses another.
-fn studio_port() -> u16 {
-    let remembered = std::fs::read_to_string(port_file()).ok().and_then(|s| s.trim().parse::<u16>().ok());
-    if let Some(port) = remembered {
-        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
-            return port;
-        }
-        eprintln!("cozyclay-app: port {port} of the last start is taken; projects saved in the page under it are not shown this time");
+/// The web view stores projects by origin. Changing a busy port would silently open an
+/// empty workspace, and a second process must never replace the first process's cookie.
+struct StudioOrigin {
+    port: u16,
+    file: std::fs::File,
+    first_start: bool,
+}
+
+impl StudioOrigin {
+    fn reserve(dir: &Path) -> Result<Self, String> {
+        std::fs::create_dir_all(dir).map_err(|e| format!("cannot create the app folder: {e}"))?;
+        let mut file = std::fs::OpenOptions::new()
+            .read(true).write(true).create(true).truncate(false).open(dir.join("studio-port"))
+            .map_err(|e| format!("cannot open the Studio port file: {e}"))?;
+        file.try_lock().map_err(|e| format!("Close the other CozyClay window and try again. The project store is busy ({e})."))?;
+        let mut saved = String::new();
+        file.read_to_string(&mut saved).map_err(|e| format!("cannot read the Studio port: {e}"))?;
+        let first_start = saved.is_empty();
+        let port = if first_start {
+            free_port().ok_or_else(|| "no loopback port for the Studio".to_string())?
+        } else {
+            let port = saved.trim().parse::<u16>().ok().filter(|&n| n != 0)
+                .ok_or_else(|| "The Studio port file is invalid. Restore it to reopen your saved projects.".to_owned())?;
+            TcpListener::bind(("127.0.0.1", port)).map_err(|e|
+                format!("The port for your saved projects ({port}) is unavailable. Close the app using it and try again ({e})."))?;
+            port
+        };
+        Ok(Self { port, file, first_start })
     }
-    free_port().unwrap_or(0)
+
+    fn remember(&mut self) -> Result<(), String> {
+        if self.first_start {
+            writeln!(self.file, "{}", self.port).and_then(|_| self.file.sync_data())
+                .map_err(|e| format!("cannot remember the Studio port: {e}"))?;
+            self.first_start = false;
+        }
+        Ok(())
+    }
 }
 
-fn port_file() -> PathBuf {
-    crate::shell::app_dir().join("studio-port")
-}
-
-fn remember_port(port: u16) {
-    let _ = std::fs::create_dir_all(crate::shell::app_dir());
-    let _ = std::fs::write(port_file(), format!("{port}\n"));
+/// Application data belongs to the signed-in user, including when the install folder is read only.
+pub fn app_dir() -> PathBuf {
+    #[cfg(windows)]
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+        .or_else(|| std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("AppData").join("Local")));
+    #[cfg(unix)]
+    let base = std::env::var_os("HOME").map(|p| PathBuf::from(p).join("Library").join("Application Support"));
+    base.unwrap_or_else(std::env::temp_dir).join("org.cozyclay.app")
 }
 
 /// 32 random bytes as URL-safe text (the launcher takes 32 to 256 of [A-Za-z0-9_-]).
 fn new_secret() -> Result<String, String> {
     let mut bytes = [0u8; 32];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut bytes))
-        .map_err(|e| format!("no random bytes for the host secret: {e}"))?;
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut text = String::with_capacity(64);
-    for b in bytes {
-        text.push(ALPHABET[(b & 63) as usize] as char);
-        text.push(ALPHABET[(b >> 6) as usize] as char);
-    }
-    Ok(text)
+    getrandom::fill(&mut bytes).map_err(|e| format!("no random bytes for the host secret: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// The secret in a file only this user can read; the launcher reads it and deletes it.
+/// Unix restricts permissions at creation. Windows inherits the user's profile ACL.
 fn write_secret_file(secret: &str) -> Result<PathBuf, String> {
-    let path = std::env::temp_dir().join(format!("cozyclay-app-{}-{}.secret", std::process::id(), &secret[..8]));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)
-        .map_err(|e| format!("cannot write the host secret file: {e}"))?;
-    file.write_all(secret.as_bytes()).map_err(|e| format!("cannot write the host secret file: {e}"))?;
+    let dir = app_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create the app folder: {e}"))?;
+    let path = dir.join(format!("{}-{}.secret", std::process::id(), new_secret()?));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options.open(&path).map_err(|e| format!("cannot create the host secret file: {e}"))?;
+    if let Err(e) = file.write_all(secret.as_bytes()) {
+        drop(file);
+        let _ = std::fs::remove_file(&path);
+        return Err(format!("cannot write the host secret file: {e}"));
+    }
     Ok(path)
 }
 
@@ -271,13 +306,28 @@ pub fn guard_main(args: &[String]) -> i32 {
         eprintln!("cozyclay-app: {GUARD_FLAG} needs a program");
         return 2;
     };
-    let mut child = match Command::new(program).args(rest).stdin(Stdio::null()).process_group(0).spawn() {
+    let mut launcher = Command::new(program);
+    launcher.args(rest).stdin(Stdio::null());
+    #[cfg(unix)]
+    launcher.process_group(0);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+        if let Err(e) = watch_job() {
+            eprintln!("cozyclay-app: cannot start a guarded launcher: {e}");
+            return 1;
+        }
+        launcher.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = match launcher.spawn() {
         Ok(child) => child,
         Err(e) => {
             eprintln!("cozyclay-app: cannot start {program}: {e}");
             return 127;
         }
     };
+    #[cfg(unix)]
     let group = child.id() as libc::pid_t;
     let (tx, rx) = mpsc::channel::<()>();
     std::thread::spawn(move || {
@@ -291,25 +341,61 @@ pub fn guard_main(args: &[String]) -> i32 {
             break status.code().unwrap_or(1);
         }
         if rx.recv_timeout(Duration::from_millis(100)).is_ok() {
-            signal_group(group, libc::SIGTERM);
-            let deadline = Instant::now() + STOP_WAIT;
-            while Instant::now() < deadline {
-                if let Ok(Some(_)) = child.try_wait() {
-                    break;
+            #[cfg(unix)]
+            {
+                signal_group(group, libc::SIGTERM);
+                let deadline = Instant::now() + STOP_WAIT;
+                while Instant::now() < deadline {
+                    if let Ok(Some(_)) = child.try_wait() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
                 }
-                std::thread::sleep(Duration::from_millis(50));
             }
             break 0;
         }
     };
-    // Whatever of the group is still there (the launcher's own children) goes too.
-    signal_group(group, libc::SIGTERM);
-    std::thread::sleep(Duration::from_millis(200));
-    signal_group(group, libc::SIGKILL);
-    let _ = child.try_wait();
+    #[cfg(unix)]
+    {
+        // Whatever of the group is still there (the launcher's own children) goes too.
+        signal_group(group, libc::SIGTERM);
+        std::thread::sleep(Duration::from_millis(200));
+        signal_group(group, libc::SIGKILL);
+        let _ = child.try_wait();
+    }
     code
 }
 
+/// Put the guard into a job *before* launching Node, so even a child spawned immediately belongs to it.
+/// The last handle is closed by Windows as the guard exits, including on a forced exit.
+#[cfg(windows)]
+fn watch_job() -> std::io::Result<()> {
+    use std::os::windows::io::{FromRawHandle, IntoRawHandle, OwnedHandle};
+    use std::ptr::null;
+    use windows_sys::Win32::System::{JobObjects::*, Threading::GetCurrentProcess};
+    // SAFETY: both optional creation arguments are null. The returned handle is owned by this process
+    // and non-inheritable. The limits buffer is initialized and stays live for the entire call.
+    unsafe {
+        let job = CreateJobObjectW(null(), null());
+        if job.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let owned = OwnedHandle::from_raw_handle(job);
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if SetInformationJobObject(job, JobObjectExtendedLimitInformation,
+            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(), std::mem::size_of_val(&limits) as u32) == 0
+            || AssignProcessToJobObject(job, GetCurrentProcess()) == 0
+        {
+            return Err(std::io::Error::last_os_error());
+        }
+        // Closing it here would also terminate the guard itself.
+        let _ = owned.into_raw_handle();
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
 fn signal_group(group: libc::pid_t, signal: libc::c_int) {
     // SAFETY: killpg only sends a signal; a group that is gone answers ESRCH, which is fine here.
     unsafe {
@@ -342,6 +428,32 @@ mod tests {
     }
 
     #[test]
+    fn refuses_lookalike_origins() {
+        for url in ["http://127.0.0.1:4321@other.test/app/", "http://localhost:65536/app/",
+                    "http://127.0.0.1:0/app/", "http://localhost:42/untrusted"] {
+            let line = serde_json::json!({"cozyclay":"ready", "url":url});
+            assert_eq!(parse_ready_line(&line.to_string()), None);
+        }
+    }
+
+    #[test]
+    fn a_second_window_or_busy_port_does_not_hide_saved_projects() {
+        let dir = std::env::temp_dir().join(format!("cozyclay-port-{}", new_secret().unwrap()));
+        let mut origin = StudioOrigin::reserve(&dir).unwrap();
+        assert!(StudioOrigin::reserve(&dir).is_err());
+        let port = origin.port;
+        origin.remember().unwrap();
+        drop(origin);
+        let taken = TcpListener::bind(("127.0.0.1", port)).unwrap();
+        assert!(StudioOrigin::reserve(&dir).is_err());
+        drop(taken);
+        assert_eq!(StudioOrigin::reserve(&dir).unwrap().port, port);
+        std::fs::write(dir.join("studio-port"), "invalid").unwrap();
+        assert!(StudioOrigin::reserve(&dir).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn the_secret_is_what_the_launcher_accepts() {
         let s = new_secret().unwrap();
         assert_eq!(s.len(), 64);
@@ -349,6 +461,7 @@ mod tests {
         assert_ne!(s, new_secret().unwrap());
     }
 
+    #[cfg(unix)]
     #[test]
     fn stopping_the_group_stops_the_launchers_children_too() {
         // What the guard does when its input closes: a group leader that started a child of its own is signalled as

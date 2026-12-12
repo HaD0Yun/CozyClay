@@ -33,6 +33,8 @@ async function ask(method, params, what) {
  * file as `blob`), or null.
  */
 export async function appVideo({ document, startFrame, endFrame, fps, width, height, view = "timeline", shotId = null, toon = true }) {
+	// The Windows shell uses the WebView2 encoder. Avoid copying the document to a missing encoder.
+	if (globalThis.window?.__COZYCLAY_APP__?.nativeVideo === false) return null;
 	const made = await ask("native.video", { document, startFrame, endFrame, fps, width, height, view, shotId, toon }, "video");
 	if (!made?.mp4) return null;
 	const { mp4, sign, renderer, encoder, ms, bytes, ...result } = made;

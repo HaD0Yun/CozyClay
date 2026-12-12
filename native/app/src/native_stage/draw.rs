@@ -6,7 +6,7 @@
 //! the shown window of it (rows flipped) and the overlays (laid on the CPU into a transparent layer by the same
 //! `compose`) into the surface. Only frames with overlays upload a layer.
 use cc_gpu::device::GpuRenderer;
-use cc_gpu::frame::{DrawList, Pixels};
+use cc_gpu::frame::{DrawList, Pixels, Target};
 use cc_gpu::Gpu;
 use cc_viewport::paint::Frame;
 use std::time::Instant;
@@ -17,6 +17,7 @@ pub struct Surfaced {
 	pub renderer: GpuRenderer,
 	config: Option<wgpu::SurfaceConfiguration>,
 	blit: Option<(wgpu::RenderPipeline, wgpu::TextureFormat)>,
+	sampler: wgpu::Sampler,
 	/// the last overlay layer's texture and size (kept while the size holds)
 	layer: Option<(wgpu::Texture, u32, u32)>,
 	/// a 1 x 1 transparent layer for frames without overlays
@@ -24,14 +25,15 @@ pub struct Surfaced {
 }
 
 /// What one frame took, in milliseconds: building the list, drawing and submitting, waiting for the surface's next
-/// texture (the display's pace, not the stage's work), and the frame's work in all (list, draw, until the GPU finished
-/// it), without that wait.
+/// texture (the display's pace, not the stage's work), and the frame's CPU work through presentation
+/// without that wait.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Took {
 	pub list_ms: f64,
 	pub submit_ms: f64,
 	pub acquire_ms: f64,
 	pub total_ms: f64,
+	pub scaled: bool,
 }
 
 impl Surfaced {
@@ -45,7 +47,8 @@ impl Surfaced {
 		}))
 		.map_err(|e| format!("no GPU adapter for the window: {e}"))?;
 		let (device, queue) = cc_gpu::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).map_err(|e| format!("no GPU device: {e}"))?;
-		Ok(Surfaced { surface, renderer: GpuRenderer::new(Gpu { adapter, device, queue }), config: None, blit: None, layer: None, empty: None })
+		let sampler = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, ..Default::default() });
+		Ok(Surfaced { surface, sampler, renderer: GpuRenderer::new(Gpu { adapter, device, queue }), config: None, blit: None, layer: None, empty: None })
 	}
 
 	/// The surface sized to the window (physical pixels). A format that stores the bytes as given: the page's picture is
@@ -58,7 +61,15 @@ impl Surfaced {
 		let caps = self.surface.get_capabilities(&gpu.adapter);
 		let Some(mut config) = self.surface.get_default_config(&gpu.adapter, width, height) else { return };
 		config.format = plain_format(&caps.formats).unwrap_or(config.format.remove_srgb_suffix());
-		config.present_mode = wgpu::PresentMode::Fifo;
+		// The web view already paces pointer / playback work. Queueing several old frames
+		// behind another display sync makes the camera trail the pointer.
+		config.present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Mailbox) {
+			wgpu::PresentMode::Mailbox
+		} else if gpu.adapter.get_info().backend == wgpu::Backend::Metal && caps.present_modes.contains(&wgpu::PresentMode::Immediate) {
+			wgpu::PresentMode::Immediate
+		} else {
+			wgpu::PresentMode::Fifo
+		};
 		config.alpha_mode = caps.alpha_modes.first().copied().unwrap_or(wgpu::CompositeAlphaMode::Auto);
 		self.surface.configure(&gpu.device, &config);
 		self.config = Some(config);
@@ -70,11 +81,16 @@ impl Surfaced {
 
 	/// Draws `list` (framed as `frame`) into `rect` (window pixels) of the surface; the rest of the surface cleared.
 	/// `None` list: the surface only cleared (no session to show yet).
-	pub fn frame(&mut self, drawn: Option<(&DrawList, Frame)>, rect: [f64; 4], list_ms: f64) -> Result<Took, String> {
+	pub fn frame(&mut self, drawn: Option<(&DrawList, Frame)>, rect: [f64; 4], list_ms: f64, navigation_dpr: f64) -> Result<Option<Took>, String> {
 		let Some(config) = self.config.clone() else { return Err("the surface is not sized yet (resize)".into()) };
 		let t = Instant::now();
+		let mut scaled = false;
 		let scene = match drawn {
-			Some((list, frame)) => Some((self.renderer.color_texture(list, frame.drawn).map_err(|e| e.0)?, list, frame)),
+			Some((list, frame)) => {
+				let target = navigation_target(frame.drawn, navigation_dpr);
+				scaled = target.width != frame.drawn.width;
+				Some((self.renderer.color_texture(list, target).map_err(|e| e.0)?, list, frame))
+			}
 			None => None,
 		};
 		let ta = Instant::now();
@@ -84,9 +100,11 @@ impl Surfaced {
 			wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
 			wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
 				self.surface.configure(&self.renderer.gpu.device, &config);
-				return Err("the surface was out of date; configured again".into());
+				return Ok(None);
 			}
-			_ => return Err("no surface texture this time".into()),
+			// Hidden or minimized windows can temporarily have no drawable.
+			wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => return Ok(None),
+			wgpu::CurrentSurfaceTexture::Validation => return Err("the window surface rejected the frame".into()),
 		};
 		let view = out.texture.create_view(&wgpu::TextureViewDescriptor { format: Some(config.format), ..Default::default() });
 		let device = self.renderer.gpu.device.clone();
@@ -117,8 +135,9 @@ impl Surfaced {
 		queue.submit([enc.finish()]);
 		let submit_ms = t.elapsed().as_secs_f64() * 1000.0 - acquire_ms;
 		queue.present(out);
-		device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).map_err(|e| format!("{e:?}"))?;
-		Ok(Took { list_ms, submit_ms, acquire_ms, total_ms: list_ms + t.elapsed().as_secs_f64() * 1000.0 - acquire_ms })
+		// Let the surface pace presentation. Waiting here serializes every pointer move with the GPU.
+		device.poll(wgpu::PollType::Poll).map_err(|e| format!("{e:?}"))?;
+		Ok(Some(Took { scaled, list_ms, submit_ms, acquire_ms, total_ms: list_ms + t.elapsed().as_secs_f64() * 1000.0 - acquire_ms }))
 	}
 
 	/// The blit's pipeline and bindings: the colour texture (sampled as drawn, or copied when the renderer's texture
@@ -146,6 +165,7 @@ impl Surfaced {
 				wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&scene_view) },
 				wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&layer_view) },
 				wgpu::BindGroupEntry { binding: 2, resource: ubuf.as_entire_binding() },
+				wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.sampler) },
 			],
 		});
 		Ok((pipe, bind))
@@ -199,10 +219,21 @@ pub fn plain_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureForm
 	formats.iter().copied().find(|f| matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm))
 }
 
+/// Keep at least one 3D pixel per logical pixel when steering a high-density display.
+/// Picking, overlays, stills and exports always use the original frame.
+fn navigation_target(full: Target, dpr: f64) -> Target {
+	if dpr <= 1.0 || !dpr.is_finite() {
+		return full;
+	}
+	let scale = (1_440_000.0 / (full.width as f64 * full.height as f64)).sqrt().clamp(1.0 / dpr, 1.0);
+	let axis = |n: u32| (n as f64 * scale).round().max(1.0) as u32;
+	Target { width: axis(full.width), height: axis(full.height) }
+}
+
 /// The blit's uniform: the shown window's corner in the drawn target, the drawn height (for the row flip), whether the
 /// colour texture is sRGB (read as linear, encoded again), and the viewport's corner on the surface.
 pub fn window_uniform(frame: Frame, srgb: bool, origin: [f32; 2]) -> [u32; 8] {
-	[frame.x, frame.y, frame.drawn.height, srgb as u32, origin[0] as u32, origin[1] as u32, 0, 0]
+	[frame.x, frame.y, frame.drawn.height, srgb as u32, origin[0] as u32, origin[1] as u32, frame.drawn.width, 0]
 }
 
 /// The viewport `[x, y, width, height]` of the shown picture (`width` x `height`) placed at `rect`'s corner, cut to the
@@ -220,8 +251,9 @@ pub fn viewport(rect: [f64; 4], width: u32, height: u32, surface_w: u32, surface
 pub const BLIT_WGSL: &str = r#"
 @group(0) @binding(0) var scene: texture_2d<f32>;
 @group(0) @binding(1) var layer: texture_2d<f32>;
-struct Window { x: u32, y: u32, height: u32, srgb: u32, ox: u32, oy: u32, pad0: u32, pad1: u32 };
+struct Window { x: u32, y: u32, height: u32, srgb: u32, ox: u32, oy: u32, width: u32, pad: u32 };
 @group(0) @binding(2) var<uniform> win: Window;
+@group(0) @binding(3) var linear: sampler;
 struct Out { @builtin(position) pos: vec4<f32> };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
 	let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
@@ -231,7 +263,14 @@ struct Out { @builtin(position) pos: vec4<f32> };
 	let p = vec2<i32>(floor(o.pos.xy)) - vec2<i32>(i32(win.ox), i32(win.oy));
 	let at = vec2<i32>(i32(win.x) + p.x, i32(win.y) + p.y);
 	let sd = vec2<i32>(textureDimensions(scene)) - vec2<i32>(1);
-	var c = textureLoad(scene, clamp(vec2<i32>(at.x, i32(win.height) - 1 - at.y), vec2<i32>(0), sd), 0).rgb;
+	let src = vec2<i32>(at.x, i32(win.height) - 1 - at.y);
+	var c: vec3<f32>;
+	if (all(textureDimensions(scene) == vec2<u32>(win.width, win.height))) {
+		c = textureLoad(scene, clamp(src, vec2<i32>(0), sd), 0).rgb;
+	} else {
+		let uv = (vec2<f32>(src) + vec2<f32>(0.5)) / vec2<f32>(f32(win.width), f32(win.height));
+		c = textureSampleLevel(scene, linear, uv, 0.0).rgb;
+	}
 	if (win.srgb == 1u) {
 		// an sRGB texture reads as linear: its stored bytes, as the page shows them, are the encoded values
 		c = select(1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3<f32>(0.0031308));
@@ -245,6 +284,16 @@ struct Out { @builtin(position) pos: vec4<f32> };
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn only_dense_navigation_reduces_the_colour_target() {
+		let full = Target { width: 2880, height: 1800 };
+		let held = navigation_target(full, 2.0);
+		assert_eq!((held.width, held.height), (1518, 949));
+		assert_eq!(navigation_target(full, 1.0).width, 2880);
+		assert_eq!(navigation_target(full, 1.25).width, 2304);
+		assert_eq!(navigation_target(Target { width: 1200, height: 800 }, 2.0).width, 1200);
+	}
 
 	#[test]
 	fn viewport_cuts_to_the_surface() {

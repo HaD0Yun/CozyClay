@@ -35,5 +35,5 @@ public/lowvis/clips/pi/
 # Rust build output
 native/kernel/target/
 
-# The macOS app bundle (tools/app/bundle-mac.mjs)
+# Desktop bundles (npm run build:app)
 /dist-app/

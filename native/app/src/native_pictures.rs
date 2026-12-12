@@ -24,7 +24,10 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 /// The word every answer of this part carries as `sign`: only this file writes it.
+#[cfg(target_os = "macos")]
 pub const SIGN: &str = "app-native-cc-gpu-metal";
+#[cfg(not(target_os = "macos"))]
+pub const SIGN: &str = "app-native-cc-gpu";
 
 /// One request of the page as JSON text (`{ "method": "native.<name>", "params": ... }`); the answer as JSON text.
 /// `None`: not a method of this part. May take long: the shell calls it off the window's thread.

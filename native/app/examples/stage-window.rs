@@ -1,6 +1,6 @@
 //! The native stage in a window of its own, for development: a saved project shown by the stage the way the app shows
 //! it under the page, fed the messages the page sends (src/kernel/app-stage.js): `view.launch` and `view.open` as the
-//! page opens its session, then an orbit (Alt and the left button dragged, as the page's pointer events) and play (the
+//! page opens its session, then an orbit or a right-button camera turn (--right-drag) and play (the
 //! playhead's frame events), each as `stage.calls`, and `stage.show` with the stage rectangle.
 //!
 //!   COZYCLAY_APP_STAGE=native cargo run --release --example stage-window -- <project file> [--frames N] [--orbit N]
@@ -23,6 +23,7 @@ struct App {
 	doc: Value,
 	frames: u32,
 	orbit: u32,
+	right_drag: bool,
 	window: Option<Arc<Window>>,
 	stage: Option<native_stage::Stage>,
 	step: u32,
@@ -114,8 +115,9 @@ impl App {
 
 	/// What the page sends for frame `step`: an orbit's pointer events, then the playhead.
 	fn events(&mut self) -> Vec<Value> {
+		let (button, held, modifiers) = if self.right_drag { ("right", 2, 0.0) } else { ("left", 1, 1.0) };
 		let mouse = |kind: &str, x: f64, y: f64, buttons: u32| {
-			let mut e = vec![("type", Value::str(kind)), ("x", Value::num(x)), ("y", Value::num(y)), ("button", Value::str(if kind == "mouseMoved" && buttons == 0 { "none" } else { "left" })), ("buttons", Value::num(buttons as f64)), ("modifiers", Value::num(1.0))];
+			let mut e = vec![("type", Value::str(kind)), ("x", Value::num(x)), ("y", Value::num(y)), ("button", Value::str(if kind == "mouseMoved" && buttons == 0 { "none" } else { button })), ("buttons", Value::num(buttons as f64)), ("modifiers", Value::num(modifiers))];
 			if kind != "mouseMoved" {
 				e.push(("clickCount", Value::num(1.0)));
 			}
@@ -128,10 +130,10 @@ impl App {
 				let (setup, _) = self.setup();
 				let w = setup.get("window").and_then(Value::as_arr).map(|a| (a[0].as_f64().unwrap(), a[1].as_f64().unwrap())).unwrap();
 				self.at = (w.0 / 2.0, w.1 / 2.0);
-				out.push(mouse("mousePressed", self.at.0, self.at.1, 1));
+				out.push(mouse("mousePressed", self.at.0, self.at.1, held));
 			}
 			self.at.0 += 3.0;
-			out.push(mouse("mouseMoved", self.at.0, self.at.1, 1));
+			out.push(mouse("mouseMoved", self.at.0, self.at.1, held));
 			if s + 1 == self.orbit {
 				out.push(mouse("mouseReleased", self.at.0, self.at.1, 0));
 			}
@@ -180,9 +182,13 @@ impl ApplicationHandler for App {
 					self.stage.as_mut().unwrap().handle(r#"{"method":"stage.times","params":{"reset":true}}"#);
 				}
 				let events = self.events();
-				let call = self.request("view.event", Value::obj(vec![("view", Value::str(VIEW)), ("events", Value::Arr(events))]));
+				let call = self.request("view.event", Value::obj(vec![("view", Value::str(VIEW)), ("events", Value::Arr(events)), ("cameraOnly", Value::Bool(true))]));
 				self.forward(vec![call]);
-				self.stage.as_mut().unwrap().redraw();
+				let stage = self.stage.as_mut().unwrap();
+				stage.redraw();
+				if let Some(reason) = stage.failure() {
+					panic!("native stage stopped: {reason}");
+				}
 				self.step += 1;
 				if self.step >= self.frames {
 					let times = self.stage.as_mut().unwrap().handle(r#"{"method":"stage.times","params":null}"#).unwrap_or_default();
@@ -203,6 +209,6 @@ fn main() {
 	let num = |flag: &str, d: u32| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(d);
 	let doc = json::parse(&std::fs::read_to_string(path).expect("the project file")).expect("the project is JSON");
 	let frames = num("--frames", 600);
-	let mut app = App { doc, frames, orbit: num("--orbit", frames / 2), window: None, stage: None, step: 0, at: (0.0, 0.0), playhead: 0, seq: 0, shown: None };
+	let mut app = App { doc, frames, right_drag: args.iter().any(|a| a == "--right-drag"), orbit: num("--orbit", frames / 2), window: None, stage: None, step: 0, at: (0.0, 0.0), playhead: 0, seq: 0, shown: None };
 	EventLoop::new().expect("an event loop").run_app(&mut app).expect("the window ran");
 }

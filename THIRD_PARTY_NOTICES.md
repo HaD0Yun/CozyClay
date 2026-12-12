@@ -267,6 +267,18 @@ https://crates.io.
 not part of the builds above. All are under MIT, Apache-2.0, Zlib or
 Unlicense OR MIT terms.
 
+## Desktop application
+
+Each desktop package lists the locked Rust dependencies for that target, their source URLs and licence
+texts in `Resources/THIRD_PARTY_NOTICES.txt`. On macOS the Resources directory is inside the app's Contents.
+The Studio and Node.js runtime are bundled in `Resources/studio` and `Resources/runtime`.
+
+- macOS and Windows include URL handling and internationalization data under the Unicode License v3
+  ([ICU4X](https://github.com/unicode-org/icu4x), [licence](https://www.unicode.org/license.txt)).
+- The macOS app also includes [option-ext 0.2.0](https://crates.io/crates/option-ext/0.2.0) under the
+  [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/). The package includes its unmodified source
+  and licence in `Resources/sources/option-ext-0.2.0`.
+
 ## CozyClay license scope
 
 The CozyClay combined work in this repository is distributed under AGPL-3.0-or-later, subject to the transition details in `LICENSING.md`. That license does not replace or relicense Three.js, ARDY, ARDY model checkpoints, the bundled fonts, the character rigs, the scene kernel's third-party material and crates listed above, or any other third-party component.

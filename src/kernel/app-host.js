@@ -10,12 +10,23 @@ export function inApp() {
 }
 
 /** Asks the app for `method` ("<part>.<name>") with `params`. Resolves with the answer; rejects with the refusal. */
-export function appCall(method, params) {
+export function appCall(method, params, timeout = 0) {
 	if (!inApp()) return Promise.reject(new Error("not inside the app"));
 	const id = ++seq;
 	return new Promise((resolve, reject) => {
-		waiting.set(id, { resolve, reject });
-		window.ipc.postMessage(JSON.stringify({ id, method, params: params ?? null }));
+		const message = JSON.stringify({ id, method, params: params ?? null });
+		const timer = timeout ? setTimeout(() => {
+			waiting.delete(id);
+			reject(new Error(`${method} timed out`));
+		}, timeout) : null;
+		waiting.set(id, { resolve, reject, timer });
+		try {
+			window.ipc.postMessage(message);
+		} catch (error) {
+			waiting.delete(id);
+			clearTimeout(timer);
+			reject(error);
+		}
 	});
 }
 
@@ -24,6 +35,7 @@ if (typeof window !== "undefined") {
 		const entry = waiting.get(id);
 		if (!entry) return;
 		waiting.delete(id);
+		clearTimeout(entry.timer);
 		if (ok) entry.resolve(value);
 		else entry.reject(new Error(typeof value === "string" ? value : JSON.stringify(value)));
 	};

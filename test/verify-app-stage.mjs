@@ -4,13 +4,14 @@
 import assert from "node:assert/strict";
 
 const sent = [];
-let answerHello = { on: true, backend: "Metal" };
+let refuse = false;
+const answerHello = { on: true, backend: "Metal" };
 globalThis.window = globalThis;
 globalThis.ipc = {
 	postMessage(text) {
 		const msg = JSON.parse(text);
 		sent.push(msg);
-		const value = msg.method === "stage.hello" ? answerHello : msg.method === "stage.calls" ? { taken: msg.params.items.length, refused: 0 } : { shown: true };
+		const value = msg.method === "stage.hello" ? answerHello : msg.method === "stage.calls" ? { taken: msg.params.items.length, refused: refuse ? 1 : 0 } : { shown: true };
 		queueMicrotask(() => globalThis.__cozyclayAppAnswer(msg.id, true, value));
 	},
 };
@@ -32,4 +33,30 @@ stage.showStage("main-1", [0, 0, 10, 10]);
 stage.showStage("main-1", [0, 0, 20, 10]);
 await new Promise((r) => setTimeout(r, 0));
 assert.equal(sent.filter((m) => m.method === "stage.show").length, 2, "show only when changed");
-console.log("app-stage: hello, order, files, show: ok");
+assert.equal(stage.nativeStageOn(), true);
+globalThis.devicePixelRatio = 2;
+globalThis.__cozyclay = { mainPane: { getBoundingClientRect: () => ({ x: 1.25, y: 2, width: 10, height: 100 }) } };
+assert.deepEqual(stage.stageRect(), [3, 4, 20, 200]);
+await stage.stageTimes(true);
+assert.deepEqual(sent.at(-1).params, { reset: true });
+for (const request of [{ method: "view.state" }, { method: "measure.tops" }, { method: "view.camera", params: { op: "navLock" } }]) {
+	stage.forwardCall(JSON.stringify(request), request);
+}
+assert.equal(stage.stageInfo().held, 0, "read-only calls cannot cause a native redraw");
+globalThis.document = { documentElement: { dataset: {} } };
+const canvas = { style: { background: "blue", opacity: "1" }, parentElement: { style: { background: "red" } } };
+const undo = stage.seeThrough(canvas);
+assert.equal(canvas.style.opacity, "0");
+refuse = true;
+const stop = stage.onStageFailure(undo);
+stage.forwardCall('{"id":3,"method":"view.event"}');
+stage.flush();
+await new Promise(resolve => setTimeout(resolve, 0));
+assert.equal(await stage.nativeStage(), false);
+assert.equal(canvas.style.opacity, "1");
+assert.equal(canvas.parentElement.style.background, "red");
+assert.equal(sent.at(-1).params.rect, null, "hide a failed native layer");
+stage.forwardCall('{"id":4,"method":"view.event"}');
+assert.equal(stage.stageInfo().held, 0);
+stop();
+console.log("PASS native stage order, files, layout, read-only calls and fallback");

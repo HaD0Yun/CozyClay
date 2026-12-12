@@ -7,9 +7,12 @@
 //! The page is the system's own web view; the window loads it from the launcher the sidecar started, over a
 //! loopback socket inside this machine.
 
+mod stage;
+use stage::{Command, WindowStage};
 use crate::native_pictures;
 use crate::native_stage::Stage;
-use crate::sidecar::{self, Sidecar};
+use crate::sidecar::{app_dir, Sidecar};
+#[cfg(target_os = "macos")]
 use muda::accelerator::{Accelerator, Code, Modifiers};
 use muda::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use serde_json::{json, Value};
@@ -35,21 +38,11 @@ enum AppEvent {
     Answer(u64, Result<String, String>),
     /// A menu item was chosen.
     Menu(MenuEvent),
-}
-
-/// Where the app keeps what it remembers (window place and size, the Studio's port): a folder named by the bundle
-/// id (tools/app/bundle-mac.mjs), so that it never shares a folder with another program named CozyClay.
-pub fn app_dir() -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    home.join("Library").join("Application Support").join("org.cozyclay.app")
+    StageFailed(String),
 }
 
 /// Runs the app until its window closes. The process exit code.
 pub fn run() -> i32 {
-    let args: Vec<String> = std::env::args().collect();
-    if args.get(1).map(String::as_str) == Some(sidecar::GUARD_FLAG) {
-        return sidecar::guard_main(&args[2..]);
-    }
     let resources = match studio_folder() {
         Ok(path) => path,
         Err(why) => {
@@ -87,11 +80,11 @@ pub fn run() -> i32 {
         })));
     }
 
-    let mut stage = Stage::attach(window.clone());
-    if let Some(stage) = stage.as_mut() {
-        let size = window.inner_size();
-        stage.resize(size.width, size.height);
-    }
+    let stage = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| WindowStage::start(window.clone(), proxy.clone())))
+        .unwrap_or_else(|_| {
+            eprintln!("cozyclay-app: GPU setup failed, starting the web canvas");
+            None
+        });
 
     // The launcher starts off the window's thread; the window is there at once.
     {
@@ -101,18 +94,28 @@ pub fn run() -> i32 {
         });
     }
 
-    let mut state = Shell { window, proxy, webview: None, sidecar: None, webgpu: Value::Null, menu: Some(menu.0), stage };
+    let mut state = Shell { window, proxy, webview: None, child_view: false, sidecar: None, webgpu: Value::Null, menu: Some(menu.0), stage };
     event_loop.run(move |event, _target, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
             Event::NewEvents(StartCause::Init) => {
                 if let Some(menu) = state.menu.as_ref() {
+                    #[cfg(target_os = "macos")]
                     menu.init_for_nsapp();
+                    #[cfg(windows)]
+                    {
+                        use tao::platform::windows::WindowExtWindows;
+                        // SAFETY: the menu and its HWND live together on the window thread.
+                        if let Err(e) = unsafe { menu.init_for_hwnd(state.window.hwnd()) } {
+                            eprintln!("cozyclay-app: cannot attach the window menu: {e}");
+                        }
+                    }
                 }
             }
             Event::UserEvent(AppEvent::Started(result)) => state.started(result),
             Event::UserEvent(AppEvent::Message(text)) => state.message(&text),
             Event::UserEvent(AppEvent::Answer(id, result)) => state.answer(id, result),
+            Event::UserEvent(AppEvent::StageFailed(reason)) => state.stage_failed(&reason),
             Event::UserEvent(AppEvent::Menu(event)) => {
                 if event.id == quit_id {
                     state.close();
@@ -125,13 +128,15 @@ pub fn run() -> i32 {
             }
             Event::WindowEvent { event: WindowEvent::Resized(size), .. } => {
                 if let Some(stage) = state.stage.as_mut() {
-                    stage.resize(size.width, size.height);
+                    if let Err(reason) = stage.send(Command::Resize(size.width, size.height)) {
+                        state.stage_failed(&reason);
+                    }
                 }
                 state.fit_page();
             }
             Event::RedrawRequested(_) => {
                 if let Some(stage) = state.stage.as_mut() {
-                    stage.redraw();
+                    let _ = stage.send(Command::Redraw);
                 }
             }
             Event::LoopDestroyed => state.close(),
@@ -144,7 +149,11 @@ pub fn run() -> i32 {
 /// (a build run from the repository): `COZYCLAY_APP_STUDIO`, else the repository this binary was built from.
 fn studio_folder() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("this program's own path: {e}"))?;
-    if let Some(contents) = exe.parent().and_then(Path::parent).filter(|c| c.ends_with("Contents")) {
+    #[cfg(target_os = "macos")]
+    let bundle = exe.parent().and_then(Path::parent).filter(|c| c.ends_with("Contents"));
+    #[cfg(windows)]
+    let bundle = exe.parent();
+    if let Some(contents) = bundle {
         let studio = contents.join("Resources").join("studio");
         if studio.is_dir() {
             return Ok(studio);
@@ -163,8 +172,16 @@ fn studio_folder() -> Result<PathBuf, String> {
 /// The menu bar: the app menu with Quit, the edit items text fields need (undo, cut, copy, paste, select all), full
 /// screen, and the window items. Returns the menu and the Quit item.
 fn app_menu() -> (Menu, MenuItem) {
+    #[cfg(target_os = "macos")]
     let quit = MenuItem::new(format!("Quit {TITLE}"), true, Some(Accelerator::new(Modifiers::META, Code::KeyQ)));
+    #[cfg(windows)]
+    let quit = MenuItem::new("Exit", true, None);
     let about = AboutMetadata { name: Some(TITLE.to_string()), version: Some(env!("CARGO_PKG_VERSION").to_string()), ..Default::default() };
+    #[cfg(windows)]
+    let app = Submenu::with_items(TITLE, true, &[
+        &PredefinedMenuItem::about(None, Some(about)), &PredefinedMenuItem::separator(), &quit,
+    ]).expect("app menu");
+    #[cfg(target_os = "macos")]
     let app = Submenu::with_items(
         TITLE,
         true,
@@ -195,7 +212,9 @@ fn app_menu() -> (Menu, MenuItem) {
         ],
     )
     .expect("edit menu");
+    #[cfg(target_os = "macos")]
     let view = Submenu::with_items("View", true, &[&PredefinedMenuItem::fullscreen(None)]).expect("view menu");
+    #[cfg(target_os = "macos")]
     let window = Submenu::with_items(
         "Window",
         true,
@@ -208,6 +227,9 @@ fn app_menu() -> (Menu, MenuItem) {
         ],
     )
     .expect("window menu");
+    #[cfg(windows)]
+    let menu = Menu::with_items(&[&app, &edit]).expect("menu bar");
+    #[cfg(target_os = "macos")]
     let menu = Menu::with_items(&[&app, &edit, &view, &window]).expect("menu bar");
     (menu, quit)
 }
@@ -230,19 +252,28 @@ struct Shell {
     window: Arc<Window>,
     proxy: EventLoopProxy<AppEvent>,
     webview: Option<WebView>,
+    // A child still needs explicit bounds after the surface fails and the page resumes drawing.
+    child_view: bool,
     sidecar: Option<Sidecar>,
     /// The web view's own answer about WebGPU, once the page reported it.
     webgpu: Value,
     menu: Option<Menu>,
-    stage: Option<Stage>,
+    stage: Option<WindowStage>,
 }
 
 impl Shell {
     fn started(&mut self, result: Result<Sidecar, String>) {
         match result {
-            Ok(sidecar) => match self.page(&sidecar) {
+            Ok(sidecar) => match self.page(&sidecar).or_else(|error| {
+                if self.stage.is_none() {
+                    return Err(error);
+                }
+                self.stage_failed(&error);
+                self.page(&sidecar)
+            }) {
                 Ok(webview) => {
                     self.window.set_title(TITLE);
+                    self.child_view = self.stage.is_some();
                     self.webview = Some(webview);
                     self.sidecar = Some(sidecar);
                 }
@@ -256,10 +287,34 @@ impl Shell {
     fn page(&self, sidecar: &Sidecar) -> Result<WebView, String> {
         let proxy = self.proxy.clone();
         let loaded = self.proxy.clone();
-        let builder = WebViewBuilder::new()
+        let url = sidecar.url();
+        let origin = url.strip_suffix("app/").ok_or("unexpected Studio address")?.to_owned();
+        let studio = origin.clone();
+        let downloads = origin.clone();
+        #[cfg(windows)]
+        let mut context = wry::WebContext::new(Some(app_dir().join("WebView2")));
+        #[cfg(windows)]
+        let builder = WebViewBuilder::new_with_web_context(&mut context);
+        #[cfg(target_os = "macos")]
+        let builder = WebViewBuilder::new();
+        let builder = builder
+            .with_navigation_handler(move |target| target.starts_with(&origin) || target == "about:blank")
+            // WKWebView cancels <a download> without this handler. Preserve the system's
+            // Downloads folder, suggested filename and collision handling on both platforms.
+            .with_download_started_handler(move |url, _path| {
+                let source = url.strip_prefix("blob:").unwrap_or(&url);
+                source.starts_with(&downloads) || source.starts_with("data:")
+            })
+            .with_download_completed_handler(|_, _, ok| {
+                if !ok {
+                    eprintln!("cozyclay-app: the system could not save the download");
+                }
+            })
             .with_initialization_script(sidecar.init_script())
             .with_ipc_handler(move |request| {
-                let _ = proxy.send_event(AppEvent::Message(request.body().clone()));
+                if request.uri().to_string().starts_with(&studio) {
+                    let _ = proxy.send_event(AppEvent::Message(request.into_body()));
+                }
             })
             .with_on_page_load_handler(move |event, _url| {
                 if matches!(event, PageLoadEvent::Finished) {
@@ -273,7 +328,6 @@ impl Shell {
         // (Stage::attach), so the stage lies under the page; built as the window's content it would replace that view.
         let built = if self.stage.is_some() { builder.with_bounds(self.page_bounds()).build_as_child(&*self.window) } else { builder.build(&*self.window) };
         let webview = built.map_err(|e| format!("the web view could not be made: {e}"))?;
-        let url = sidecar.url();
         let host = url.trim_start_matches("http://").split('/').next().unwrap_or("127.0.0.1").split(':').next().unwrap_or("127.0.0.1").to_string();
         let cookie = wry::cookie::Cookie::build(("cozyclay_host", sidecar.secret().to_string())).domain(host).path("/").http_only(true).build();
         webview.set_cookie(&cookie).map_err(|e| format!("the web view took no cookie: {e}"))?;
@@ -289,7 +343,7 @@ impl Shell {
 
     /// Keeps a child web view over the whole window after a size change.
     fn fit_page(&self) {
-        if self.stage.is_some() {
+        if self.child_view {
             if let Some(webview) = self.webview.as_ref() {
                 let _ = webview.set_bounds(self.page_bounds());
             }
@@ -349,15 +403,27 @@ impl Shell {
                     let _ = proxy.send_event(AppEvent::Answer(id, answer));
                 });
             }
+            "stage.hello" if self.stage.is_none() => self.answer(id, Ok(json!({"on": false}).to_string())),
             m if m.starts_with("stage.") => {
-                let answer = match self.stage.as_mut() {
-                    Some(stage) => stage.handle(text).ok_or_else(|| format!("the app has no method {m}")),
-                    None => Err("the native stage is not attached".to_string()),
-                };
-                self.answer(id, answer);
-                self.window.request_redraw();
+                let repaint = matches!(m, "stage.calls" | "stage.show");
+                let answer = self.stage.as_ref().ok_or_else(|| "the native stage is not attached".to_string())
+                    .and_then(|stage| stage.send(Command::Message { id, text: text.to_string(), repaint }));
+                if let Err(reason) = answer {
+                    if self.stage.is_some() {
+                        self.stage_failed(&reason);
+                    }
+                    self.answer(id, Err(reason));
+                }
             }
             m => self.answer(id, Err(format!("the app has no method {m}"))),
+        }
+    }
+
+    fn stage_failed(&mut self, reason: &str) {
+        self.stage.take();
+        eprintln!("cozyclay-app: the page will draw the stage ({reason})");
+        if let Some(webview) = self.webview.as_ref() {
+            let _ = webview.evaluate_script(&format!("window.__cozyclayStageFailed?.({})", json!(reason)));
         }
     }
 

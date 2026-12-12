@@ -1,130 +1,113 @@
-# The CozyClay app
+# CozyClay desktop
 
-One window around the Studio's panels. The app starts the Studio's own launcher (`bin/cozyclay.mjs`, through the
-host contract in `bin/host-contract.mjs`), shows its page in a window, and lets the kernel draw on this machine's GPU.
-In a browser tab nothing of this exists and the Studio works as before.
+The app opens the Studio in one window. It starts the same launcher as the browser version and renders the stage
+with the Rust kernel. Projects, panels and editing tools use the same document format on both systems.
 
-| part | file | what it owns |
-|---|---|---|
-| shell | `src/shell.rs` | the window, the page in it, the messages between page and app |
-| sidecar | `src/sidecar.rs` | the launcher and agent as a child process |
-| native pictures | `src/native_pictures.rs` | pictures and video drawn by the kernel without the page |
-| native stage | `src/native_stage.rs` | the live stage drawn by the kernel under the panels |
+## Build and run
 
-## Messages between page and app
+Use a current stable Rust toolchain and Node.js 22.19 or newer with npm. Run these commands at the repository root
+on the target system. Use a standalone Node distribution for a portable bundle. The packager copies the running
+Node executable and does not copy system-wide shared libraries from a package manager.
 
-The page side is `src/kernel/app-host.js`: `inApp()` and `appCall(method, params)`.
+```sh
+npm ci
+npm run build:app
+```
 
-- Page to app: `{ "id": n, "method": "<part>.<name>", "params": ... }` as JSON text.
-- App to page: `window.__cozyclayAppAnswer(id, ok, value)`; `value` is the answer, or the refusal's words when `ok` is false.
-- `native.*` is answered by the native pictures, `stage.*` by the native stage, `app.*` by the shell.
-- A part's answer is JSON text. An answer that is an object with only an `error` text is sent as a refusal
-  (`ok` false, the text as `value`); a method no part knows, or an answer that is not JSON, is refused too.
-- `native.*` runs on a worker thread of its own (it may take long); `stage.*` and `app.*` on the window's thread.
-- `app.info` answers `{ appVersion, studioVersion, capabilities, webgpu, nativeStage }`: `webgpu` is the web view's
-  own answer, which the page reports once loaded (`navigatorGpu`, whether `requestAdapter()` gave an adapter, and
-  the adapter's info), `nativeStage` whether `native_stage::Stage::attach` made a stage.
+| Platform | Build tools | Output | Runtime |
+|---|---|---|---|
+| macOS | Xcode command line tools | `dist-app/CozyClay.app` | WKWebView, Metal |
+| Windows | Visual Studio C++ build tools, Windows SDK, Rust MSVC toolchain | `dist-app/CozyClay/CozyClay.exe` | Microsoft Edge WebView2 Runtime, DirectX 12 or Vulkan |
 
-## Window and launcher (shell, sidecar)
+Open the app directly. On Windows keep `WebView2Loader.dll` and `Resources` beside the executable. The macOS build
+uses a local ad hoc signature. A public release still needs signing and notarization. The Windows folder is unsigned.
 
-The window holds the system's own web view (WKWebView on macOS), with the usual menus: Quit, the edit items text
-fields need (undo, redo, cut, copy, paste, select all), full screen, and the window items. Its place and size are
-remembered in `~/Library/Application Support/org.cozyclay.app/window.json`.
+The build uses the checked-in WebAssembly files. After editing kernel code, regenerate both modules before packaging.
+Install `wasm32-unknown-unknown` and the exact `wasm-bindgen-cli` version in `native/kernel/Cargo.lock` first.
 
-The page comes from the Studio's own launcher, which the app starts as a child (`bin/cozyclay.mjs --no-open
---no-star --no-update-check --port <n>`, `COZYCLAY_DESKTOP=1` for its ready line, `COZYCLAY_HOST_SECRET_FILE` so that
-its server answers only this app; bin/host-contract.mjs, bin/host-secret.mjs). There is no address for the user to
-type and no browser opens, but there is a socket: the window talks to the launcher over loopback (127.0.0.1) inside
-this machine, and every request of the page carries the host secret as a cookie. The port is one the system chose
-the first time and is asked for again on later starts, because the page keeps its projects in storage that belongs
-to one origin; when it is taken, the system chooses another. When `COZYCLAY_LIVE_PORT` is not set the app gives the
-launcher's live hub a port the system chooses, and when `COZYCLAY_KERNEL_BIN` is not set it names the kernel binary
-inside the bundle; the rest of the environment, `COZYCLAY_CONFIG_DIR` included, passes through as it is.
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install --locked wasm-bindgen-cli --version =0.2.130
+npm run build:kernel-wasm
+```
 
-The launcher runs under a guard (this binary with `--sidecar-guard`) that holds it as the leader of a process group
-and watches a pipe from the app: when the app ends, closed or killed, the pipe closes and the guard stops the whole
-group (the launcher and what it started), first with SIGTERM, then SIGKILL. The Node program is the one in the
-bundle (`Contents/Resources/runtime/node`) when there is one, else `node` on the PATH.
+To repackage existing release binaries after building the page, run `node tools/app/bundle.mjs`.
+Use `--app`, `--kernel` and `--out` for custom paths. Both packagers assemble a new folder before replacing the
+previous build. They include the npm package files, production dependencies for the target CPU, the pinned MCP
+runtime and the `node` and `cozykernel` executables. A first launch needs no npm install.
 
-## The macOS bundle
+## Window and launcher
 
-`node tools/app/bundle-mac.mjs` (after `npm run build` and the release builds of `native/app` and `cc-cli`) makes
-`dist-app/CozyClay.app`: the app binary, what the npm package ships (npm's own file list) with the built `dist`, the
-production `node_modules`, a copy of the Node program that ran the script, the kernel binary `cozykernel`, an icon
-made from `public/icons/icon-512.png`, `Info.plist` (id `org.cozyclay.app`), signed ad hoc.
+`src/shell.rs` owns the window and system web view. `src/sidecar.rs` starts `bin/cozyclay.mjs` on loopback with
+`--no-open --no-star --no-update-check`. The app checks the launcher's ready message, sets a host-only credential
+in the web view and accepts IPC from the Studio origin. File downloads use the system download location.
 
-## Native pictures
+The app reserves one origin so that reopening the app finds the same web storage. If the saved port is busy,
+close the other instance or free the port and reopen the app. The app keeps `studio-port` and `window.json`
+under `~/Library/Application Support/org.cozyclay.app` on macOS and `%LOCALAPPDATA%\org.cozyclay.app` on Windows.
+The Windows WebView2 profile lives in that folder too. The live hub uses a separate port unless `COZYCLAY_LIVE_PORT`
+is set. `COZYCLAY_KERNEL_BIN` overrides the packaged kernel.
 
-`src/native_pictures.rs` answers `native.*` on one thread of its own, which keeps the GPU device (Metal on macOS)
-for the app's life. The page side is `src/kernel/app-pictures.js`; `inApp()` decides, and a refusal sends the page
-back to its own path with the reason in the console, so an export never fails because of the app.
+The `--sidecar-guard` child watches a pipe from the window process. When the pipe closes it stops the launcher
+and its children. macOS uses a process group and Windows uses a job object with kill-on-close.
 
-- `native.info`: the device and the encoder.
-- `native.still`: `{ document, request, launch, overlays }`: one colour still as the page's capture draws it
-  (`request` is the capture request of `src/kernel/capture-kernel.js`); answers `{ png, width, height, record }`.
-  Used by the page's shot frame pictures (App.jsx `captureShotFramePng`).
-- `native.video`: `{ document, startFrame, endFrame, fps, width, height, view, shotId, toon, launch, overlays }`:
-  the Export menu video (App.jsx `runKernelShotExport`); answers what the page's encoder answers, with the MP4 as
-  `mp4` (base64). The page keeps its own path when its frames carry a decoration (a review burn-in).
-- `document` is the project document as the project file writes it; `launch` and `overlays` are the launch look and
-  the overlay settings the page draws with.
-- The answer of `handle` is JSON text `{ "ok": true, "value": ... }` or `{ "ok": false, "value": "<why>" }`: the two
-  last arguments of `window.__cozyclayAppAnswer`.
-- The frames are drawn by the same Rust as the page's (cc-viewport export.rs and capture.rs, cc-gpu); the video is
-  encoded by the system's H.264 encoder (set as the page's WebCodecs encoder is set) and written by the
-  kernel's MP4 muxer (cc-gpu mp4.rs). No outside encoder program is needed; without the system encoder (not macOS)
-  the page's path is used.
-- `cozyclay-app --native <request file>...` answers request files with no window (a `file` in the params writes the
-  picture or video there; the page cannot name files). The unit test `native_requests` does the same from a test
-  binary (`NATIVE_REQUESTS`).
+## Rendering and export
 
-## Outside crates
+The native stage is on by default. `src/kernel/app-stage.js` forwards document changes, input and stored assets
+to a second viewport session. The page keeps its session for immediate reads and thumbnails. The render thread
+in `src/shell/stage.rs` applies commands in order and presents the latest state of a batch. Pointer events stay
+with the page. Right drag looks around and Alt plus left drag orbits.
 
-Each outside crate of this package is listed here with its licence (permissive licences only).
+While steering the editor camera on a high-density display, the native renderer targets 1.44 million pixels
+for the 3D image, with a minimum of one pixel per logical pixel. It draws the full image again on release or
+focus loss. Overlays, picking, pose edits, shot recordings and exports keep their full resolution.
 
-| crate | licence | used for |
-|---|---|---|
-| raw-window-handle | MIT OR Apache-2.0 OR Zlib | the window handle the native stage draws on |
-| tao | Apache-2.0 | the window and its events (shell) |
-| wry | Apache-2.0 OR MIT | the system's own web view in the window (shell) |
-| muda | Apache-2.0 OR MIT | the menu bar (shell) |
-| serde_json | MIT OR Apache-2.0 | the messages and the launcher's ready line as JSON (shell, sidecar) |
-| libc | MIT OR Apache-2.0 | stopping the launcher's process group (sidecar) |
-| wgpu | MIT OR Apache-2.0 | native stage: the surface of the window (the version the kernel's cc-gpu takes) |
-| winit (development only) | Apache-2.0 | native stage: the window of `examples/stage-window.rs` |
+If native rendering fails, the page resumes drawing its canvas. Set `COZYCLAY_APP_STAGE=web` before starting the
+app to use this path from launch. The canvas path needs WebGPU in the system web view.
 
-Crates that tao and wry bring in under a licence outside MIT, Apache-2.0, BSD, Zlib and ISC (not used directly):
+The File menu uses `src/kernel/app-pictures.js` for captures and export. The kernel can draw stills on either
+platform. macOS encodes native H.264 video with VideoToolbox. Windows uses the Studio's WebCodecs encoder in
+WebView2. Decorated video and a refused native export also use the page path, which needs WebGPU and an available
+H.264 encoder. No separate browser window opens.
 
-| crate | licence | brought in by |
-|---|---|---|
-| option-ext | MPL-2.0 | wry > dirs > dirs-sys |
-| icu_*, idna's Unicode data (litemap, tinystr, writeable, yoke, zerofrom, zerotrie, zerovec, potential_utf) | Unicode-3.0 | tao and wry > url > idna |
+| Request | Purpose |
+|---|---|
+| `app.info` | App and Studio versions, capabilities and web view GPU status |
+| `stage.hello` | Availability and adapter details |
+| `stage.calls` | Ordered viewport requests and asset transfers |
+| `stage.show` | Stage bounds in physical pixels, or `null` to hide |
+| `stage.times` | Drawn frames, timing statistics and message sizes, with optional reset |
+| `native.info` | Native export device and encoder |
+| `native.still` | One PNG and its capture record |
+| `native.video` | MP4 and encoding details on macOS |
 
-## Native stage
+The page sends JSON `{ id, method, params }` via `src/kernel/app-host.js`. The shell calls
+`window.__cozyclayAppAnswer(id, ok, value)` with the answer or error. Only the command-line `--native` entry point
+can write a picture or video to a path supplied in a request file.
 
-Off unless the app runs with `COZYCLAY_APP_STAGE=native`; then `Stage::attach` makes a surface on the window and the
-page (src/kernel/app-stage.js, view-wasm.js, view-shadow.js) stops painting its canvas and lets the stage show through.
+## Checks
 
-- A twin session: the page keeps its viewport module (WASM) for every answer it reads, and forwards, in order, every
-  request text it gives the module and every stored file it hands it. The app's twin takes them through the same
-  routing (`cc_viewport::route::call`, the module's own) and draws the page's own draw list
-  (`cc_viewport::route::page_list`) with cc-gpu on the surface. Documents and files cross once; a frame's message is
-  the page's own small request (a playhead, a pointer move).
-- The picture stays on the GPU: the stage's pass reads the shown window of the colour texture (rows flipped) and the
-  list's overlays (laid on a transparent layer by the page's own `compose`) into the stage rectangle.
-- Pointer input stays with the page: the web view lies over the stage and takes every event.
+Run `node test/verify-app-package.mjs` for replacement and licence checks. Append the path to `dist-app/CozyClay.app`
+or `dist-app/CozyClay` to check an assembled package. Run the Rust tests with
+`cargo test --locked --manifest-path native/app/Cargo.toml --all-targets`.
 
-| page to app | params | answer |
-|---|---|---|
-| `stage.hello` | none | `{ on, backend, name, driver }` |
-| `stage.calls` | `{ items: [{ call: "<request text>" } \| { asset: { op: "model" \| "texels" \| "forget", id, kind?, image?, width?, height?, bytes?: base64 } }] }` | `{ taken, refused }` |
-| `stage.show` | `{ view, rect: [x, y, width, height] \| null }` (window pixels; null hides) | `{ shown }` |
-| `stage.times` | `{ reset? }` | frames drawn; list, submit and total milliseconds (mean, median, p95, max); calls and their bytes |
+`stage.times` reports milliseconds for building the draw list (`list`), submitting (`submit`) and waiting for
+a surface (`acquire`). The `total` field excludes that wait and `wall` includes it. These measure the render
+thread, so they do not include the whole time from input to display. `scaled` counts reduced-resolution frames
+in the timing sample and `lastScaled` describes the most recent one. Send `{ "reset": true }` to clear the
+sample after reading it.
 
-A refusal is answered `{ "error": words }`. For the shell: the answer text is the value's JSON; after any `stage.*`
-answer the window is asked for a redraw; `resize` after `attach` and on every size change; the surface's view must lie
-under the web view (attach before the web view is added, or give the stage a view of its own below it) and the web
-view must be transparent.
+To time camera input on a machine with a display, run the following from the repository root.
+Omit `--right-drag` to measure orbit. The first 20 frames warm up the renderer.
 
-Development: `COZYCLAY_APP_STAGE=native cargo run --release --example stage-window -- <project file>` shows a saved
-project, orbits and plays it with the page's messages, and prints `stage.times`.
+```sh
+cargo run --release --locked --manifest-path native/app/Cargo.toml --example stage-window -- native/kernel/fixtures/01-sit-walk.cclayproject --right-drag
+```
+
+## Dependency notices
+
+`tools/app/notices.mjs` reads the locked Cargo graphs for the target system and writes
+`Resources/THIRD_PARTY_NOTICES.txt` with versions, source links and licence texts. The Studio ships its own
+`THIRD_PARTY_NOTICES.md`. The desktop allowance for `MPL-2.0` covers only `option-ext 0.2.0` on macOS.
+That bundle includes the unmodified crate under `Resources/sources/option-ext-0.2.0`. Both platforms include
+the `Unicode-3.0` notices for the URL and internationalization dependencies.

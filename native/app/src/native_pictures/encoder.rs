@@ -7,11 +7,13 @@
 use cc_gpu::mp4::Chunk;
 
 /// The page's bit rate (offscreen-export.js `supportedEncoderConfig`): at least 2 Mbit/s, else 0.24 bit a pixel.
+#[cfg(any(target_os = "macos", test))]
 pub fn bit_rate(width: u32, height: u32, fps: f64) -> u32 {
     (width as f64 * height as f64 * fps * 0.24).round().max(2_000_000.0) as u32
 }
 
 /// The page's key frame interval (offscreen-export.js): one key frame every two seconds.
+#[cfg(any(target_os = "macos", test))]
 pub fn key_interval(fps: f64) -> u32 {
     ((fps * 2.0).round() as u32).max(1)
 }
