@@ -647,6 +647,31 @@ mod tests {
 		assert_eq!(ray_triangle([5.0, 0.0, 0.0], [0.0, 0.0, -1.0], t, false), None);
 	}
 
+	#[test]
+	fn capture_reports_both_builtin_rigs_and_skips_hidden_characters() {
+		let doc = cc_doc::json::parse(r#"{"scenes":{"activeSceneId":"s","scenes":[{
+			"id":"s","objects":[],"stage":{"characters":[
+				{"id":"old","model":"y-bot-tpose","x":-0.8,"z":0,"rot":0},
+				{"id":"new","model":"x-bot-tpose","x":0.8,"z":0,"rot":0},
+				{"id":"hidden","model":"y-bot-tpose","hidden":true}
+			]},"shotDocument":{"frameCount":24}
+		}]}}"#).unwrap();
+		let request = cc_doc::json::parse(r#"{"width":640,"height":360,
+			"camera":{"position":[0,1,4],"quaternion":[0,0,0,1],"fov":40},
+			"characters":[{"id":"old"},{"id":"new"},{"id":"hidden","hidden":true}],"objects":[]
+		}"#).unwrap();
+		let result = probe_request(&doc, &request).unwrap();
+		let rows = result.as_arr().unwrap();
+		assert_eq!(rows.len(), 3);
+		for row in &rows[..2] {
+			assert_eq!(row.get("renderable"), Some(&Value::Bool(true)), "{}", row.to_json());
+			assert_eq!(row.get("behindCameraPlane"), Some(&Value::Bool(false)));
+			assert!(row.get("visiblePixelCount").and_then(Value::as_f64).unwrap() > 0.0, "{}", row.to_json());
+		}
+		assert_eq!(rows[2].get("renderable"), Some(&Value::Bool(false)));
+		assert_eq!(rows[2].get("visiblePixelCount"), Some(&Value::Num(0.0)));
+	}
+
 	/// The probe of saved projects at frame 0 through the export camera: CC_CAPTURE_DOCS=<dir of .cclayproject>.
 	#[test]
 	#[ignore]

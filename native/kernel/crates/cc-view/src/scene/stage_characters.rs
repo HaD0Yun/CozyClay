@@ -189,14 +189,12 @@ pub fn add_cast(graph: &mut Graph, views: &[View], posed: &[Option<PosedRig>]) {
 pub fn add_cast_carried(graph: &mut Graph, views: &[View], posed: &[Option<PosedRig>], carriers: &[M4]) {
 	let root = Graph::ROOT;
 	for (view, p) in views.iter().zip(posed) {
-		if view.model == "x-bot-tpose" {
-			if let Some(p) = p {
-				// App.jsx: tint={view.tint} colour={view.colour}, look SLAB_LOOK for a box person, else FIGURE ?? "block"
-				let look = super::figure::drawn_look(&view.entry);
-				let colour = view.entry.get("tint").filter(|v| !v.is_null()).and_then(Value::as_str).map(String::from).or_else(|| default_character_colour(&view.entry, view.index));
-				lowvis_skin_look(graph, root, &p.rig, &p.worlds, view.scale, Some(&view.pick_id), &look, view.tint.as_str(), colour.as_deref());
-			}
-		}
+		// Both built-in rigs supply joint transforms only. Older projects use
+		// Y Bot, which also needs a skin to be visible and pickable.
+		let Some(p) = p else { continue };
+		let look = super::figure::drawn_look(&view.entry);
+		let colour = view.entry.get("tint").filter(|v| !v.is_null()).and_then(Value::as_str).map(String::from).or_else(|| default_character_colour(&view.entry, view.index));
+		lowvis_skin_look(graph, root, &p.rig, &p.worlds, view.scale, Some(&view.pick_id), &look, view.tint.as_str(), colour.as_deref());
 	}
 	let group = graph.add(root, Node::group());
 	for ((view, p), matrix) in views.iter().zip(posed).zip(carriers) {
