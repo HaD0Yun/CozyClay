@@ -53,7 +53,7 @@ export function loadExport(from = null) {
 export async function pageDocument(name = "Export") {
 	const project = globalThis.__cozyclayProject;
 	if (!project?.export) throw new Error("The page has no open project to export");
-	const text = await project.export(name);
+	const text = await project.export(name, { compact: true });
 	return typeof text === "string" ? text : JSON.stringify(text);
 }
 

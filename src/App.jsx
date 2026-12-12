@@ -3416,12 +3416,10 @@ export default function App() {
 	useEffect(() => {
 		window.__sceneHistory = () => ({ ...store.depths(), settled: store.present() === store.objects });
 	});
-	// QA-only project-file seam: browser acceptance tests still exercise the
-	// production serializer/parser and apply path without depending on native
-	// file-picker UI, which headless Chrome does not expose consistently.
+	// Kernel captures and browser checks use the file serializer without a file picker.
 	useEffect(() => {
 		window.__cozyclayProject = {
-			export: (name = "QA Project") => collectProjectSerialized(name),
+			export: (name = "QA Project", options) => collectProjectSerialized(name, options),
 			// the document as the file writes it, without the embedded files (a record whose file is gone still reads)
 			document: (name = "QA Project") => scenesDomain.collectProjectSnapshot(name),
 			open: async (text) => {

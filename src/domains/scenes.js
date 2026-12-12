@@ -42,8 +42,7 @@ import { playgroundSceneUrl, fetchSceneProject } from "../playground.js";
 import { pickProjectToOpen } from "../project-open-file.js";
 import { projectSummary, serializedSummary } from "../project-summary.js";
 import { captureProjectThumb } from "../project-thumbs.js";
-import { openAssetDb, referencedAssetIds, getAsset } from "../scene-assets.js";
-import { restoreProjectAssets } from "../project-assets.js";
+import { collectProjectAssets, restoreProjectAssets } from "../project-assets.js";
 import { internWorkflowOutputs, workflowOutputRefs, resolveWorkflowOutputs } from "../workflow/workflow-resources.js";
 
 import { resourceManifest } from "../project-resources.js";
@@ -240,28 +239,23 @@ export function useScenes(appContext) {
 		return JSON.stringify(createProjectDocument(projectDocumentInput(name)));
 	}
 
-		async function collectProjectSerialized(name) {
+	async function collectProjectSerialized(name, { compact = false } = {}) {
 		const input = projectDocumentInput(name);
-		const scenesDocument = input.scenesDocument;
-		const db = await openAssetDb();
-		try {
-			const ids = [...referencedAssetIds(scenesDocument.scenes)];
-			const assets = await Promise.all(ids.map((id) => getAsset(db, id)));
-			const workflowResult = await internWorkflowOutputs(input.workflow);
-			const allAssets = [...assets.filter(Boolean), ...workflowResult.assets];
-			const nextInput = { ...input, scenesDocument, workflow: workflowResult.graph, assets: allAssets };
-			const manifest = resourceManifest({ scenesDocument: nextInput.scenesDocument, workflow: nextInput.workflow, assets: allAssets, workflowOutputRefs });
-			setProjectManifest(manifest);
-			if (manifest.missing.length) {
-				const error = new Error("Project has missing resources");
-				error.code = "missing-resources";
-				error.items = manifest.missing;
-				throw error;
-			}
-			return JSON.stringify(createProjectDocument({ ...nextInput, savedAt: Date.now() }), null, 2);
-		} finally {
-			db.close();
+		const [stored, workflow] = await Promise.all([
+			collectProjectAssets(input.scenesDocument.scenes),
+			internWorkflowOutputs(input.workflow),
+		]);
+		const assets = [...stored, ...workflow.assets];
+		const manifest = resourceManifest({ scenesDocument: input.scenesDocument, workflow: workflow.graph, assets, workflowOutputRefs });
+		setProjectManifest(manifest);
+		if (manifest.missing.length) {
+			const error = new Error("Project has missing resources");
+			error.code = "missing-resources";
+			error.items = manifest.missing;
+			throw error;
 		}
+		const document = createProjectDocument({ ...input, workflow: workflow.graph, assets, savedAt: Date.now() });
+		return JSON.stringify(document, null, compact ? 0 : 2);
 	}
 
 	function markProjectClean(name, snapshot, previousName) {
