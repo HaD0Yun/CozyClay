@@ -407,6 +407,11 @@ fn signal_group(group: libc::pid_t, signal: libc::c_int) {
 mod tests {
     use super::*;
 
+    // A fork on another test thread can keep a just-closed listener or file
+    // lock alive until exec. Only exclude the spawn from the rebind check.
+    #[cfg(unix)]
+    static FORK_AND_REBIND: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn reads_the_ready_line_of_the_contract() {
         let line = r#"{"cozyclay":"ready","url":"http://127.0.0.1:51234/app/","version":"3.3.7","contract":1,"capabilities":["host-secret","stage-video"]}"#;
@@ -438,6 +443,8 @@ mod tests {
 
     #[test]
     fn a_second_window_or_busy_port_does_not_hide_saved_projects() {
+        #[cfg(unix)]
+        let _guard = FORK_AND_REBIND.lock().unwrap();
         let dir = std::env::temp_dir().join(format!("cozyclay-port-{}", new_secret().unwrap()));
         let mut origin = StudioOrigin::reserve(&dir).unwrap();
         assert!(StudioOrigin::reserve(&dir).is_err());
@@ -469,7 +476,10 @@ mod tests {
         let marker = std::env::temp_dir().join(format!("cc-app-guard-{}", std::process::id()));
         let script = format!("sleep 30 & echo $! > {}; wait", marker.display());
         let args = ["/bin/sh".to_string(), "-c".to_string(), script];
-        let child = Command::new(&args[0]).args(&args[1..]).stdin(Stdio::null()).process_group(0).spawn().unwrap();
+        let child = {
+            let _guard = FORK_AND_REBIND.lock().unwrap();
+            Command::new(&args[0]).args(&args[1..]).stdin(Stdio::null()).process_group(0).spawn().unwrap()
+        };
         let group = child.id() as libc::pid_t;
         let mut grandchild = None;
         for _ in 0..100 {
