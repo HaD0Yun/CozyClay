@@ -16,8 +16,8 @@ import { launchValues } from "./launch.js";
 import { exportOffscreenVideo } from "../../offscreen-export.js";
 export { exportOffscreenVideo };
 import * as viewportModule from "../viewport/cc_viewport.js";
+import { studioModule } from "../wasm-file.js";
 
-const WASM = new URL("../viewport/cc_viewport_bg.wasm", import.meta.url);
 /** What the export device drew in this page: frames drawn and the last frame's record (the QA hook's `last`). */
 const drawn = { frames: 0, last: null };
 let loading = null;
@@ -30,7 +30,7 @@ export function loadPictureModule(from = null) {
 	if (prepared) return prepared;
 	prepared = (async () => {
 		const module = from ? await import(/* @vite-ignore */ from.href) : viewportModule;
-		await module.default({ module_or_path: from ? new URL("cc_viewport_bg.wasm", from) : WASM });
+		await module.default({ module_or_path: from ? new URL("cc_viewport_bg.wasm", from) : studioModule() });
 		// the launch look (figure.js), as view-shadow.js hands it to the viewport's session (the same values again when
 		// the session has opened): exports and captures draw rig characters in the look the page was launched with
 		const launched = JSON.parse(module.call(JSON.stringify({ id: 0, method: "view.launch", params: launchValues() })));

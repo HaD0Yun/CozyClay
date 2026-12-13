@@ -1,6 +1,7 @@
 // Shared scene and motion kernel (native/kernel, crate cc-wasm; CONTRACT.md 15).
 // Both human and box projects use the JSON interface. Node reads the module from disk.
-const url = new URL("./cc-kernel.wasm", import.meta.url);
+import { studioModule } from "./wasm-file.js";
+import { now_ms } from "./viewport/clock.js";
 let loading = null;
 
 function surface(exports) {
@@ -20,7 +21,7 @@ function surface(exports) {
 }
 
 // what the module may ask of its host: the clock its motion compile reads (ms, time limits)
-const GIVEN = { cc: { now_ms: () => performance.now() } };
+const GIVEN = { "./clock.js": { now_ms } };
 
 /** Imports for every function the module asks for: the host's own (GIVEN), else one throwing when called (none is on a kernel method's path). */
 function stubImports(module) {
@@ -32,25 +33,11 @@ function stubImports(module) {
 	return imports;
 }
 
-/**
- * The module with a throwing stub for each import it asks for: the module links the GPU layer (the viewport's draw
- * list types), whose generated imports no kernel method calls.
- */
-async function instantiate(bytes) {
-	const module = await WebAssembly.compile(bytes);
-	return WebAssembly.instantiate(module, stubImports(module));
-}
-
-/** The kernel module, loaded once: a promise of { call(request) -> response }. */
+/** The document instance has its own memory. It cannot call the viewport's browser or GPU imports. */
 export function loadKernelWasm() {
 	if (loading) return loading;
-	const fs = globalThis.process?.getBuiltinModule?.("node:fs");
-	loading = (fs && url.protocol === "file:"
-		? Promise.resolve(fs.readFileSync(url)).then(instantiate)
-		: fetch(url).then(response => {
-			if (!response.ok) throw new Error(`the scene kernel did not load (${response.status})`);
-			return response.arrayBuffer();
-		}).then(instantiate))
+	loading = studioModule()
+		.then(module => WebAssembly.instantiate(module, stubImports(module)))
 		.then(instance => surface(instance.exports));
 	loading.catch(() => { loading = null; });
 	return loading;

@@ -2,12 +2,18 @@
 // a saved scene, comparing the compact path to a client that always asks for full state.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { studioModule } from "../../src/kernel/wasm-file.js";
 import { loadViewWasm } from "../../src/kernel/view-wasm.js";
 import { kernelCanvas } from "../../src/kernel/view-canvas.js";
 import { viewOutput } from "../../src/kernel/view-output.js";
 import { viewEvent } from "../../src/kernel/view-events.js";
 
-for (const file of ["cc-kernel.wasm", "viewport/cc_viewport_bg.wasm"]) {
+{
+	const file = "viewport/cc_viewport_bg.wasm";
+	const [first, second] = await Promise.all([studioModule(), studioModule()]);
+	assert.equal(first, second, "the two instances share one compilation");
+	const names = WebAssembly.Module.exports(first).map(entry => entry.name);
+	for (const name of ["cc_alloc", "cc_free", "cc_handle", "call", "paint"]) assert.ok(names.includes(name), name);
 	const bytes = readFileSync(new URL("../../src/kernel/" + file, import.meta.url));
 	assert.ok(WebAssembly.validate(bytes), file);
 	for (const path of ["/Users/", "/home/", ".cargo/registry/", "\\Users\\", ".cargo\\registry\\"]) {

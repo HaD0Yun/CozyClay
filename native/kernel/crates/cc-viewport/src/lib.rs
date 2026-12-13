@@ -32,6 +32,9 @@ pub mod sh_assets;
 pub mod sm_picture;
 // the module's request routing and the page's frame list, natively too (the app's native stage runs a twin session)
 pub mod route;
+// Keep the document byte interface alongside the viewport bindings in the browser build.
+#[cfg(target_arch = "wasm32")]
+pub use cc_wasm::{cc_alloc, cc_free, cc_handle};
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 #[cfg(target_arch = "wasm32")]

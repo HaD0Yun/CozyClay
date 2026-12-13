@@ -183,7 +183,7 @@ const NODE_FILES = [
 ];
 
 const BROWSER_FILES = [
-	"test/kernel/verify-kernel-studio-browser.mjs", "test/kernel/verify-kernel-hub-browser.mjs", "test/kernel/verify-kernel-hub-events-browser.mjs",
+	"test/kernel/verify-kernel-studio-browser.mjs", "test/kernel/verify-kernel-module-browser.mjs", "test/kernel/verify-kernel-hub-browser.mjs", "test/kernel/verify-kernel-hub-events-browser.mjs",
 	"test/qa-imported-character-browser.mjs", "test/verify-install-browser.mjs", "test/qa-shell-narrow-browser.mjs",
 	"test/qa-proxy-entry-browser.mjs", "test/qa-update-depth-browser.mjs", "test/qa-scrub-update-depth-browser.mjs", "test/qa-translate-guard-browser.mjs",
 	"test/qa-previs-start-browser.mjs", "test/qa-shortcut-friction-browser.mjs", "test/qa-recent-work-browser.mjs", "test/qa-studio-polish-browser.mjs", "test/qa-annotate-browser.mjs", "test/qa-pose-keys-browser.mjs", "test/qa-poser-browser.mjs", "test/qa-fix-islands-browser.mjs", "test/qa-lie-down-browser.mjs",

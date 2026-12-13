@@ -472,9 +472,19 @@ dependencies = [
  "cc-shape",
  "cc-told",
  "cc-view",
+ "cc-wasm",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wgpu",
+]
+
+[[package]]
+name = "cc-wasm"
+version = "0.1.0"
+dependencies = [
+ "cc-doc",
+ "cc-kernel",
+ "cc-measure",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// src/kernel/kernel-doc.js against the WASM kernel the page loads (src/kernel/cc-kernel.wasm), on edits made by rule:
+// src/kernel/kernel-doc.js against the WASM kernel the page loads (src/kernel/viewport/cc_viewport_bg.wasm), on edits made by rule:
 // from every fixture document, N random edit sequences of the kinds the Studio's panels make (move, turn, scale,
 // rename, recolour, hide, add, delete, reorder objects; move, turn, posture, tint, scale, pins of people; add, delete,
 // rename, range, camera keys of shots; stage fields; timeline length; the project's name), each edit sent as the

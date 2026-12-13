@@ -3,11 +3,11 @@
 // device. It is instantiated on its own beside the document kernel (kernel-wasm.js), so the viewport's session never
 // shares memory or state with the document's owner. Loaded by the viewport's session
 // (view-shadow.js). Node (tools) reads the module from disk; there the GPU is not started and only `view.*` answers.
-import init, { initSync, call as moduleCall, paint as modulePaint, present as modulePresent, frame_done as moduleFrameDone, attach_canvas as moduleAttachCanvas, detach_canvas as moduleDetachCanvas, start_gpu as moduleStartGpu, last_paint as moduleLastPaint, asset_model as moduleAssetModel, asset_model_image as moduleAssetModelImage, asset_texels as moduleAssetTexels, asset_forget as moduleAssetForget, asset_report as moduleAssetReport, trace_rgba as moduleTraceRgba, mux_mp4 as moduleMuxMp4, annotate_view as moduleAnnotateView } from "./viewport/cc_viewport.js";
+import init, { call as moduleCall, paint as modulePaint, present as modulePresent, frame_done as moduleFrameDone, attach_canvas as moduleAttachCanvas, detach_canvas as moduleDetachCanvas, start_gpu as moduleStartGpu, last_paint as moduleLastPaint, asset_model as moduleAssetModel, asset_model_image as moduleAssetModelImage, asset_texels as moduleAssetTexels, asset_forget as moduleAssetForget, asset_report as moduleAssetReport, trace_rgba as moduleTraceRgba, mux_mp4 as moduleMuxMp4, annotate_view as moduleAnnotateView } from "./viewport/cc_viewport.js";
 import { inApp } from "./app-host.js";
+import { studioModule } from "./wasm-file.js";
 import { forwardAsset, forwardCall, nativeStage } from "./app-stage.js";
 
-const url = new URL("./viewport/cc_viewport_bg.wasm", import.meta.url);
 let loading = null;
 
 /** `{ call, view }` over a request function that takes and answers JSON text. */
@@ -36,14 +36,13 @@ function surfaceOver(callText, mirror = false) {
  * `present(view, x, y)` draws the session into it, the main pane's picture's top left corner at (x, y) of the canvas's
  * drawing buffer, nothing read back: answers the paint's record (`paint`'s without `rgba`).
  */
-export function loadViewWasm(from = url) {
+export function loadViewWasm(from) {
 	if (loading) return loading;
-	const fs = globalThis.process?.getBuiltinModule?.("node:fs");
 	// inside the app, every request and stored file also goes to the app's native stage (app-stage.js), in order; it
 	// drops them when the app does not draw the stage. In a browser tab the module is called as it is.
 	const app = inApp();
 	if (app) void nativeStage();
-	loading = (fs && from.protocol === "file:" ? Promise.resolve(initSync({ module: fs.readFileSync(from) })) : init({ module_or_path: from })).then(() => ({
+	loading = init({ module_or_path: studioModule(from) }).then(() => ({
 		...surfaceOver(moduleCall, app),
 		startGpu: async () => JSON.parse(await moduleStartGpu()),
 		paint: async view => {

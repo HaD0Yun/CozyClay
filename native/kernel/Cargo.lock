@@ -229,6 +229,7 @@ dependencies = [
  "cc-shape",
  "cc-told",
  "cc-view",
+ "cc-wasm",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wgpu",

@@ -27,6 +27,8 @@ cc-motion = { workspace = true }
 # The page's module (src/kernel/viewport/): the bindings wgpu's WebGPU backend already pulls in (PORT-FULL.md). wgpu
 # itself is named only here: natively the crate draws through cc-gpu and never names a wgpu type.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# The Studio downloads one module and instantiates the document and viewport separately.
+cc-wasm = { path = "../cc-wasm", features = ["page"] }
 wgpu = { workspace = true }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
