@@ -15,6 +15,10 @@ fn main() {
     if args.first().map(String::as_str) == Some(sidecar::GUARD_FLAG) {
         std::process::exit(sidecar::guard_main(&args[1..]));
     }
+    // The launcher starts this executable again over pipes, before any GUI or origin lock.
+    if args.first().map(String::as_str) == Some("serve") {
+        std::process::exit(cc_cli::serve(&args[1..]));
+    }
     // `--native <request file>`: the native pictures answered with no window (native_pictures.rs)
     if let Some(code) = native_pictures::cli(&args) {
         std::process::exit(code);

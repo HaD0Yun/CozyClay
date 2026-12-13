@@ -10,9 +10,9 @@
 //!   cozykernel version               the kernel and contract versions.
 //!
 //! One-shot calls over files (each a thin call of Kernel::handle on a session opened from the file):
-//!   cozykernel eval <script file> [--doc <project file>] [--out <project file>] [--strict]
-//!       runs the script on the document (a new box project without --doc) and prints the response; --out writes
-//!       the document after the eval.
+//!   cozykernel eval <script file|-> [--doc <project file> | --form box|human] [--frames <length>] [--out <project file>] [--strict]
+//!       runs the script on the document (a new project without --doc, box by default) and prints the response; --out writes
+//!       the document after the eval. A dash reads the script from standard input.
 //!   cozykernel measure <project file> [--frames a,b,...]
 //!   cozykernel render <project file> --out <png> [--view plan|shot|sheet|timeline] [--shot s] [--frame n]
 //!       [--frames a,b,...] [--width w] [--height h] [--toon on|off]
@@ -35,17 +35,16 @@
 //!
 //! Exit codes: 0 done, 1 the kernel answered an error, 2 the command line was not understood.
 
-use std::io::{BufRead, Write};
-
 use cc_doc::Value;
 use cc_kernel::Kernel;
 
+#[cfg(feature = "studio")]
 mod video;
 
-const USAGE: &str = "usage: cozykernel serve [--root <dir>] | call <request json> | roundtrip <file> | summary <file> | version\n       cozykernel eval <script file> [--doc <file>] [--out <file>] [--strict]\n       cozykernel measure <file> [--frames a,b]\n       cozykernel render <file> --out <png> [--view plan|shot|sheet|timeline] [--shot s] [--frame n] [--frames a,b] [--width w] [--height h] [--toon on|off]\n       cozykernel frames <file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n] [--toon on|off]\n       cozykernel video <file> --out <mp4> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n] [--fps n] [--toon on|off]";
-
 fn usage() -> i32 {
-	eprintln!("{USAGE}");
+	eprintln!("usage: cozykernel serve [--root <dir>] | call <request json> | roundtrip <file> | summary <file> | version\n       cozykernel eval <script file|-> [--doc <file> | --form box|human] [--frames <length>] [--out <file>] [--strict]\n       cozykernel measure <file> [--frames a,b]");
+	#[cfg(feature = "studio")]
+	eprintln!("       cozykernel render <file> --out <png> [--view plan|shot|sheet|timeline] [--shot s] [--frame n] [--frames a,b] [--width w] [--height h] [--toon on|off]\n       cozykernel frames <file> --dir <dir> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n] [--toon on|off]\n       cozykernel video <file> --out <mp4> [--from a --to b] [--view plan|shot|timeline] [--shot s] [--width w] [--height h] [--threads n] [--fps n] [--toon on|off]");
 	2
 }
 
@@ -128,6 +127,7 @@ fn open_file(kernel: &mut Kernel, path: &str) -> Result<(), i32> {
 }
 
 /// Standard padded base64 (cc_kernel::base64::encode's form) back to bytes; None for any other text.
+#[cfg(feature = "studio")]
 fn decode_base64(text: &str) -> Option<Vec<u8>> {
 	let bytes = text.as_bytes();
 	if bytes.len() % 4 != 0 {
@@ -169,67 +169,17 @@ fn request(method: &str, params: Value) -> String {
 	Value::obj(vec![("method", Value::str(method)), ("session", Value::str("s")), ("params", params)]).to_json()
 }
 
-/// A session name that can be a folder name: letters, digits, dot, dash, underscore, not only dots.
-fn folder_name(name: &str) -> bool {
-	!name.is_empty() && name.len() <= 128 && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')) && name.chars().any(|c| c != '.')
-}
-
-/// With a root, a `new` or `open` without a journal gets `<root>/<session>`.
-fn with_root(line: &str, root: Option<&str>) -> Result<String, String> {
-	let Some(root) = root else { return Ok(line.to_string()) };
-	let Ok(mut request) = cc_doc::json::parse(line) else { return Ok(line.to_string()) };
-	let method = request.get("method").and_then(Value::as_str).unwrap_or("");
-	if method != "new" && method != "open" {
-		return Ok(line.to_string());
-	}
-	let session = request.get("session").and_then(Value::as_str).or_else(|| request.path(&["params", "session"]).and_then(Value::as_str)).unwrap_or("").to_string();
-	let has_journal = request.path(&["params", "journal"]).is_some_and(|v| !v.is_null());
-	if has_journal {
-		return Ok(line.to_string());
-	}
-	if !folder_name(&session) {
-		let id = request.get("id").cloned().unwrap_or(Value::Null);
-		let error = Value::obj(vec![("code", Value::str("INVALID_ARGUMENT")), ("message", Value::str("with --root a session name is a folder name: letters, digits, dot, dash, underscore")), ("path", Value::str("$.session"))]);
-		return Err(Value::obj(vec![("id", id), ("ok", Value::Bool(false)), ("error", error)]).to_json());
-	}
-	let dir = std::path::Path::new(root).join(&session).to_string_lossy().into_owned();
-	if !matches!(request.get("params"), Some(Value::Obj(_))) {
-		request.set("params", Value::obj(Vec::<(String, Value)>::new()));
-	}
-	if let Some(params) = request.get_mut("params") {
-		params.set("journal", Value::str(dir));
-	}
-	Ok(request.to_json())
-}
-
-fn serve(root: Option<&str>) -> i32 {
-	let mut kernel = Kernel::new();
-	let stdin = std::io::stdin();
-	let mut stdout = std::io::stdout();
-	for line in stdin.lock().lines() {
-		let Ok(line) = line else { break };
-		if line.trim().is_empty() {
-			continue;
-		}
-		let response = match with_root(&line, root) {
-			Ok(line) => kernel.handle(&line),
-			Err(refusal) => refusal,
-		};
-		if writeln!(stdout, "{response}").and_then(|_| stdout.flush()).is_err() {
-			break;
-		}
-	}
-	0
-}
-
 fn eval_file(flags: &Flags) -> i32 {
-	if flags.positional.len() != 2 || !flags.only(&["doc", "out", "strict"]) {
+	if flags.positional.len() != 2 || !flags.only(&["doc", "form", "frames", "out", "strict"])
+		|| (flags.has("doc") && (flags.has("frames") || flags.has("form"))) {
 		return usage();
 	}
-	let script = match std::fs::read_to_string(&flags.positional[1]) {
+	let source = &flags.positional[1];
+	let input = if source == "-" { std::io::read_to_string(std::io::stdin().lock()) } else { std::fs::read_to_string(source) };
+	let script = match input {
 		Ok(text) => text,
 		Err(error) => {
-			eprintln!("cannot read {}: {error}", flags.positional[1]);
+			eprintln!("cannot read {source}: {error}");
 			return 1;
 		}
 	};
@@ -241,7 +191,20 @@ fn eval_file(flags: &Flags) -> i32 {
 			}
 		}
 		None => {
-			kernel.handle("{\"method\":\"new\",\"session\":\"s\",\"params\":{\"form\":\"box\"}}");
+			let form = flags.get("form").unwrap_or("box");
+			let response = kernel.handle(&request("new", Value::obj(vec![("form", Value::str(form))])));
+			if !ok_of(&response) {
+				println!("{response}");
+				return 1;
+			}
+			if let Some(length) = flags.get("frames") {
+				let op = Value::obj(vec![("op", Value::str("timeline")), ("frameCount", number_or_text(length))]);
+				let response = kernel.handle(&request("patch", Value::obj(vec![("ops", Value::Arr(vec![op]))])));
+				if !ok_of(&response) {
+					println!("{response}");
+					return 1;
+				}
+			}
 		}
 	}
 	let mut params = vec![("script", Value::str(script))];
@@ -249,6 +212,9 @@ fn eval_file(flags: &Flags) -> i32 {
 		params.push(("strict", Value::Bool(true)));
 	}
 	let code = one(&mut kernel, &request("eval", Value::obj(params)));
+	if code != 0 {
+		return code;
+	}
 	if let Some(out) = flags.get("out") {
 		let doc = kernel.session("s").map(|s| s.document().to_json_pretty()).unwrap_or_default();
 		if let Err(error) = std::fs::write(out, format!("{doc}\n")) {
@@ -256,7 +222,7 @@ fn eval_file(flags: &Flags) -> i32 {
 			return 1;
 		}
 	}
-	code
+	0
 }
 
 fn measure_file(flags: &Flags) -> i32 {
@@ -275,6 +241,7 @@ fn measure_file(flags: &Flags) -> i32 {
 }
 
 /// The picture fields the render and frames commands share.
+#[cfg(feature = "studio")]
 fn picture_params(flags: &Flags, out: &mut Vec<(&'static str, Value)>) {
 	for (flag, key) in [("view", "view"), ("shot", "shot")] {
 		if let Some(text) = flags.get(flag) {
@@ -295,6 +262,7 @@ fn picture_params(flags: &Flags, out: &mut Vec<(&'static str, Value)>) {
 }
 
 /// `--toon on|off` as the request's `toon` (any other word goes as text: the kernel names it).
+#[cfg(feature = "studio")]
 pub(crate) fn toon_value(text: &str) -> Value {
 	match text {
 		"on" => Value::Bool(true),
@@ -303,6 +271,7 @@ pub(crate) fn toon_value(text: &str) -> Value {
 	}
 }
 
+#[cfg(feature = "studio")]
 fn render_file(flags: &Flags) -> i32 {
 	if flags.positional.len() != 2 || !flags.only(&["out", "view", "shot", "frame", "frames", "width", "height", "toon"]) {
 		return usage();
@@ -334,6 +303,7 @@ fn render_file(flags: &Flags) -> i32 {
 	}
 }
 
+#[cfg(feature = "studio")]
 fn frames_file(flags: &Flags) -> i32 {
 	if flags.positional.len() != 2 || !flags.only(&["dir", "view", "shot", "from", "to", "width", "height", "threads", "toon"]) {
 		return usage();
@@ -355,11 +325,6 @@ fn frames_file(flags: &Flags) -> i32 {
 fn run(args: &[String]) -> i32 {
 	let mut kernel = Kernel::new();
 	match args.first().map(String::as_str) {
-		Some("serve") => match args.len() {
-			1 => serve(None),
-			3 if args[1] == "--root" => serve(Some(&args[2])),
-			_ => usage(),
-		},
 		Some("call") => match args.get(1) {
 			Some(request) => one(&mut kernel, request),
 			None => usage(),
@@ -386,9 +351,14 @@ fn run(args: &[String]) -> i32 {
 			Some(flags) => match command {
 				"eval" => eval_file(&flags),
 				"measure" => measure_file(&flags),
+				#[cfg(feature = "studio")]
 				"render" => render_file(&flags),
+				#[cfg(feature = "studio")]
 				"video" => video::video_file(&flags),
+				#[cfg(feature = "studio")]
 				_ => frames_file(&flags),
+				#[cfg(not(feature = "studio"))]
+				_ => usage(),
 			},
 			None => usage(),
 		},
@@ -396,9 +366,9 @@ fn run(args: &[String]) -> i32 {
 	}
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "studio"))]
 mod tests {
-	use super::{decode_base64, folder_name, with_root};
+	use super::decode_base64;
 
 	#[test]
 	fn base64_comes_back() {
@@ -413,26 +383,15 @@ mod tests {
 		assert_eq!(decode_base64("Zg==Zg=="), None);
 		assert_eq!(decode_base64("Z!=="), None);
 	}
-
-	#[test]
-	fn a_root_gives_new_and_open_a_journal() {
-		let line = r#"{"id":1,"method":"new","session":"run-1"}"#;
-		let out = with_root(line, Some("/tmp/k")).unwrap();
-		assert!(out.contains(r#""journal":"/tmp/k/run-1""#), "{out}");
-		let given = r#"{"method":"open","session":"a","params":{"journal":"/x","text":"{}"}}"#;
-		assert_eq!(with_root(given, Some("/tmp/k")).unwrap(), given);
-		let eval = r#"{"method":"eval","session":"a","params":{"script":"x = 1"}}"#;
-		assert_eq!(with_root(eval, Some("/tmp/k")).unwrap(), eval);
-		assert_eq!(with_root(line, None).unwrap(), line);
-		let refused = with_root(r#"{"id":7,"method":"new","session":"../up"}"#, Some("/tmp/k")).unwrap_err();
-		assert!(refused.contains(r#""id":7"#) && refused.contains("INVALID_ARGUMENT"), "{refused}");
-		assert!(!folder_name("..") && !folder_name("") && !folder_name("a/b") && folder_name("ep.024_a-1"));
-	}
 }
 
 fn main() {
 	let args: Vec<String> = std::env::args().skip(1).collect();
+	if args.first().map(String::as_str) == Some("serve") {
+		std::process::exit(cc_cli::serve(&args[1..]));
+	}
 	// the Studio's pictures through a shot camera are drawn on this machine's GPU (src/pictures.rs)
+	#[cfg(feature = "studio")]
 	cc_cli::pictures::install();
 	std::process::exit(run(&args));
 }

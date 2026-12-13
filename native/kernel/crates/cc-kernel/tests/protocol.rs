@@ -46,7 +46,7 @@ fn what_is_not_built_says_so_and_bad_requests_name_their_field() {
 		(r#"{"method":"patch","session":"n","params":{"ops":[{"op":"set","in":"objects","id":"nope","fields":{"x":1}}]}}"#, "INVALID_ARGUMENT"),
 		(r#"{"method":"patch","session":"n","params":{"ops":[{"op":"timeline","frameCount":2}]}}"#, "INVALID_ARGUMENT"),
 		(r#"{"method":"patch","session":"n","params":{"base":7,"ops":[]}}"#, "CONFLICT"),
-		(r#"{"method":"render","session":"n","params":{"width":3}}"#, "INVALID_ARGUMENT"),
+		(r#"{"method":"render","session":"n","params":{"width":3}}"#, if cfg!(feature = "studio") { "INVALID_ARGUMENT" } else { "UNSUPPORTED" }),
 		(r#"{"method":"eval","session":"n","params":{}}"#, "INVALID_ARGUMENT"),
 		(r#"{"method":"eval","session":"missing","params":{"script":""}}"#, "NOT_FOUND"),
 		(r#"{"method":"fly","session":"n"}"#, "INVALID_ARGUMENT"),
@@ -85,4 +85,18 @@ fn what_the_measure_lane_still_builds_is_said_never_claimed() {
 	// the plan is a picture the binary's GPU draws: a kernel without the pictures (these tests) refuses it
 	let response = kernel.handle(r#"{"method":"render","session":"n","params":{"view":"plan","width":320,"height":180}}"#);
 	assert!(response.contains(r#""code":"UNSUPPORTED""#), "render plan -> {response}");
+}
+
+#[cfg(not(feature = "studio"))]
+#[test]
+fn the_editing_core_refuses_studio_methods_without_changing_the_project() {
+	let mut kernel = Kernel::new();
+	kernel.handle(r#"{"method":"new","session":"s","params":{"form":"human"}}"#);
+	let doc = r#"{"method":"doc","session":"s"}"#;
+	let before = kernel.handle(doc);
+	for method in ["motion", "motion.v3.compile", "answer", "pose", "render", "frames", "bricks.fill", "compile.open", "told.at"] {
+		let response = kernel.handle(&format!(r#"{{"method":"{method}","session":"s"}}"#));
+		assert!(response.contains(r#""code":"UNSUPPORTED""#), "{response}");
+		assert_eq!(kernel.handle(doc), before);
+	}
 }

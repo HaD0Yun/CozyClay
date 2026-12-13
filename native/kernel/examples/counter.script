@@ -1,0 +1,10 @@
+# Two actors, two cuts and a sliding parcel. No motion request.
+kai = person(at=(-1.25, 0), face=90)
+ara = person(at=(1.25, 0), face=-90)
+counter = box(1.8, 0.85, 0.85, at=(0, 0), color=wood)
+parcel = box(0.26, 0.18, 0.22, at=(-0.63, 0), color=blue) | on(counter)
+  | pin(68, (-0.63, 0))
+  | pin(136, (0.63, 0), face=keep)
+wide = shot(0, 68, eye=(0, 1.6, 4), look=(0, 0.9, 0), lens=32)
+insert = shot(68, 136, eye=(0, 2.1, 1.6), look=(0, 0.9, 0), lens=35)
+reaction = shot(136, 240, eye=(-0.4, 1.55, 1), look=(1.25, 1.38, 0), lens=48)

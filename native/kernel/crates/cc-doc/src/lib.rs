@@ -18,6 +18,7 @@ pub mod model;
 pub mod ops;
 pub mod probe;
 pub mod route;
+pub mod shot_document;
 pub mod snapshot;
 pub mod store;
 

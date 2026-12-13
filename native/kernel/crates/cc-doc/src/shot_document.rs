@@ -8,10 +8,10 @@
 //! Versions 1 to 6 are not read here: 1 and 2 build their shots from older camera fields, under 4 the frames are
 //! rescaled from a 20 fps clock, and 4 to 6 may still carry the storyboard fields repairShots drops. None is in the
 //! corpus; the kernel keeps refusing them with its words.
-use cc_doc::json::Value;
+use crate::json::Value;
 
 /// src/shot-authoring.js SHOT_AUTHORING_VERSION.
-pub const SHOT_AUTHORING_VERSION: f64 = 8.0;
+pub use crate::model::SHOT_DOCUMENT_VERSION as SHOT_AUTHORING_VERSION;
 /// The older body this reader takes.
 pub const READ_VERSION: f64 = 7.0;
 
@@ -34,7 +34,7 @@ mod tests {
 	use super::*;
 
 	fn project(version: f64, shots: Value) -> Value {
-		cc_doc::json::parse(&format!(r#"{{"scenes":{{"scenes":[{{"id":"a","shotDocument":{{"version":{version},"frameCount":96,"waypoints":[],"shots":{}}}}}]}}}}"#, shots.to_json())).unwrap()
+		crate::json::parse(&format!(r#"{{"scenes":{{"scenes":[{{"id":"a","shotDocument":{{"version":{version},"frameCount":96,"waypoints":[],"shots":{}}}}}]}}}}"#, shots.to_json())).unwrap()
 	}
 
 	#[test]

@@ -1,7 +1,7 @@
 //! cc-wasm: the kernel as a WASM module for the Studio page (CONTRACT.md, "WASM module"). UI lane.
 //!
-//! Built for wasm32-unknown-unknown with plain cargo, no bundler tool and no imports: the page instantiates the
-//! file with an empty import object. Three exports, JSON strings in and out:
+//! The compact build has no imports. Studio supplies a motion clock and uses wasm-bindgen to remove
+//! unused bindings. Both expose three C functions over JSON strings:
 //!
 //!   cc_alloc(len) -> ptr          room for a request of `len` bytes in the module's memory
 //!   cc_free(ptr, len)             give that room back
@@ -202,13 +202,14 @@ pub fn handle(request: &str) -> *const u8 {
 	})
 }
 
-// the page's performance.now (kernel-wasm.js gives it as import cc.now_ms): the motion compile's ms and time limits
-#[cfg(target_arch = "wasm32")]
-#[link(wasm_import_module = "cc")]
+// The bare module keeps cc.now_ms. The page resolves the same clock relative to its generated bindings.
+#[cfg(all(target_arch = "wasm32", feature = "studio"))]
+#[cfg_attr(feature = "page", link(wasm_import_module = "./clock.js"))]
+#[cfg_attr(not(feature = "page"), link(wasm_import_module = "cc"))]
 extern "C" {
 	fn now_ms() -> f64;
 }
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "studio"))]
 fn page_clock() -> f64 {
 	unsafe { now_ms() }
 }
@@ -234,7 +235,7 @@ pub unsafe extern "C" fn cc_free(ptr: *mut u8, len: usize) {
 /// `ptr` points at `len` readable bytes (a request the page wrote into room from `cc_alloc`).
 #[no_mangle]
 pub unsafe extern "C" fn cc_handle(ptr: *const u8, len: usize) -> *const u8 {
-	#[cfg(target_arch = "wasm32")]
+	#[cfg(all(target_arch = "wasm32", feature = "studio"))]
 	cc_kernel::set_motion_clock(page_clock);
 	let bytes = if ptr.is_null() { &[][..] } else { core::slice::from_raw_parts(ptr, len) };
 	handle(&String::from_utf8_lossy(bytes))

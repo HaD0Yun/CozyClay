@@ -8,6 +8,12 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["studio"]
+studio = ["cc-kernel/studio"]
+# wasm-bindgen needs a relative ES module for the clock in the combined page build.
+page = ["studio"]
+
 [dependencies]
 cc-doc = { workspace = true }
 cc-measure = { workspace = true }

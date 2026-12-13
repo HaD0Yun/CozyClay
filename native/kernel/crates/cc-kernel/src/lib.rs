@@ -14,33 +14,48 @@ use cc_doc::store::JournalSink;
 use cc_doc::{Document, ErrorCode, KernelError, KernelResult, Store, Value};
 use cc_measure::{Fact, FactKind, MeasureOptions};
 
+#[cfg(feature = "studio")]
 pub mod base64;
+#[cfg(feature = "studio")]
 mod png;
 // the agent's contact sheet: tiles of the installed pictures laid out with their frame numbers (lane plan-picture)
+#[cfg(feature = "studio")]
 pub mod sheet;
+#[cfg(feature = "studio")]
 pub use sheet::{encode_png, Image};
 mod json_words;
+#[cfg(feature = "studio")]
 pub mod motion;
 /// The motion3 engine's plain-data functions (`motion.v3.*`, crate cc-motion v3).
+#[cfg(feature = "studio")]
 pub mod motion_v3;
 // the motion compile and the reads that compile, with their stores (motion_compile.rs)
+#[cfg(feature = "studio")]
 mod motion_compile;
 // The same placed solids answer camera fitting and take verification.
+#[cfg(feature = "studio")]
 mod motion_solids;
 // a compiled take kept for verify_result's visuals (motion_take_handle.rs)
+#[cfg(feature = "studio")]
 mod motion_take_handle;
 // the held framing's reads of installed takes and a raw take's compile result (motion_held.rs)
+#[cfg(feature = "studio")]
 mod motion_held;
 /// The host's clock for the motion compile in a module with none of its own (cc-wasm: the page's performance.now).
+#[cfg(feature = "studio")]
 pub fn set_motion_clock(now: fn() -> f64) {
 	cc_motion::v3::bound::set_clock(now);
 }
 /// The MotionBricks fill (cc-motion v3/bricks) for the host that compiles and runs the network.
+#[cfg(feature = "studio")]
 pub mod bricks;
+#[cfg(feature = "studio")]
 pub mod pose;
 mod observe;
 pub mod shapes;
+#[cfg(feature = "studio")]
 pub mod told;
+#[cfg(feature = "studio")]
 pub mod doc;
 
 /// Where a session's facts come from: cc-measure in the kernel, a double in tests.
@@ -61,6 +76,11 @@ impl Measure for KernelMeasure {
 /// The version of CONTRACT.md this build implements; a surface checks it before it talks.
 pub const CONTRACT_VERSION: u32 = 1;
 
+#[cfg(not(feature = "studio"))]
+fn needs_studio(method: &str) -> KernelError {
+	KernelError::new(ErrorCode::Unsupported, format!("{method} needs the Studio build")).at_path("$.method")
+}
+
 fn invalid(message: &str, path: &str) -> KernelError {
 	KernelError::new(ErrorCode::InvalidArgument, message).at_path(path)
 }
@@ -68,6 +88,7 @@ fn ok(result: Value) -> KernelResult<Value> {
 	Ok(result)
 }
 /// A picture side in pixels: a whole number from 16 to 4096, `fallback` when left out.
+#[cfg(feature = "studio")]
 fn dimension(params: &Value, key: &str, fallback: u32) -> KernelResult<u32> {
 	match params.get(key) {
 		None | Some(Value::Null) => Ok(fallback),
@@ -75,6 +96,7 @@ fn dimension(params: &Value, key: &str, fallback: u32) -> KernelResult<u32> {
 	}
 }
 /// A frame number: a whole number from 0, none when left out.
+#[cfg(feature = "studio")]
 fn frame_number(params: &Value, key: &str) -> KernelResult<Option<u32>> {
 	match params.get(key) {
 		None | Some(Value::Null) => Ok(None),
@@ -82,6 +104,7 @@ fn frame_number(params: &Value, key: &str) -> KernelResult<Option<u32>> {
 	}
 }
 /// A list of 1 to 8 frame numbers.
+#[cfg(feature = "studio")]
 fn frame_list(params: &Value, key: &str) -> KernelResult<Vec<u32>> {
 	let path = format!("$.params.{key}");
 	let items = params.get(key).and_then(Value::as_arr).filter(|l| !l.is_empty() && l.len() <= 8).ok_or_else(|| invalid("a sheet shows 1 to 8 frames", &path))?;
@@ -207,8 +230,11 @@ impl Session {
 
 	/// Answer one request. `params` is the request's `params` object (or null).
 	pub fn call(&mut self, method: &str, params: &Value) -> KernelResult<Value> {
-		cc_motion::v3::saved::bind();
-		cc_pose::bind::playback::bind();
+		#[cfg(feature = "studio")]
+		{
+			cc_motion::v3::saved::bind();
+			cc_pose::bind::playback::bind();
+		}
 		match method {
 			"doc" => ok(Value::obj(vec![("revision", Value::num(self.store.revision() as f64)), ("document", self.store.doc().root.clone())])),
 			"revision" => ok(self.summary()),
@@ -218,12 +244,17 @@ impl Session {
 			"patch" => self.patch(params),
 			"delta" => self.delta(params),
 			"measure" => self.measure(params),
+			#[cfg(feature = "studio")]
 			"render" => self.render(params),
+			#[cfg(feature = "studio")]
 			"frames" => self.frames(params),
+			#[cfg(not(feature = "studio"))]
+			"render" | "frames" | "pose" => Err(needs_studio(method)),
 			// human projects (CONTRACT-HUMAN.md 4, 7)
 			"prepare" => self.prepare(params),
 			"asks" => self.asks(params),
 			"fulfil" => self.fulfil(params),
+			#[cfg(feature = "studio")]
 			"pose" => pose::call(&mut self.store, params),
 			_ => Err(KernelError::new(ErrorCode::InvalidArgument, format!("unknown method {method}")).at_path("$.method")),
 		}
@@ -464,7 +495,10 @@ impl Session {
 		let facts = self.measure.facts(doc, &MeasureOptions { frames })?;
 		ok(Value::obj(vec![("revision", Value::num(self.store.revision() as f64)), ("facts", Value::Arr(facts.iter().filter(|f| f.kind != FactKind::NotMeasured).map(|f| observe::fact_value(doc, f)).collect())), ("notMeasured", self.not_measured())]))
 	}
+}
 
+#[cfg(feature = "studio")]
+impl Session {
 	/// `render { view?, shot?, frame?, frames?, camera?, fade?, only?, width, height, toon? }` -> `{ width, height,
 	/// png }` (base64). Every picture is the Studio's picture of the document, drawn by the pictures the binary installed
 	/// (`set_pictures`: cozykernel draws them, with cc-gpu but for the plan, the Studio's plan diagram drawn on its CPU):
@@ -616,7 +650,9 @@ impl Session {
 		};
 		Ok(GivenCamera { eye: [eye[0], eye[1], eye[2]], quaternion: [quaternion[0], quaternion[1], quaternion[2], quaternion[3]], fov_deg, near: plane("near")?, far: plane("far")?, fade: ids("fade")?.unwrap_or_default(), only: ids("only")? })
 	}
+}
 
+impl Session {
 	/// The record id a request word names: a script name's record, else the word itself (already an id).
 	pub fn record_id(&self, word: &str) -> String {
 		self.store.doc().kernel_block().names.into_iter().find(|n| n.name == word).map(|n| n.id).unwrap_or_else(|| word.to_string())
@@ -694,6 +730,7 @@ pub fn pictures_info() -> Value {
 }
 
 /// `toon`: true (the Studio's default) unless the request says false.
+#[cfg(feature = "studio")]
 fn toon_of(params: &Value) -> KernelResult<bool> {
 	match params.get("toon") {
 		None | Some(Value::Null) => Ok(true),
@@ -703,6 +740,7 @@ fn toon_of(params: &Value) -> KernelResult<bool> {
 }
 
 /// `frames` writes files: the native kernel only.
+#[cfg(feature = "studio")]
 fn native_only() -> KernelResult<()> {
 	if cfg!(target_arch = "wasm32") {
 		return Err(KernelError::new(ErrorCode::Unsupported, "frames: the native kernel only"));
@@ -753,6 +791,7 @@ pub struct Kernel {
 	sessions: BTreeMap<String, Session>,
 	factory: Option<MeasureFactory>,
 	/// The motion writers' tools (told.rs `compile.*`).
+	#[cfg(feature = "studio")]
 	tools: told::Tools,
 }
 
@@ -832,28 +871,10 @@ impl Kernel {
 				self.sessions.insert(name.to_string(), session);
 				ok(summary)
 			}
-			// a model file for the solids of the records the kernel's sight lines read (motion_take_handle.rs takeBlockersAt):
-			// the same reader the viewport module answers (cc-measure page_solid)
-			"measure.solidModel" => cc_measure::page_solid::call(method, params).map_err(|e| KernelError::new(ErrorCode::InvalidArgument, e)),
-			"motion" => motion::build(params),
-			// the motion3 engine's plain-data functions (motion_v3.rs)
-			m if m.starts_with("motion.v3.") => motion_v3::call(&m["motion.v3.".len()..], params),
-			// the MotionBricks fill: a job the host steps (bricks.rs), and its plain functions
-			"bricks.fill" => bricks::fill(params),
-			"bricks" => bricks::call(params),
-			// the document store's record functions, no session (doc/mod.rs)
-			"doc.call" => doc::call(params),
-			"doc.constants" => ok(doc::constants()),
-			// the motion writer's plain reads, no session (told.rs `told.*`)
-			m if m.starts_with("told.") => told::plain(m, params),
-			// the motion writer's tool, one per writer session (told.rs)
-			"compile.open" | "compile.call" | "compile.prepare" | "compile.shapes" | "compile.close" => self.tools.handle(method, params),
-			// the motion asks of a session answered by the kernel (told.rs)
-			"answer" => {
-				let name = name.ok_or_else(|| invalid("\"session\" names the session", "$.session"))?;
-				let session = self.sessions.get_mut(name).ok_or_else(|| KernelError::new(ErrorCode::NotFound, format!("no session {name}")))?;
-				told::answer(session, name, params)
-			}
+			#[cfg(not(feature = "studio"))]
+			m if matches!(m, "motion" | "answer" | "bricks" | "bricks.fill" | "doc.call" | "doc.constants" | "measure.solidModel")
+				|| m.starts_with("compile.") || m.starts_with("told.") || m.starts_with("motion.v3.") =>
+				Err(needs_studio(m)),
 			// `make { needs: [{ name, recipe }] }` -> `{ made: [answer] }`: prepare's `make` for needs
 			// given outright (the host's replay and the oracle compare it with the JS functions)
 			"make" => {
@@ -864,12 +885,40 @@ impl Kernel {
 				let name = name.ok_or_else(|| invalid("\"session\" names the session", "$.session"))?;
 				self.sessions.remove(name).map(|_| Value::obj(vec![("closed", Value::str(name))])).ok_or_else(|| KernelError::new(ErrorCode::NotFound, format!("no session {name}")))
 			}
-			_ => {
+			_ => self.call_method(method, name, params),
+		}
+	}
+
+	fn call_method(&mut self, method: &str, name: Option<&str>, params: &Value) -> KernelResult<Value> {
+		#[cfg(feature = "studio")]
+		match method {
+			// a model file for the solids of the records the kernel's sight lines read (motion_take_handle.rs takeBlockersAt):
+			// the same reader the viewport module answers (cc-measure page_solid)
+			"measure.solidModel" => return cc_measure::page_solid::call(method, params).map_err(|e| KernelError::new(ErrorCode::InvalidArgument, e)),
+			"motion" => return motion::build(params),
+			// the motion3 engine's plain-data functions (motion_v3.rs)
+			m if m.starts_with("motion.v3.") => return motion_v3::call(&m["motion.v3.".len()..], params),
+			// the MotionBricks fill: a job the host steps (bricks.rs), and its plain functions
+			"bricks.fill" => return bricks::fill(params),
+			"bricks" => return bricks::call(params),
+			// the document store's record functions, no session (doc/mod.rs)
+			"doc.call" => return doc::call(params),
+			"doc.constants" => return ok(doc::constants()),
+			// the motion writer's plain reads, no session (told.rs `told.*`)
+			m if m.starts_with("told.") => return told::plain(m, params),
+			// the motion writer's tool, one per writer session (told.rs)
+			"compile.open" | "compile.call" | "compile.prepare" | "compile.shapes" | "compile.close" => return self.tools.handle(method, params),
+			// the motion asks of a session answered by the kernel (told.rs)
+			"answer" => {
 				let name = name.ok_or_else(|| invalid("\"session\" names the session", "$.session"))?;
 				let session = self.sessions.get_mut(name).ok_or_else(|| KernelError::new(ErrorCode::NotFound, format!("no session {name}")))?;
-				session.call(method, params)
+				return told::answer(session, name, params);
 			}
+			_ => {}
 		}
+		let name = name.ok_or_else(|| invalid("\"session\" names the session", "$.session"))?;
+		let session = self.sessions.get_mut(name).ok_or_else(|| KernelError::new(ErrorCode::NotFound, format!("no session {name}")))?;
+		session.call(method, params)
 	}
 }
 
@@ -881,8 +930,8 @@ fn respond(id: &Value, result: KernelResult<Value>) -> String {
 }
 
 /// A project document as the Studio reads it on load: a scene's shot document of version 7 is read as version 8
-/// (cc-pose shot_document, src/shot-authoring.js readShotAuthoringDocument), then the kernel's own checks.
+/// (cc-doc shot_document, src/shot-authoring.js readShotAuthoringDocument), then the kernel's own checks.
 fn read_document(mut root: Value) -> KernelResult<Document> {
-	cc_pose::shot_document::read_version_7(&mut root);
+	cc_doc::shot_document::read_version_7(&mut root);
 	Document::from_value(root)
 }

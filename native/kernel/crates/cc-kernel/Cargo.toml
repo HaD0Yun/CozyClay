@@ -8,19 +8,36 @@ publish.workspace = true
 [dependencies]
 cc-doc = { workspace = true }
 cc-lang = { workspace = true }
-cc-measure = { workspace = true, features = ["page"] }
+cc-measure = { workspace = true }
 # the plan's frame: the rig figures' part boxes (plan.rs)
 cc-body = { workspace = true }
-cc-motion = { workspace = true }
+cc-motion = { workspace = true, optional = true }
 # the object shape maker: the kernel makes a script's recipes itself (prepare { make })
 cc-shape = { workspace = true }
 # the motion answer text: the writer's tool and the answer of a motion ask (told.rs)
-cc-told = { workspace = true }
+cc-told = { workspace = true, optional = true }
 # pose and IK editing: the pose method runs cc-pose on the session's document
-cc-pose = { workspace = true }
+cc-pose = { workspace = true, optional = true }
 # the document store's record rules (doc/): the ported route, light, glow and text readers
-cc-view = { workspace = true }
-cc-gpu = { workspace = true }
+cc-view = { workspace = true, optional = true }
+cc-gpu = { workspace = true, optional = true }
+
+# Documents, the scene language and its measurements work without a renderer or a motion writer.
+[features]
+default = ["studio"]
+studio = ["cc-measure/page", "dep:cc-motion", "dep:cc-told", "dep:cc-pose", "dep:cc-view", "dep:cc-gpu"]
+
+[[bin]]
+name = "told-compile-kernel"
+required-features = ["studio"]
+
+[[bin]]
+name = "told-answer-kernel"
+required-features = ["studio"]
+
+[[test]]
+name = "motion"
+required-features = ["studio"]
 
 # The kernel with the tests' measurement double, built for wasm32 by the determinism test.
 [[example]]

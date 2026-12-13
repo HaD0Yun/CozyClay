@@ -768,8 +768,9 @@ stored as <value>`, or is refused under `strict`.
   person_facts on a document the page sends: the records as authored now; each answer also carries `notMeasured`,
   the rows of `Document::uninterpreted` for that document). cc-wasm depends on cc-doc and cc-measure for them
   (Cargo.lock changed).
-- The built module is `src/kernel/cc-kernel.wasm` (the host lane's `build:kernel-wasm` copies
-  `target/wasm32-unknown-unknown/release/cc_wasm.wasm` there). The page fetches it only in a box project.
+- `npm run build:kernel-wasm` bundles the C interface and viewport in `src/kernel/viewport/cc_viewport_bg.wasm`.
+  Both project forms share its compiled code. The document and viewport have separate instances and memory.
+  The standalone editor (`npm run build:core:wasm`) keeps the byte interface without a renderer or imports.
 - Measurement in the page (`src/kernel/kernel-probe.js`): a box project's box person probe is the kernel's, standing
   in front of the drawn-scene probe the page installs for every form. The kernel answers for what it read; a call
   whose records hold something it leaves out (a shown object that is not interpreted, a box person with placement

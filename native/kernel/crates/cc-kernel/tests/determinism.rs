@@ -97,6 +97,7 @@ fn native_and_wasm_answer_byte_for_byte_the_same() {
 	let target = format!("{root}/../../target/wasm-determinism");
 	let built = Command::new(env!("CARGO"))
 		.args(["build", "--release", "-p", "cc-kernel", "--example", "determinism", "--target", "wasm32-unknown-unknown"])
+		.args(["--no-default-features"].into_iter().filter(|_| !cfg!(feature = "studio")))
 		.env("CARGO_TARGET_DIR", &target)
 		.current_dir(format!("{root}/../.."))
 		.status()

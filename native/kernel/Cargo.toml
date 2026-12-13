@@ -35,7 +35,7 @@ cc-doc = { path = "crates/cc-doc" }
 cc-body = { path = "crates/cc-body" }
 cc-lang = { path = "crates/cc-lang" }
 cc-measure = { path = "crates/cc-measure" }
-cc-kernel = { path = "crates/cc-kernel" }
+cc-kernel = { path = "crates/cc-kernel", default-features = false }
 # The motion engine the kernel answers a motion build with (crates/cc-motion).
 cc-motion = { path = "crates/cc-motion" }
 # PORT-FULL.md: the GPU layer (MIT OR Apache-2.0), native Metal and Vulkan, WebGPU in the page.
@@ -54,3 +54,12 @@ miniz_oxide = { version = "0.9", default-features = false, features = ["with-all
 opt-level = 3
 lto = true
 codegen-units = 1
+
+# A separate output directory keeps the standalone scene tool and the full renderer side by side.
+[profile.compact]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
