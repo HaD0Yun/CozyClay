@@ -37,3 +37,4 @@ native/kernel/target/
 
 # Desktop bundles (npm run build:app)
 /dist-app/
+/dist-runtime/

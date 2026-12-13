@@ -7,6 +7,7 @@ const PACKAGE_SIGNATURE_PUBLIC_KEY = "MCowBQYDK2VwAyEAiDLutMZ8CX/NzpuQF/juhT8v9Q
 const CONTENT_ROOTS = [
 	"bin",
 	"dist",
+	"dist-runtime",
 	"src",
 	"tools",
 	"mcp/runtime",
@@ -27,6 +28,7 @@ const CONTENT_ROOTS = [
 
 function ignored(relativePath) {
 	return relativePath === "dist/cozyclay-package.json"
+		|| /^dist\/assets\/cc_viewport_bg-[\w-]+\.wasm$/.test(relativePath)
 		|| (/^dist\/media\/[^/]+\.mp4$/i.test(relativePath))
 		|| /^tools\/qa-[^/]+\.mjs$/i.test(relativePath)
 		// the lowvis development files package.json#files leaves out

@@ -4,9 +4,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { pathToFileURL } from "node:url";
+import { checkDownload } from "./app-download.mjs";
+import { checkRuntime } from "./app-runtime.mjs";
 import { publishBundle } from "../tools/app/resources.mjs";
 import { writeNotices } from "../tools/app/notices.mjs";
+
+await checkDownload();
 
 const mac = "aarch64-apple-darwin", win = "x86_64-pc-windows-msvc";
 const text = path => readFileSync(path, "utf8");
@@ -57,26 +60,32 @@ try {
 }
 console.log("PASS desktop packaging preserves the previous app and limits licences by target and version");
 
-for (const folder of process.argv.slice(2)) {
+const systemNode = process.argv.includes("--system-node");
+for (const folder of process.argv.slice(2).filter(value => value !== "--system-node")) {
 	const app = resolve(folder), windows = !app.endsWith(".app");
 	const root = windows ? app : join(app, "Contents");
 	const resources = join(root, "Resources"), studio = join(resources, "studio");
 	const notice = text(join(resources, "THIRD_PARTY_NOTICES.txt"));
 	const target = notice.split("\n")[0].split(" ").at(-1);
 	assert.equal(target.includes("-windows-"), windows);
-	const os = windows ? "win32" : "darwin", cpu = target.startsWith("aarch64") ? "arm64" : "x64";
+	const os = windows ? "win32" : "darwin";
 	const ext = windows ? ".exe" : "";
 	const required = [
 		...(windows ? ["CozyClay.exe", "WebView2Loader.dll"] : ["MacOS/cozyclay-app", "Info.plist", "Resources/CozyClay.icns"]),
-		"Resources/runtime/node" + ext, "Resources/runtime/cozykernel" + ext,
-		"Resources/studio/dist/app/index.html", "Resources/studio/src/kernel/cc-kernel.wasm",
+		...(systemNode ? [] : ["Resources/runtime/node" + ext]),
+		"Resources/studio/dist/app/index.html", "Resources/studio/dist/workflow/index.html",
+		"Resources/studio/src/kernel/viewport/cc_viewport_bg.wasm.br",
 		"Resources/studio/bin/cozyclay.mjs", "Resources/studio/mcp/node_modules/@modelcontextprotocol/sdk/package.json",
-		`Resources/studio/node_modules/@anthropic-ai/claude-agent-sdk-${os}-${cpu}/claude${ext}`,
+		"Resources/studio/dist-runtime/claude-agent-sdk/sdk.mjs",
+		"Resources/studio/node_modules/THIRD_PARTY_NOTICES.txt", "Resources/studio/mcp/node_modules/THIRD_PARTY_NOTICES.txt",
 	];
 	for (const path of required) assert.ok(statSync(join(root, path)).size > 0, path);
 	assert.equal(JSON.parse(text(join(studio, "package.json"))).name, "cozyclay");
-	const { ensureMcpRuntime } = await import(pathToFileURL(join(studio, "bin/mcp-runtime.mjs")).href);
-	assert.equal(await ensureMcpRuntime(), studio, "the packaged CLI can use the bundled agent tools offline");
+	assert.equal(existsSync(join(resources, "runtime/node" + ext)), !systemNode);
+	assert.equal(existsSync(join(studio, "src/App.jsx")), false);
+	assert.equal(existsSync(join(studio, "dist/media")), false);
+	assert.equal(existsSync(join(studio, "src/kernel/cc-kernel.wasm.br")), false);
+	await checkRuntime(app, studio, !systemNode && process.platform === os ? join(resources, "runtime/node" + ext) : process.execPath);
 	assert.match(notice, /UNICODE LICENSE V3/i);
 	assert.match(notice, /https:\/\/crates.io\/crates\/icu_properties\//);
 	assert.equal(notice.includes("option-ext 0.2.0  MPL-2.0"), !windows);

@@ -36,12 +36,12 @@ function allowed(pkg, target) {
 	return pkg.license.split(" AND ").every(term => term.split(/ OR |\//).some(choice => standard.has(choice)));
 }
 
-export function writeNotices(resources, target, packages) {
+export function writeNotices(resources, target, packages, { systemNode = false } = {}) {
 	const texts = new Map();
 	const lines = [
 		`CozyClay desktop dependencies for ${target}`,
 		"See studio/THIRD_PARTY_NOTICES.md for the Studio and its WebAssembly modules.",
-		`Node.js ${process.version}  https://github.com/nodejs/node/blob/${process.version}/LICENSE`,
+		...(systemNode ? [] : [`Node.js ${process.version}  https://github.com/nodejs/node/blob/${process.version}/LICENSE`]),
 	];
 	for (const pkg of packages) {
 		const { name, version, license, manifest_path: path } = pkg;

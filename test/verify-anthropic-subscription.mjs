@@ -148,7 +148,7 @@ function fakeQuery(messages) {
 
 // --- no credential → graceful error, never a throw ---
 {
-	const stream = createSubscriptionStream({ loadSdk: async () => fakeSdk(fakeQuery(textTurn)), resolveExecutable: () => "/fake/claude", env: {} });
+	const stream = createSubscriptionStream({ loadSdk: assert.fail, resolveExecutable: assert.fail, env: {} });
 	const result = await (await stream(model, normalizeContext({ systemPrompt: "s", messages: [], tools: [] }), {})).result();
 	assert.equal(result.stopReason, "error");
 	assert.match(result.errorMessage, /sign in/i);

@@ -15,7 +15,7 @@ const win = process.platform === "win32";
 const root = resolve(process.argv[2], ...(win ? [] : ["Contents"]));
 const app = join(root, win ? "CozyClay.exe" : "MacOS/cozyclay-app");
 const resources = join(root, "Resources");
-const runtime = join(resources, "runtime", win ? "node.exe" : "node");
+const runtime = process.argv.includes("--system-node") ? process.execPath : join(resources, "runtime", win ? "node.exe" : "node");
 const launcher = join(resources, "studio", "bin", "cozyclay.mjs");
 const cwd = await mkdtemp(join(tmpdir(), "cozyclay-window-"));
 const server = createServer();

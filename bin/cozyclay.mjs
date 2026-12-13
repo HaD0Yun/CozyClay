@@ -14,10 +14,11 @@
  * that needs an install step before it can serve a prebuilt app is a
  * launcher that will break.
  */
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { findStudioFile, serveFile } from "./studio-files.mjs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
-import { extname, join, normalize, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureMcpRuntime, runMcp } from "./mcp-runtime.mjs";
 import { openBrowser } from "./open-browser.mjs";
@@ -54,22 +55,6 @@ const DIST = join(PKG_ROOT, "dist");
 const OFFICIAL_PACKAGE = officialPackageCheck(PKG_ROOT, { sourceCheckout: SOURCE_CHECKOUT, metadata: packageMetadata });
 // The telemetry kind {npx, global, clone}; the update instruction uses the finer kind and the host (bin/update-kind.mjs).
 const INSTALL_KIND = telemetryKindOf(PKG_ROOT, process.env, SOURCE_CHECKOUT), LAUNCH_HOST = launchHostOf(process.argv.slice(2), process.env);
-
-const TYPES = {
-	".html": "text/html; charset=utf-8",
-	".js": "text/javascript; charset=utf-8",
-	".mjs": "text/javascript; charset=utf-8",
-	".css": "text/css; charset=utf-8",
-	".json": "application/json; charset=utf-8",
-	".wasm": "application/wasm",
-	".woff2": "font/woff2",
-	".fbx": "application/octet-stream",
-	".png": "image/png",
-	".jpg": "image/jpeg",
-	".gif": "image/gif",
-	".svg": "image/svg+xml",
-	".ico": "image/x-icon",
-};
 
 // A host app passes --no-open, --no-star, --no-update-check, --via <v> and
 // --port <n> on every launch, and an unknown option exits with the help text,
@@ -151,18 +136,6 @@ cclay is the same command, shorter: a global install gives you both.
 
 Everything - staging, posing, compiled motion, cameras, timeline, playback -
 runs locally with no extra setup.`;
-
-function serveFile(res, path) {
-	const type = TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
-	res.writeHead(200, {
-		"content-type": type,
-		"content-length": statSync(path).size,
-		// The studio is served from a local process a user just started; a
-		// stale cache across versions is more confusing than a re-read.
-		"cache-control": "no-cache",
-	});
-	createReadStream(path).pipe(res);
-}
 
 function readState() {
 	try {
@@ -301,20 +274,8 @@ server = createServer((req, res) => {
 		res.end("invalid URL encoding");
 		return;
 	}
-	// normalize + prefix check: a request must not escape dist/.
-	let target = join(DIST, normalize(rel));
-	if (!target.startsWith(DIST)) {
-		res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
-		res.end("not found");
-		return;
-	}
-	// The build is multi-page: "/" is the landing and "/app/" is the studio, so a
-	// directory has to resolve to its index the way a static host would. Without
-	// this the studio 404s and the CLI only ever serves the landing page.
-	if (existsSync(target) && statSync(target).isDirectory()) {
-		target = join(target, "index.html");
-	}
-	if (!existsSync(target) || statSync(target).isDirectory()) {
+	const target = findStudioFile(rel);
+	if (!target) {
 		res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
 		res.end("not found");
 		return;
@@ -344,7 +305,7 @@ server = createServer((req, res) => {
 		res.end(html);
 		return;
 	}
-	serveFile(res, target);
+	serveFile(req, res, target);
 });
 
 server.on("error", (err) => {

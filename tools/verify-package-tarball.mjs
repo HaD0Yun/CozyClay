@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { computePackageDigest } from "../bin/package-signature.mjs";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 // CI has no signing key: --imports-only stops after the import check.
@@ -55,6 +56,20 @@ async function verifyPoserModel(packedRoot) {
 	console.log(`package Auto Pose model PASS (${relativePath}, ${bytes} bytes, sha256 matches src/poser/config.js)`);
 }
 
+function verifyRuntime(dir) {
+	const modules = ["sdk.mjs", "LICENSE.md", "manifest.json", "manifest.zst.json"];
+	for (const name of modules) {
+		if (!statSync(join(dir, "dist-runtime/claude-agent-sdk", name)).size) throw new Error("Empty subscription component " + name);
+	}
+	const aliases = JSON.parse(readFileSync(join(dir, "dist-runtime/wasm.json"), "utf8"));
+	const path = "viewport/cc_viewport_bg.wasm";
+	const name = aliases[path], bytes = readFileSync(join(dir, "src/kernel", path));
+	if (!bytes.equals(readFileSync(join(packageRoot, "dist/assets", name))) || existsSync(join(dir, "dist/assets", name))
+		|| existsSync(join(dir, "src/kernel/cc-kernel.wasm"))) throw new Error("Missing or duplicated WebAssembly asset " + path);
+	if (computePackageDigest(dir) !== computePackageDigest(packageRoot)) throw new Error("Package digest changes during npm pack");
+	console.log("package runtime PASS (shared WebAssembly module, SDK wrapper and matching digest)");
+}
+
 async function verifySignature(packedRoot) {
 	const metadataPath = join(packedRoot, "package.json");
 	const markerPath = join(packedRoot, "dist", "cozyclay-package.json");
@@ -91,6 +106,8 @@ try {
 	const shipped = DEVELOPMENT_ONLY.filter((path) => existsSync(join(packedRoot, path)));
 	if (shipped.length > 0) throw new Error(`npm tarball carries development-only files: ${shipped.join(", ")} (package.json#files, tools/prune-dist.mjs)`);
 	console.log("package tarball development files PASS (no lowvis tool, demo or clip is in the tarball)");
+	// The imports-only CI job also runs on an unbuilt checkout.
+	if (!importsOnly || existsSync(join(packageRoot, "dist/app/index.html"))) verifyRuntime(packedRoot);
 	if (!importsOnly) await verifyPoserModel(packedRoot);
 	if (!importsOnly) await verifySignature(packedRoot);
 } finally {

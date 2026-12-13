@@ -7,7 +7,8 @@ with the Rust kernel. Projects, panels and editing tools use the same document f
 
 Use a current stable Rust toolchain and Node.js 22.19 or newer with npm. Run these commands at the repository root
 on the target system. Use a standalone Node distribution for a portable bundle. The packager copies the running
-Node executable and does not copy system-wide shared libraries from a package manager.
+Node executable and does not copy system-wide shared libraries from a package manager. When the macOS app
+targets one architecture and Node contains both, only the matching architecture is included.
 
 ```sh
 npm ci
@@ -22,7 +23,7 @@ npm run build:app
 Open the app directly. On Windows keep `WebView2Loader.dll` and `Resources` beside the executable. The macOS build
 uses a local ad hoc signature. A public release still needs signing and notarization. The Windows folder is unsigned.
 
-The build uses the checked-in WebAssembly files. After editing kernel code, regenerate both modules before packaging.
+The build uses the checked-in WebAssembly module. After editing kernel code, regenerate it before packaging.
 Install `wasm32-unknown-unknown` and the exact `wasm-bindgen-cli` version in `native/kernel/Cargo.lock` first.
 
 ```sh
@@ -33,8 +34,20 @@ npm run build:kernel-wasm
 
 To repackage existing release binaries after building the page, run `node tools/app/bundle.mjs`.
 Use `--app`, `--kernel` and `--out` for custom paths. Both packagers assemble a new folder before replacing the
-previous build. They include the npm package files, production dependencies for the target CPU, the pinned MCP
-runtime and the `node` and `cozykernel` executables. A first launch needs no npm install.
+previous build. The portable build includes Node.js, the launcher, the built editor and the pinned agent and MCP
+dependencies. It runs offline without npm. The launcher starts the app executable with `serve` over pipes in
+a separate process, sharing the Rust code on disk. An explicit `--kernel` bundles a separate executable instead.
+
+For machines with Node.js 22.19 or newer, run `npm run build:app -- --system-node`. To reuse an existing build,
+run `node tools/app/bundle.mjs --system-node`. The smaller app goes under `dist-app/system-node/` and leaves the
+portable app in place. It looks for Node on the system path, plus `/opt/homebrew/bin` and `/usr/local/bin` on macOS.
+Set `COZYCLAY_NODE_BIN` to an absolute path for a custom installation. The portable app always uses its bundled Node.
+
+Both layouts use one compressed WebAssembly module. Studio compiles it once and gives the document and viewport
+separate memory. The launcher serves the original asset URL to the web view. The optional Auto Pose inference
+runtime follows the model in `public/models/`. The first authenticated Claude subscription request may
+[download Claude Code](../../docs/agent-cli.md) if it is absent.
+Neither is needed to edit a project. For a standalone editor without a window, see the [scene core](../kernel/README.md).
 
 ## Window and launcher
 

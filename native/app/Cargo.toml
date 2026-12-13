@@ -53,5 +53,6 @@ winit = "0.30"
 
 [profile.release]
 opt-level = 3
+strip = "symbols"
 lto = true
 codegen-units = 1

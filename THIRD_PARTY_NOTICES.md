@@ -171,8 +171,8 @@ The Auto Pose tool (`src/poser/`) runs its pose network in the browser with `onn
 ## Scene kernel (`native/kernel`)
 
 The scene kernel is CozyClay's own Rust code (crates `cc-*`). It is built into the
-native `cozykernel` binary and into the WASM modules the Studio page loads
-(`src/kernel/cc-kernel.wasm`, `src/kernel/viewport/`). Besides the Three.js parts
+native `cozykernel` binary and into the shared WASM module the Studio page loads
+(`src/kernel/viewport/cc_viewport_bg.wasm`). Besides the Three.js parts
 named above it contains the following third-party material.
 
 ### Solid boolean subset (`crates/cc-shape/src/solid/`)

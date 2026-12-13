@@ -1,93 +1,53 @@
-// Resolving the Claude Code executable for the anthropic-subscription lane. The lane's API calls
-// must come from the official Claude Code binary (Anthropic's subscription terms tie the OAuth
-// token to it), so the provider spawns it through the Claude Agent SDK. Order: the
-// CLAUDE_CODE_EXECUTABLE override, the platform sidecar package the SDK ships
-// (@anthropic-ai/claude-agent-sdk-<platform>-<arch>/claude), then `claude` on PATH. Nothing is
-// accepted on resolution alone: a candidate counts only once it stats as a file.
-import { statSync } from "node:fs";
+// Only the official Claude Code executable can spend a subscription token. Prefer a
+// local installation and only load the pinned release when this lane actually runs.
+import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { delimiter, isAbsolute, join } from "node:path";
+import { homedir } from "node:os";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
+import { ensureClaudeCode } from "./claude-code-download.mjs";
 
 const require = createRequire(import.meta.url);
+let linuxMusl;
 
-function executableName(platform = process.platform) {
-	return platform === "win32" ? "claude.exe" : "claude";
+export function claudeSdkUrl() {
+	const shipped = new URL("../../dist-runtime/claude-agent-sdk/sdk.mjs", import.meta.url);
+	return existsSync(shipped) ? shipped : new URL(import.meta.resolve("@anthropic-ai/claude-agent-sdk"));
 }
 
-function sidecarCandidates(platform = process.platform, arch = process.arch) {
-	const ext = platform === "win32" ? ".exe" : "";
-	if (platform === "linux") {
-		return [
-			`@anthropic-ai/claude-agent-sdk-linux-${arch}/claude${ext}`,
-			`@anthropic-ai/claude-agent-sdk-linux-${arch}-musl/claude${ext}`,
-		];
-	}
-	return [`@anthropic-ai/claude-agent-sdk-${platform}-${arch}/claude${ext}`];
-}
-
-function isFile(candidate) {
+function executable(path) {
 	try {
-		return statSync(candidate).isFile();
+		accessSync(path, constants.X_OK);
+		return statSync(path).isFile();
 	} catch {
 		return false;
 	}
 }
 
-function findOnPath(command, env = process.env) {
-	const pathEnv = env.PATH;
-	if (!pathEnv) return null;
-	for (const directory of pathEnv.split(delimiter)) {
-		if (!directory) continue;
-		const candidate = join(directory, command);
-		if (isFile(candidate)) return candidate;
+export async function resolveClaudeCodeExecutable({ env = process.env, platform = process.platform, arch = process.arch, signal } = {}) {
+	signal?.throwIfAborted();
+	if (env.CLAUDE_CODE_EXECUTABLE) {
+		const path = resolve(env.CLAUDE_CODE_EXECUTABLE);
+		if (executable(path)) return path;
+		throw new Error("CLAUDE_CODE_EXECUTABLE does not point to an executable file.");
 	}
-	return null;
-}
-
-/**
- * { executable, source, tried } on success, { executable: undefined, tried } when every source
- * missed. `tried` names every spelling checked so the error can say exactly what was probed.
- */
-function describeClaudeCodeExecutable({ env = process.env, platform = process.platform, arch = process.arch } = {}) {
-	const tried = [];
-	const accept = (candidate) => {
-		tried.push(candidate);
-		return isFile(candidate) ? candidate : undefined;
-	};
-	const override = env.CLAUDE_CODE_EXECUTABLE;
-	if (override) {
-		const accepted = accept(isAbsolute(override) ? override : join(process.cwd(), override));
-		if (accepted !== undefined) return { executable: accepted, source: "override", tried };
+	const binary = platform === "win32" ? "claude.exe" : "claude";
+	const musl = platform === "linux" && (linuxMusl ??= !process.report?.getReport().header.glibcVersionRuntime);
+	const target = `${platform}-${arch}${musl ? "-musl" : ""}`;
+	try {
+		const path = require.resolve(`@anthropic-ai/claude-agent-sdk-${target}/${binary}`);
+		if (executable(path)) return path;
+	} catch { /* Optional SDK platform packages are absent from the desktop and npm builds. */ }
+	// macOS launches from Finder with a short PATH. The native installer uses ~/.local/bin.
+	const home = env.USERPROFILE || env.HOME || homedir();
+	for (const dir of [...(env.PATH ?? env.Path ?? "").split(delimiter), join(home, ".local", "bin")]) {
+		if (!isAbsolute(dir)) continue;
+		const path = join(dir, binary);
+		if (executable(path)) return path;
 	}
-	for (const candidate of sidecarCandidates(platform, arch)) {
-		let resolved;
-		try {
-			resolved = require.resolve(candidate);
-		} catch {
-			tried.push(candidate); // the sidecar package is not installed; name it by specifier
-			continue;
-		}
-		const accepted = accept(resolved);
-		if (accepted !== undefined) return { executable: accepted, source: "bundled", tried };
+	try {
+		return await ensureClaudeCode({ sdk: claudeSdkUrl(), platform: target, env, signal });
+	} catch (error) {
+		signal?.throwIfAborted();
+		throw new Error(`Claude Code unavailable (${error.message}). Retry online or set CLAUDE_CODE_EXECUTABLE to your installation.`, { cause: error });
 	}
-	const onPath = findOnPath(executableName(platform), env);
-	if (onPath !== null) {
-		const accepted = accept(onPath);
-		if (accepted !== undefined) return { executable: accepted, source: "path", tried };
-	} else {
-		tried.push("claude on PATH");
-	}
-	return { executable: undefined, source: undefined, tried };
-}
-
-/** The validated executable, or an error naming every candidate — the SDK never sees a miss. */
-export function resolveClaudeCodeExecutable(deps = {}) {
-	const resolution = describeClaudeCodeExecutable(deps);
-	if (resolution.executable !== undefined) return resolution.executable;
-	throw new Error([
-		"Claude Code executable not found; the Anthropic subscription lane needs it.",
-		"Reinstall cozyclay so the @anthropic-ai/claude-agent-sdk platform package is present,",
-		"install Claude Code so `claude` is on PATH, or set CLAUDE_CODE_EXECUTABLE to the binary.",
-		`Tried: ${resolution.tried.join(", ")}`,
-	].join(" "));
 }

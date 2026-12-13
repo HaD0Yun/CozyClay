@@ -623,9 +623,17 @@ against the API directly. The lane therefore never calls the Anthropic API
 itself: it spawns the official Claude Code binary through the Claude Agent
 SDK, hands the token over as `CLAUDE_CODE_OAUTH_TOKEN`, and replays the
 session history into each one-shot query (`bin/agent/anthropic-subscription.mjs`).
-The binary resolves from `CLAUDE_CODE_EXECUTABLE` first, then the
-`@anthropic-ai/claude-agent-sdk` platform package npm installed, then `claude`
-on `PATH`. The OAuth credential (access, refresh, expires) lives in
+CozyClay checks `CLAUDE_CODE_EXECUTABLE`, the platform package in a development
+install, then `claude` on `PATH` and in `~/.local/bin`. An invalid explicit
+override stops the request. If the executable is absent, the first authenticated
+subscription request downloads the version pinned by the SDK from
+`downloads.claude.ai`. The download carries no subscription credential.
+CozyClay verifies the size and SHA-256 of both the archive and executable
+before caching it under `cozyclay/claude-code/` in `XDG_CACHE_HOME`,
+`LOCALAPPDATA` or `~/.cache`. For offline installation, set the override
+to an existing Claude Code executable before the first request.
+
+The OAuth credential (access, refresh, expires) lives in
 `auth.json` like any pi OAuth login, and pi refreshes it on the five-minute
 window. Claude Code's own tools are disabled and CozyClay's tools are served
 as an SDK MCP server whose execution is always denied, so every tool call

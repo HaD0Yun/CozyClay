@@ -49,14 +49,14 @@ impl Sidecar {
         if !script.is_file() {
             return Err(format!("no launcher at {}", script.display()));
         }
-        let node = node_program(resources);
+        let node = node_program(resources)?;
         let origin = StudioOrigin::reserve(&app_dir())?;
         let port = origin.port;
         let secret = new_secret()?;
         let me = std::env::current_exe().map_err(|e| format!("this program's own path: {e}"))?;
 
         let secret_file = write_secret_file(&secret)?;
-        let mut command = Command::new(me);
+        let mut command = Command::new(&me);
         command
             .arg(GUARD_FLAG)
             .arg(&node)
@@ -75,9 +75,8 @@ impl Sidecar {
             }
         }
         if std::env::var_os("COZYCLAY_KERNEL_BIN").is_none() {
-            if let Some(kernel) = bundled(resources, "cozykernel") {
-                command.env("COZYCLAY_KERNEL_BIN", kernel);
-            }
+            // Keep explicit --kernel bundles working. Normally the window already links cc-cli.
+            command.env("COZYCLAY_KERNEL_BIN", bundled(resources, "cozykernel").unwrap_or(me));
         }
         let mut guard = command.spawn().map_err(|e| {
             let _ = std::fs::remove_file(&secret_file);
@@ -208,9 +207,27 @@ fn parse_ready_line(line: &str) -> Option<ReadyLine> {
     Some(ReadyLine { url, version, capabilities })
 }
 
-/// The Node program that runs the launcher: the one inside the bundle when there is one, else `node` on the PATH.
-fn node_program(resources: &Path) -> PathBuf {
-    bundled(resources, "node").unwrap_or_else(|| PathBuf::from("node"))
+/// Portable apps always use their own runtime. The system-node build reuses an
+/// installation outside the app. Finder often launches with a minimal PATH.
+fn node_program(resources: &Path) -> Result<PathBuf, String> {
+    if let Some(path) = bundled(resources, "node") {
+        return Ok(path);
+    }
+    if let Some(explicit) = std::env::var_os("COZYCLAY_NODE_BIN") {
+        let path = PathBuf::from(explicit);
+        return if path.is_absolute() && path.is_file() {
+            Ok(path)
+        } else {
+            Err("COZYCLAY_NODE_BIN must be an absolute path to Node.js 22.19 or later".into())
+        };
+    }
+    let exe = format!("node{}", std::env::consts::EXE_SUFFIX);
+    let paths = std::env::var_os("PATH").unwrap_or_default();
+    let dirs = std::env::split_paths(&paths);
+    #[cfg(target_os = "macos")]
+    let dirs = dirs.chain([PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")]);
+    dirs.filter(|d| d.is_absolute()).map(|d| d.join(&exe)).find(|p| p.is_file())
+        .ok_or_else(|| "Install Node.js 22.19 or later, set COZYCLAY_NODE_BIN, or use the portable app".into())
 }
 
 /// A program the bundle ships beside the package (`Resources/runtime/<name>`, tools/app/bundle-mac.mjs).
