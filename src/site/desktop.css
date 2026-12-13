@@ -22,8 +22,8 @@ nav span[aria-hidden]{font-size:12px;opacity:.68}
 .blue{background:var(--blue);color:white;box-shadow:0 2px 4px #1637861a}
 .blue:hover{background:#103eaf}
 .pill:hover{transform:translateY(-2px)}
-.film,.film-link{border:1px solid #19191842;background:#fff3}
-.film:hover,.film-link:hover{background:#ffffff90}
+.film{border:1px solid #19191842;background:#fff3}
+.film:hover{background:#ffffff90}
 .film small{color:#565452;font-size:12px;font-variant-numeric:tabular-nums}
 .buttons{gap:13px;flex-wrap:wrap;margin-top:32px}
 .hero{
@@ -42,7 +42,7 @@ nav span[aria-hidden]{font-size:12px;opacity:.68}
 h1,h2,h3{font:400 clamp(70px,7.5vw,132px)/.99 Instrument,Georgia,serif;letter-spacing:-.035em}
 em{color:var(--blue);font-weight:400}
 .lead{font-size:clamp(17px,1.32vw,22px);max-width:31em;line-height:1.45;color:#42403e;margin:16px auto 0;text-wrap:balance}
-.fine{font-size:13px;margin-top:12px;color:#514e49}
+.fine{line-height:1.55;text-wrap:balance;font-size:13px;margin-top:12px;color:#514e49}
 .wrap{margin-inline:var(--edge)}
 .flow{padding:clamp(72px,7.5vw,135px) 0}
 h2{font-size:clamp(52px,5.65vw,96px);line-height:1.05}
