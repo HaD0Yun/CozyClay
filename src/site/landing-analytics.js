@@ -9,13 +9,13 @@ const COPY_TARGETS = [["cozyclay@latest --via ", "copy_npx"], ["git clone", "cop
 
 /** The landing:cta_clicked target for a clicked element, or null when it is not a call to action. */
 export function ctaTarget(element) {
+	if (element.closest?.("a[data-desktop-access]")) return "desktop_access";
 	if (element.closest?.("[data-install-open]")) return "install_open";
 	if (element.closest?.("a[data-node-download]")) return "node_download";
 	if (element.closest?.("a[data-installer-download]")) return "installer_download";
 	const copy = element.closest?.("button.copy[data-copy]");
 	if (copy) return COPY_TARGETS.find(([needle]) => copy.dataset.copy.includes(needle))?.[1] ?? null;
 	const href = element.closest?.("a[href]")?.getAttribute("href") ?? "";
-	if (href === "https://auth.cozyclay.org/download") return "desktop_access";
 	if (href === "/media/desktop-intro.mp4") return "desktop_film";
 	if (href.startsWith("/studio/")) return "studio";
 	if (href === "/app/" || href.startsWith("/app/?")) return "app";

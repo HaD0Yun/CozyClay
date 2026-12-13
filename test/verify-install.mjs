@@ -39,8 +39,15 @@ assert.equal(nodeInstaller(null, "mac"), fallback);
 
 const home = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const html = readFileSync(new URL("../studio/index.html", import.meta.url), "utf8");
+// The download lives in Discord, not in the homepage or its structured data.
+assert.ok(!home.includes("auth.cozyclay.org/download"));
+const access = [...home.matchAll(/<a [^>]*data-desktop-access href="([^"]+)"/g)];
+assert.equal(access.length, 3);
+for (const [, href] of access) assert.equal(href, "https://discord.gg/asqJVNqjyu");
+assert.match(home, /#early-access/);
+assert.equal(ctaTarget({ closest: (selector) => selector === "a[data-desktop-access]" }), "desktop_access");
 for (const [href, target] of [
-	["https://auth.cozyclay.org/download", "desktop_access"],
+	["https://discord.gg/CDKmnABgMk", "discord"],
 	["/media/desktop-intro.mp4", "desktop_film"],
 	["/studio/", "studio"],
 	["/studio/#install", "studio"],
