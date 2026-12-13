@@ -75,6 +75,8 @@ for (const [, shot] of previews) {
 	}
 }
 const style = readFileSync(new URL("../src/site/desktop.css", import.meta.url), "utf8");
+// Only the headline break is responsive. Keep the Discord directions on a separate line.
+assert.doesNotMatch(style, /\.intro\s+br\s*\{[^}]*display:\s*none/);
 assert.match(style, /figure video\s*\{[^}]*object-fit:\s*contain/);
 assert.doesNotMatch(home, /<(video|source)[^>]+src="[^" ]+\.mp4"/i, "load the film on demand");
 assert.match(html, /import \{ setupInstall \} from "\.\.\/src\/install\.js"/);

@@ -36,7 +36,7 @@ nav span[aria-hidden]{font-size:12px;opacity:.68}
 .intro .kicker,.intro .buttons{justify-content:center;margin-bottom:0}
 .intro .buttons{margin-top:clamp(20px,2.7svh,34px)}
 .intro h1{font-size:min(7.25vw,11.3svh);margin:16px 0 0}
-.intro br{display:none}
+.intro h1 br{display:none}
 .kicker{gap:10px;font-size:12px;text-transform:uppercase;letter-spacing:.135em;font-weight:600;color:var(--blue);margin-bottom:22px}
 .kicker i{height:8px;width:8px;border-radius:50%;background:currentColor}
 h1,h2,h3{font:400 clamp(70px,7.5vw,132px)/.99 Instrument,Georgia,serif;letter-spacing:-.035em}
@@ -99,7 +99,7 @@ footer nav{gap:26px}
   header{height:68px}.brand{font-size:28px;gap:5px}.brand img{width:30px}.dark{font-size:12px;padding:0 14px;min-height:36px;gap:6px}
   .hero{--stage:min(54vw,340px);padding-top:clamp(98px,14svh,126px);padding-bottom:calc(var(--stage) + 36px)}
   .kicker{font-size:10px;margin-bottom:16px}
-  .intro h1{font-size:clamp(46px,13.1vw,80px);line-height:1.01}.intro br{display:block}
+  .intro h1{font-size:clamp(46px,13.1vw,80px);line-height:1.01}.intro h1 br{display:block}
   .lead{max-width:24em;margin-top:18px;font-size:16px}
   .buttons{margin-top:24px}.pill:not(.dark){font-size:13px;gap:8px;padding:0 16px;min-height:46px}.film small{font-size:11px}.fine{font-size:12px;margin-top:13px}
   .flow{padding-block:65px}h2{font-size:clamp(45px,11.8vw,66px);text-wrap:balance}.walkthrough{margin-top:32px;gap:22px}
