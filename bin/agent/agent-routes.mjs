@@ -717,7 +717,7 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			let value;
 			try {
 				value = await readBody(req, IMAGE_BODY_LIMIT);
-				if (typeof value.prompt !== "string" || !value.prompt.trim() || typeof value.imageDataUrl !== "string" || !value.imageDataUrl.startsWith("data:image/") || (value.referenceDataUrl !== undefined && (typeof value.referenceDataUrl !== "string" || !value.referenceDataUrl.startsWith("data:image/"))) || !validReferences(value.references) || (value.composition !== undefined && !["frame", "sheet"].includes(value.composition)) || (value.quality !== undefined && !["auto", "low", "medium", "high"].includes(value.quality)) || (value.size !== undefined && !IMAGE_SIZES.includes(value.size))) throw new Error("Invalid request.");
+				if (typeof value.prompt !== "string" || !value.prompt.trim() || (value.imageDataUrl != null && (typeof value.imageDataUrl !== "string" || !value.imageDataUrl.startsWith("data:image/"))) || (value.referenceDataUrl !== undefined && (typeof value.referenceDataUrl !== "string" || !value.referenceDataUrl.startsWith("data:image/"))) || !validReferences(value.references) || (value.composition !== undefined && !["frame", "sheet"].includes(value.composition)) || (value.quality !== undefined && !["auto", "low", "medium", "high"].includes(value.quality)) || (value.size !== undefined && !IMAGE_SIZES.includes(value.size))) throw new Error("Invalid request.");
 			} catch { json(res, 400, { error: "invalid request" }); return true; }
 			if (!await auth.getAccessToken().catch(() => null)) { json(res, 401, { error: { code: "auth", message: "Sign in with ChatGPT in the Agent panel." } }); return true; }
 			try {
@@ -726,17 +726,11 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 				// Scene references (#167) are appended after the frame/reference pair,
 				// and the prompt says what each attachment is for.
 				const references = Array.isArray(value.references) ? value.references : [];
-				// composition "frame": the attached frame was framed by hand (Pose mode), so the shot
-				// camera's description would contradict it; the frame alone owns camera and pose.
-				// composition "sheet" (Sculpt blueprint): a model sheet, not a shot, so no scene or
-				// camera guidance is added; the prompt is sent as written.
-				const prompt = value.composition === "sheet"
-					? value.prompt
-					: value.composition === "frame"
-						? `${FRAME_COMPOSITION_GUIDANCE}\n${value.prompt}${referenceGuidance(references)}`
-						: `${value.prompt}${await renderGuidance(value.prompt)}${referenceGuidance(references)}`;
-				const { composition: _composition, ...request } = value;
-				const result = await codex.editImage({ ...request, prompt, extraImages: references.map((entry) => entry.dataUrl) });
+				const { composition, ...request } = value;
+				// composition "frame": the attached frame was framed by hand (Pose mode); "sheet": model sheet sent as written.
+				const result = !(value.imageDataUrl || value.referenceDataUrl || references.length)
+					? await codex.generateImage({ prompt: value.prompt.trim(), quality: value.quality, size: value.size })
+					: await codex.editImage({ ...request, prompt: composition === "sheet" ? value.prompt : composition === "frame" ? `${FRAME_COMPOSITION_GUIDANCE}\n${value.prompt}${referenceGuidance(references)}` : `${value.prompt}${await renderGuidance(value.prompt)}${referenceGuidance(references)}`, extraImages: references.map((entry) => entry.dataUrl) });
 				json(res, 200, { dataUrl: `data:image/png;base64,${result.pngBase64}`, width: result.width, height: result.height });
 			} catch (error) { json(res, error.status === 401 ? 401 : 502, { error: errorInfo(error) }); }
 			return true;

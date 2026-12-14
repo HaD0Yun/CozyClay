@@ -110,11 +110,12 @@ export function createCodexClient({
 		return { pngBase64, ...pngDimensions(pngBase64), headers: response.headers };
 	}
 
-	async function generateImage({ prompt, quality = "auto", signal }) {
+	async function generateImage({ prompt, quality = "auto", size, signal }) {
 		const response = await postJson("/images/generations", {
 			model: "gpt-image-2",
 			prompt,
 			quality,
+			...(size ? { size } : {}),
 		}, signal);
 		const payload = await response.json();
 		const pngBase64 = payload.data[0].b64_json;
