@@ -43,7 +43,7 @@ const html = readFileSync(new URL("../studio/index.html", import.meta.url), "utf
 assert.ok(!home.includes("auth.cozyclay.org/download"));
 const access = [...home.matchAll(/<a [^>]*data-desktop-access href="([^"]+)"/g)];
 assert.equal(access.length, 3);
-for (const [, href] of access) assert.equal(href, "https://discord.gg/asqJVNqjyu");
+for (const [, href] of access) assert.equal(href, "https://discord.gg/CDKmnABgMk");
 assert.match(home, /#early-access/);
 assert.equal(ctaTarget({ closest: (selector) => selector === "a[data-desktop-access]" }), "desktop_access");
 for (const [href, target] of [
