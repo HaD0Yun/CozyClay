@@ -6,7 +6,8 @@ import { useShotSubjects, useShotCameraTracks } from "../use-shot-camera-tracks.
 import { subjectsCenter } from "../shot-subjects.js";
 import { shotAtFrame } from "../cuts.js";
 import { deriveShot, SUBJECT_HEIGHT_M } from "../shot.js";
-import { classifyMove, moveSequenceSlate, moveSequencePhrase, captureFraming } from "../camera-move.js";
+import { moveSequenceSlate, moveSequencePhrase, captureFraming } from "../camera-move.js";
+import { classifyMoveSequence } from "../camera-key-moves.js";
 import { carriedPointAt } from "../object-travel.js";
 import { sampleAt } from "../sample-at.js";
 import { buildRail, followFramingFromCamera } from "../camera-follow.js";
@@ -97,15 +98,7 @@ export function useCamera(view) {
 	// segment by segment, not what a dropdown claims. Present from two keys.
 	const moveSequence = useMemo(() => {
 		if (cameraKeys.length < 2) return null;
-		const segs = [];
-		for (let i = 0; i < cameraKeys.length - 1; i++) {
-			segs.push(
-				classifyMove(cameraKeys[i].framing, cameraKeys[i + 1].framing, subjectsCenter(cameraSubjectsAt(activeShot, cameraKeys[i].frame)) ?? { x: 0, z: 0, rot: 0 }, {
-					durationS: (cameraKeys[i + 1].frame - cameraKeys[i].frame) / tlFps,
-					...filmback,
-				}),
-			);
-		}
+		const segs = classifyMoveSequence(cameraKeys, frame => subjectsCenter(cameraSubjectsAt(activeShot, frame)), { fps: tlFps, ...filmback });
 		return {
 			segs,
 			slate: moveSequenceSlate(segs),
