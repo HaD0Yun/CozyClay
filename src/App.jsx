@@ -212,7 +212,8 @@ import {
 	deriveShot,
 	fovToFocalMm,
 } from "./shot.js";
-import { captureFraming, classifyMove, moveSequenceSlate, moveSequencePhrase } from "./camera-move.js";
+import { captureFraming, moveSequenceSlate, moveSequencePhrase } from "./camera-move.js";
+import { classifyMoveSequence } from "./camera-key-moves.js";
 import { sampleAt } from "./sample-at.js"; import { createCameraReadout } from "./camera-readout.js";
 import { exportOffscreenVideo } from "./offscreen-export.js";
 import { characterRowExists, characterRowId, parseRigNodeId } from "./hierarchy-model.js";
@@ -2660,15 +2661,7 @@ export default function App() {
 	// segment by segment, not what a dropdown claims. Present from two keys.
 	const moveSequence = useMemo(() => {
 		if (cameraKeys.length < 2) return null;
-		const segs = [];
-		for (let i = 0; i < cameraKeys.length - 1; i++) {
-			segs.push(
-				classifyMove(cameraKeys[i].framing, cameraKeys[i + 1].framing, subjectsCenter(cameraSubjectsAt(activeShot, cameraKeys[i].frame)) ?? { x: 0, z: 0, rot: 0 }, {
-					durationS: (cameraKeys[i + 1].frame - cameraKeys[i].frame) / tlFps,
-					...filmback,
-				}),
-			);
-		}
+		const segs = classifyMoveSequence(cameraKeys, (frame) => subjectsCenter(cameraSubjectsAt(activeShot, frame)), { fps: tlFps, ...filmback });
 		return {
 			segs,
 			slate: moveSequenceSlate(segs),
