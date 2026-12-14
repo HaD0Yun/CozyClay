@@ -7,6 +7,22 @@
       "created_at": "2026-12-02T12:30:41Z",
       "repoId": 1315384578,
       "pullRequestNo": 1479
+    },
+    {
+      "name": "jidohyun",
+      "id": 158432938,
+      "comment_id": 7687744544,
+      "created_at": "2026-12-14T04:36:50Z",
+      "repoId": 1315384578,
+      "pullRequestNo": 1524
+    },
+    {
+      "name": "jidohyun",
+      "id": 158432938,
+      "comment_id": 7687755611,
+      "created_at": "2026-12-14T04:37:29Z",
+      "repoId": 1315384578,
+      "pullRequestNo": 1524
     }
   ]
 }
