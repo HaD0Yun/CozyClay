@@ -148,6 +148,15 @@ assert.equal(JSON.stringify(fauxMain.calls[0].messages).includes(png), false);
 	await post({ prompt: "x", imageDataUrl: png, referenceDataUrl: png }, refServer.address().port);
 	assert.equal(seen[0].referenceDataUrl, png, "the reference image reaches codex");
 	assert.equal(seen[0].prompt, "x", "without a scene to describe, the prompt is sent as written");
+	const generated = [];
+	const textHandler = createAgentHandler({ auth: { getAccessToken: async () => "token" }, codex: { ...fakeCodex, generateImage: async (args) => { generated.push(args); return fakeCodex.editImage(args); } }, liveHub: fakeLive, port: () => textServer.address().port });
+	const textServer = createServer((req, res) => textHandler(req, res).catch(() => {})); textServer.listen(0, "127.0.0.1"); await once(textServer, "listening");
+	const textRes = await post({ prompt: "a red fox in snow", quality: "high", size: "1024x1024" }, textServer.address().port);
+	assert.equal(textRes.status, 200, "text-only /agent/image without imageDataUrl succeeds");
+	const textImg = await textRes.json();
+	assert.ok(textImg.dataUrl.startsWith("data:image/png;base64,") && textImg.width === 1 && textImg.height === 1);
+	assert.deepEqual(generated[0], { prompt: "a red fox in snow", quality: "high", size: "1024x1024" }, "text-only /agent/image routes to codex.generateImage");
+	textServer.close();
 	// Scene reference slots (#167) attach after the frame/reference pair and are
 	// named in the prompt. test/verify-agent-image-references.mjs covers the
 	// validation matrix; this pins that the shipped route carries them at all.

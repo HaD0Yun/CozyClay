@@ -717,7 +717,8 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 			let value;
 			try {
 				value = await readBody(req, IMAGE_BODY_LIMIT);
-				if (typeof value.prompt !== "string" || !value.prompt.trim() || typeof value.imageDataUrl !== "string" || !value.imageDataUrl.startsWith("data:image/") || (value.referenceDataUrl !== undefined && (typeof value.referenceDataUrl !== "string" || !value.referenceDataUrl.startsWith("data:image/"))) || !validReferences(value.references) || (value.composition !== undefined && !["frame", "sheet"].includes(value.composition)) || (value.quality !== undefined && !["auto", "low", "medium", "high"].includes(value.quality)) || (value.size !== undefined && !IMAGE_SIZES.includes(value.size))) throw new Error("Invalid request.");
+				const hasImageDataUrl = value.imageDataUrl !== undefined && value.imageDataUrl !== null;
+				if (typeof value.prompt !== "string" || !value.prompt.trim() || (hasImageDataUrl && (typeof value.imageDataUrl !== "string" || !value.imageDataUrl.startsWith("data:image/"))) || (value.referenceDataUrl !== undefined && (typeof value.referenceDataUrl !== "string" || !value.referenceDataUrl.startsWith("data:image/"))) || !validReferences(value.references) || (value.composition !== undefined && !["frame", "sheet"].includes(value.composition)) || (value.quality !== undefined && !["auto", "low", "medium", "high"].includes(value.quality)) || (value.size !== undefined && !IMAGE_SIZES.includes(value.size))) throw new Error("Invalid request.");
 			} catch { json(res, 400, { error: "invalid request" }); return true; }
 			if (!await auth.getAccessToken().catch(() => null)) { json(res, 401, { error: { code: "auth", message: "Sign in with ChatGPT in the Agent panel." } }); return true; }
 			try {
@@ -726,6 +727,12 @@ export function createAgentHandler({ auth = defaultAuth, codex, models, codexBas
 				// Scene references (#167) are appended after the frame/reference pair,
 				// and the prompt says what each attachment is for.
 				const references = Array.isArray(value.references) ? value.references : [];
+				const hasImages = Boolean(value.imageDataUrl || value.referenceDataUrl || references.length);
+				if (!hasImages) {
+					const result = await codex.generateImage({ prompt: value.prompt.trim(), quality: value.quality, size: value.size });
+					json(res, 200, { dataUrl: `data:image/png;base64,${result.pngBase64}`, width: result.width, height: result.height });
+					return true;
+				}
 				// composition "frame": the attached frame was framed by hand (Pose mode), so the shot
 				// camera's description would contradict it; the frame alone owns camera and pose.
 				// composition "sheet" (Sculpt blueprint): a model sheet, not a shot, so no scene or
