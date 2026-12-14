@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.3.10 - undefined
+
+- Allowed `POST /agent/image` without `imageDataUrl` so text-only picture generation works via ChatGPT sign-in (`codex.generateImage`) alongside frame edits. (#1521)
+
 ## 3.3.9 - 2026-12-12
 
 - Updated the Google Antigravity (`google-antigravity`) sign-in helper to support `antigravity-acp` 1.5.29 and future registry versions: accepts Google's `storage.googleapis.com` release host alongside `dl.google.com`, unpacks `.tar.gz` and Windows raw `.exe` downloads, uses registry launch arguments, and keeps previously cached `1.5.2` installs working. (#1505, #1507)
