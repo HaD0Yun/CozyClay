@@ -5,11 +5,10 @@ import { ko } from "../locale.js";
 import { usePopover } from "../popover.js";
 import ResourceStatus from "../resource-status.jsx";
 import { useBus } from "../app-context.js";
-import GuestStart from "../guest-start-mount.jsx";
 import "./details.css";
 
 export default function ProjectPanel({
-	projectMenuOpen, setProjectMenuOpen, projectDirty, projectName, projectStartupOpen, projectManifest,
+	GuestStart, projectMenuOpen, setProjectMenuOpen, projectDirty, projectName, projectStartupOpen, projectManifest,
 }) {
 	const { run } = useBus();
 	const triggerRef = useRef(null);
@@ -51,7 +50,7 @@ export default function ProjectPanel({
 				<span className="caret">▾</span>
 			</button>
 			{menu && (globalThis.document ? createPortal(menu, globalThis.document.body) : menu)}
-			{!SCENE_NODE && <GuestStart />}
+			{!SCENE_NODE && GuestStart && <GuestStart />}
 		</div>
 	);
 }

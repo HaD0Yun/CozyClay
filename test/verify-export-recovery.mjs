@@ -4,7 +4,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
-import { parseSync } from "rolldown/utils";
 import * as THREE from "three";
 import { exportFailureCode } from "../src/analytics.js";
 import { startExportAttempt } from "../src/export-attempt.js";
@@ -20,16 +19,14 @@ const shotFixtures = [];
 import { readStudioFunction } from "./bus/verify-domain-modules.mjs";
 
 const source = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-const parsed = parseSync("App.jsx", source, { lang: "jsx" });
-assert.deepEqual(parsed.errors, []);
-const app = parsed.program.body.find((node) => node.type === "ExportDefaultDeclaration").declaration;
-const names = ["dataUrlToBytes", "captureShotFramePng", "shotFramingAtFrame", "packMetaForShot", "buildShotKeyframePack", "shotIndexForPack", "exportKeyframePacks", "download"];
-const functions = names.map((name) => {
-	const node = app.body.body.find((node) => node.type === "FunctionDeclaration" && node.id.name === name);
-	assert.ok(node, `production function ${name} exists`);
-	return source.slice(node.start, node.end);
-}).join("\n");
-const region = source.slice(source.indexOf('\tconst [recState, setRecState]'), source.indexOf('\tfunction exportPhaseLabel('));
+const names = [
+	"snapshotExportRig", "restoreExportRig", "exportRecovery", "updateExportStatus", "exportBoundary", "executeExportRequest", "retryExport",
+	"currentRecordFrameCount", "exportReviewDecoration", "depthPrePass", "runShotExport", "stopShotRecording", "exportDepthVideo",
+	"dataUrlToBytes", "captureShotFramePng", "shotFramingAtFrame", "packMetaForShot", "buildShotKeyframePack", "shotIndexForPack", "exportKeyframePacks",
+];
+const modules = ["rig", "jobs", "video", "packs"].map(file => readFileSync(new URL(`../src/shell/export-${file}.js`, import.meta.url), "utf8")).join("\n");
+const functions = [...names.map(name => readStudioFunction(name, modules)), readStudioFunction("download", source)].join("\n");
+const region = source.slice(source.indexOf('\tconst [recState, setRecState]'), source.indexOf('\tfunction exportFeedback('));
 const load = new Function("deps", "createAppContext", `with (deps) { ${region}\n${functions}
 const appContext = createAppContext().forRender({
   get recRef() { return recRef; }, get captureCurrentFraming() { return captureCurrentFraming; },

@@ -1,0 +1,108 @@
+import { createCameraBlock, removeCameraRail, updateCameraBlock } from "../camera-block.js";
+import { addShotAtFrame, appendShotGrowingTake, cutAtFrame, duplicateShot, removeShot, reorderShot, resizeShot,
+	renameShot, moveCameraKey, removeCameraKey, shotAtFrame } from "../cuts.js";
+import { clampRailRange, railFollowForNewGeometry } from "../camera-rail-schedule.js";
+import { createShotAuthoringDocument } from "../shot-authoring.js";
+import { repairOptics } from "../camera-optics.js";
+import { repairReview } from "../shot-review.js";
+import { createStableItemId } from "../stable-items.js";
+import { playbackFrame } from "../motion/playback-frame-store.js";
+import { shotWithLens } from "../shot-lens.js";
+import { fovToFocalMm } from "../shot.js";
+import { ko } from "../locale.js";
+
+const empty = createShotAuthoringDocument({ frameCount: 240 });
+export const timelineOf = scene => scene.shotDocument ?? empty;
+
+function refit(document) {
+	const fitted = createShotAuthoringDocument(document);
+	fitted.shots = fitted.shots.map(shot => {
+		const range = shot.camera.railFollow;
+		if (range?.mode !== "range") return shot;
+		const railFollow = { mode: "range", ...clampRailRange(range, shot.endFrame - shot.startFrame + 1) };
+		return { ...shot, camera: updateCameraBlock(shot.camera, { railFollow }) };
+	});
+	return fitted;
+}
+
+function drawRail(row, points) {
+	const block = createCameraBlock(row.camera);
+	const railFollow = railFollowForNewGeometry(block.railFollow, row.endFrame - row.startFrame + 1);
+	const start = row.startFrame + (railFollow?.startFrame ?? 0);
+	const end = row.startFrame + (railFollow?.endFrame ?? row.endFrame - row.startFrame);
+	const camera = updateCameraBlock(block, { mode: "rail", railFollow, cameraRail: points,
+		dollyTiming: JSON.stringify(block.cameraRail) === JSON.stringify(points) ? block.dollyTiming : null });
+	const cameraKeys = block.keyedRail ? row.cameraKeys : row.cameraKeys.filter(key => key.frame < start || key.frame > end);
+	return { ...row, camera, cameraKeys };
+}
+
+function keyAt(row, key) {
+	const old = row.cameraKeys.find(item => item.frame === key.frame);
+	return { ...old, id: old?.id ?? createStableItemId("camera-key"), ...key };
+}
+
+export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg, setTlFrame }) {
+	const read = () => timelineOf(editor.scene());
+	const write = update => {
+		editor.edit(scene => {
+			const before = timelineOf(scene);
+			const next = update(before);
+			return before === next ? scene : { ...scene, shotDocument: next };
+		});
+	};
+	const change = (update, fit = false) => write(doc => {
+		const shots = update(doc.shots, doc.frameCount);
+		if (shots === doc.shots) return doc;
+		const next = { ...doc, shots };
+		return fit ? refit(next) : next;
+	});
+	const patch = (id, fn) => change(rows => rows.map(row => row.id === id ? fn(row) : row));
+	return {
+		"shot.create"() {
+			const { shots, frameCount } = read(), framing = captureCurrentFraming();
+			const next = addShotAtFrame(shots, playbackFrame(), frameCount, framing);
+			const added = next !== shots ? { shots: next } : appendShotGrowingTake(shots, frameCount, framing, 28800);
+			if (!added) throw new Error(ko("Timeline is full", "타임라인이 가득 찼어요", "时间轴已满"));
+			write(doc => ({ ...doc, ...added }));
+			const made = added.shots.find(shot => !shots.some(old => old.id === shot.id));
+			if (added.frameCount) setTlFrame(made.startFrame);
+			return { affectedIds: [made.id] };
+		},
+		"shot.split": ({ shotId }) => change(rows => cutAtFrame(rows, shotId, playbackFrame(), captureCurrentFraming()), true),
+		"shot.duplicate": ({ shotId }) => change((rows, count) => duplicateShot(rows, shotId, count)),
+		"shot.remove": ({ shotId }) => change(rows => removeShot(rows, shotId)),
+		"shot.reorder": ({ shotId, startFrame }) => change((rows, count) => reorderShot(rows, shotId, startFrame, count)),
+		"shot.rename": ({ shotId, name }) => change(rows => renameShot(rows, shotId, name)),
+		"shot.setRange": ({ shotId, range }) => change((rows, count) => {
+			const edges = [["start", range.startFrame], ["end", range.endFrameExclusive - 1]];
+			if (range.startFrame > rows.find(row => row.id === shotId)?.endFrame) edges.reverse();
+			return edges.reduce((list, [edge, frame]) => resizeShot(list, shotId, edge, frame, count), rows);
+		}, true),
+		"shot.set": ({ id, set }) => patch(id, row => ({ ...row, ...set })),
+		"shot.setCamera": ({ shotId, patch: fields }) => patch(shotId, row => ({ ...row, camera: updateCameraBlock(row.camera, fields) })),
+		"shot.setCameraRail": ({ shotId, points }) => patch(shotId, row => drawRail(row, points)),
+		"shot.clearCameraRail": ({ shotId }) => patch(shotId, row => ({ ...row, camera: removeCameraRail(row.camera) })),
+		"shot.setOptics": ({ shotId, optics }) => patch(shotId, row => ({ ...row, optics: repairOptics(optics) })),
+		"shot.setReview": ({ shotId, review }) => patch(shotId, row => ({ ...row, review: repairReview(review, row) })),
+		"shot.recordKeys": ({ shotId, keys }) => patch(shotId, row => ({ ...row, camera: updateCameraBlock(row.camera, { mode: "keys" }),
+			cameraKeys: keys.map(key => keyAt(row, key)) })),
+		"shot.addKey": ({ shotId, frame }) => patch(shotId, row => {
+			if (frame < row.startFrame || frame > row.endFrame) return row;
+			const key = keyAt(row, { frame, framing: captureCurrentFraming() });
+			return { ...row, cameraKeys: [...row.cameraKeys.filter(k => k.frame !== frame), key].sort((a, b) => a.frame - b.frame) };
+		}),
+		"shot.moveKey": ({ shotId, keyId, frame }) => patch(shotId, row => ({ ...row,
+			cameraKeys: moveCameraKey(row.cameraKeys, keyId, Math.max(row.startFrame, Math.min(row.endFrame, frame))) })),
+		"shot.removeKey": ({ shotId, keyId }) => patch(shotId, row => ({ ...row, cameraKeys: removeCameraKey(row.cameraKeys, keyId) })),
+		"shot.setTimeline"({ frameCount }) {
+			write(doc => refit({ ...doc, frameCount }));
+			if (playbackFrame() >= frameCount) setTlFrame(frameCount - 1);
+		},
+		"shot.setLens"({ fovDeg }) {
+			const frame = playbackFrame(), subject = shotAtFrame(read().shots, frame);
+			const focal = fovToFocalMm(fovDeg * Math.PI / 180, filmback.sensorId, filmback.aspectRatio);
+			if (subject) patch(subject.id, shot => shotWithLens(shot, frame, fovDeg, focal));
+			setFovDeg(fovDeg);
+		},
+	};
+}

@@ -12,8 +12,8 @@ import { saveAutoColor } from "../auto-color.js";
 import { trackFeature } from "../analytics.js";
 import { poseTools } from "./pose-tools.js"; import { clickTool } from "../control-hints.js";
 import { GUIDE_LABELS, nextGuideMode } from "../shot-guides.js";
-import GhostsMenuGroup from "./GhostsMenuGroup.jsx"; import AddSceneEntries from "./AddSceneEntries.jsx";
-import { toggleViewportTool, useViewportTools } from "../viewport-tools.js"; import AnnotateCell from "./AnnotateCell.jsx";
+import AddSceneEntries from "./AddSceneEntries.jsx";
+import { toggleViewportTool, useViewportTools } from "../viewport-tools.js";
 import "./viewport.css";
 
 // G1: the single mode+tool pill. Keys 1-5 and W/E/R are bound in App's
@@ -77,7 +77,7 @@ function MenuItem({ checked, role = "menuitemradio", className = "", children, .
 
 export default function ViewportToolbar() {
 	const {
-		workflowMode, selectWorkflowMode, poseRefusal, gizmoMode, setGizmoMode, snapEnabled,
+		GhostsMenuGroup, AnnotateCell, workflowMode, selectWorkflowMode, poseRefusal, gizmoMode, setGizmoMode, snapEnabled,
 		setSnapEnabled, preset, applyPreset, cameraPresetId, runStudioAction, shotAspectKey, fovDeg,
 		shotsDomain, shot: sceneShot, shots, activeShot, setNonce, workspaceLayout, viewMenuTriggerRef, viewMenuOpen,
 		setViewMenuOpen, viewLooksActive, gridView, setGridView, guideMode, toonLook, setToonLook,
@@ -282,7 +282,7 @@ export default function ViewportToolbar() {
 						</button>
 					))}
 				</div>
-				<AnnotateCell />{valueGroup && (
+				{AnnotateCell && <AnnotateCell />}{valueGroup && (
 					<>
 						<span className="vp-toolbar-divider" aria-hidden="true" />
 						<div className="vp-values">{valueGroup}</div>
@@ -471,7 +471,7 @@ export default function ViewportToolbar() {
 									{ko("Composition guides", "구도 가이드")}
 									<small>{ko(GUIDE_LABELS[guideMode].en, GUIDE_LABELS[guideMode].ko, GUIDE_LABELS[guideMode].zh)}</small>
 								</button>
-								<GhostsMenuGroup />
+								{GhostsMenuGroup && <GhostsMenuGroup />}
 								<MenuItem role="menuitemcheckbox" data-testid="view-xray" checked={viewportTools.xray} onClick={() => toggleViewportTool("xray")}>{ko("X-Ray", "X-Ray")}</MenuItem>
 								<MenuItem role="menuitemcheckbox" data-testid="surface-snap" checked={viewportTools.surfaceSnap} onClick={() => toggleViewportTool("surfaceSnap")}>{ko("Surface snap", "표면 스냅")}</MenuItem>
 								<MenuItem role="menuitemcheckbox" data-testid="measure-tool" checked={viewportTools.measure} onClick={() => toggleViewportTool("measure")}>{ko("Ruler — pick two surface points", "룰러 — 표면 두 점 선택")}</MenuItem>

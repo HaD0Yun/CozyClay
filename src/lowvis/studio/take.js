@@ -26,8 +26,7 @@ const FINGER_CURL = BONES.map(bone => {
 	const deg = CURL[m[2]][m[3] - 1] * (m[1] === "Left" ? -1 : 1), axis = rotate(qConj(bone.worldQuat), [0, 0, 1]);
 	return { bit: m[1] === "Left" ? 1 : 2, local: qMul(bone.localQuat, axisAngle(axis, deg)) };
 });
-/** The bind turn (local) of each hand's middle finger's first joint, which handsClosed reads the curl against. */
-export const MIDDLE_BIND = Object.fromEntries(["Left", "Right"].map(side => [side, BONES.find(bone => bone.name === `${side}HandMiddle1`).localQuat]));
+
 
 /**
  * clipTrack(clip, index) -> RawTrack { schema, fps, frameCount, rig, bones, rot, hips, objects } for character `index`

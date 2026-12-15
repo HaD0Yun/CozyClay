@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo } from 'react';
-import { StudioProtocolError } from './studio-agent-protocol.js';
+import { StudioProtocolError } from './studio-error-codes.js';
 
 export const AppContext = createContext(null);
 // Reading `bus` refreshes the studio binding (it serializes the whole scene), so a panel must not read it while it

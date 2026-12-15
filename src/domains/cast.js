@@ -1,6 +1,5 @@
 import { copyPhysicsKeys } from "../motion/physics-review.js";
-import { useState, useMemo, useEffect, useSyncExternalStore, useContext } from "react";
-import { AppContext } from '../app-context.js';
+import { useState, useMemo, useEffect, useSyncExternalStore } from "react";
 import { createDocumentStore } from "../document-store.js";
 import { createSceneUndo } from "./scene-undo.js";
 import { arrangement } from "../studio-agent-commands.js";
@@ -125,11 +124,6 @@ function createCastDomain(appContext, initial) {
 	};
 	const unregister = appContext.registerStoreDomain('cast', domain);
 	return domain;
-}
-
-export function useCastTransaction() {
-	const app = useContext(AppContext), owner = app.storeDomain('cast');
-	return { run: owner.edit, begin: owner.beginGesture, commit: () => owner.finishGesture(), cancel: () => owner.finishGesture(true), characterId: owner.activeId };
 }
 
 export function useCast(appContext) {

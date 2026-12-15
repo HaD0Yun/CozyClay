@@ -1,3 +1,23 @@
+import { useAssetDrag, AssetFeedback } from "./shell/use-drag.jsx";
+import { useShelf } from "./shell/use-shelf.js";
+import { useShelfDrop } from "./shell/use-shelf-drop.js";
+import { useMatteCanvas } from "./shell/use-shelf-matte.js";
+import { useWorkspace } from "./shell/use-workspace.js";
+import { ViewportPanes } from "./shell/ViewportPanes.jsx";
+import { RailControls } from "./shell/RailControls.jsx";
+import { StagePlan } from "./shell/StagePlan.jsx";
+import SampleMotionsPanel from "./panels/SampleMotionsPanel.jsx";
+import TakeTimeline from "./shell/TakeTimeline.jsx";
+import PoseImagePanel from "./panels/PoseImagePanel.jsx";
+import UpdateChip from "./update/UpdateChip.jsx";
+import AnnotateCell from "./shell/AnnotateCell.jsx";
+import GhostsMenuGroup from "./shell/GhostsMenuGroup.jsx";
+import GuestStart from "./guest-start-mount.jsx";
+import { timelineTake } from "./motion/take-segments.jsx";
+import * as noteActions from "./context-chip-actions.js";
+import PoserPanel from "./poser/ui/PoserPanel.jsx";
+import { poseKeysSpec } from "./motion/pose-fill.js";
+import "./shell/agent-glass.css";
 import { useMotion } from "./domains/motion.js";
 import { useCast } from "./domains/cast.js";
 import { useShots } from "./domains/shots.js";
@@ -26,7 +46,8 @@ import {
 } from "@react-three/drei";
 import * as THREE from "three";
 
-import { restorePlaybackBones, snapshotPlaybackBones } from "./motion/rig-snapshot.js";
+import { restoreExportRig, snapshotExportRig } from "./shell/export-rig.js";
+import { exportTools } from "./shell/export-tools.js";
 import { playTakeFrame as applyTakeFrame } from "./character-playback.js";
 
 import { FlyControls, aimAt, forwardFrom } from "./controls.jsx";
@@ -34,8 +55,8 @@ import { useCameraPerformance, RailRecordingRig } from "./use-rail-recording.jsx
 import ViewportMeasurement from "./viewport-measurement.jsx"; import { ContextChipTools } from "./context-chip-tools.jsx"; import { PoseKeyGhosts } from "./pose-key-ghosts.jsx"; import { FixOriginalGhost } from "./fix-original-ghost.jsx";
 import ReviewOverlay from "./review-overlay.jsx";
 import "./previs.css";
-import { applyCameraOptics, focusDistance } from "./camera-optics.js";
-import { burnInRgba, reviewSlate } from "./review-burn-in.js";
+import { applyCameraOptics,} from "./camera-optics.js";
+
 import { frameEditorView } from "./editor-view-frame.js";
 import { createLiveControl, loadLiveWorkspaceId, mintLiveWorkspaceId } from "./live-control.js";
 import { captureFrameAt, captureHiddenFraming, captureV4Sheet, refuseHiddenCapture, tabHidden } from "./live-capture-guard.js";
@@ -46,8 +67,8 @@ import { agentPaneFolded, rememberAgentPane } from "./shell/agent-pane.js";
 
 import AgentPanel from "./workflow/AgentPanel.jsx";
 import SculptPanel from "./panels/SculptPanel.jsx";
-import { dropAssetAt } from "./asset-drop.js";
-import { saveSculptToShelf } from "./sculpt-shelf.js"; import { startMadeAutosave } from "./made-autosave.js"; import { isMadeAssetId } from "./made-card-file.js"; import { refreshMadeShelf } from "./made-shelf.js";
+
+import { saveSculptToShelf } from "./sculpt-shelf.js"; import { startMadeAutosave } from "./made-autosave.js";
 import { createAgentPort, createSculptRun } from "./sculpt-run.js";
 import { SculptTurntable } from "./sculpt-stage.jsx";
 import { measureReferenceOutline } from "./sculpt-compare.js";
@@ -58,7 +79,7 @@ import { useSculptMode } from "./use-sculpt-mode.js";
 import { useFirstSuccessPrompt } from "./use-first-success-prompt.js";
 import FirstSuccessGuide from "./first-success-guide.jsx";
 import { useEmbedBridge } from "./use-embed-bridge.js";
-import { useAssetShelf } from "./use-asset-shelf.js";
+
 import { StudioProtocolError } from "./studio-agent-protocol.js";
 import { elementByPath } from "./studio-elements.js"; import { WORLD as STUDIO_WORLD } from "./world-scale.js";
 import {
@@ -70,8 +91,7 @@ import { createStudioAppBinding } from "./studio-app-binding.js";
 import { AppContext, createAppContext } from "./app-context.js";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 
-import { PlanBoard } from "./planview.jsx";
-import { drawPlanDiagram } from "./plan-diagram.js"; import { planZoomLabel } from "./plan-navigation.js";
+import { drawPlanDiagram } from "./plan-diagram.js";
 import { placementAt } from "./root-path.js";
 import { proxyYaw } from "./proxy-figure.jsx";
 import { autoColorHex, loadAutoColor } from "./auto-color.js";
@@ -84,7 +104,7 @@ import { useUiTheme } from "./theme.js";
 import { Room, StageLights, StageAtmosphere } from "./room.jsx";
 import StageSceneProbe from "./stage-scene-probe.jsx";
 import { createDocumentMirrors } from "./document-mirrors.js";
-import { buildRail, simplifyStroke } from "./camera-follow.js";
+import { buildRail } from "./camera-follow.js";
 import { useShotCameraTracks, useShotSubjects } from "./use-shot-camera-tracks.js";
 import { subjectsCenter } from "./shot-subjects.js";
 import { ObjectCarrier, SetProps } from "./props.jsx";
@@ -95,29 +115,9 @@ import {
 	sceneObjectIdFromHierarchy,
 } from "./scene-objects.js";
 
-import {
-	assetGraphSignature,
-	assetUsageCounts,
-	deleteAsset,
-	deleteAssetWithGraphGuard,
-	getAsset,
-	imageFilesFromClipboard,
-	isImageAssetId,
-	isMeshAssetId,
-	isSupportedMeshType,
-	listAssetIds,
-	openAssetDb,
-	putAsset,
-	unreachableAssetIds,
-} from "./scene-assets.js";
-import { derivedAssetIds, sourceAssetIds } from "./asset-shelf.js";
-import { assetRecord, evictAssetTexture, rememberAsset } from "./scene-asset-cache.js";
-import { evictMeshScene } from "./scene-mesh-cache.js";
 import { subscribeToSceneDocuments, subscribeToScenePlayback } from "./workflow/scene-asset-sync.js";
-import {
-	decodeMask,
-} from "./matte.js";
-import { createMatteEditor } from "./matte-editor.js"; import { characterName, promptDescription } from "./character-name.js"; import { promptSubjects } from "./prompt-cast.js";
+
+import { characterName, promptDescription } from "./character-name.js"; import { promptSubjects } from "./prompt-cast.js";
 import {
 	SCENES_VERSION,
 	activeSceneIndex,
@@ -147,14 +147,9 @@ import {
 
 import ResultModal from "./result-modal.jsx";
 
-
 import { PWA_UPDATE_EVENT } from "./pwa.js";
 import {
-	createObjectPath,
-	insertPathMark,
 	objectTransformAt,
-	pathMetrics,
-	strokeToPathPoints,
 } from "./object-path.js";
 import { carriedPointAt, sceneObjectsAt } from "./object-travel.js"; import { objectTracksOf } from "./motion3/object-tracks.js"; import { ViewGhosts } from "./view-ghosts.jsx"; import { DraftGhost } from "./draft-ghost.jsx"; import { SculptSketch } from "./sculpt-sketch.jsx"; import { PhysicsOverlayLayer } from "./physics-overlay.jsx"; import { syncPhysicsOverlays } from "./physics-overlay.js";
 import { routeOwnerFor } from "./route-owner.js";
@@ -162,9 +157,7 @@ import {
 	exportFailureCode,
 	recordUseCase,
 	sculptRunTelemetry,
-	shouldAskUseCase,
 	track,
-	trackActivation,
 	trackFeature,
 } from "./analytics.js";
 import { ko, isKo, isZh } from "./locale.js";
@@ -186,7 +179,6 @@ import {
 	warmPoseThumbnails,
 } from "./posestudio.jsx";
 import { PoseOverlays, useFingerEdit } from "./pose-overlays.jsx";
-import { STORYBOARD_FONT, storyboardCaption, storyboardLine } from "./shell/storyboard-caption.js";
 
 import {
 	createIkState,
@@ -214,23 +206,17 @@ import {
 } from "./shot.js";
 import { captureFraming, classifyMove, moveSequenceSlate, moveSequencePhrase } from "./camera-move.js";
 import { sampleAt } from "./sample-at.js"; import { createCameraReadout } from "./camera-readout.js";
-import { exportOffscreenVideo } from "./offscreen-export.js";
+
 import { characterRowExists, characterRowId, parseRigNodeId } from "./hierarchy-model.js";
-import { timelineContentExtent } from "./timeline-extent.js";
+
 import {
-	guideGeometry,
 	readStoredGuideMode,
 	writeStoredGuideMode,
 } from "./shot-guides.js";
 import { shotCaptureMeta } from "./shot-meta.js";
-import { buildShotPrompt } from "./shot-prompt.js";
-import { keyframePackEntries, keyframePackName } from "./keyframe-pack.js"; import { openAiReferenceDialog } from "./ai-reference-export.js"; import AiReferenceDialog from "./ai-reference-dialog.jsx";
-import { buildZip } from "./zip-store.js";
-import { composeStoryboard } from "./storyboard.js";
-import { passFileName, renderPass } from "./render-passes.js";
-import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, depthStill, surveyedDepthPlate } from "./depth-plate.js";
 
-import { serializeOtio } from "./otio.js";
+import { openAiReferenceDialog } from "./ai-reference-export.js"; import AiReferenceDialog from "./ai-reference-dialog.jsx";
+
 import "./shell/mode.css";
 import { readPoseFadeOpacity, withPoseFadeLifted, writePoseFadeOpacity } from "./pose-fade.js";
 import {
@@ -248,14 +234,12 @@ import { usePlaybackSubjectPosition } from "./motion/playback-subject.js";
 import { studioBusy } from "./studio-busy.js";
 import { withTops } from "./lowvis/studio/tops.js";
 import { contactGaps } from "./lowvis/studio/gaps.js";
-import { CraneTurnRings } from "./crane-turn-rings.jsx"; import { railViewAt } from "./camera-rail-head.js";
+import { railViewAt } from "./camera-rail-head.js";
 import { characterGizmoObject as buildCharacterGizmoObject, characterGizmoView, followCameraActive, playbackSceneWithTrack, updateShotMetrics } from "./stage-gizmo.js";
 import {
 	CameraGlide,
-	CameraRailScenePreview,
 	CaptureRig,
 	PlaybackCharacter,
-	CraneHandles,
 	DEFAULT_CAMERA_POSITION,
 	DEFAULT_DURATION_S,
 	EditorCamSeed,
@@ -277,45 +261,13 @@ import {
 	ShotRig,
 	TIMELINE_FPS,
 	ViewportLayoutInvalidator,
-	WORKSPACE_LAYOUT_KEY,
 	attachFrameMatrix,
 	captureMcpFrame,
 	defaultCharacterColour, defaultCharacterTint,
 	loadSceneStartup,
 	loadWorkspaceLayout,
 	moveSequenceSlateKo,
-	slateLineKo,
-	useStageFilesDrop,
 } from "./app-stage.jsx";
-
-/**
- * Composition guides stretched over whichever DOM rect currently shows the
- * shot frame. The SVG uses a 0..100 space with preserveAspectRatio="none":
- * proportional guides (thirds, golden, safe) stay correct under any aspect,
- * and non-scaling strokes keep the ink one pixel wide. Overlay only — it
- * never reaches the WebGL scene or exported pixels.
- */
-function ShotGuideOverlay({ mode, aspect, className = "" }) {
-	const geometry = guideGeometry(mode);
-	if (geometry.lines.length === 0 && geometry.rects.length === 0) return null;
-	// The viewBox carries the shot aspect and "meet" centers it, so the SVG
-	// letterboxes itself exactly like the framed render underneath — the same
-	// fit rule, computed by the same engine, with no JS measurement.
-	const spanX = 100 * (aspect || 1);
-	const sx = (value) => (value / 100) * spanX;
-	return (
-		<div className={"shot-guides " + className} aria-hidden="true" data-guide-mode={mode}>
-			<svg viewBox={`0 0 ${spanX} 100`} preserveAspectRatio="xMidYMid meet">
-				{geometry.lines.map((l, index) => (
-					<line key={index} x1={sx(l.x1)} y1={l.y1} x2={sx(l.x2)} y2={l.y2} vectorEffect="non-scaling-stroke" />
-				))}
-				{geometry.rects.map((r) => (
-					<rect key={r.kind} x={sx(r.x)} y={r.y} width={sx(r.width)} height={r.height} className={"guide-" + r.kind} vectorEffect="non-scaling-stroke" />
-				))}
-			</svg>
-		</div>
-	);
-}
 
 const CHARACTER_POSITION_BOUNDS = elementByPath("character.position").gizmo;
 const CHARACTER_SCALE_BOUNDS = elementByPath("character.scale");
@@ -370,7 +322,7 @@ async function fetchImportSource(url) {
 	});
 }
 
-export default function App({ sceneNode = null } = {}) {
+export default function App() {
 	// App retains the lifetime and ownership of these cells; the facade only
 	// centralizes access for current and long-lived callbacks.
 	const [appContext] = useState(() => createAppContext({
@@ -471,7 +423,7 @@ export default function App({ sceneNode = null } = {}) {
 		window.parent?.postMessage({ type: "cozyclay:playground-ready" }, "*");
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
-	const [startup] = useState(() => sceneNode?.startup ?? loadSceneStartup());
+	const [startup] = useState(() => loadSceneStartup());
 	const startupScene = startup.document.scenes[activeSceneIndex(startup.document.scenes, startup.document.activeSceneId)];
 	const startupStage = createSceneStage(startupScene.stage);
 	const startupCreatedScene = startup.startupCreatedScene === true;
@@ -657,239 +609,13 @@ export default function App({ sceneNode = null } = {}) {
 		setSelectedHierarchyId("camera");
 		setWorkflowMode("camera");
 	}
-	const stageRef = useRef();
-	const mainPaneRef = useRef();
-	const insetPaneRef = useRef();
-	// The shot preview pane: the recording camera's framed output, rendered
-	// like an exported frame (no editing chrome) while the editor camera owns
-	// the main pane.
-	const shotPreviewRef = useRef();
-	// User-dragged inset position (px, stage-relative). null = the CSS default
-	// (top-right); double-clicking the tag snaps back to it.
-	const [insetPos, setInsetPos] = useState(null);
-	// Timestamp of the last fold toggle that came from the tag strip (click or
-	// caret). A double-click started on the tag lands its dblclick event on
-	// the pane body afterwards — the body listener skips those, or every tag
-	// double-click would toggle twice.
-	const insetToggledAtRef = useRef(0);
-	const planCamRef = useRef();
-	const planHostRef = insetPaneRef;
-
-	useEffect(() => {
-		// The landing-page playground runs a fixed, throwaway layout: whatever a
-		// visitor drags in the iframe must never overwrite the layout they use in
-		// the real studio (same origin, same key).
-		if (playgroundMode) return;
-		// Quota-guarded like persistScenes: a full disk used to throw out of
-		// this effect and blank the studio mid-resize (issue #63).
-		try {
-			localStorage.setItem(WORKSPACE_LAYOUT_KEY, JSON.stringify(workspaceLayout));
-		} catch (err) {
-			console.warn("[cozyclay] workspace layout not saved:", err?.name ?? err);
-		}
-	}, [playgroundMode, workspaceLayout]);
-
-	// The Top-View's wheel zoom and pan live with the board (plan-navigation.js).
-	// The wheel's zoom is kept here with the workspace layout; a framing the
-	// view chose itself (an opening, Home) is only shown in the tag.
-	const [planZoomFit, setPlanZoomFit] = useState(null);
-	const setPlanZoom = (planZoom, kept) => { setPlanZoomFit(kept ? null : planZoom); if (kept) setWorkspaceLayout((current) => (current.planZoom === planZoom ? current : { ...current, planZoom })); };
-	const planZoomShown = planZoomFit ?? workspaceLayout.planZoom;
-
-	const [preferencesOpen, setPreferencesOpen] = useState(false);
-	const [flySpeed, setFlySpeed] = useState(1);
-	const workspaceStyle = {
-		"--shell-right-width": workspaceLayout.shellSidebarWidth && `${workspaceLayout.shellSidebarWidth}px`,
-		"--shell-outliner-height": workspaceLayout.shellOutlinerHeight && `${workspaceLayout.shellOutlinerHeight}px`,
-		"--shell-dock-height": workspaceLayout.shellDockHeight && `${workspaceLayout.shellDockHeight}px`,
-		"--shell-left-width": workspaceLayout.shellLeftWidth && `${workspaceLayout.shellLeftWidth}px`,
-		"--shell-agent-height": workspaceLayout.shellAgentHeight && `${workspaceLayout.shellAgentHeight}px`,
-		"--shell-camera-width": workspaceLayout.shellCameraWidth && `${workspaceLayout.shellCameraWidth}px`,
-		"--shot-aspect": shotOutput.aspect,
-		"--hierarchy-width": `${workspaceLayout.hierarchyWidth}px`,
-		"--sidebar-width": `${workspaceLayout.sidebarWidth}px`,
-		"--timeline-height": `${workspaceLayout.timelineHeight}px`,
-		"--inset-width": `${workspaceLayout.insetWidth}px`,
-		"--inset-height": `${workspaceLayout.insetHeight}px`,
-	};
-
-	function beginWorkspaceResize(kind, e) {
-		if (e.button !== 0) return;
-		e.preventDefault();
-		e.stopPropagation();
-		const startX = e.clientX;
-		const startY = e.clientY;
-		const shell = e.currentTarget.closest(".app");
-		const sidebarWidth = shell.querySelector(".studio-right-column").getBoundingClientRect().width;
-		const leftWidth = shell.querySelector(".studio-left-column")?.getBoundingClientRect().width ?? 0;
-		const hierarchyHeight = shell.querySelector(".hierarchy-left").getBoundingClientRect().height;
-		const mainHeight = shell.querySelector(".workspace").getBoundingClientRect().height;
-		const dockHeight = shell.querySelector(".bottom-window").getBoundingClientRect().height;
-		const agentHeight = shell.querySelector(".studio-agent-inspector")?.getBoundingClientRect().height ?? 0;
-		const rightHeight = shell.querySelector(".studio-right-column").getBoundingClientRect().height;
-		const cameraWidth = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--shell-camera-width")) || 340;
-		const onMove = (ev) => {
-			const dx = ev.clientX - startX;
-			const dy = ev.clientY - startY;
-			setWorkspaceLayout((current) => {
-				if (kind === "left") {
-					return { ...current, shellLeftWidth: Math.max(150, Math.min(window.innerWidth * 0.3, leftWidth + dx)) };
-				}
-				if (kind === "agent") {
-					return { ...current, shellAgentHeight: Math.max(160, Math.min(rightHeight - 200, agentHeight - dy)) };
-				}
-				if (kind === "camera") {
-					return { ...current, shellCameraWidth: Math.max(240, Math.min(560, cameraWidth - dx)) };
-				}
-				if (kind === "sidebar") {
-					return {
-						...current,
-						shellSidebarWidth: Math.max(280, Math.min(window.innerWidth * 0.5, sidebarWidth - dx)),
-					};
-				}
-				if (kind === "hierarchy") {
-					return {
-						...current,
-						shellOutlinerHeight: Math.max(120, Math.min(mainHeight - 120, hierarchyHeight + dy)),
-					};
-				}
-				return {
-					...current,
-					shellDockHeight: Math.max(110, Math.min(window.innerHeight * 0.58, dockHeight - dy)),
-				};
-			});
-		};
-		const onUp = () => {
-			document.body.classList.remove("is-resizing", `resize-${kind}`);
-			window.removeEventListener("pointermove", onMove);
-			window.removeEventListener("pointerup", onUp);
-			window.removeEventListener("pointercancel", onUp);
-		};
-		document.body.classList.add("is-resizing", `resize-${kind}`);
-		window.addEventListener("pointermove", onMove);
-		window.addEventListener("pointerup", onUp);
-		window.addEventListener("pointercancel", onUp);
-	}
-
-	// Double-clicking the inset body folds it (like a window titlebar). The
-	// tag keeps its own double-click (snap back to the corner); the old
-	// Scene↔Top-View big-pane swap on double-click is gone — the Top-View is
-	// always the inset, folded or not. Pane divs are pointer-events:none off
-	// the plan board, so this hit-tests the rect instead of DOM targeting.
-	useEffect(() => {
-		const onDblClick = (event) => {
-			const pane = insetPaneRef.current;
-			if (!pane) return;
-			if (event.target.closest?.(".vp-inset-tag")) return; // the tag's own gesture
-			if (Date.now() - insetToggledAtRef.current < 450) return; // a tag gesture already folded this double-click
-			const rect = pane.getBoundingClientRect();
-			if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
-			setWorkspaceLayout((current) => ({ ...current, insetCollapsed: !current.insetCollapsed }));
-		};
-		window.addEventListener("dblclick", onDblClick);
-		return () => window.removeEventListener("dblclick", onDblClick);
-	}, []);
-
-	// Drag the inset pane by its tag chip. Window-level listeners so a fast
-	// drag off the chip keeps moving the pane; bounds clamp to the stage.
-	function beginInsetDrag(e) {
-		if (e.button !== 0) return;
-		const stage = stageRef.current;
-		const pane = insetPaneRef.current;
-		if (!stage || !pane) return;
-		e.preventDefault();
-		e.stopPropagation();
-		const stageRect = stage.getBoundingClientRect();
-		const paneRect = pane.getBoundingClientRect();
-		const grabX = e.clientX - paneRect.left;
-		const grabY = e.clientY - paneRect.top;
-		// Dragging the collapsed pill clamps against the EXPANDED size, so a
-		// pill parked at an edge can never expand out from under the sidebar.
-		const effW = workspaceLayout.insetCollapsed ? workspaceLayout.insetWidth : paneRect.width;
-		const effH = workspaceLayout.insetCollapsed ? workspaceLayout.insetHeight : paneRect.height;
-		// Foldout semantics on the tag strip: a click without movement folds,
-		// a drag past the threshold moves the pane — same gesture family as the
-		// inspector's foldout headers.
-		let moved = false;
-		const onMove = (ev) => {
-			if (!moved && Math.abs(ev.clientX - e.clientX) < 4 && Math.abs(ev.clientY - e.clientY) < 4) return;
-			moved = true;
-			setInsetPos({
-				x: Math.max(8, Math.min(ev.clientX - stageRect.left - grabX, stageRect.width - effW - 8)),
-				y: Math.max(8, Math.min(ev.clientY - stageRect.top - grabY, stageRect.height - effH - 8)),
-			});
-		};
-		const onUp = (ev) => {
-			window.removeEventListener("pointermove", onMove);
-			window.removeEventListener("pointerup", onUp);
-			window.removeEventListener("pointercancel", onUp);
-			// A double-click is one deliberate fold, not two: the second click's
-			// pointerup carries detail=2 and is ignored, so rapid clicking never
-			// flicker-toggles the inset.
-			if (!moved && ev.detail <= 1) {
-				insetToggledAtRef.current = Date.now();
-				runStudioAction("view.setInset", { collapsed: !workspaceLayout.insetCollapsed });
-			}
-		};
-		window.addEventListener("pointermove", onMove);
-		window.addEventListener("pointerup", onUp);
-		window.addEventListener("pointercancel", onUp);
-	}
-
-	// Expanding reclamps the parked position against the restored size: a
-	// pill dragged to the stage edge must expand INTO the stage, not under
-	// the inspector sidebar.
-	function expandInset() {
-		const stage = stageRef.current;
-		if (stage) {
-			const stageRect = stage.getBoundingClientRect();
-			const maxX = Math.max(8, stageRect.width - workspaceLayout.insetWidth - 8);
-			const maxY = Math.max(8, stageRect.height - workspaceLayout.insetHeight - 8);
-			setInsetPos((pos) => (pos ? { x: Math.min(pos.x, maxX), y: Math.min(pos.y, maxY) } : pos));
-		}
-		setWorkspaceLayout((current) => ({ ...current, insetCollapsed: false }));
-	}
-	/** Fold or unfold the Top-View inset: the Top button, the inset's own
-	 * toggle, its tag click and run_action view.setInset. */
-	function setInsetCollapsed(collapsed) {
-		if (collapsed) setWorkspaceLayout((current) => ({ ...current, insetCollapsed: true }));
-		else expandInset();
-	}
+	const { stageRef, mainPaneRef, insetPaneRef, shotPreviewRef, insetPos, insetToggledAtRef, planCamRef, planHostRef,
+		setPlanZoom, planZoomShown, preferencesOpen, setPreferencesOpen, flySpeed, setFlySpeed, workspaceStyle,
+		beginWorkspaceResize, beginInsetDrag, setInsetCollapsed, beginInsetResize } = useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, runStudioAction, playgroundMode });
 	/** The View menu's part colours: "off", "flat" or "shaded". */
 	function choosePartColours(mode) {
 		setPartColoursEnabled(mode !== "off");
 		if (mode !== "off") setPartColoursMode(mode);
-	}
-
-	function beginInsetResize(e) {
-		if (e.button !== 0) return;
-		const stage = stageRef.current;
-		const pane = insetPaneRef.current;
-		if (!stage || !pane) return;
-		e.preventDefault();
-		e.stopPropagation();
-		const stageRect = stage.getBoundingClientRect();
-		const paneRect = pane.getBoundingClientRect();
-		const startX = e.clientX;
-		const startY = e.clientY;
-		const originX = paneRect.left - stageRect.left;
-		const originY = paneRect.top - stageRect.top;
-		if (!insetPos) setInsetPos({ x: originX, y: originY });
-		const onMove = (ev) => {
-			const width = Math.max(190, Math.min(stageRect.width - originX - 8, paneRect.width + ev.clientX - startX));
-			const height = Math.max(150, Math.min(stageRect.height - originY - 8, paneRect.height + ev.clientY - startY));
-			setWorkspaceLayout((current) => ({ ...current, insetWidth: width, insetHeight: height }));
-		};
-		const onUp = () => {
-			document.body.classList.remove("is-resizing", "resize-inset");
-			window.removeEventListener("pointermove", onMove);
-			window.removeEventListener("pointerup", onUp);
-			window.removeEventListener("pointercancel", onUp);
-		};
-		document.body.classList.add("is-resizing", "resize-inset");
-		window.addEventListener("pointermove", onMove);
-		window.addEventListener("pointerup", onUp);
-		window.addEventListener("pointercancel", onUp);
 	}
 
 	const castDomain = useCast(appContext.forRender({
@@ -975,44 +701,6 @@ export default function App({ sceneNode = null } = {}) {
 	const rigReportersRef = useRef(new Map());
 	const rigWaitersRef = useRef(new Map());
 
-	/* --------------------------- asset dragging ---------------------------- */
-
-	// A grabbed asset card follows the pointer as a DOM ghost; dropping over
-	// the shot pane raycasts to the floor and spawns the payload there. The
-	// payload carries a `kind` ('character', 'object', 'image' or 'mesh') — so one
-	// drag seam serves the whole shelf.
-	const [assetDrag, setAssetDrag] = useState(null);
-
-	function beginAssetDrag(payload, event) {
-		const start = { x: event.clientX, y: event.clientY };
-		setAssetDrag({ payload, x: start.x, y: start.y });
-		const onMove = (move) => setAssetDrag((drag) => (drag ? { ...drag, x: move.clientX, y: move.clientY } : drag));
-		const onUp = (up) => {
-			window.removeEventListener("pointermove", onMove);
-			window.removeEventListener("pointerup", onUp);
-			window.removeEventListener("pointercancel", onUp);
-			setAssetDrag(null);
-			const host = mainPaneRef.current;
-			const cam = (lookThroughShot ? shotCamRef : editorCamRef).current;
-			if (!host || !cam) return;
-			const rect = host.getBoundingClientRect();
-			if (up.clientX < rect.left || up.clientX > rect.right || up.clientY < rect.top || up.clientY > rect.bottom) return;
-			const pointer = new THREE.Vector2(
-				((up.clientX - rect.left) / rect.width) * 2 - 1,
-				-((up.clientY - rect.top) / rect.height) * 2 + 1,
-			);
-			const raycaster = new THREE.Raycaster();
-			raycaster.setFromCamera(pointer, cam);
-			const hit = new THREE.Vector3();
-			if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return;
-			// Dispatch on the payload kind (asset-drop.js): same ray, one spawner per kind.
-			dropAssetAt(payload, hit, { spawnCharacter, addSceneObject, spawnCutoutAt, spawnMeshAt, runStudioAction, select: setSelectedHierarchyId, objects: () => storeRef.current.objects, notify: setToast });
-		};
-		window.addEventListener("pointermove", onMove);
-		window.addEventListener("pointerup", onUp);
-		window.addEventListener("pointercancel", onUp);
-	}
-
 	const motionDomain = useMotion(appContext.forRender({
 		get attachFrameRef() { return attachFrameRef; },
 		
@@ -1094,7 +782,7 @@ export default function App({ sceneNode = null } = {}) {
 	const [partColoursEnabled, setPartColoursEnabled] = useState(false);
 	const [partColoursMode, setPartColoursMode] = useState("shaded");
 
-	const [selectedHierarchyId, setSelectedHierarchyId] = useState(() => characterRowId(startupStage.characters[0]?.id) ?? sceneNode?.selectionFor(startupScene) ?? "shot");
+	const [selectedHierarchyId, setSelectedHierarchyId] = useState(() => characterRowId(startupStage.characters[0]?.id) ?? "shot");
 	// The studio is easier to read when the operator chooses a department first.
 	// Keep the underlying selection model intact, but use this small workflow
 	// state to surface only the tools that belong to the current job.
@@ -1114,7 +802,6 @@ export default function App({ sceneNode = null } = {}) {
 	// False when the mode refuses (its reason shows as a toast): the 1-5 keys report that as shortcut:ignored.
 	// `hinted`: a pointer click on the disabled tab already showed the reason (friction-hint.js).
 	function selectWorkflowMode(next, { hinted = false } = {}) {
-		if (sceneNode && (next === "motion" || next === "sculpt")) return false;
 		if (next === "pose" && poseRefusal) {
 			if (!poseEntry.request() && !hinted) setToast(poseEntry.plan.reason);
 			return poseEntry.handled;
@@ -1145,7 +832,7 @@ export default function App({ sceneNode = null } = {}) {
 	// ...and whatever else ends IK (a take starting playback, the rig going
 	// away) hands the operator back to Motion instead of a dead Pose mode.
 	useEffect(() => {
-		if (!ikMode && workflowMode === "pose") setWorkflowMode(sceneNode ? "scene" : "motion");
+		if (!ikMode && workflowMode === "pose") setWorkflowMode("motion");
 	}, [ikMode]);
 
 	const toggleHierarchyHidden = (hierarchyId) => {
@@ -1179,7 +866,7 @@ export default function App({ sceneNode = null } = {}) {
 		get characters() { return characters; },
 		get editorCamRef() { return editorCamRef; },
 		get editorLook() { return editorLook; },
-		get frameWorldTarget() { return frameWorldTarget; }, sceneInstances: sceneNode?.instances,
+		get frameWorldTarget() { return frameWorldTarget; },
 		get look() { return look; },
 		get lookThroughShot() { return lookThroughShot; },
 		get markCraftAction() { return markCraftAction; },
@@ -1393,84 +1080,8 @@ export default function App({ sceneNode = null } = {}) {
 	/** The hidden file inputs behind the Props panel's import buttons. */
 	const cutoutInputRef = useRef(null);
 	const meshInputRef = useRef(null);
-	// A drop zone for each surface that takes a picture (the Props branch of
-	// the hierarchy, the Props inspector, the shot view itself), one per
-	// surface so only the one under the cursor lights up.
-	// Paste is the path to a picture on the web: "Copy image" hands over bytes,
-	// while dragging one hands over a cross-origin URL the matte could never read
-	// back. Bound to the document because there is no one field to focus first —
-	// the gesture is "paste into the studio", not "paste into this box".
-	useEffect(() => {
-		const onPaste = (event) => {
-			// The Agent composer takes a picture pasted anywhere on it first.
-			if (event.defaultPrevented) return;
-			const target = event.target;
-			// Never steal a paste aimed at somewhere text goes.
-			if (target instanceof HTMLElement) {
-				if (target.isContentEditable) return;
-				if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-			}
-			const files = imageFilesFromClipboard(event.clipboardData);
-			if (!files.length) {
-				// A clipboard that carried a file but no supported image (HEIC is
-				// the mainline iPhone case) gets a named rejection, not silence.
-				const carriedFile = Array.from(event.clipboardData?.items ?? []).some((item) => item.kind === "file");
-				if (carriedFile) setToast(ko("That picture format is not supported — use PNG, JPG, WebP or GIF", "지원하지 않는 사진 형식이에요 — PNG, JPG, WebP, GIF만 가능해요"));
-				return;
-			}
-			event.preventDefault();
-			importCutouts(files);
-		};
-		document.addEventListener("paste", onPaste);
-		return () => document.removeEventListener("paste", onPaste);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
 
-	const rejectUnsupportedDrop = (count) => setToast(ko(
-		`${count} file${count > 1 ? "s" : ""} not supported — use PNG, JPG, WebP, GIF or a .glb / .obj / .fbx (iPhone HEIC photos need converting first)`,
-		`파일 ${count}개는 지원하지 않아요 — PNG, JPG, WebP, GIF 또는 .glb / .obj / .fbx를 쓰세요 (iPhone HEIC 사진은 먼저 변환해야 해요)`, `${count} 个文件不受支持 — 请使用 PNG、JPG、WebP、GIF 或 .glb / .obj / .fbx（iPhone HEIC 照片需要先转换）`,
-	));
-	// Each surface gets its own hook so only the one under the cursor lights up.
-	const dropCallbacks = { onImages: (files) => importCutouts(files), onMeshes: (files) => importMeshes(files), onRejected: rejectUnsupportedDrop };
-	const propsDrop = useStageFilesDrop(dropCallbacks);
-	const inspectorDrop = useStageFilesDrop(dropCallbacks);
-	const viewportDrop = useStageFilesDrop(dropCallbacks);
-
-	const matteCanvasRef = useRef(null);
-	const matteEditorRef = useRef(null);
-	const matteCutout = selectedSceneObject?.renderer === CUTOUT_KIND ? selectedSceneObject : null;
-	// The editor always works on the original photograph, so an existing cut can be reopened.
-	const matteSourceId = matteCutout ? matteCutout.sourceAssetId ?? matteCutout.assetId ?? null : null;
-	const matteSelectionId = matteCutout?.matteAssetId ?? "";
-	// Tolerance and mode are pushed to the live editor by the panel handlers;
-	// restarting here for them would throw away the painted selection.
-	useEffect(() => {
-		const canvas = matteCanvasRef.current;
-		if (!canvas || !matteSourceId) return undefined;
-		const editor = createMatteEditor(canvas, { onChange: setMatteStats });
-		matteEditorRef.current = editor;
-		editor.setTolerance(matteTolerance);
-		editor.setMode(matteMode);
-		let disposed = false;
-		(async () => {
-			const photo = await assetRecord(matteSourceId);
-			if (disposed || !photo) return;
-			await editor.load(photo);
-			if (disposed || !matteSelectionId) return;
-			const stored = await assetRecord(matteSelectionId);
-			if (disposed || !stored) return;
-			const { mask, width, height } = await decodeMask(stored);
-			if (!disposed) editor.setMask(mask, width, height);
-		})().catch(() => {
-			if (!disposed) setMatteStats({ painted: 0, coverage: 0, zoom: 1, canUndo: false, canRedo: false });
-		});
-		return () => {
-			disposed = true;
-			editor.dispose();
-			if (matteEditorRef.current === editor) matteEditorRef.current = null;
-		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [matteSourceId, matteSelectionId]);
+	const { matteCanvasRef, matteEditorRef } = useMatteCanvas({ selectedSceneObject, setMatteStats, matteTolerance, matteMode });
 
 	// True while the right mouse button is flying the camera. Tool hotkeys stand
 	// down during a flythrough, because W/A/S/D belong to the camera then.
@@ -1736,169 +1347,12 @@ export default function App({ sceneNode = null } = {}) {
 	const glRecovery = useGlRecovery();
 	const webGlAvailable = useWebGlAvailable();
 
-
-
-
-
 	const [bottomTab, setBottomTab] = useState("timeline");
-	const { shelfImageIds, setShelfImageIds, shelfMeshIds, setShelfMeshIds, manageAssetStorage, setManageAssetStorage, unusedAssetIds, setUnusedAssetIds, usedAssetIds, setUsedAssetIds, usageCounts, setUsageCounts, assetShelfScanTokenRef, legacyDerivedIdsRef, assetTrash, setAssetTrash, assetUndoOffered, setAssetUndoOffered, deletingAssetId, setDeletingAssetId, cutoutLineage, meshLineage, projectCutoutLineage, projectAssetGraphSignature } = useAssetShelf({ scenes, activeSceneId, sceneObjects });
-	useEffect(() => {
-		const ids = derivedAssetIds(snapshotActiveScene(projectStateRef.current.scenes));
-		for (const id of ids) legacyDerivedIdsRef.current.add(id);
-		if (ids.size === 0) return;
-		let db = null;
-		async function backfillLegacyAssetRoles() {
-			try {
-				db = await openAssetDb();
-				for (const id of ids) {
-					const record = await getAsset(db, id);
-					if (!record || record.role === "derived") continue;
-					await putAsset(db, { ...record, role: "derived" });
-				}
-			} catch (error) {
-				console.warn("Could not backfill legacy asset roles", error);
-			} finally {
-				db?.close?.();
-			}
-		}
-		void backfillLegacyAssetRoles();
-	}, [projectCutoutLineage]);
-	async function refreshAssetShelf(isAlive = () => true) {
-		const scanToken = ++assetShelfScanTokenRef.current;
-		const current = () => isAlive() && scanToken === assetShelfScanTokenRef.current;
-		let db = null;
-		try {
-			db = await openAssetDb();
-			const stored = await listAssetIds(db);
-			const records = await Promise.all(stored.map((id) => getAsset(db, id)));
-			const derivedIds = new Set([
-				...legacyDerivedIdsRef.current,
-				...records.filter((record) => record?.role === "derived").map((record) => record.id),
-			]);
-			// The active scene's live objects, shots and stage override its saved snapshot. That includes an unsaved matte
-			// or cutout edit, and a character imported this session, in the reachability closure.
-			const allScenes = snapshotActiveScene(projectStateRef.current.scenes);
-			const latestUsageCounts = assetUsageCounts(allScenes);
-			const latestUsedAssetIds = stored.filter((id) => latestUsageCounts.has(id));
-			if (!current()) return;
-			const sourceIds = sourceAssetIds(stored, allScenes, derivedIds);
-			setShelfImageIds(sourceIds.filter((id) => isImageAssetId(id)));
-			setShelfMeshIds(sourceIds.filter((id) => isMeshAssetId(id)));
-			setUnusedAssetIds([...unreachableAssetIds(stored, allScenes), ...stored.filter(isMadeAssetId)]); // a made card is used by no scene: listed, never swept
-			setUsedAssetIds(latestUsedAssetIds);
-			setUsageCounts(latestUsageCounts);
-		} catch {
-			// No IndexedDB means no imports can exist either; both honest views are
-			// empty rather than presenting an unverifiable deletion target.
-			if (current()) {
-				setShelfImageIds([]);
-				setShelfMeshIds([]);
-				setUnusedAssetIds([]);
-				setUsedAssetIds([]);
-				setUsageCounts(new Map());
-			}
-		} finally {
-			db?.close?.();
-		}
-	}
-	useEffect(() => {
-		if (bottomTab !== "assets") return undefined;
-		let alive = true;
-		void refreshAssetShelf(() => alive);
-		return () => {
-			alive = false;
-		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [bottomTab, scenes, activeSceneId, cutoutLineage, meshLineage]);
-
-	async function deleteUnusedAsset(id, expectedUsageCount, expectedGraphSignature) {
-		if (deletingAssetId) return false;
-		setDeletingAssetId(id);
-		let db = null;
-		let deleted = false;
-		let graphConflict = false;
-		try {
-			db = await openAssetDb();
-			const stored = await listAssetIds(db);
-			const record = await getAsset(db, id);
-			if (!record) {
-				setToast(ko("That image is no longer in storage", "이 이미지는 이미 저장소에 없습니다"));
-				return false;
-			}
-			// Rebuild this at the destructive boundary rather than trusting the
-			// displayed list: a just-created cutout can make its image reachable.
-			const allScenes = snapshotActiveScene(projectStateRef.current.scenes);
-			const currentUsageCount = assetUsageCounts(allScenes).get(id) ?? 0;
-			const currentGraphSignature = assetGraphSignature(allScenes);
-			if (expectedUsageCount !== undefined && (!Number.isInteger(expectedUsageCount) || expectedUsageCount !== currentUsageCount)) {
-				setToast(ko("This image's usage changed, so it was not deleted. Please review it again.", "이 이미지의 사용량이 바뀌어서 삭제하지 않았어요. 다시 확인해 주세요."));
-				return false;
-			}
-			if (expectedGraphSignature !== undefined && expectedGraphSignature !== currentGraphSignature) {
-				setToast(ko("This image's scene references changed, so it was not deleted. Please review it again.", "이 이미지의 씬 참조가 변경되어 삭제하지 않았어요. 다시 확인해 주세요."));
-				return false;
-			}
-			if (currentUsageCount > 0 && expectedUsageCount === undefined) {
-				setToast(ko("That image is used by a scene and was not deleted", "이 이미지는 씬에서 사용 중이어서 삭제하지 않았어요"));
-				return false;
-			}
-			if (currentUsageCount === 0 && !isMadeAssetId(id) && !unreachableAssetIds(stored, allScenes).includes(id)) {
-				setToast(ko("That image is now used by a scene and was not deleted", "이 이미지는 이제 씬에서 사용 중이어서 삭제하지 않았어요"));
-				return false;
-			}
-			const authorizedGraph = expectedGraphSignature ?? currentGraphSignature;
-			const committed = await deleteAssetWithGraphGuard({
-				expectedGraphSignature: authorizedGraph,
-				deleteRecord: () => deleteAsset(db, id),
-				restoreRecord: () => putAsset(db, record),
-				readGraphSignature: () => {
-					return assetGraphSignature(snapshotActiveScene(projectStateRef.current.scenes));
-				},
-			});
-			if (!committed) {
-				graphConflict = true;
-				setToast(ko("The scene changed while deleting, so the image was kept. Please review storage again.", "삭제하는 동안 씬이 변경되어 이미지를 보존했어요. 저장소를 다시 확인해 주세요."));
-				return false;
-			}
-			evictAssetTexture(id);
-			evictMeshScene(id);
-			setAssetTrash((current) => [...current.filter((asset) => asset.id !== record.id), record]);
-			setAssetUndoOffered(true);
-			deleted = true; if (isMadeAssetId(id)) await refreshMadeShelf(); // the shelf, the agent's list and the ids the cards hold follow the store
-			return true;
-		} catch (error) {
-			setToast(ko(`Could not delete that image — ${error.message}`, `그림을 지우지 못했어요 — ${error.message}`, `无法删除该图片 — ${error.message}`));
-			return false;
-		} finally {
-			db?.close?.();
-			if (deleted || graphConflict) await refreshAssetShelf();
-			setDeletingAssetId(null);
-		}
-	}
-
-	async function undoDeletedAsset() {
-		const record = assetTrash.at(-1);
-		if (!record || deletingAssetId) return;
-		setDeletingAssetId(record.id);
-		let restored = false;
-		try {
-			if (isMeshAssetId(record.id) || isSupportedMeshType(record.type) || isMadeAssetId(record.id)) {
-				await persistMeshAsset(record);
-			} else {
-				await rememberAsset(record);
-			}
-			setAssetTrash((current) => current.filter((asset) => asset.id !== record.id));
-			setAssetUndoOffered(false);
-			restored = true; if (isMadeAssetId(record.id)) await refreshMadeShelf();
-			setToast(ko(`${record.name || "Image"} restored`, `${record.name || "그림"} 복원됨`, `已恢复${record.name || "图片"}`));
-		} catch (error) {
-			setToast(ko(`Could not restore that image — ${error.message}`, `그림을 복원하지 못했어요 — ${error.message}`, `无法恢复该图片 — ${error.message}`));
-		} finally {
-			if (restored) await refreshAssetShelf();
-			setDeletingAssetId(null);
-		}
-	}
-
+	const { shelfImageIds, shelfMeshIds, manageAssetStorage, setManageAssetStorage, unusedAssetIds, usedAssetIds, usageCounts,
+		assetTrash, assetUndoOffered, deletingAssetId, projectAssetGraphSignature, deleteUnusedAsset, undoDeletedAsset } = useShelf({
+		scenes, activeSceneId, sceneObjects, bottomTab, setToast, persistMeshAsset,
+		readScenes: () => snapshotActiveScene(projectStateRef.current.scenes),
+	});
 
 	const renderActive = useRenderActivity(tlPlaying || movePlaying, { playing: tlPlaying, commit: shotsDomain.commitPlaybackFrame, onStop: () => {
 		const position = shotCameraPosRef.current;
@@ -1939,8 +1393,7 @@ export default function App({ sceneNode = null } = {}) {
 			return { ...object, autoColor: autoColorHex(object.id) };
 		});
 	}, [animatedSceneObjects, autoColor]);
-	const source = sceneNode?.applies(activeSceneId, sceneObjects) ? sceneNode : null;
-	const WORLD = source?.world ?? STUDIO_WORLD;
+	const WORLD = STUDIO_WORLD;
 	const stageSceneObjects = useMemo(
 		() => displaySceneObjects.filter((object) => !isEffectivelyHidden(object, sceneObjects, characters)),
 		[displaySceneObjects, sceneObjects, characters],
@@ -2167,13 +1620,13 @@ export default function App({ sceneNode = null } = {}) {
 	const agentCollapsedRef = useRef(agentCollapsed);
 	useEffect(() => { agentCollapsedRef.current = agentCollapsed; }, [agentCollapsed]);
 	useEffect(() => {
-		if (embedMode || sceneNode) return;
+		if (embedMode) return;
 		// The toolbar control and Workflow's button dispatch the event; Cmd/Ctrl+B calls toggle with the keydown.
 		const toggle = (event) => { notePanelToggled(agentCollapsedRef.current, event?.type === "keydown" ? "key" : "button"); noteNavSwitch("agent_panel"); setAgentCollapsed(value => rememberAgentPane(!value)); };
 		const key = event => { if ((event.metaKey || event.ctrlKey) && event.code === "KeyB") { event.preventDefault(); toggle(event); } };
 		window.addEventListener("cozyclay:agent-panel-toggle", toggle); window.addEventListener("keydown", key);
 		return () => { window.removeEventListener("cozyclay:agent-panel-toggle", toggle); window.removeEventListener("keydown", key); };
-	}, [embedMode, sceneNode]);
+	}, [embedMode]);
 	const projectHandleRef = useRef(null);
 	
 
@@ -2305,9 +1758,9 @@ export default function App({ sceneNode = null } = {}) {
 		// Reference exports (#165): the embed message handler and the QA hooks
 		// both go through this render's closures, so a pack always describes the
 		// cut as it stands now.
-		buildShotKeyframePack,
-		shotIndexForPack,
-		renderPassDataUrls,
+		buildShotKeyframePack: (...args) => buildShotKeyframePack(...args),
+		shotIndexForPack: (...args) => shotIndexForPack(...args),
+		renderPassDataUrls: (...args) => renderPassDataUrls(...args),
 		exportShotVideo,
 		generate,
 		shots,
@@ -2492,7 +1945,6 @@ export default function App({ sceneNode = null } = {}) {
 
 	
 
-
 	// Cast render props, memoized with Character itself (React.memo): during
 	// playback the playhead ticks 24 times a second, and a character whose
 	// props did not change must not re-render its subtree.
@@ -2567,6 +2019,11 @@ export default function App({ sceneNode = null } = {}) {
 	// The editor camera: the free working view the operator flies. Playback,
 	// follow, rail and capture never touch it — that is the whole split.
 	const editorCamRef = useRef(null);
+	const { assetDrag, beginAssetDrag } = useAssetDrag(() => ({
+		mainPaneRef, lookThroughShot, shotCamRef, editorCamRef, spawnCharacter, addSceneObject, spawnCutoutAt, spawnMeshAt,
+		runStudioAction, select: setSelectedHierarchyId, objects: () => storeRef.current.objects, notify: setToast,
+	}));
+	const { propsDrop, inspectorDrop, viewportDrop } = useShelfDrop({ importCutouts, importMeshes, setToast });
 	const editorLook = useRef({ yaw: 0, pitch: 0 });
 
 	/* The shot camera as a manipulable object in the editor view: the proxy
@@ -2707,95 +2164,6 @@ export default function App({ sceneNode = null } = {}) {
 			context, run, external, download, handedOff: new Set() });
 	}
 
-	function exportRecovery(code) {
-		switch (code) {
-			case "unsupported_codec": return ko("MP4 encoding is unavailable. Use a current browser with H.264 WebCodecs support (such as Chrome or Edge), enable hardware acceleration, then retry.", "MP4 인코딩을 사용할 수 없어요. H.264 WebCodecs를 지원하는 최신 Chrome·Edge 등에서 하드웨어 가속을 켠 뒤 다시 시도하세요.");
-			case "encode_failed": return ko("Video encoding failed. Retry the same request. If resources are tight, shorten the shot range or lower output resolution before starting a new export.", "영상 인코딩에 실패했어요. 같은 요청을 다시 시도하세요. 리소스가 부족하면 샷 범위를 줄이거나 출력 해상도를 낮춘 뒤 새로 내보내세요.");
-			case "render_failed": return ko("Frame rendering failed. Let the scene finish loading, then retry. If it repeats, shorten the range or reduce output resolution for a new export.", "프레임 렌더링에 실패했어요. 장면 로딩이 끝난 뒤 다시 시도하세요. 반복되면 범위나 출력 해상도를 줄여 새로 내보내세요.");
-			case "aborted": return ko("Export cancelled. No further files will be handed off.", "내보내기를 취소했어요. 더 이상 파일을 넘기지 않아요.");
-			default: return ko("Export could not finish. Retry the same request. For memory or resource problems, close other heavy tabs or use a shorter range / lower output resolution in a new export.", "내보내기를 완료하지 못했어요. 같은 요청을 다시 시도하세요. 메모리·리소스 문제라면 무거운 탭을 닫거나 범위·출력 해상도를 줄여 새로 내보내세요.");
-		}
-	}
-
-	function updateExportStatus(job, phase, details = {}) {
-		if (recRef.current !== job) return;
-		job.cancellable = details.cancellable ?? false; if (!job.controller.signal.aborted) job.attempt?.note(phase, details);
-		setExportStatus({ kind: job.request.kind, phase, label: job.label, ...details });
-	}
-
-	// Yield to input between real work units, not a progress timer. This also
-	// lets the preparing state render before synchronous PNG/ZIP work begins.
-	function exportBoundary(job) {
-		job.controller.signal.throwIfAborted();
-		return new Promise((resolve) => {
-			const channel = new MessageChannel();
-			channel.port1.onmessage = () => { channel.port1.close(); channel.port2.close(); resolve(); };
-			channel.port2.postMessage(null);
-		}).then(() => job.controller.signal.throwIfAborted());
-	}
-
-	async function executeExportRequest(request) {
-		// A synchronous ref, shared by ALL four kinds and retry, is authoritative.
-		// React's busy state alone cannot guard two calls in the same event turn.
-		if (recRef.current) {
-			if (request.external) throw new Error(ko("An export is already running", "이미 내보내기 중입니다"));
-			return null;
-		}
-		const job = { request, controller: new AbortController(), capture: null, cancellable: false, attempt: request.external ? null : startExportAttempt({ export_kind: request.kind, format: request.format, surface: embedMode ? "embed" : "studio", objects: sceneObjects.length, request }) };
-		recRef.current = job;
-		retryExportRef.current = request;
-		setRecState("recording");
-		updateExportStatus(job, "preparing", { cancellable: request.kind !== "frame" });
-		try {
-			await exportBoundary(job);
-			if (request.context) {
-				if (!captureRef.current || !shotCamRef.current) throw Object.assign(new Error("The shot renderer is not ready"), { exportFailureCode: "render_failed" });
-				job.capture = captureRef.current.createExportCapture(request.context.output);
-			}
-			const output = await request.run(job);
-			job.controller.signal.throwIfAborted();
-			job.attempt?.succeed();
-			updateExportStatus(job, "completed", { message: request.download
-				? ko("Export completed. Check your export folder or browser downloads; the OS save is not confirmed.", "내보내기를 마쳤어요. 내보내기 폴더나 브라우저 다운로드를 확인하세요. 운영체제의 저장 완료는 확인할 수 없어요.")
-				: ko("Export pipeline completed. The requesting tool handles the file handoff.", "내보내기 처리를 완료했어요. 요청한 도구에서 파일 전달을 처리합니다.") });
-			if (!request.external) {
-				if (request.kind === "video") { track("export:video_succeeded", { format: "mp4" }); trackFeature("export_video"); }
-				if (request.kind === "depth_video") trackFeature("export_depth_video");
-				if (request.kind === "keyframe_pack" || request.kind === "ai_reference") trackFeature(`export_${request.kind}`);
-				if (request.kind === "frame") {
-					track("export:blocking_frame_succeeded", { format: "png" });
-					trackFeature("export_frame"); trackActivation("export");
-				}
-				// A real deliverable is the moment the use-case question is worth
-				// asking; never in embeds, and only while telemetry is on.
-				try {
-					if (!embedMode && !playgroundMode && ["video", "frame", "depth_video"].includes(request.kind) && shouldAskUseCase()) setUseCaseAskOpen(true);
-				} catch {
-					// The optional question can never turn a finished export into a failure.
-				}
-			}
-			return output;
-		} catch (error) {
-			const code = exportFailureCode(error, request.kind === "depth_video" ? "render_failed" : "unknown");
-			job.attempt?.fail(error, code, request.handedOff.size);
-			const message = exportRecovery(code);
-			updateExportStatus(job, code === "aborted" ? "cancelled" : "failed", {
-				code, message, retryable: !request.external, handedOff: request.handedOff.size,
-			});
-			setToast(message);
-			if (request.external) throw error;
-			return null;
-		} finally {
-			try { job.capture?.dispose(); }
-			finally { if (recRef.current === job) recRef.current = null; setRecState("idle"); }
-		}
-	}
-
-	function retryExport() {
-		if (recRef.current || !retryExportRef.current || retryExportRef.current.external) return;
-		return executeExportRequest(retryExportRef.current);
-	}
-
 	function applyExportFrame(frame, capture) {
 		// Props on a travel path read this ref inside their own useFrame, so a
 		// recorded frame shows the same placement the preview would.
@@ -2834,21 +2202,6 @@ export default function App({ sceneNode = null } = {}) {
 			applyCameraOptics(cam, shotForFrame?.optics);
 		}
 		return capture?.render() ?? null;
-	}
-
-	function snapshotExportRig(rig) {
-		return { rig, bones: snapshotPlaybackBones(rig), scale: rig.scale.clone(),
-			parent: rig.parent ? { node: rig.parent, position: rig.parent.position.clone(), quaternion: rig.parent.quaternion.clone() } : null };
-	}
-
-	function restoreExportRig(snapshot) {
-		snapshot.rig.scale.copy(snapshot.scale);
-		if (snapshot.parent) {
-			snapshot.parent.node.position.copy(snapshot.parent.position);
-			snapshot.parent.node.quaternion.copy(snapshot.parent.quaternion);
-			snapshot.parent.node.updateMatrixWorld(true);
-		}
-		restorePlaybackBones(snapshot.rig, snapshot.bones);
 	}
 
 	// Restore at each synchronous capture boundary, including the depth
@@ -2910,113 +2263,6 @@ export default function App({ sceneNode = null } = {}) {
 		}
 	}
 
-	function currentRecordFrameCount() {
-		const contentExtent = timelineContentExtent(
-			characters,
-			activeChar.id,
-			motion,
-			null,
-		);
-		// Camera-only scenes still use their authored production duration. Once
-		// motion exists, content is the authoritative record
-		// range even if an older timeline count was left behind.
-		return contentExtent > 0 ? contentExtent : tlFrameCount;
-	}
-
-	function exportReviewDecoration(frame, pixels) {
-		const context = recRef.current?.request.context;
-		const shotForFrame = shotAtFrame(context?.shots ?? shots, frame);
-		if (!shotForFrame?.review?.burnIn) return pixels;
-		const sampled = sampleAt(context?.playbackScene ?? playbackScene, shotForFrame, frame).camera;
-		const targetId = shotForFrame.optics?.focusTargetId;
-		const targetCharacter = (context?.characters ?? characters).find(entry => entry.id === targetId);
-		const targetObject = sceneObjects.find(entry => entry.id === targetId);
-		const at = targetCharacter ? placementAt(targetCharacter, frame, {
-			shotAt: value => shotAtFrame(context?.shots ?? shots, value),
-			takeRoot: targetCharacter.id === (context?.activeId ?? activeChar.id) && (context?.motion ?? motion)
-				? sampleAt({ frameCount: (context?.motion ?? motion).frames, motion: context?.motion ?? motion }, null, frame).subject : null,
-		}) : null;
-		const target = at ? { x: at.x, y: 1.3 * bodyScale(targetCharacter), z: at.z }
-			: targetObject ? { x: targetObject.x, y: (targetObject.y ?? 0) + (targetObject.height ?? 0) / 2, z: targetObject.z } : null;
-		const output = recRef.current?.request.context?.output ?? shotOutput;
-		return burnInRgba(pixels, output.width, output.height, reviewSlate({ shot: shotForFrame, frame, fps: TIMELINE_FPS,
-			focalMm: sampled?.focalMm, projectName, focusDistance: focusDistance(sampled?.pos, target) }));
-	}
-	// The greys of a depth video are the shot's own: one pre-pass over its frames counts how much surface stands at each
-	// distance (depth-plate.js). These are the two steps of that walk: draw a frame's pass, then the job's own step.
-	const depthPrePass = (job, startFrame, endFrame, options) => [(frame) => {
-		job.controller.signal.throwIfAborted();
-		const depth = withExportFrame(frame, () => renderPass(job.capture, job.capture.scene, shotCamRef.current, "depth", null, options));
-		if (!depth) throw Object.assign(new Error("Depth capture failed"), { exportFailureCode: "render_failed" });
-		return depth;
-	}, (frame) => {
-		updateExportStatus(job, "preparing", { stage: "depth", completedFrames: frame - startFrame + 1, frameCount: endFrame - startFrame + 1, cancellable: true });
-		return exportBoundary(job);
-	}];
-	async function runShotExport({ startFrame = 0, endFrame, download = true, passKind = null, depthRange = null, depthCurve = "log", fileName = null, decorate = undefined } = {}, job = null) {
-		const resolvedEndFrame = endFrame ?? Math.max(0, currentRecordFrameCount() - 1);
-		// Preserve the download-free browser seam, without a nested lifecycle.
-		if (!job) return executeExportRequest(exportRequest(passKind === "depth" ? "depth_video" : "video",
-			(ownedJob) => runShotExport({ startFrame, endFrame: resolvedEndFrame, download, passKind, depthRange, depthCurve, fileName, decorate }, ownedJob),
-			{ external: true, download }));
-		job.controller.signal.throwIfAborted();
-		const output = job.request.context.output;
-		// "log" (the default) is the plate made at full precision where the renderer can read it back; the other curves,
-		// and "log" where it cannot, are drawn straight into 8 bits.
-		const plate = passKind === "depth" && depthCurve === "log" && job.capture.precise ? await surveyedDepthPlate(output, startFrame, resolvedEndFrame, ...depthPrePass(job, startFrame, resolvedEndFrame, PLATE_PASS)) : null;
-		if (passKind === "depth" && !plate && !depthRange && resolvedEndFrame > startFrame) depthRange = await depthRangeOverFrames(startFrame, resolvedEndFrame, shotCamRef.current.near, depthCurve, ...depthPrePass(job, startFrame, resolvedEndFrame, { depthCurve }));
-		const soften = passKind === "depth" && !plate ? createDepthSoftener(output.width, output.height, DEPTH_SOFTEN_PX * output.height / 1080) : null;
-		const result = await exportOffscreenVideo({
-			startFrame, endFrame: resolvedEndFrame, fps: TIMELINE_FPS,
-			width: output.width, height: output.height,
-			capture: (frame, kind) => withExportFrame(frame, !kind ? null : plate ? () => plate.bytes(renderPass(job.capture, job.capture.scene, shotCamRef.current, kind, null, PLATE_PASS))
-				: () => renderPass(job.capture, job.capture.scene, shotCamRef.current, kind, null, { depthRange, depthCurve })),
-			decorate: passKind ? soften : exportReviewDecoration, ...(decorate !== undefined ? { decorate } : {}),
-			passKind, signal: job.controller.signal,
-			onFrame: ({ index, frameCount }) => updateExportStatus(job, "encoding", {
-				completedFrames: index + 1, frameCount, cancellable: true,
-			}),
-			onPhase: ({ phase, stage, cancellable }) => updateExportStatus(job, phase, { stage, cancellable }),
-		});
-		job.controller.signal.throwIfAborted();
-		if (download) {
-			const slate = (moveSequence?.slate ?? "shot").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "shot";
-			// Default plate filename: const name = `cozyclay-${slate}.mp4`
-			const name = fileName ?? `cozyclay-${source ? projectName || source.title : slate}.mp4`;
-			await saveExport(result.blob, name);
-			setRecordedVideoName(name);
-			setToast((isKo, ko) => ko(`${name} exported · ${result.frameCount} frames`, `${name} 내보냄 · ${result.frameCount}프레임`, `已导出 ${name} · ${result.frameCount} 帧`));
-			return { ...result, fileName: name };
-		}
-		return result;
-	}
-
-	function stopShotRecording() {
-		const job = recRef.current;
-		if (!job?.cancellable) return;
-		job.controller.abort();
-		updateExportStatus(job, "preparing", { message: ko("Cancelling at the current work boundary…", "현재 작업 경계에서 취소 중…") });
-	}
-
-	async function exportDepthVideo(shotId = null) {
-		if (recRef.current) return null;
-		const atPlayhead = shotIndexAtFrame(shots, tlFrame);
-		const target = shotId ? shots.find((entry) => entry.id === shotId) : shots[atPlayhead >= 0 ? atPlayhead : 0] ?? null;
-		if (shotId && !target) return null;
-		const startFrame = target && (shotId || !motion) ? target.startFrame : 0;
-		const endFrame = target && (shotId || !motion) ? target.endFrame : Math.max(0, currentRecordFrameCount() - 1);
-		return executeExportRequest(exportRequest("depth_video", async (job) => {
-			if (!target) throw Object.assign(new Error("Add a shot before exporting depth video"), { exportFailureCode: "render_failed" });
-			return runShotExport({ startFrame, endFrame, passKind: "depth", fileName: "blocking-depth.mp4" }, job);
-		}));
-	}
-
-	function exportPhaseLabel(phase) {
-		return ({ preparing: ko("Preparing", "준비 중"), encoding: ko("Encoding", "인코딩 중"),
-			finalizing: ko("Finalizing", "마무리 중"), completed: ko("Completed", "완료"),
-			failed: ko("Failed", "실패"), cancelled: ko("Cancelled", "취소됨") })[phase] ?? "";
-	}
-
 	function exportFeedback() {
 		if (!exportStatus) return null;
 		const { phase, kind, message, completedFrames, frameCount, stage, cancellable, retryable, handedOff, label } = exportStatus;
@@ -3043,265 +2289,6 @@ export default function App({ sceneNode = null } = {}) {
 				</div>
 			</section>
 		);
-	}
-
-	async function downloadOtioCutList() {
-		if (!shots.length) {
-			setToast(ko("Add at least one Shot before exporting OTIO", "OTIO를 내보내려면 샷을 하나 이상 추가하세요"));
-			return;
-		}
-		const attempt = startExportAttempt({ export_kind: "otio", format: "otio", surface: embedMode ? "embed" : "studio", objects: sceneObjects.length });
-		try {
-			const activeScene = scenes.find((entry) => entry.id === activeSceneId);
-			const exportScene = {
-				...playbackScene,
-				name: activeScene?.name,
-				activeCharacterId: activeChar.id,
-				characters: characters.map((entry) => entry.id === activeChar.id ? { ...entry, sessionMotion: motion } : { ...entry }),
-				objects: sceneObjects,
-			};
-			const text = serializeOtio(exportScene, shots);
-			const blob = new Blob([text], { type: "application/json" });
-			const slug = (activeScene?.name ?? "cut-list").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "cut-list";
-			await saveExport(blob, `cozyclay-${slug}.otio`); attempt.succeed();
-			const frameCount = shots.reduce((sum, entry) => sum + (entry.endFrame - entry.startFrame + 1), 0);
-			setToast(ko(`OTIO saved · ${shots.length} shots · ${frameCount} frames`, `OTIO 저장됨 · 샷 ${shots.length}개 · ${frameCount}프레임`, `OTIO 已保存 · ${shots.length} 个镜头 · ${frameCount} 帧`));
-		} catch (error) {
-			attempt.fail(error); setToast(error?.message || String(error));
-		}
-	}
-
-	/* ======================= reference-pack exports (#165) =================
-	 * Three deliverables a video model actually asks for, all built from the
-	 * SAME offscreen capture rig the MP4 export uses, so what ships matches
-	 * what the editor previewed:
-	 *   - a per-shot keyframe pack (first/last frame, clip, camera, prompt),
-	 *   - depth + normal conditioning passes of the current framing,
-	 *   - a storyboard contact sheet of the whole cut.
-	 */
-
-	function loadImage(dataUrl) {
-		return new Promise((resolve, reject) => {
-			const image = new Image();
-			image.onload = () => resolve(image);
-			image.onerror = () => reject(new Error("A captured frame could not be decoded"));
-			image.src = dataUrl;
-		});
-	}
-
-	function dataUrlToBytes(dataUrl) {
-		const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
-		const bytes = new Uint8Array(binary.length);
-		for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-		return bytes;
-	}
-
-	// One frame of the shot as the recorder would draw it: applyExportFrame
-	// poses every cast member and parks the shot camera for that absolute
-	// frame, exactly as the MP4 pass does. Bones and camera are put back
-	// afterwards, so a pack built mid-session leaves the viewport untouched.
-	function captureShotFramePng(frame) {
-		const buffer = withExportFrame(frame);
-		try { return buffer ? bufferToPng(buffer) : null; }
-		catch (error) {
-			throw Object.assign(new Error(error?.message || String(error), { cause: error }), { exportFailureCode: exportFailureCode(error, "render_failed") });
-		}
-	}
-
-	// The framing the shot camera stands in at a frame, in the same shape the
-	// camera keys use — camera.json carries it so a tool can rebuild the pull.
-	function shotFramingAtFrame(entry, frame) {
-		const context = recRef.current?.request.context;
-		const sampled = sampleAt(context?.playbackScene ?? playbackScene, entry, frame).camera ?? context?.framing;
-		if (!sampled) return null;
-		return { pos: { x: sampled.pos.x, y: sampled.pos.y, z: sampled.pos.z }, yaw: sampled.yaw, pitch: sampled.pitch, fovDeg: sampled.fovDeg };
-	}
-
-	function packMetaForShot(entry, shotIndex) {
-		return shotCaptureMeta({
-			shot: entry,
-			shotIndex,
-			stage: { keyLight },
-			cast: characters,
-			fps: tlFps,
-			aspectKey: shotAspectKey,
-			size: { width: shotOutput.width, height: shotOutput.height },
-			frame: entry.startFrame,
-			// The shot's camera block stores the MOVE; the lens lives on the
-			// stage, so the live focal length fills in when the block has none.
-			lens: { focalMm: shot.focalMm, fovDeg },
-		});
-	}
-
-	// Build one shot's pack: both endpoint frames, the clip between them, the
-	// camera state and the prompt. Returns the archive bytes plus the entry
-	// names, so the download path, the embed message and QA all share it.
-	async function buildShotKeyframePack(entry, index, onProgress = null, job = null) {
-		// Embed/Workflow and the public QA API already own their lifecycle. The
-		// shared lock still covers their endpoint captures and archive stages.
-		if (!job) {
-			const snapshot = structuredClone(entry);
-			return executeExportRequest(exportRequest("keyframe_pack",
-				(ownedJob) => buildShotKeyframePack(snapshot, index, onProgress, ownedJob), { external: true, download: false }));
-		}
-		updateExportStatus(job, "preparing", { stage: "frames", cancellable: true });
-		await exportBoundary(job);
-		const packShot = { title: entry.name, index: index + 1, startFrame: entry.startFrame, endFrame: entry.endFrame };
-		onProgress?.(ko(`Rendering frames for "${entry.name}"`, `"${entry.name}" 프레임 렌더링 중`, `正在渲染“${entry.name}”的帧`));
-		const firstUrl = captureShotFramePng(entry.startFrame);
-		if (!firstUrl) throw Object.assign(new Error(ko("The shot renderer is not ready", "샷 렌더러가 아직 준비되지 않았어요")), { exportFailureCode: "render_failed" });
-		await exportBoundary(job);
-		const lastUrl = entry.endFrame > entry.startFrame ? captureShotFramePng(entry.endFrame) : null;
-		await exportBoundary(job);
-		onProgress?.(ko(`Recording the clip for "${entry.name}"`, `"${entry.name}" 클립 녹화 중`, `正在录制“${entry.name}”的片段`));
-		const recorded = await runShotExport({ startFrame: entry.startFrame, endFrame: entry.endFrame, download: false }, job);
-		updateExportStatus(job, "finalizing", { stage: "archive", cancellable: true });
-		await exportBoundary(job);
-		const clipBytes = new Uint8Array(await recorded.blob.arrayBuffer());
-		job.controller.signal.throwIfAborted();
-		const meta = packMetaForShot(entry, index);
-		const entries = keyframePackEntries({
-			shot: packShot,
-			fps: tlFps,
-			firstFramePng: dataUrlToBytes(firstUrl),
-			lastFramePng: lastUrl ? dataUrlToBytes(lastUrl) : null,
-			clip: { data: clipBytes, ext: recorded.mimeType === "video/webm" ? "webm" : "mp4" },
-			camera: {
-				...meta,
-				framing: {
-					start: shotFramingAtFrame(entry, entry.startFrame),
-					end: shotFramingAtFrame(entry, entry.endFrame),
-				},
-			},
-			prompt: buildShotPrompt(meta, { target: "video" }),
-		});
-		const bytes = buildZip(entries);
-		// ZIP construction is synchronous: cancellation takes effect after that
-		// work unit, before any file is handed off or the next shot is started.
-		await exportBoundary(job);
-		return { name: keyframePackName(packShot), entries, bytes };
-	}
-
-	// The shot a pack is built for: an explicit id, else the one under the
-	// playhead, else the first authored shot.
-	function shotIndexForPack(shotId = null) {
-		if (shotId) {
-			const index = shots.findIndex((entry) => entry.id === shotId);
-			if (index < 0) throw new Error(`Unknown shots ID: ${shotId}`);
-			return index;
-		}
-		if (!shots.length) throw new Error(ko("Add at least one Shot before exporting a keyframe pack", "키프레임 팩을 내보내려면 샷을 하나 이상 추가하세요"));
-		const atPlayhead = shotIndexAtFrame(shots, tlFrame);
-		return atPlayhead >= 0 ? atPlayhead : 0;
-	}
-
-	/** Download the keyframe pack for one shot, or (Shift) for every shot. */
-	async function exportKeyframePacks(everyShot = false, shotId = null) {
-		if (recRef.current) return null;
-		const atPlayhead = shotIndexAtFrame(shots, tlFrame);
-		const current = shotId ? shots.findIndex((entry) => entry.id === shotId) : atPlayhead >= 0 ? atPlayhead : 0;
-		if (shotId && current < 0) return null;
-		const targets = everyShot ? shots.map((_, index) => index) : [current];
-		return executeExportRequest(exportRequest("keyframe_pack", async (job) => {
-			if (!job.request.context.shots.length) throw new Error(ko("Add at least one Shot before exporting a keyframe pack", "키프레임 팩을 내보내려면 샷을 하나 이상 추가하세요"));
-			for (const [order, index] of targets.entries()) {
-				if (job.request.handedOff.has(index)) continue;
-				job.label = ko(`Shot ${order + 1} of ${targets.length}`, `샷 ${order + 1} / ${targets.length}`, `第 ${order + 1} 个镜头，共 ${targets.length} 个`);
-				const pack = await buildShotKeyframePack(job.request.context.shots[index], index, null, job);
-				job.controller.signal.throwIfAborted();
-				await saveExport(new Blob([pack.bytes], { type: "application/zip" }), pack.name);
-				job.request.handedOff.add(index);
-				setToast(ko(`${pack.name} exported · ${pack.entries.length} files`, `${pack.name} 내보냄 · 파일 ${pack.entries.length}개`, `已导出 ${pack.name} · ${pack.entries.length} 个文件`));
-				await exportBoundary(job);
-			}
-		}));
-	}
-
-	/** Depth and normal conditioning passes of the framing on screen now. */
-	async function exportRenderPasses() {
-		const attempt = startExportAttempt({ export_kind: "render_pass", format: "png", surface: embedMode ? "embed" : "studio", objects: sceneObjects.length });
-		let handedOff = 0;
-		try {
-			const dataUrls = renderPassDataUrls();
-			for (const kind of ["depth", "normal"]) { await saveExport(dataUrls[kind], passFileName(kind)); handedOff += 1; }
-			setToast(ko("Depth and normal passes exported", "뎁스와 노멀 패스를 내보냈어요"));
-			attempt.succeed(); trackFeature("export_render_pass");
-		} catch (error) {
-			attempt.fail(error, "render_failed", handedOff); setToast(error?.message || String(error));
-		}
-	}
-
-	// Both passes of the framing the shot camera stands in right now, as PNG
-	// data URLs. The rig draws through that same camera for the RGB plate, so
-	// the three images register pixel for pixel.
-	function renderPassDataUrls(kinds = ["depth", "normal"]) {
-		const capture = captureRef.current;
-		const cam = shotCamRef.current;
-		if (!capture || !cam) throw new Error(ko("The shot renderer is not ready", "샷 렌더러가 아직 준비되지 않았어요"));
-		const output = {};
-		for (const kind of kinds) {
-			const dataUrl = kind === "depth" ? depthStill(capture, cam, shotOutput, bufferToPng) : renderPass(capture, capture.scene, cam, kind, bufferToPng);
-			if (!dataUrl) throw new Error(ko("The shot renderer is not ready", "샷 렌더러가 아직 준비되지 않았어요"));
-			output[kind] = dataUrl;
-		}
-		return output;
-	}
-
-	// One shot as a picture: its first frame through the offscreen capture rig,
-	// as a PNG data URL (null while the renderer has no frame).
-	function capturePanelThumbnail(entry) {
-		return captureShotFramePng(entry.startFrame);
-	}
-
-	/** Contact sheet of the whole cut: one thumbnail and prompt per shot. */
-	async function exportStoryboard() {
-		const attempt = startExportAttempt({ export_kind: "storyboard", format: "png", surface: embedMode ? "embed" : "studio", objects: sceneObjects.length });
-		try {
-			if (!shots.length) throw new Error(ko("Add at least one Shot before exporting a storyboard", "스토리보드를 내보내려면 샷을 하나 이상 추가하세요"));
-			setToast(ko("Composing the storyboard…", "스토리보드 구성 중…"));
-			const cells = [];
-			for (const [index, entry] of shots.entries()) {
-				const dataUrl = capturePanelThumbnail(entry);
-				const meta = packMetaForShot(entry, index);
-				cells.push({
-					title: storyboardLine(`${index + 1}. ${entry.name}`),
-					durationSeconds: Number(((entry.endFrame - entry.startFrame + 1) / tlFps).toFixed(2)),
-					// The sheet gives each shot one caption line, and the composer draws
-					// it unwrapped: the labelled prompt is folded down to the two lines a
-					// board is read for (what the shot is, and on what lens), cut to what
-					// fits the cell. The pack's prompt.txt keeps the full block.
-					prompt: storyboardCaption(buildShotPrompt(meta, { target: "image" })),
-					image: dataUrl ? await loadImage(dataUrl) : null,
-				});
-			}
-			const canvas = composeStoryboard({
-				shots: cells,
-				columns: Math.min(3, cells.length),
-				// 480x300 leaves a 464x164 thumbnail box (16:9 lands at 464x261 before
-				// the fit, so the frame is scaled to height) and a caption block wide
-				// enough for the 90 characters the composer draws at this size.
-				cell: { width: 480, height: 300 },
-				createCanvas: storyboardCanvas,
-			});
-			await saveExport(canvas.toDataURL("image/png"), "cozyclay-storyboard.png");
-			setToast(ko(`Storyboard saved · ${cells.length} shots`, `스토리보드 저장됨 · 샷 ${cells.length}개`, `故事板已保存 · ${cells.length} 个镜头`));
-			attempt.succeed(); trackFeature("export_storyboard");
-		} catch (error) {
-			attempt.fail(error); setToast(error?.message || String(error));
-		}
-	}
-
-	function storyboardCanvas(width, height) {
-		const element = document.createElement("canvas");
-		element.width = width;
-		element.height = height;
-		const ctx = element.getContext("2d");
-		// The sheet is a deliverable, so it uses the studio's own type
-		// stack rather than the canvas default (10px sans-serif).
-		ctx.font = STORYBOARD_FONT;
-		ctx.textAlign = "left";
-		ctx.textBaseline = "top";
-		return element;
 	}
 
 	function captureCurrentFraming() {
@@ -3373,7 +2360,7 @@ export default function App({ sceneNode = null } = {}) {
 		startupWarmed.current = true;
 		// Parse the thumbnail rigs during startup idle so the first pose-studio
 		// open starts rendering immediately instead of paying a 100ms+ FBX parse.
-		if (!sceneNode) warmPoseThumbnails();
+		warmPoseThumbnails();
 		if (startupCreatedScene) track("scene:created", { scene_source: "startup" });
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
@@ -3636,7 +2623,7 @@ export default function App({ sceneNode = null } = {}) {
 	// The dense rail (spline through the drawn control points) — shared by
 	// the follow controller and the Top-View display.
 	const railCurve = useMemo(() => (cameraRail ? buildRail(cameraRail) : null), [cameraRail]);
-	const showRail = !!railCurve && (!sceneNode || !activeCamera.keyedRail || (shotCameraSelected && workflowMode === "camera" && !lookThroughShot));
+	const showRail = !!railCurve;
 
 	// A rail shot with an aim holds its cast (or a world point) instead of the subject.
 	const cameraAnchorTrack = cameraSubjects.track;
@@ -3651,6 +2638,15 @@ export default function App({ sceneNode = null } = {}) {
 	}
 
 	const playbackScene = useMemo(() => playbackSceneWithTrack(playbackSceneBase, subjectTrack, followTrack, cameraAnchorTrack), [playbackSceneBase, subjectTrack, followTrack, cameraAnchorTrack]);
+	const { updateExportStatus, exportBoundary, executeExportRequest, retryExport, currentRecordFrameCount, runShotExport,
+		stopShotRecording, exportDepthVideo, exportPhaseLabel, downloadOtioCutList, captureShotFramePng,
+		buildShotKeyframePack, shotIndexForPack, exportKeyframePacks, exportRenderPasses, renderPassDataUrls,
+		exportStoryboard, bufferToPng, shotFramingAtFrame } = exportTools({
+		recRef, setExportStatus, embedMode, sceneObjects, retryExportRef, setRecState, captureRef, shotCamRef,
+		playgroundMode, setUseCaseAskOpen, setToast, characters, activeChar, motion, tlFrameCount, shots,
+		playbackScene, shotOutput, projectName, withExportFrame, exportRequest, moveSequence, setRecordedVideoName,
+		tlFrame, scenes, activeSceneId, keyLight, tlFps, shotAspectKey, shot, fovDeg,
+	});
 	// A rail shot's camera as this render shows it (its aim take left out), with the head its track was built with:
 	// turning the camera by hand measures the new head against exactly this pair.
 	const railCameraAt = (shotId, frame) => {
@@ -3732,30 +2728,6 @@ export default function App({ sceneNode = null } = {}) {
 
 	// A loaded take needs no badge: its clip on the Body lane already says so.
 	const stateBadge = !motion && waypointMode ? { label: ko("ROOT PATH", "루트 경로"), kind: "root" } : null;
-
-	function bufferToPng(buffer, output = shotOutput, decorate = null) {
-		const canvas = document.createElement("canvas");
-		if (output === shotOutput) {
-			canvas.width = shotOutput.width;
-			canvas.height = shotOutput.height;
-		} else {
-			canvas.width = output.width;
-			canvas.height = output.height;
-		}
-		const ctx = canvas.getContext("2d");
-		const image = ctx.createImageData(output.width, output.height);
-		// WebGL reads bottom-up; flip into canvas order.
-		for (let row = 0; row < output.height; row += 1) {
-			const from = (output.height - 1 - row) * output.width * 4;
-			image.data.set(
-				buffer.subarray(from, from + output.width * 4),
-				row * output.width * 4
-			);
-		}
-		ctx.putImageData(image, 0, 0);
-		decorate?.(ctx);
-		return canvas.toDataURL("image/png");
-	}
 
 	/** Park the shot camera on a framing, read back an offscreen PNG, and put
 	    everything back before the next paint — the viewport never sees it. */
@@ -4319,18 +3291,10 @@ export default function App({ sceneNode = null } = {}) {
 			sculptName={sculptTarget?.name ?? null}
 		/>
 	) : null;
-	// A change of playhead, selection or viewport does not change a shot's pictures.
-	// Each strip tracks its own cut and camera edits separately.
-	const pictureRevision = useMemo(() => ({}), [activeSceneId, sceneObjects, characters, motion, activeChar.id,
-		ikTick, rigMountEpoch, keyLight, lighting, environmentImage, floor, filmback, fovDeg, tlFrameCount, tlFps]);
 	// The single shell snapshot keeps subsequent region work out of App.
 	const shellContext = {
-		shotPreview: sceneNode && {
-			revision: pictureRevision, aspect: shotOutput.aspect,
-			paused: tlPlaying || movePlaying || recState !== "idle",
-			open: size => shotCamRef.current && !recRef.current && captureRef.current?.createExportCapture(size),
-			draw: (frame, target) => !recRef.current && withExportFrame(frame, null, target),
-		},
+		PoserPanel, PoseImagePanel, SampleMotionsPanel, UpdateChip, GuestStart, GhostsMenuGroup, AnnotateCell, poseKeysSpec, noteActions,
+		Timeline: TakeTimeline, timelineTake,
 		sculptPanel,
 		projectMenuOpen, setProjectMenuOpen, projectDirty, projectName, castStyle: scenesDomain.castStyle, projectStartupOpen,
 		setProjectStartupOpen, setProjectBrowserOpen, runStudioAction,
@@ -4351,7 +3315,7 @@ export default function App({ sceneNode = null } = {}) {
 		gridView, setGridView, autoColor, setAutoColor, toonLook, setToonLook,
 		guideMode,
 		isCharacterSelection, partColoursChoice, embedMode, agentCollapsed, sceneSaveError,
-		studioAgentError, studioAgentMode, setStudioAgentMode, AgentPanel: sceneNode ? null : AgentPanel, setAgentCollapsed,
+		studioAgentError, studioAgentMode, setStudioAgentMode, AgentPanel, setAgentCollapsed,
 		buildStudioAgentContext, highlightAgentTargets, selectedSceneObject, rigSelection,
 		inspectorActionsOpen, setInspectorActionsOpen, deleteSelectedSceneObject, inspectorHasContent, keyLightSelected,
 		keyLight, lighting, isCameraSelection, moveSequence,
@@ -4455,14 +3419,14 @@ export default function App({ sceneNode = null } = {}) {
 								planZoom={workspaceLayout.planZoom}
 							/>
 							{/* Sky, fog and exposure of the stage look (stage-sky.jsx), for every pane and export. */}
-							{source ? <source.Stage source={source} frameRef={propFrameRef} /> : <StageAtmosphere lighting={lighting} keyLight={keyLight} theme={uiTheme} grid={gridView} />}
-							{!sceneNode && <FinishSetting on={toonLook} onChange={setToonLook} />}
-							{!source && <StageLights keyLight={keyLight} lighting={lighting} neutral={gridView} light={uiTheme === "light"} />}
+							<StageAtmosphere lighting={lighting} keyLight={keyLight} theme={uiTheme} grid={gridView} />
+							<FinishSetting on={toonLook} onChange={setToonLook} />
+							<StageLights keyLight={keyLight} lighting={lighting} neutral={gridView} light={uiTheme === "light"} />
 							<StageSceneProbe />
 							<KeyLightPuck
 								keyLight={keyLight}
 								selected={keyLightSelected}
-								visible={!source && !preview && !lookThroughShot && !sculptMode}
+								visible={!preview && !lookThroughShot && !sculptMode}
 								paneRef={mainPaneRef}
 								camRef={editorCamRef}
 								onSelect={() => selectHierarchy("light")}
@@ -4473,7 +3437,7 @@ export default function App({ sceneNode = null } = {}) {
 							/>
 							{gridView ? <GridFloor layer={GIZMO_LAYER} light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} /> : floor && <Room light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} />}
 							<SetProps
-								source={source} objects={stageSceneObjects}
+								objects={stageSceneObjects}
 								authoredObjects={sceneObjects}
 								selectedId={selectedSceneObjectId}
 								frameRef={propFrameRef}
@@ -4704,99 +3668,13 @@ export default function App({ sceneNode = null } = {}) {
 							/>
 							{/* The landing playground's top view: camera, cast and the rail
 							    only, so a rail is drawn on a clean floor. */}
-							<PlanBoard
-								minimal={playgroundMode}
-								hostRef={planHostRef}
-								planCamRef={planCamRef}
-								planZoom={workspaceLayout.planZoom} onPlanZoom={setPlanZoom} planOpen={railDraw || pathDraw || waypointMode} cast={cameraSubjects.cast}
-								shotCamRef={shotCamRef}
-								look={look}
-								fovDeg={fovDeg}
-								characters={characters}
-								characterPlacements={characterViews}
-								onMoveCharacter={moveCharacter}
-								onCameraGestureStart={beginCameraFramingGesture}
-								pathStart={activeChar}
-								waypoints={waypoints}
-								activeWaypointId={activeWaypointId}
-								onSelectWaypoint={(id) => { const waypoint = waypoints.find((entry) => entry.id === id); if (!waypoint) throw new Error(`Unknown waypoints ID: ${id}`); setActiveWaypointId(id); setTlFrame(Math.min(waypoint.frame, tlFrameCount - 1)); setWaypointMode(true); }}
-								onMoveWaypoint={moveWaypoint}
-								// Selection switch first, then the producer begins its
-								// transaction (plan §6.4): the settle here commits any
-								// previously open drag as one entry so the fresh token
-								// issued by onObjectMoveStart cannot leak.
-								onSelectEntity={(id) => {
-									objectsDomain.settleObjects();
-									setSelectedHierarchyId(id.startsWith("object:") ? id : id === "cam" ? "camera" : charKeyToHierarchyId(id));
-								}}
-								sceneObjects={stageSceneObjects}
-								selectedSceneObjectId={selectedSceneObjectId}
-								onMoveSceneObject={changeSceneObject}
-								onObjectMoveStart={beginSceneTransaction}
-								onObjectMoveEnd={endSceneTransaction}
-								cameraRailPoints={railCurve ? railCurve.points : null}
-								railDraw={railDraw}
-								pathDraw={pathDraw}
-								objectPath={routeOwner?.path ?? null}
-								objectPathSelectedIndex={pathPointIndex}
-								onObjectPathPointSelect={setPathPointIndex}
-								onObjectPathChange={(patch) => {
-									const path = routeOwner?.path;
-									if (!path) return;
-									// Inside the gesture's own transaction (planPathTokenRef), like
-									// the 3D view. The board bends the floor route only; a point's
-									// height is the scene's business, so y rides through untouched.
-									changeSceneObject(routeOwner.id, { path: { ...path, ...patch } }, planPathTokenRef.current);
-								}}
-								onObjectPathMarkInsert={(t) => {
-									const path = routeOwner?.path;
-									if (!path) return;
-									// The new dot is born with the lean the route already has there,
-									// and it goes to the record that owns the route (the selected
-									// group may only contain it).
-									const added = insertPathMark(path, t);
-									if (!added) return;
-									const token = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
-									changeSceneObject(routeOwner.id, { path: { ...path, marks: added.marks } }, token);
-									endSceneTransaction(token, { commit: true });
-									setPathPointIndex(added.index);
-									setToast(ko("Dot added — drag it to bend the route", "점을 추가했어요 — 끌어서 경로를 휘세요"));
-								}}
-								onObjectPathGestureStart={() => {
-									planPathTokenRef.current = beginSceneTransaction({ owner: "object-path", cancel: () => { planPathTokenRef.current = null; } });
-								}}
-								onObjectPathGestureEnd={(commit) => {
-									if (planPathTokenRef.current != null) endSceneTransaction(planPathTokenRef.current, { commit });
-									planPathTokenRef.current = null;
-								}}
-								subjectTrack={motion ? subjectTrack : null}
-								keyLight={keyLight}
-								onRailStroke={shotsDomain.drawCameraRail}
-								onPathStroke={(stroke) => {
-									if (!pathTarget) return;
-									// The stroke keeps its shape, as the camera rail's does; the
-									// operator adds the dots they want to hold by double-clicking
-									// the line. The route starts at the height
-									// the object stands at, so a raised body (a chassis on its
-									// wheels, a prop on a table) travels where it is instead of
-									// dropping to the floor; changing height comes later, from
-									// dragging a point in the scene.
-									const height = pathTarget.attach ? 0 : pathTarget.y ?? 0;
-									const points = strokeToPathPoints(stroke, simplifyStroke).map((point) => ({ ...point, y: height }));
-									if (points.length < 2) return;
-									const token = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
-									// A new stroke is a new shape: marks belong to the old one.
-									changeSceneObject(pathTarget.id, { path: { ...(pathTarget.path ?? {}), points, marks: [] } }, token);
-									endSceneTransaction(token, { commit: true });
-									setPathPointIndex(null);
-									setPathDraw(false);
-									const metrics = pathMetrics(createObjectPath({ points }));
-									setToast(ko(`Travel path drawn — ${metrics.length.toFixed(1)} m, ${points.length} points`,
-										`이동 경로를 그렸어요 — ${metrics.length.toFixed(1)} m, 점 ${points.length}개`,
-										`已绘制移动路径 — ${metrics.length.toFixed(1)} 米，${points.length} 个点`));
-								}}
-								onCameraChange={commitManualCameraFraming}
-							/>
+							<StagePlan {...{ playgroundMode, planHostRef, planCamRef, workspaceLayout, setPlanZoom, railDraw, pathDraw, waypointMode,
+								cameraSubjects, shotCamRef, look, fovDeg, characters, characterViews, moveCharacter, beginCameraFramingGesture,
+								activeChar, waypoints, activeWaypointId, setActiveWaypointId, setTlFrame, tlFrameCount, setWaypointMode,
+								moveWaypoint, settleObjects: objectsDomain.settleObjects, setSelectedHierarchyId, charKeyToHierarchyId, stageSceneObjects, selectedSceneObjectId,
+								changeSceneObject, beginSceneTransaction, endSceneTransaction, railCurve, routeOwner, pathPointIndex,
+								setPathPointIndex, planPathTokenRef, setToast, motion, subjectTrack, keyLight, shotsDomain, pathTarget,
+								setPathDraw, commitManualCameraFraming }} />
 							{/* Object gizmo: the shot pane's direct manipulation. Off while
 							    the plan owns the big pane (the pucks are the handles there)
 							    and while posing/IK owns the pointer. */}
@@ -4826,14 +3704,6 @@ export default function App({ sceneNode = null } = {}) {
 								}
 								onGroundClick={waypointMode ? addFloorWaypoint : undefined}
 							/>
-							{!preview && showRail && (
-								<CameraRailScenePreview
-									points={railCurve.points}
-									cumLen={railCurve.cumLen}
-									length={railCurve.length}
-									crane={activeCamera.craneHeight}
-								/>
-							)}
 							<ObjectPathHandles
 								path={routeOwner?.path ?? null}
 								selectedIndex={pathPointIndex}
@@ -4857,31 +3727,9 @@ export default function App({ sceneNode = null } = {}) {
 									pathDragTokenRef.current = null;
 								}}
 							/>
-							{/* before CraneHandles: a press on a ring is the ring's, even over a dot */}
-							<CraneTurnRings
-								rail={railCurve}
-								crane={activeCamera.craneHeight}
-								selectedIndex={craneSelectedIndex}
-								enabled={gizmoMode === "rotate" && !preview && !lookThroughShot && !ikMode && !posing && showRail && !!activeCamera.craneHeight}
-								view={railCurve && craneSelectedIndex != null ? railViewAt(followTrack, activeShot, railCurve, activeCamera.craneHeight?.points?.[craneSelectedIndex]?.t) : null}
-								paneRef={mainPaneRef}
-								camRef={editorCamRef}
-								onChangePoints={shotsDomain.changeCranePoints}
-							/>
-							<CraneHandles
-								rail={railCurve}
-								crane={activeCamera.craneHeight}
-								controlPoints={activeCamera.cameraRail}
-								selectedIndex={craneSelectedIndex}
-								mode={gizmoMode}
-								enabled={!preview && !lookThroughShot && !ikMode && !posing && showRail && !!activeCamera.craneHeight}
-								paneRef={mainPaneRef}
-								camRef={editorCamRef}
-								onSelect={selectRailMark}
-								onChangePoints={shotsDomain.changeCranePoints}
-								onChangeRail={shotsDomain.changeCraneRail}
-							/>
-							<EditorCamSeed key={source?.sceneId} camRef={editorCamRef} lookRef={editorLook} subject={activeChar} seed={source?.editor} paneRef={mainPaneRef} />
+							<RailControls {...{ preview, showRail, railCurve, activeCamera, craneSelectedIndex, gizmoMode, lookThroughShot, ikMode,
+								posing, followTrack, activeShot, mainPaneRef, editorCamRef, shotsDomain, selectRailMark }} />
+							<EditorCamSeed camRef={editorCamRef} lookRef={editorLook} subject={activeChar} paneRef={mainPaneRef} />
 							<CameraGlide glide={camGlide} camRef={editorCamRef} lookRef={editorLook} onDone={() => { setCamGlide(null); window.dispatchEvent(new Event("cozyclay:editor-framed")); }} />
 							<ViewportMeasurement camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef} /><ContextChipTools camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef} />
 							<ShotLookApplier camRef={shotCamRef} look={look} />
@@ -4941,113 +3789,9 @@ export default function App({ sceneNode = null } = {}) {
 
 						<GlRecoveryNotice recovery={glRecovery} />
 
-						<div ref={mainPaneRef} className="vp-pane vp-main">
-							<div className={"caption" + (subjectVisible ? "" : " off")} hidden={playMode || !lookThroughShot}>
-								{subjectVisible ? slateLineKo(shot) : ko("CHARACTER OUT OF FRAME", "인물이 프레임 밖에 있어요", "角色不在画面内")}
-							</div>
-						</div>
-						<div
-							ref={insetPaneRef}
-							hidden={playMode}
-							className={"vp-pane vp-inset" + (ikMode ? " shot" : " plan") + (workspaceLayout.insetCollapsed ? " collapsed" : "")}
-							style={{
-								"--shot-aspect": shotOutput.aspect,
-								...(insetPos ? { left: insetPos.x, top: insetPos.y, right: "auto" } : {}),
-							}}
-						>
-							<span
-								className="vp-inset-tag"
-								title={workspaceLayout.insetCollapsed ? ko("Click or ▸ to expand · drag to move", "클릭 또는 ▸로 펼치기 · 드래그로 이동") : ikMode ? ko("Click or ▾ to fold · drag to move", "클릭 또는 ▾로 접기 · 드래그로 이동") : ko("Click or ▾ to fold · drag to move · in the view: middle-, right- or Alt-drag pans, wheel zooms, Home shows everything", "클릭 또는 ▾로 접기 · 드래그로 이동 · 뷰 안에서: 가운데·오른쪽·Alt 드래그로 이동, 휠로 확대·축소, Home으로 전체 보기")}
-								onPointerDown={beginInsetDrag}
-							>
-								<span
-									className="vp-inset-caret"
-									role="button"
-									tabIndex={-1}
-									aria-expanded={!workspaceLayout.insetCollapsed}
-									aria-label={workspaceLayout.insetCollapsed ? ko("Expand inset view", "인셋 보기 펼치기") : ko("Collapse inset view", "인셋 보기 접기")}
-									title={workspaceLayout.insetCollapsed ? ko("Expand inset view", "인셋 보기 펼치기") : ko("Collapse inset view", "인셋 보기 접기")}
-									onPointerDown={(e) => e.stopPropagation()}
-									// Same one-fold-per-gesture rule as the tag: ignore the
-									// second click of a double-click (detail=2).
-									onClick={(e) => {
-										if (e.detail > 1) return;
-										insetToggledAtRef.current = Date.now();
-										runStudioAction("view.setInset", { collapsed: !workspaceLayout.insetCollapsed });
-									}}
-								>
-									{workspaceLayout.insetCollapsed ? "▸" : "▾"}
-								</span>
-								{ikMode ? ko("Shot view", "샷 뷰") : ko("Top-View", "탑뷰")}
-								{!ikMode && planZoomShown !== 1 && !workspaceLayout.insetCollapsed && (
-									<em className="vp-inset-zoom">{planZoomLabel(planZoomShown)}×</em>
-								)}
-							</span>
-							{!workspaceLayout.insetCollapsed && (
-								<span
-									className="vp-inset-resize"
-									role="separator"
-								aria-label={ko("Resize inset view", "인셋 보기 크기 조절")}
-									onPointerDown={beginInsetResize}
-								/>
-							)}
-						</div>
-
-						<div
-							ref={shotPreviewRef}
-							hidden={playMode || lookThroughShot}
-							className="vp-pane vp-shot-preview"
-							style={{ "--shot-aspect": shotOutput.aspect }}
-						>
-							<ShotGuideOverlay mode={guideMode} aspect={shotOutput.aspect} />
-							<span className="vp-inset-tag vp-shot-preview-tag">
-								<span className="vp-rec-dot" aria-hidden="true" />
-								{ko("Shot", "샷")}
-								<button
-									type="button"
-									className="vp-look-through"
-									aria-label={ko("Look through the shot camera", "샷 카메라 시점으로 보기")}
-									title={ko("Look through the shot camera — right-drag, WASD and orbit set the recording lens (Esc returns)", "샷 카메라 시점으로 보기 — 오른쪽 드래그, WASD, 궤도 회전으로 녹화 렌즈를 맞춰요 (Esc로 돌아오기)")}
-									onClick={enterShotLook}
-								>
-									<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-										<path d="M15 3h6v6" />
-										<path d="M21 3l-8 8" />
-										<path d="M9 21H3v-6" />
-										<path d="M3 21l8-8" />
-									</svg>
-									{ko("Look through", "시점 보기")}
-								</button>
-							</span>
-						</div>
-						{/* The player's only visible affordance: without it Esc would be
-						    the sole way back, and the embed has no way back at all — the
-						    Workflow node's preview is meant to stay in the shot view. */}
-						{lookThroughShot && !ikMode && !embedMode && (
-							<button
-								type="button"
-								className="vp-inset-tag vp-look-through-exit"
-								title={ko("Return to the editor view (Esc)", "에디터 시점으로 돌아가기 (Esc)")}
-								onClick={exitPreview}
-							>
-								<span className="vp-rec-dot" aria-hidden="true" />
-								{ko("Shot camera", "샷 카메라")}
-								<span className="vp-exit-hint">{ko("Esc · exit", "Esc · 나가기")}</span>
-							</button>
-						)}
-
-						{/* Composition guides are an opt-in viewer preference (default off),
-						    so they follow the shot camera into the player rather than being
-						    counted as chrome. */}
-						{lookThroughShot && !ikMode && (
-							<ShotGuideOverlay mode={guideMode} aspect={shotOutput.aspect} className="lookthrough" />
-						)}
-						<div className="film-frame" hidden={playMode || !lookThroughShot}>
-							<span />
-							<span />
-							<span />
-							<span />
-						</div>
+					<ViewportPanes {...{ mainPaneRef, subjectVisible, playMode, lookThroughShot, shot, insetPaneRef, ikMode, workspaceLayout,
+						shotOutput, insetPos, beginInsetDrag, insetToggledAtRef, runStudioAction, planZoomShown, beginInsetResize,
+						shotPreviewRef, guideMode, enterShotLook, embedMode, exitPreview }} />
 
 						</div>
 					</div>
@@ -5163,26 +3907,7 @@ export default function App({ sceneNode = null } = {}) {
 					<button type="button" onClick={() => setRestoreOffer(null)} aria-label={ko("Dismiss", "닫기")}>✕</button>
 				</div>
 			)}
-			{assetTrash.length > 0 && assetUndoOffered && (
-				<div className="asset-delete-toast" role="status">
-					<span>{ko("Image deleted. This session can undo it.", "이미지를 삭제했어요. 이 세션에서 실행 취소할 수 있어요.")}</span>
-					<button type="button" onClick={undoDeletedAsset} disabled={Boolean(deletingAssetId)}>{ko("Undo", "실행 취소")}</button>
-				</div>
-			)}
-			{assetDrag && (
-				<div className="asset-drag-ghost" style={{ left: assetDrag.x, top: assetDrag.y }} aria-hidden="true">
-					{assetDrag.payload.kind === "image" && assetDrag.payload.thumb ? (
-						<img className="asset-drag-ghost-thumb" src={assetDrag.payload.thumb} alt="" />
-					) : (
-						<span
-							className="asset-card-swatch"
-							data-model={assetDrag.payload.kind === "character" ? assetDrag.payload.id : undefined}
-							style={assetDrag.payload.kind === "object" ? { background: assetDrag.payload.color } : undefined}
-						/>
-					)}
-					<span>{assetDrag.payload.label}</span>
-				</div>
-			)}
+			<AssetFeedback {...{ assetDrag, assetTrash, assetUndoOffered, undoDeletedAsset, deletingAssetId }} />
 		</StudioShell>
 		</StudioShellContext.Provider>
 		</AppContext.Provider>

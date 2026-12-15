@@ -4,8 +4,8 @@ import { AppContext } from "../app-context.js";
 import { ko } from "../locale.js";
 import { takeScaleOf } from "../lowvis/studio/figure.js";
 import { Vector3Row, Slider } from "../ui.jsx";
-import { useCastTransaction } from '../domains/cast.js';
-import SampleMotionsPanel from "./SampleMotionsPanel.jsx";
+import { useCastTransaction } from '../domains/panel-transactions.js';
+import { SCENE_NODE } from "../scene-node/mode.js";
 
 const NONE = () => () => {}, ZERO = () => 0, two = v => Number(v.toFixed(2));
 // A take is of one body size: on a body of another scale it plays scaled about the character's place, so what it touches
@@ -18,13 +18,13 @@ const sizeToast = kept => kept
 	? ko("The motion was made for the old size. Ask the agent to fit it to the new one.", "모션은 이전 크기에 맞춰 만든 거예요. 에이전트에게 새 크기에 맞춰 달라고 요청하세요.", "动作是按原来的大小制作的。请让代理把它适配到新的大小。")
 	: ko("The motion was made for the old size. Ask the agent to make it again for the new one.", "모션은 이전 크기에 맞춰 만든 거예요. 에이전트에게 새 크기로 다시 만들어 달라고 요청하세요.", "动作是按原来的大小制作的。请让代理按新的大小重新制作。");
 
-export default function CharacterTransformPanel({ workflowMode, isCharacterSelection, activeChar }) {
+export default function CharacterTransformPanel({ SampleMotionsPanel, workflowMode, isCharacterSelection, activeChar }) {
 	const { run, begin, commit } = useCastTransaction();
 	const shown = activeChar;
 	// the take the character plays, read from the motion domain and followed as it changes (a refit replaces it)
 	const app = useContext(AppContext), motion = app?.storeDomain?.("motion") ?? null;
 	useSyncExternalStore(motion?.documentStore?.subscribe ?? NONE, motion?.viewRevision ?? ZERO, motion?.viewRevision ?? ZERO);
-	const source = motion?.read?.()?.find(layer => layer.id === activeChar?.id)?.take?.source ?? null;
+	const source = SCENE_NODE ? null : motion?.read?.()?.find(layer => layer.id === activeChar?.id)?.take?.source ?? null;
 	const made = takeScaleOf(source, activeChar?.model), scale = activeChar?.scale ?? 1, off = made !== null && Math.abs(made - scale) > 1e-4, kept = Boolean(source?.spec?.lowvis);
 	// said once as a toast too when a size change of the selected character makes it so: the panel may be folded or out of sight
 	const seen = useRef({ id: null, off: false });
@@ -34,7 +34,7 @@ export default function CharacterTransformPanel({ workflowMode, isCharacterSelec
 		if (off && !was.off && was.id === activeChar?.id) app?.notify?.(sizeToast(kept));
 	}, [off, activeChar?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 	return (<>
-		{off && isCharacterSelection && <p className="inspector-hint v2-details-note" data-fid="motion_size_note">{sizeHint(made, scale, kept)}</p>}
+		{!SCENE_NODE && off && isCharacterSelection && <p className="inspector-hint v2-details-note" data-fid="motion_size_note">{sizeHint(made, scale, kept)}</p>}
 <Foldout
 					key={workflowMode === "motion" ? "placement" : "transform"}
 					hidden={!isCharacterSelection}
@@ -74,6 +74,6 @@ export default function CharacterTransformPanel({ workflowMode, isCharacterSelec
 					)}
 				</Foldout>
 		{/* Motion mode: takes that need no agent, so a character can move on the hosted Studio too. */}
-		<SampleMotionsPanel hidden={!isCharacterSelection || workflowMode !== "motion"} activeChar={activeChar} />
+		{SampleMotionsPanel && <SampleMotionsPanel hidden={!isCharacterSelection || workflowMode !== "motion"} activeChar={activeChar} />}
 	</>);
 }

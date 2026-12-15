@@ -33,6 +33,6 @@ assert.match(app, /<GlRecoveryNotice recovery=\{glRecovery\} \/>/, "a lost GL co
 assert.match(app, /key=\{glRecovery\.epoch\}/, "a restored context must rebuild the stage on a fresh renderer");
 
 // Storage writes in render paths cannot throw.
-assert.match(app, /try \{\s*localStorage\.setItem\(WORKSPACE_LAYOUT_KEY/, "the layout write runs on every panel resize and must survive a full storage");
+assert.match(await read("shell/use-workspace.js"), /try \{\s*localStorage\.setItem\(WORKSPACE_LAYOUT_KEY/, "the layout write runs on every panel resize and must survive a full storage");
 
 console.log("PASS failure containment is wired (error boundary, GL context guard, guarded layout write)");

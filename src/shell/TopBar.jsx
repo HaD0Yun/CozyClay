@@ -2,7 +2,7 @@ import { useStudioShell } from "./studio-shell-context.js";
 import ProjectPanel from "../panels/ProjectPanel.jsx";
 import MenuBar from "./MenuBar.jsx";
 import { SaveState } from "./StatusBar.jsx";
-import UpdateChip from "../update/UpdateChip.jsx";
+import { SCENE_NODE } from "../scene-node/mode.js";
 import "./topbar.css";
 
 // 2a top bar: File/Edit/Window/Help. The MCP state is no longer shown; its
@@ -11,13 +11,13 @@ import "./topbar.css";
 // agent (motion.compile), so there is no generate button. Save and Export live in File (G7). #570: the project name
 // and its save state head the left column (ProjectHead below).
 export default function TopBar({ preferences }) {
-	const { recState, liveHubStatus, liveWorkspaceHandle } = useStudioShell();
+	const { UpdateChip, recState, liveHubStatus, liveWorkspaceHandle } = useStudioShell();
 	const connected = liveHubStatus === "connected";
 	return (
 		<header className="topbar v2-topbar" data-rec-state={recState}>
 			<MenuBar preferences={preferences} />
 			<div className="topbar-spacer" />
-			<UpdateChip />
+			{!SCENE_NODE && UpdateChip && <UpdateChip />}
 			<span
 				hidden
 				style={{ display: "none" }}
@@ -36,12 +36,13 @@ export default function TopBar({ preferences }) {
 // the line under it is the save state.
 export function ProjectHead() {
 	const {
-		projectMenuOpen, setProjectMenuOpen, projectDirty, projectName, projectStartupOpen,
+		GuestStart, projectMenuOpen, setProjectMenuOpen, projectDirty, projectName, projectStartupOpen,
 		projectManifest, saveStatus,
 	} = useStudioShell();
 	return (
 		<div className="topbar-project studio-project-head">
 			<ProjectPanel
+				GuestStart={GuestStart}
 				projectMenuOpen={projectMenuOpen}
 				setProjectMenuOpen={setProjectMenuOpen}
 				projectDirty={projectDirty}
@@ -53,4 +54,3 @@ export function ProjectHead() {
 		</div>
 	);
 }
-

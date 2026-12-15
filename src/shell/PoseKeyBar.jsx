@@ -4,7 +4,8 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { AppContext } from "../app-context.js";
 import { ko } from "../locale.js";
-import { placementOf, poseKeysSpec } from "../motion/pose-fill.js";
+import { placementOf } from "../motion/placement-keys.js";
+import { SCENE_NODE } from "../scene-node/mode.js";
 import { applyBreakdownPose, breakdownNeighbors, breakdownPlacement, restoreLocalRig, snapshotLocalRig } from "../motion/pose-breakdown.js";
 import { useStudioShell } from "./studio-shell-context.js";
 import { registerPoseKeyer, setPoseGhosts, usePoseGhosts } from "../motion/pose-key-door.js";
@@ -14,7 +15,7 @@ export default function PoseKeyBar({ frame, frameCount, poseMode, keyedFrames = 
 	// the field shows the timeline's length unless the user is typing a new one (null: not editing)
 	const [typed, setDraft] = useState(null), [busy, setBusy] = useState(false), [status, setStatus] = useState("");
 	const [breakdownWeight, setBreakdownWeight] = useState(0.5);
-	const { autoKey, setAutoKey, activeRig, setTlFrame } = useStudioShell();
+	const { autoKey, setAutoKey, activeRig, setTlFrame, poseKeysSpec } = useStudioShell();
 	const ghosts = usePoseGhosts();
 	const draft = typed ?? String(frameCount);
 	const say = text => { setStatus(text); app?.notify?.(text); };
@@ -108,10 +109,10 @@ export default function PoseKeyBar({ frame, frameCount, poseMode, keyedFrames = 
 					<input type="range" min="0.1" max="0.9" step="0.05" value={breakdownWeight} onChange={event => setBreakdownWeight(Number(event.target.value))} />
 					<output>{Math.round(breakdownWeight * 100)}%</output></label>
 				<button type="button" onClick={breakdown} disabled={!breakdownNeighbors(keyedFrames, frame)} data-testid="pose-breakdown">{ko("Breakdown", "브레이크다운")}</button>
-				<button type="button" onClick={fill} disabled={busy || keyedFrames.length < 2} data-fid="pose_fill"
+				{!SCENE_NODE && <button type="button" onClick={fill} disabled={busy || keyedFrames.length < 2} data-fid="pose_fill"
 					title={ko("Transition between two poses (free spans): MotionBricks generates the motion between neighbouring keyed frames, then it compiles, checks and installs", "두 포즈 사이 전환 생성 (자유 구간용): MotionBricks가 이웃한 키 프레임 사이 동작을 만들고 컴파일·검사·설치")}>
 					{busy ? ko("Generating…", "생성 중…") : ko("Fill transition (free spans)", "전환 생성 (자유 구간용)")}
-				</button>
+				</button>}
 				<button type="button" aria-pressed={ghosts} data-testid="pose-ghosts" onClick={() => setPoseGhosts(!ghosts)}
 					title={ko("Show every keyed pose as a faded ghost", "키로 저장한 포즈를 모두 흐린 고스트로 표시")}>{ko("Ghosts", "고스트")}</button>
 				<span className="pose-key-count">{ko(`${keyedFrames.length} keyed`, `키 ${keyedFrames.length}개`, `${keyedFrames.length} 个关键帧`)}</span>

@@ -6,7 +6,7 @@ import { createIkState, ikBakeKeyframe, ikEvaluate, resolveIkRig } from "../../m
 import { playTakeFrame as applyTakeFrame } from "../../character-playback.js";
 import { DEFAULT_POSE, restoreBindPositions, applyPose, applyHipsOffset } from "../../poses.js";
 import { restFingers } from "../../motion/fingers.js";
-import { StudioProtocolError } from "../../studio-agent-protocol.js";
+import { StudioProtocolError } from "../../studio-error-codes.js";
 import { PLACEMENT_TRACK, placementTrackKey } from "../../motion/placement-keys.js";
 import { encodeMotionKeys } from "./motion-intent-codec.js";
 

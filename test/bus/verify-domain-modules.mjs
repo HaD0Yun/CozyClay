@@ -122,10 +122,17 @@ function verify() {
   for (const [domain, { states, panels }] of Object.entries(domains)) {
     const path = `src/domains/${domain}.js`;
     assert(existsSync(new URL(path, root)), `acceptance 1: ${path} owns its domain state`);
-    const ast = parse(path);
+    const entry = parse(path);
+    // Shared camera gestures live inside the shots domain and serve both entry points.
+    let ast = entry;
+    if (domain === 'shots') {
+      assert(entry.body.some(node => node.type === 'ImportDeclaration' && node.source.value === './shot-controls.js'));
+      const controls = parse('src/domains/shot-controls.js');
+      ast = { type: 'Program', body: [entry, controls] };
+    }
     for (const name of states) {
       assert(!stateNames(app).includes(name), `acceptance 1: ${name} must leave App.jsx`);
-      assert(stateNames(ast).includes(name), `acceptance 1: ${name} must live in ${path}`);
+      assert(stateNames(entry).includes(name), `acceptance 1: ${name} must live in ${path}`);
     }
     if (domain === 'objects') {
       let owner = false, remaining = false;

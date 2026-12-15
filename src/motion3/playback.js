@@ -49,3 +49,8 @@ export function applyTakeFrame(rig, take, frame) {
 	}
 	rig.updateMatrixWorld(true);
 }
+
+export function takeHips(take, f) {
+	const ff = Math.max(0, Math.min(take.frameCount - 1, Math.round(f))) * 3;
+	return [take.hips[ff], take.hips[ff + 1], take.hips[ff + 2]];
+}

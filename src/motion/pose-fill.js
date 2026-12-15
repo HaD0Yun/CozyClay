@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { skeletonFor } from "../motion3/rigs/index.js";
 import { normalizeBoneName } from "../poses.js";
-import { samplePlacement, placementRows } from "./placement-keys.js";
+import { placementOf } from "./placement-keys.js";
 import { placeState, authoredChannels, authoredFrames, authoredSpec } from "../motion3/bricks/authored-keys.js";
 import { ry, apply } from "../motion3/compiler/math.js";
 
@@ -25,9 +25,6 @@ function rigState(rig, sk) {
 	}
 	return { P, R };
 }
-
-/** Where the character stands at `frame` (its placement keys, else its stage spot). */
-export const placementOf = (entry, ikKeys, frame) => samplePlacement(placementRows(ikKeys), frame) ?? { x: entry.x ?? 0, z: entry.z ?? 0, rot: entry.rot ?? 0 };
 
 /** The authored spec of a character's keyed frames: { spec, frames (authored), keyed }. */
 export function poseKeysSpec({ entry, ikKeys, take, frameCount, poseRigAt }) {

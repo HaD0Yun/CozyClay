@@ -6,7 +6,7 @@
 import { isProxyFigure } from "./scenes.js";
 import { isImportedModel } from "./character-rig.js";
 import { isKo, isZh } from "./locale.js";
-import { StudioProtocolError } from "./studio-agent-protocol.js";
+import { StudioProtocolError } from "./studio-error-codes.js";
 import {
 	PROXY_BODY_HEIGHT, PROXY_BODY_RADIUS, PROXY_HEAD_LIFT, PROXY_HEAD_RADIUS, PROXY_SIT_LEG_REACH, PROXY_SIT_TORSO_HEIGHT,
 } from "./proxy-figure-shape.js";

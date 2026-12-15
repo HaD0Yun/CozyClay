@@ -4,7 +4,9 @@
 // way the start screen does (src/project-browser.jsx).
 import packageInfo from "../package.json" with { type: "json" };
 
-export function appVersion(win = globalThis.window, fallback = packageInfo.version) {
+export const packageVersion = import.meta.env?.VITE_COZYCLAY_VERSION ?? packageInfo.version;
+
+export function appVersion(win = globalThis.window, fallback = packageVersion) {
 	try {
 		const runtime = win?.__COZYCLAY_RUNTIME__?.appVersion;
 		if (typeof runtime === "string" && runtime.trim()) return runtime.trim();

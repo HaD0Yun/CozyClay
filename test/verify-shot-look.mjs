@@ -11,6 +11,7 @@ function expect(name, condition) {
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const app = read("../src/App.jsx");
+const panes = read("../src/shell/ViewportPanes.jsx");
 const dualview = read("../src/dualview.jsx");
 const controls = read("../src/controls.jsx");
 
@@ -22,8 +23,8 @@ expect(
 	"enterShotLook turns on look-through without the player",
 	previewOff !== -1 && lookOn !== -1 && previewOff < lookOn && !shotLookBody.includes("setPreview(true);"),
 );
-expect("the PiP expand enters shot-look", app.includes("onClick={enterShotLook}"));
-expect("the PiP no longer opens the player", !app.includes("onClick={enterPreview}"));
+expect("the PiP expand enters shot-look", app.includes("<ViewportPanes") && panes.includes("onClick={enterShotLook}"));
+expect("the PiP no longer opens the player", !panes.includes("onClick={enterPreview}") && !app.includes("onClick={enterPreview}"));
 expect(
 	"FlyControls stay enabled outside preview and aim recording and bind to the shot camera while looking through",
 	// Sculpt owns its turntable; a rail recording owns position and mouse aim.

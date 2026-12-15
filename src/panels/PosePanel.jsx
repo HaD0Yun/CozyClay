@@ -30,7 +30,7 @@ export default function PosePanel({
 							if (!pose) return;
 							// IK mode over a take: the pick is a mid-clip correction, so it
 							// keys onto the Full-Body lane instead of erasing the motion.
-							if (ikMode && ikApplyPoseAsKey(pose)) return;
+							if (ikMode && motion && ikApplyPoseAsKey(pose)) return;
 							// A running take drives the same bones a pose writes, so the
 							// pick would otherwise land invisibly underneath it.
 							const hadMotion = Boolean(motion);

@@ -752,6 +752,8 @@ function disabledReason(env) {
 
 /** `lite` (the landing page): $pageview and explicit events only; no session, error, long-task or device signals. */
 export async function initAnalytics({ lite = false } = {}) {
+	// Desktop owns the scene surface. Do not start a second SDK or session recorder.
+	if (import.meta.env?.VITE_THREE_NODE === "1") return;
 	if (initialized || initPromise) return initPromise;
 	// Explicit hosted opt-in only. This flag never changes consent or build
 	// policy; npm installations use the CLI-owned state instead.

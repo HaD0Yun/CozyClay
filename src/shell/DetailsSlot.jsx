@@ -10,7 +10,6 @@ import RigPanel from "../panels/RigPanel.jsx";
 import ProxyFigurePanel from "../panels/ProxyFigurePanel.jsx";
 import PosePanel from "../panels/PosePanel.jsx";
 import RigControlPanel from "../panels/RigControlPanel.jsx";
-import PoseImagePanel from "../panels/PoseImagePanel.jsx";
 import { SCENE_NODE } from "../scene-node/mode.js";
 import EnvironmentPanel from "../panels/EnvironmentPanel.jsx";
 import PropsPanel from "../panels/PropsPanel.jsx";
@@ -23,7 +22,7 @@ import "../panels/details.css";
 export default function DetailsSlot() {
 	const {
 		sculptPanel, selectedHierarchyId, sceneSaveError, studioAgentError, embedMode, studioAgentMode,
-		setStudioAgentMode, AgentPanel, setAgentCollapsed, scenes, activeSceneId,
+		setStudioAgentMode, AgentPanel, PoserPanel, PoseImagePanel, SampleMotionsPanel, setAgentCollapsed, scenes, activeSceneId,
 		buildStudioAgentContext, highlightAgentTargets, selectedSceneObject, rigSelection,
 		inspectorActionsOpen, setInspectorActionsOpen, runStudioAction, deleteSelectedSceneObject, inspectorHasContent,
 		keyLightSelected, keyLight, lighting, isCameraSelection,
@@ -117,7 +116,7 @@ export default function DetailsSlot() {
 				)}
 			</p>
 		)}
-		{!SCENE_NODE && <PoseImagePanel hidden={workflowMode !== "pose"} capturePoseImage={capturePoseImage} />}
+		{!SCENE_NODE && PoseImagePanel && <PoseImagePanel hidden={workflowMode !== "pose"} capturePoseImage={capturePoseImage} />}
 		{/* Shot TYPE presets live in the viewport toolbar dropdown — not
 			    duplicated here. */}
 
@@ -145,6 +144,7 @@ export default function DetailsSlot() {
 		    where the body stands on stage, which is all Motion can restage.
 		    Foldout reads defaultOpen once, so the key remounts it per mode. */}
 		<CharacterTransformPanel
+			SampleMotionsPanel={SampleMotionsPanel}
 			workflowMode={workflowMode}
 			isCharacterSelection={isCharacterSelection}
 			activeChar={activeChar}
@@ -177,7 +177,7 @@ export default function DetailsSlot() {
 		/>
 
 
-			<RigControlPanel
+			<RigControlPanel PoserPanel={PoserPanel}
 				isRigSelection={isRigSelection}
 				rigSelection={rigSelection}
 				ikChains={ikChains}
@@ -269,7 +269,7 @@ export default function DetailsSlot() {
 			{/* #570: the Agent always sits at the foot of the right column.
 			    Collapsed it is one 44px bar; Window › Agent, Cmd/Ctrl+B and
 			    the bar's own chevron fold it open and shut. */}
-			{AgentPanel && !embedMode && !studioAgentMode && (
+			{!SCENE_NODE && AgentPanel && !embedMode && !studioAgentMode && (
 				<button
 					type="button"
 					className="studio-agent-bar"
@@ -284,7 +284,7 @@ export default function DetailsSlot() {
 					<svg viewBox="0 0 10 10" aria-hidden="true"><path d="m2.5 6 2.5-2.5L7.5 6" /></svg>
 				</button>
 			)}
-			{AgentPanel && !embedMode && <div className="studio-agent-inspector" hidden={!studioAgentMode}>
+			{!SCENE_NODE && AgentPanel && !embedMode && <div className="studio-agent-inspector" hidden={!studioAgentMode}>
 				<div
 					className="workspace-splitter shell-splitter shell-agent-splitter"
 					role="separator"

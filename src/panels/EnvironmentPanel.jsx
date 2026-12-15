@@ -1,5 +1,5 @@
 import { ko } from "../locale.js";
-import { useStageTransaction } from "../domains/stage.js";
+import { useStageTransaction } from "../domains/panel-transactions.js";
 import Foldout from "./Foldout.jsx";
 import { Field } from "../ui.jsx";
 import ReferenceImageField from "./ReferenceImageField.jsx";

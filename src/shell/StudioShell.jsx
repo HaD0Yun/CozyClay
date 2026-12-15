@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SCENE_NODE } from "../scene-node/mode.js";
 import { installClickFriction } from "../click-friction.js";
 import { useHintFixes } from "../disabled-hint-fixes.js";
 import { installWheelNumber } from "../wheel-number.js";
@@ -14,7 +15,6 @@ import PreferencesSlot from "./PreferencesSlot.jsx";
 import "./shell.css";
 import "./glass.css";
 import "./glass-regions.css";
-import "./agent-glass.css";
 import "./type-scale.css";
 import "./narrow.css";
 
@@ -53,7 +53,7 @@ export default function StudioShell({ viewport, children, ...props }) {
 	const shownTab = embedded ? "animation" : dockTab;
 	const shownPanel = agentOpen ? "details" : narrowPanel;
 	// Rage and dead clicks on the primary controls (data-fid): one capture-phase listener for the whole shell.
-	useEffect(() => installClickFriction(), []);
+	useEffect(() => SCENE_NODE ? undefined : installClickFriction(), []);
 	// ...and the fix a disabled control's hint offers beside it (#1431).
 	useHintFixes();
 	useEffect(() => installWheelNumber(), []);

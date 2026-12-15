@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import "../styles/tokens.css";
 import "../styles/themes.css";
-import App from "../App.jsx";
+import SceneEditor from "./SceneEditor.jsx";
 import ErrorBoundary from "../error-boundary.jsx";
 import "../styles.css";
 import "./accents.css";
@@ -46,7 +46,7 @@ async function boot() {
 		const binding = source.instances.bindingFor(object);
 		return binding ? <SceneRoot binding={binding} id={object.id} instances={source.instances} /> : null;
 	}
-	root.render(<ErrorBoundary><App sceneNode={{ ...source, startup, Stage: SceneStage, renderRoot }} /></ErrorBoundary>);
+	root.render(<ErrorBoundary><SceneEditor source={{ ...source, startup, Stage: SceneStage, renderRoot }} /></ErrorBoundary>);
 }
 boot().catch(error => {
 	console.error(error);

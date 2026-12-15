@@ -1,0 +1,219 @@
+import { SHOT_ASPECT_PRESETS, loadWorkspaceLayout, RIG_HIERARCHY_FOCUS } from "../app-stage.jsx";
+import { useState, useRef, useEffect, useMemo } from "react";
+import { characterRowId, parseRigNodeId, characterRowExists } from "../hierarchy-model.js";
+import { loadAutoColor } from "../auto-color.js";
+import { sceneObjectIdFromHierarchy, isEffectivelyHidden } from "../scene-objects.js";
+import { readStoredGuideMode, writeStoredGuideMode } from "../shot-guides.js";
+import { readStoredGridView, writeStoredGridView } from "../grid-view.js";
+import { isProxyFigure } from "../scenes.js";
+import { forwardFrom, aimAt } from "../controls.jsx";
+import { bodyScale } from "../lowvis/studio/figure.js";
+import { useWorkspace } from "../shell/use-workspace.js";
+import { characterIdFromHierarchyId } from "../hierarchy-model.js";
+import { applyLightingRecipe, createKeyLight, normalizeLighting } from "../stage-lighting.js";
+
+export function useControls(editor, scene, source) {
+	const { stage, objects: sceneObjects } = scene, { shotAspect: shotAspectKey, sensorId, characters, keyLight } = stage;
+	const shotOutput = SHOT_ASPECT_PRESETS[shotAspectKey] ?? SHOT_ASPECT_PRESETS["16:9"];
+	const [workspaceLayout, setWorkspaceLayout] = useState(loadWorkspaceLayout);
+	const workspace = useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, runStudioAction: editor.perform });
+	const [viewMenuOpen, setViewMenuOpen] = useState(false), viewMenuTriggerRef = useRef(null);
+	const [inspectorActionsOpen, setInspectorActionsOpen] = useState(false);
+	const [selectedHierarchyId, setSelectedRow] = useState(() => characterRowId(characters[0]?.id) ?? source?.selectionFor(scene) ?? "shot");
+	const [mode, setWorkflowMode] = useState("scene");
+	const workflowMode = !characters.length && mode === "pose" ? "scene" : mode;
+	if (mode !== workflowMode) setWorkflowMode(workflowMode);
+	const [lookThroughShot, setLookThroughShot] = useState(false);
+	const [gizmoMode, setGizmoMode] = useState("move"), [snapEnabled, setSnapEnabled] = useState(true);
+	const [autoColor, setAutoColor] = useState(loadAutoColor);
+	const [partColoursEnabled, setPartColoursEnabled] = useState(false), [partColoursMode, setPartColoursMode] = useState("shaded");
+	const [activeId, setActiveId] = useState(null);
+	const selectedSceneObjectId = sceneObjectIdFromHierarchy(selectedHierarchyId);
+	const selectedSceneObject = sceneObjects.find(entry => entry.id === selectedSceneObjectId);
+	const characterId = characterIdFromHierarchyId(selectedHierarchyId);
+	const activeCharIndex = Math.max(0, characters.findIndex(entry => entry.id === (characterId ?? activeId)));
+	const activeChar = characters[activeCharIndex] ?? origin;
+	const rowIdForCharIndex = index => characterRowId(characters[index]?.id);
+	const charKeyToHierarchyId = key => characterRowId(key.startsWith("char:") ? key.slice(5) : key);
+	const ikMode = workflowMode === "pose" && !!characters.length;
+	const shotCamRef = useRef(null), editorCamRef = useRef(null), poserCamRef = useRef(null);
+	const look = useRef({ yaw: 0, pitch: 0, roll: 0 }), editorLook = useRef({ yaw: 0, pitch: 0 }), poserLook = useRef({ yaw: 0, pitch: 0 });
+	const [guideMode, setGuideMode] = useState(() => readStoredGuideMode(globalThis.localStorage));
+	useEffect(() => {
+		writeStoredGuideMode(globalThis.localStorage, guideMode);
+	}, [guideMode]);
+	const [gridView, setGridView] = useState(() => readStoredGridView(globalThis.localStorage));
+	useEffect(() => {
+		writeStoredGridView(globalThis.localStorage, gridView);
+	}, [gridView]);
+	const [camGlide, setCamGlide] = useState(null);
+	const filmback = useMemo(
+		() => ({ sensorId, aspectRatio: shotOutput.aspect }),
+		[sensorId, shotOutput.aspect],
+	);
+	const isCameraSelection = selectedHierarchyId === "camera";
+	const isCharacterSelection = selectedHierarchyId === "characters" || (!parseRigNodeId(selectedHierarchyId) && characterRowExists(selectedHierarchyId, characters));
+	// The View menu's four settings, as the menu reads them: one radio choice
+	// for the part colours, and a dot on the trigger whenever the viewport is
+	// showing something other than the plain stage.
+	const partColoursChoice = partColoursEnabled ? partColoursMode : "off";
+	const viewLooksActive = gridView || autoColor || partColoursEnabled || guideMode !== "off";
+	const rigSelection = characterRowExists(selectedHierarchyId, characters) ? parseRigNodeId(selectedHierarchyId) : null;
+	const isRigSelection = rigSelection !== null;
+	// The scene row owns no settings of its own, so it leaves the empty-panel hint up rather than a blank column.
+	const inspectorHasContent = isCameraSelection || isCharacterSelection || isRigSelection
+		|| selectedHierarchyId === "environment" || selectedHierarchyId === "props" || selectedHierarchyId === "light" || Boolean(selectedSceneObject);
+	/** The View menu's part colours: "off", "flat" or "shaded". */
+	function choosePartColours(mode) {
+		setPartColoursEnabled(mode !== "off");
+		if (mode !== "off") setPartColoursMode(mode);
+	}
+	function changeKeyLight(_source, update) {
+		editor.beginPointer();
+		editor.stage(before => ({ keyLight: createKeyLight(typeof update === "function" ? update(before.keyLight) : { ...before.keyLight, ...update }) }));
+	}
+	const keyLightSelected = selectedHierarchyId === "light";
+	const lightGizmoObject = useMemo(() => {
+		if (!keyLightSelected || ikMode) return null;
+		return {
+			id: "__keylight__",
+			x: keyLight.x,
+			y: keyLight.y - 0.2,
+			z: keyLight.z,
+			height: 0.4,
+			footprint: { width: 0.4, depth: 0.4 },
+			rotY: 0,
+			scaleX: 1,
+			scaleY: 1,
+			scaleZ: 1,
+		};
+	}, [keyLightSelected, ikMode, keyLight]);
+	/* Selecting the Light from the hierarchy must SHOW the light: the sun sits
+	 * high above the stage and the default view often does not contain it, so
+	 * the editor camera glides in place to face it (position untouched). */
+	function aimEditorAtKeyLight() {
+		if (!editorCamRef.current || lookThroughShot || ikMode) return;
+		setCamGlide({ target: { x: keyLight.x, y: keyLight.y, z: keyLight.z } });
+	}
+	function changeKeyLightFromGizmo(_id, patch) {
+		changeKeyLight("gizmo", (current) => ({
+			...current,
+			x: patch.x !== undefined ? patch.x : current.x,
+			y: patch.y !== undefined ? patch.y + 0.2 : current.y,
+			z: patch.z !== undefined ? patch.z : current.z,
+		}));
+	}
+	function exitPreview() { setLookThroughShot(false); }
+	function selectWorkflowMode(next) {
+		if (next === "pose") {
+			let id = characterRowId(activeChar.id);
+			if (!id || isProxyFigure(activeChar)) {
+				const rig = characters.find(entry => !isProxyFigure(entry));
+				id = rig ? characterRowId(rig.id) : characterRowId(editor.view.spawnCharacter("x-bot-tpose", characters.length, 0));
+			}
+			if (!id) return;
+			setSelectedHierarchyId(id + ".rig");
+		} else if (next === "camera") setSelectedHierarchyId("camera");
+		else setSelectedHierarchyId("shot");
+		setWorkflowMode(next);
+		if (next !== "camera") exitPreview();
+	}
+	function enterShotLook() {
+		editor.view.setTlPlaying(false);
+		setLookThroughShot(true);
+		selectWorkflowMode("camera");
+	}
+	function setSelectedHierarchyId(id) {
+		setSelectedRow(id);
+		const selected = characterIdFromHierarchyId(id);
+		if (selected) setActiveId(selected);
+	}
+	function selectHierarchy(id) {
+		editor.finish();
+		setSelectedHierarchyId(id);
+		if (id === "camera") selectWorkflowMode("camera");
+		else editor.view.setCraneSelectedIndex(null);
+		const focus = RIG_HIERARCHY_FOCUS[parseRigNodeId(id)?.token];
+		if (focus && ikMode) editor.view.setIkFocus(focus);
+	}
+	function frameWorldTarget(target, reach) {
+		const camera = (lookThroughShot ? shotCamRef : editorCamRef).current;
+		const paneLook = lookThroughShot ? look : editorLook;
+		if (!camera) return;
+		const distance = reach * 2.4 + 0.6;
+		const back = forwardFrom(paneLook.current.yaw, paneLook.current.pitch).multiplyScalar(-distance);
+		const position = {
+			x: target.x + back.x,
+			y: Math.max(target.y + back.y, 0.3),
+			z: target.z + back.z,
+		};
+		if (!lookThroughShot) {
+			setCamGlide({ position, target });
+			return;
+		}
+		camera.position.set(position.x, position.y, position.z);
+		const angles = aimAt(camera.position, target);
+		paneLook.current.yaw = angles.yaw;
+		paneLook.current.pitch = angles.pitch;
+		camera.rotation.order = "YXZ";
+		camera.rotation.set(angles.pitch, angles.yaw, 0);
+	}
+
+	function wholeSceneFrame() {
+		const rows = [
+			...characters.map(entry => ({ x: entry.x, y: (entry.y ?? 0) + 0.9 * bodyScale(entry), z: entry.z, radius: bodyScale(entry) })),
+			...sceneObjects.filter(entry => !isEffectivelyHidden(entry, sceneObjects, characters)).map(entry => ({ x: entry.x, y: (entry.y ?? 0) + (entry.height ?? 1) / 2, z: entry.z,
+				radius: Math.max(entry.height ?? 1, entry.footprint?.width ?? 1, entry.footprint?.depth ?? 1) / 2 })),
+		];
+		if (!rows.length) return { target: { x: 0, y: 1, z: 0 }, radius: 2 };
+		const target = rows.reduce((sum, row) => ({ x: sum.x + row.x / rows.length, y: sum.y + row.y / rows.length, z: sum.z + row.z / rows.length }), { x: 0, y: 0, z: 0 });
+		const radius = Math.max(1, ...rows.map(row => Math.hypot(row.x - target.x, row.y - target.y, row.z - target.z) + row.radius));
+		return { target, radius };
+	}
+	function frameAll() { const { target, radius } = wholeSceneFrame(); frameWorldTarget(target, radius); }
+	function setAxisView(axis) {
+		const { target, radius } = wholeSceneFrame(), distance = radius * 2.4 + 0.6;
+		const offsets = { front: { x: 0, y: radius * 0.2, z: distance }, side: { x: distance, y: radius * 0.2, z: 0 }, top: { x: 0, y: distance, z: 0.001 } };
+		const offset = offsets[axis];
+		if (!offset || lookThroughShot || ikMode) return;
+		setCamGlide({ position: { x: target.x + offset.x, y: Math.max(0.3, target.y + offset.y), z: target.z + offset.z }, target });
+	}
+	function frameSelection(id) {
+		const object = id ? sceneObjects.find(item => item.id === id) : selectedSceneObject;
+		const bound = object && source?.instances.bounds(object.id);
+		if (bound) frameWorldTarget(bound.center, bound.reach);
+		else if (object) frameWorldTarget({ x: object.x, y: object.y + object.height / 2, z: object.z }, Math.max(0.5, object.height));
+		else if (keyLightSelected) frameWorldTarget(keyLight, 0.8);
+		else if (activeChar.id && (isCharacterSelection || isRigSelection)) {
+			const scale = bodyScale(activeChar);
+			frameWorldTarget({ x: activeChar.x, y: (activeChar.y ?? 0) + 0.9 * scale, z: activeChar.z }, 1.8 * scale);
+		}
+		else frameAll();
+	}
+	const setStage = args => editor.stage(() => args);
+	return {
+		...stage, ...workspace, workspaceLayout, setWorkspaceLayout, shotOutput, shotAspectKey, filmback,
+		workflowMode, setWorkflowMode, selectWorkflowMode, lookThroughShot, setLookThroughShot, enterShotLook, exitShotLook: exitPreview, exitPreview,
+		preview: false, playMode: false, uiTheme: "dark", viewMenuOpen, setViewMenuOpen, viewMenuTriggerRef,
+		inspectorActionsOpen, setInspectorActionsOpen, inspectorHasContent, isCameraSelection, isCharacterSelection, isRigSelection,
+		activeCharIndex, activeChar, rowIdForCharIndex, charKeyToHierarchyId, rigSelection, ikMode,
+		shotCamRef, editorCamRef, poserCamRef, look, editorLook, poserLook, camGlide, setCamGlide,
+		aimEditor: (position, target) => { exitPreview(); setCamGlide({ position, target }); },
+		frameAll, frameSelection, setAxisView, selectedHierarchyId, setSelectedHierarchyId, selectHierarchy,
+		selectedSceneObjectId, selectedSceneObject, sceneObjects, gizmoMode, setGizmoMode, snapEnabled, setSnapEnabled,
+		keyLightSelected, lightGizmoObject, aimEditorAtKeyLight, changeKeyLight, changeKeyLightFromGizmo, endGestureUndo: () => editor.finishPointer(),
+		guideMode, gridView, setGridView, autoColor, setAutoColor, partColoursChoice, partColoursEnabled, partColoursMode, viewLooksActive,
+		actions: {
+			"stage.setFilmback": setStage, "stage.setStyle": setStage, "stage.setEnvironment": setStage,
+			"stage.setKeyLight": ({ keyLight }) => changeKeyLight("field", keyLight),
+			"stage.applyLighting": ({ preset }) => editor.stage(before => applyLightingRecipe(before, preset)),
+			"stage.set": ({ lighting }) => editor.stage(before => ({ lighting: normalizeLighting({ ...before.lighting, ...lighting }) })),
+			"view.setPartColours": ({ mode }) => choosePartColours(mode),
+			"view.setGuideMode": ({ mode }) => setGuideMode(mode),
+			"view.setInset": ({ collapsed }) => workspace.setInsetCollapsed(collapsed),
+			"view.select": ({ shotId }) => editor.view.selectTimelineShot(shotId),
+		},
+	};
+}
+
+const origin = { id: null, x: 0, y: 0, z: 0, rot: 0, scale: 1, layer: {} };

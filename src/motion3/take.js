@@ -53,7 +53,4 @@ export function bakeTake(sk, out, placement = { position: [0, 0, 0], yaw: 0 }, m
 	return { schema: TAKE_SCHEMA, fps: out.fps, frameCount: F, rig: sk.model, bones: sk.names.slice(), rot, hips, objects, placement, ...meta };
 }
 
-export function takeHips(take, f) {
-	const ff = Math.max(0, Math.min(take.frameCount - 1, Math.round(f))) * 3;
-	return [take.hips[ff], take.hips[ff + 1], take.hips[ff + 2]];
-}
+export { takeHips } from "./playback.js";

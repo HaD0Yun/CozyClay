@@ -2,7 +2,7 @@ import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
 import { defaultCharacterTint } from "../app-stage.jsx";
 import SubjectBox from "./SubjectBox.jsx";
-import { useCastTransaction } from '../domains/cast.js';
+import { useCastTransaction } from '../domains/panel-transactions.js';
 import { CHARACTER_MODEL_LABELS } from "../stage-startup-defaults.js";
 import { DEFAULT_POSE } from "../poses.js";
 

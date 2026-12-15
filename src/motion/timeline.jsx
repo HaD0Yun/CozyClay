@@ -11,7 +11,7 @@ import { insertPathMark, pathMarks, pathMetrics, pathProgressAt, MAX_PATH_LEAN }
 import { NumberField } from "../ui.jsx";
 import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, CUT_MIN_GAP } from "../speed-envelope.js";
 import { checkShotAgainstPreset, presetById } from "../model-presets.js";
-import { TakeSegmentClips, TakeSegmentTools } from "./take-segments.jsx"; import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "./pose-key-door.js"; import { FixIslandBands, IkPartLabels, IkPartsToggle, useIkParts } from "./TimelineFixIslands.jsx"; import { FixTools } from "../shell/FixTools.jsx"; import { PhysicsToggle } from "../physics-toggle.jsx"; import { railShownPitchDeg } from "../camera-rail-head.js"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
+import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "./pose-key-door.js"; import { railShownPitchDeg } from "../camera-rail-head.js"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
 import { ShotFilmstrip, useFilmstrip } from "../scene-node/ShotFilmstrip.jsx";
 import { frameReadout, shotStripStyle, useCameraMarkers } from "../scene-node/camera-keys.js";
 import { SCENE_NODE } from "../scene-node/mode.js";
@@ -19,7 +19,7 @@ import ToolLabel from "../scene-node/ToolLabel.jsx";
 import { CurveSwitch, ShotOptions } from "../scene-node/CameraTools.jsx";
 import ShotActions from "./ShotActions.jsx";
 import "./timeline.css";
-export { timelineTake } from "./take-segments.jsx";
+const emptyParts = { rows: 0, hidden: new Set() };
 
 /**
  * Viser-style animation timeline — the live motion workspace.
@@ -993,6 +993,8 @@ function CameraBlockEditor({
 }
 
 export default function Timeline({
+	ikParts = emptyParts, FixIslandBands, IkPartLabels, IkPartsToggle,
+	takeTools: { FixTools, PhysicsToggle, TakeSegmentClips, TakeSegmentTools } = {},
 	frame,
 	frameCount = DEFAULT_FRAME_COUNT,
 	fps = DEFAULT_FPS,
@@ -1268,7 +1270,7 @@ export default function Timeline({
 	// A baked correction keys EVERY frame of its span, so
 	// the raw list draws a wall of diamonds. Collapse consecutive frames into
 	// runs first; only runs shorter than KEY_RUN_MIN stay diamonds.
-	const ikParts = useIkParts(displayFrameCount), ikRuns = useMemo(() => groupKeyRuns(ikParts.hidden.size ? ikFrames.filter((f) => !ikParts.hidden.has(f)) : ikFrames), [ikFrames, ikParts.hidden]); // ikParts: keys by body part (TimelineFixIslands.jsx); a frame of rest keys only draws no summary dot
+	const ikRuns = useMemo(() => groupKeyRuns(ikParts.hidden.size ? ikFrames.filter((f) => !ikParts.hidden.has(f)) : ikFrames), [ikFrames, ikParts.hidden]); // ikParts: keys by body part (TimelineFixIslands.jsx); a frame of rest keys only draws no summary dot
 	const pinBands = useMemo(() => rangePins.map((pin) => ({
 		pin,
 		geometry: rangePinBandGeometry(pin, frameCount, displayFrameCount),
@@ -1598,7 +1600,7 @@ export default function Timeline({
 		}
 		: null;
 	// Motion and Pose own the character layer; the camera-cut tools stay out of them.
-	const motionTools = workflowMode === "motion";
+	const motionTools = !SCENE_NODE && workflowMode === "motion";
 	const tracks = cameraOnly ? [SHOTS_LANE] : TRACKS;
 	const hasCurve = SCENE_NODE && shots.some(shot => cameraBlockMode(shot) === "rail" && shot.camera?.railFollow?.mode !== "off"
 		&& shot.endFrame - shot.startFrame + 1 >= RAIL_FOLLOW_MIN_FRAMES && railLengthByShot.has(shot.id));
@@ -1754,7 +1756,7 @@ export default function Timeline({
 						</div>
 						{onClearMotion && (
 							<div className="tl-head-group tl-motion-tools" role="group" aria-label={ko("Motion controls", "모션 컨트롤")}>
-								{motion?.segments && motionTools && <TakeSegmentTools motion={motion} frame={frame} />}{motionTools && <PhysicsToggle />}
+								{TakeSegmentTools && motion?.segments && motionTools && <TakeSegmentTools motion={motion} frame={frame} />}{PhysicsToggle && motionTools && <PhysicsToggle />}
 								<button
 									type="button"
 									className="tl-btn clear"
@@ -1850,7 +1852,7 @@ export default function Timeline({
 									{name === IK_LANE ? (
 										<span className="tl-track-label-stack">
 											<span className="tl-track-subrow"><span className="tl-track-chip body" data-lane-label="Body">{ko("Body", "바디")}</span></span>
-											<span className="tl-track-subrow indent"><IkPartsToggle ikParts={ikParts} /><span className="tl-track-chip ik" data-lane-label="IK keys">{ko("IK keys", "IK 키")}</span>{ikMode && <FixTools />}</span><IkPartLabels ikParts={ikParts} />
+											<span className="tl-track-subrow indent">{IkPartsToggle && <IkPartsToggle ikParts={ikParts} />}<span className="tl-track-chip ik" data-lane-label="IK keys">{ko("IK keys", "IK 키")}</span>{FixTools && ikMode && <FixTools />}</span>{IkPartLabels && <IkPartLabels ikParts={ikParts} />}
 										</span>
 									) : name === SHOTS_LANE ? (
 										<span className="tl-track-label-stack">
@@ -1912,7 +1914,7 @@ export default function Timeline({
 									{gridFrames.map((f) => (
 										<i key={f} className="tl-grid" style={{ "--tl-f": framePct(f, displayFrameCount) }} aria-hidden="true" />
 									))}
-									{name === IK_LANE && <NotePins displayFrameCount={displayFrameCount} />}{name === IK_LANE && <FixIslandBands displayFrameCount={displayFrameCount} ikParts={ikParts} onJump={(f) => handlers.current.onScrub?.(f)} />}
+									{name === IK_LANE && <NotePins displayFrameCount={displayFrameCount} />}{FixIslandBands && name === IK_LANE && <FixIslandBands displayFrameCount={displayFrameCount} ikParts={ikParts} onJump={(f) => handlers.current.onScrub?.(f)} />}
 									{name === SHOTS_LANE && shots.length === 0 && (
 										<div className="tl-shot-empty">
 											<span>{ko("No shots yet — use + Add shot in the lane header to create one.", "아직 샷이 없습니다 — 레인 헤더의 + 샷 추가로 만들어 보세요.")}</span>
@@ -2100,7 +2102,7 @@ export default function Timeline({
 								aria-label={ko(`Pending pin range ${geometry.startFrame}–${geometry.endFrame}`, `대기 중인 핀 범위 ${geometry.startFrame}–${geometry.endFrame}`, `待定固定范围 ${geometry.startFrame}–${geometry.endFrame}`)}
 						/>;
 					})()}
-					{name === IK_LANE && motion?.segments && <TakeSegmentClips motion={motion} frame={frame} frameCount={frameCount} displayFrameCount={displayFrameCount} clipPct={clipPct} tools={motionTools} />}
+					{TakeSegmentClips && name === IK_LANE && motion?.segments && <TakeSegmentClips motion={motion} frame={frame} frameCount={frameCount} displayFrameCount={displayFrameCount} clipPct={clipPct} tools={motionTools} />}
 
 									{name === IK_LANE &&
 										ikRuns.flatMap((run) => (run.length < KEY_RUN_MIN

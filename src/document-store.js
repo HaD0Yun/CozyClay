@@ -1,7 +1,7 @@
 // Each domain owns immutable authored slices here. The facade composes sessions
 // across stores; neither this store nor its callers restore native snapshots.
 import { createHistory, pushHistory, undoHistory, redoHistory } from './history.js';
-import { StudioProtocolError } from './studio-agent-protocol.js';
+import { StudioProtocolError } from './studio-error-codes.js';
 import { copyAuthoredIntent, deepFreeze } from './store/authored-intent.js';
 
 const fail = (code, message) => { throw new StudioProtocolError(code, message); };

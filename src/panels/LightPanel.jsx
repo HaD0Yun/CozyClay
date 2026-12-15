@@ -3,7 +3,7 @@ import Foldout from "./Foldout.jsx";
 import { Dropdown, Field, Slider } from "../ui.jsx";
 import { createKeyLight, LIGHTING_PRESETS } from "../stage-lighting.js";
 import { STAGE_BACKGROUND } from "../grid-view.js";
-import { useStageTransaction } from "../domains/stage.js";
+import { useStageTransaction } from "../domains/panel-transactions.js";
 import HdrEnvironmentControls from "./HdrEnvironmentControls.jsx";
 
 const LOOK_LABELS = { studio: ["Studio", "스튜디오"], day: ["Day", "낮"], overcast: ["Overcast", "흐린 날"], golden: ["Golden hour", "골든아워"],

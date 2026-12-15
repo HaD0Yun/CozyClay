@@ -326,7 +326,7 @@ export default function MenuBar({ preferences }) {
 						ref={exportMenuTriggerRef}
 						aria-haspopup="menu"
 						aria-expanded={exportMenuOpen}
-						title={ko("Exports: video, depth, AI video reference — hold Alt (Option) for every format", "내보내기: 영상·뎁스·AI 영상 레퍼런스 — Alt(Option)를 누르면 모든 형식")}
+						title={SCENE_NODE ? ko("Export video or depth · Alt for more formats", "영상·뎁스 내보내기 · Alt로 다른 형식 보기", "导出视频或深度 · 按 Alt 查看更多格式") : ko("Exports: video, depth, AI video reference — hold Alt (Option) for every format", "내보내기: 영상·뎁스·AI 영상 레퍼런스 — Alt(Option)를 누르면 모든 형식")}
 						onClick={(event) => {
 							exportShotIdRef.current = null;
 							setExportEvery(event.altKey);
@@ -373,7 +373,7 @@ export default function MenuBar({ preferences }) {
 							>
 								<span className="menubar-item-label">{ko("Depth (mp4)", "뎁스 (mp4)")}</span>
 							</button>
-							{shots.length > 0 && <AiReferenceMenuItem disabled={recording} onClick={() => { closeMenus(false); void exportAiReference(); }} />}
+							{!SCENE_NODE && shots.length > 0 && <AiReferenceMenuItem disabled={recording} onClick={() => { closeMenus(false); void exportAiReference(); }} />}
 							<ExportAspectChoice disabled={recording} />
 							{exportEvery && <ExportMoreItems shots={shots} recording={recording} packReason={packReason} shotIdRef={exportShotIdRef} shortcut={<Shortcut keys={`${MOD}E`} />}
 								close={() => closeMenus(false)} select={item} runStudioAction={runStudioAction} exportKeyframePacks={exportKeyframePacks}

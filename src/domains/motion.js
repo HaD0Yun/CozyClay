@@ -12,14 +12,6 @@ import {
 	ikKeyframes,
 	ikRemoveKeyframe,
 	ikSeedTargets,
-	MID_TRACKS,
-	solveEffectorSwing,
-	ikPlantFeet,
-	solveHipsTranslateToFloor,
-	solveHipsTranslate,
-	solveSwingAngle,
-	ikSolvePlantedFeet,
-	applyBodyContact,
 	ikBakeKeyframe,
 	ikEvaluate,
 	resolveIkRig,
@@ -32,8 +24,9 @@ import { ko } from "../locale.js";
 import { isProxyFigure } from "../scenes.js";
 import { refuseRigOnly } from "../character-kind.js";
 import { restoreBindPositions, applyPose, applyHipsOffset } from "../poses.js";
-import { bakeIkDragKey, bakeIkDragRange, chainsChangedBy, clampDragTarget, ikDragRecord, ikDragTouch, solveDragTarget } from "../motion/ik-drag.js";
-import { fingersOf, solveFingerGesture, restFingers } from "../motion/fingers.js";
+import { bakeIkDragKey, bakeIkDragRange, ikDragRecord, ikDragTouch } from "../motion/ik-drag.js";
+import { solveHandle } from "./ik-gesture.js";
+import { restFingers } from "../motion/fingers.js";
 import { ikKeyJson, ikTrackKeyFromJson } from "../motion/ik-key-json.js";
 import { chooseIkEntryPose } from "../ik-camera.js";
 import { applyRangePin, captureRangePinTarget, normalizeRangePin, rangePinTargetWorld, rangePinTracks, removeRangePinKeys } from "../motion/range-pin.js";
@@ -751,8 +744,6 @@ export function useMotion(appContext) {
 	function ikSolve(kind, trackId, targetWorld, input = null) {
 		if ((ikDragRef.current && ikDragRef.current.characterId !== appContext.shared.activeChar.id) || (input?.rig && input.rig !== appContext.shared.activeRig)) return;
 		const state = appContext.shared.ikStateRef.current;
-		const ikChains = state.chains;
-		const ikFkJoints = state.fkJoints;
 		if (!ikDragRef.current) {
 			const pending = pendingIkEditRef.current;
 			ikPreDragRef.current = pending ?? {
@@ -769,72 +760,11 @@ export function useMotion(appContext) {
 			ikDragRef.current = { frame: appContext.shared.tlFrame, ids: new Set(pending?.ids ?? []) };
 		}
 		ikDragRef.current = Object.assign(ikDragRecord(ikDragRef.current, appContext.shared.tlFrame), { characterId: appContext.shared.activeChar.id });
-		const touch = (id) => ikDragTouch(appContext.shared.ikStateRef.current, ikDragRef.current, id), activeId = appContext.shared.activeChar.id;
-		if (kind === "poser") return targetWorld(touch); // Auto Pose passes a writer that sets its bones and touches its tracks
-		const clamp = () => clampDragTarget({ kind, trackId, targetWorld, bodyContact, chains: ikChains, record: ikDragRef.current, bypass: input?.bypass, open: () => ({ rigs: appContext.shared.rigs, activeId, cast: appContext.shared.characters, allow: domain.layer(activeId).take?.source?.spec?.checks?.allow, notify: appContext.notify }) });
-		if (kind === "finger") return solveFingerGesture(fingersOf(appContext.shared.ikStateRef.current.fkJoints)?.get(trackId), targetWorld, touch);
-		if (kind === "chain") {
-			const chain = appContext.shared.ikStateRef.current.chains?.get(trackId);
-			if (!chain) return;
-			touch(trackId);
-			const clampedTarget = clamp();
-			appContext.shared.ikStateRef.current.targets.set(trackId, clampedTarget.clone());
-			solveDragTarget(kind, chain, clampedTarget);
-			return;
-		}
-		if (kind === "mid") {
-			// Mid tracks reference their parent chain through MID_TRACKS.
-			const midDef = MID_TRACKS.find((t) => t.id === trackId), chain = midDef ? appContext.shared.ikStateRef.current.chains?.get(midDef.chain) : null;
-			if (!chain) return;
-			touch(chain.track.id);
-			solveDragTarget(kind, chain, clamp());
-			return;
-		}
-		// Effector swing: the rotation ring on a focused hand/foot. Rotates
-		// only the end bone — the solved limb position is untouched — and the
-		// bake on drag end now stores b2's quaternion with the chain's.
-		if (kind === "swing") {
-			const chain = appContext.shared.ikStateRef.current.chains?.get(trackId);
-			if (!chain || !targetWorld?.axis) return;
-			touch(trackId);
-			solveEffectorSwing(chain, targetWorld.axis, targetWorld.angle, targetWorld.startQuat, targetWorld.startParentQuat);
-			return;
-		}
-		// Body root (hips): arrow drags translate ({ worldDelta, startLocalPos
-		// }), the centre sphere swings ({ axis, angle, startQuat, ... }). With
-		// foot snap ON the feet stay at the positions captured when the drag
-		// started — the legs re-solve after every hips transform so the knees
-		// bend instead of the feet sinking through the floor.
-		if (kind === "body") {
-			const joint = ikFkJoints?.get(trackId);
-			if (!joint) return;
-			touch(trackId);
-			if (footSnap && !appContext.shared.ikBodyDragRef.current && ikChains) {
-				// Capture the plant points once, BEFORE the first hips move.
-				ikPlantFeet(ikChains, appContext.shared.ikStateRef.current);
-				appContext.shared.ikBodyDragRef.current = true;
-			}
-			if (targetWorld?.worldDelta && targetWorld?.startLocalPos) {
-				if (bodyContact) solveHipsTranslateToFloor(joint, targetWorld.worldDelta, targetWorld.startLocalPos, 0, ikChains?.get("leftHand")?.contactHeights, ikChains?.get("leftHand")?.contactRadii);
-				else solveHipsTranslate(joint, targetWorld.worldDelta, targetWorld.startLocalPos);
-			} else if (targetWorld?.axis) solveSwingAngle(joint, targetWorld.axis, targetWorld.angle, targetWorld.startQuat, targetWorld.startParentQuat);
-			if (footSnap && ikChains) {
-				ikSolvePlantedFeet(ikChains, appContext.shared.ikStateRef.current);
-				// the planted re-solve wrote the leg bones — key them too
-				touch("leftFoot");
-				touch("rightFoot");
-			}
-			if (bodyContact && ikChains) {
-				for (const id of chainsChangedBy(ikChains, () => applyBodyContact(ikChains, ikFkJoints, 0, { skipFeet: footSnap }))) touch(id);
-			}
-			return;
-		}
-		// FK swing: targetWorld is the trackball payload { axis, angle,
-		// startQuat, startParentQuat } from the drag layer.
-		const joint = ikFkJoints?.get(trackId);
-		if (!joint || !targetWorld?.axis) return;
-		touch(trackId);
-		solveSwingAngle(joint, targetWorld.axis, targetWorld.angle, targetWorld.startQuat, targetWorld.startParentQuat);
+		const activeId = appContext.shared.activeChar.id;
+		if (kind === "poser") return targetWorld(id => ikDragTouch(state, ikDragRef.current, id));
+		return solveHandle({ state, record: ikDragRef.current, kind, trackId, targetWorld, input, bodyContact, footSnap,
+			bodyDrag: appContext.shared.ikBodyDragRef, open: () => ({ rigs: appContext.shared.rigs, activeId, cast: appContext.shared.characters,
+				allow: domain.layer(activeId).take?.source?.spec?.checks?.allow, notify: appContext.notify }) });
 	}
 
 	// A drag belongs to the character it started on. Switching away mid-drag

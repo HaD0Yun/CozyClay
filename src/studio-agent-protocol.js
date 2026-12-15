@@ -43,10 +43,8 @@ export const STUDIO_VARIANTS = freezeStudioData({
 	jobStates: ["queued", "generating", "preparing", "verifying", "repairing", "committing", "reconciling", "installed", "review_required", "failed", "cancelled", "stale_target", "stale_environment"],
 });
 
-export class StudioProtocolError extends Error {
-	constructor(code, message, details = {}) { super(message); this.name = "StudioProtocolError"; this.code = code; this.details = details; }
-	toJSON() { return { code: this.code, message: this.message, ...(Object.keys(this.details).length ? { details: this.details } : {}) }; }
-}
+import { StudioProtocolError } from "./studio-error-codes.js";
+export { StudioProtocolError };
 export const utf8ByteLength = (text) => new TextEncoder().encode(text).byteLength;
 export function freezeStudioData(value) {
 	if (value && typeof value === "object" && !Object.isFrozen(value)) { for (const child of Object.values(value)) freezeStudioData(child); Object.freeze(value); }

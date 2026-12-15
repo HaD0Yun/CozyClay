@@ -13,7 +13,7 @@ import { placementAt } from "./root-path.js";
 import { sampleAt } from "./sample-at.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
 import { DEFAULT_ASPECT_RATIO, SUBJECT_HEIGHT_M, focalMmToFov } from "./shot.js";
-import { takeHips } from "./motion3/take.js";
+import { takeHips } from "./motion3/playback.js";
 import { skeletonFor } from "./motion3/rigs/index.js";
 import { fk } from "./motion3/compiler/skeleton.js";
 import { holdBody } from "./camera-hold-body.js";

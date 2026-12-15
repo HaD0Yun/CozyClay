@@ -1,3 +1,4 @@
+import { allowance } from "../../motion/contact-allowance.js";
 // General motion checks (every take): scene collisions (the fingers too: finger-collide.js), ground (the soles here,
 // the rest of the body's skin in floor.js), IK reach, planted-foot slide,
 // bone length, one-frame pops (style.js), knee and elbow flips, knees bending backward, knees and
@@ -64,10 +65,7 @@ function kneeBack(sk, s, S, bend) {
 	return !front || dot(norm(sub(mid, scale(v, dot(mid, v)))), front) < KNEE_BACK;
 }
 
-export const allowance = (allow, part, obj) => {
-	for (const a of allow ?? []) if (part.startsWith(a.part) && (a.object === obj || (a.object.endsWith("*") && obj.startsWith(a.object.slice(0, -1))))) return a.depth;
-	return null;
-};
+export { allowance };
 
 /**
  * What the world says of the body at frame f: COLLIDE (capsules, feet and fingers in the scene bodies `objs`, out.objectsAt),

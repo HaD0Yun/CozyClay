@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import packageInfo from "../package.json";
+import { packageVersion } from "./app-version.js";
 import { ko } from "./locale.js";
 import {
 	hasDirectoryPicker,
@@ -19,7 +19,6 @@ import { RecentArt, RecentPreview, RecentWork, useRecentSummaries } from "./proj
 import { captureProjectThumb, removeProjectThumb } from "./project-thumbs.js";
 import "./project-browser.css";
 
-const APP_VERSION = packageInfo.version;
 // The "+" card is the one blank entry: an empty stage under a fresh name (no
 // starterId, so Create takes the blank path). Its preview is the blank-stage render.
 const NEW_PROJECT = Object.freeze({ id: "new-project", thumbId: "blank-stage", kind: "blank", get defaultName() { return ko("Untitled Project", "제목 없는 프로젝트"); }, get name() { return ko("New project", "새 프로젝트"); }, get description() { return ko("Start from an empty stage.", "빈 무대에서 시작합니다."); } });
@@ -232,7 +231,7 @@ export default function ProjectBrowser({ currentName, onOpen, onOpenFile, onNew,
 							</button>
 						))}
 					</div>
-					<div className="v2-start-version">v{APP_VERSION}</div>
+					<div className="v2-start-version">v{packageVersion}</div>
 				</nav>
 
 				<main className="v2-start-main">

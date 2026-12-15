@@ -4,12 +4,11 @@ import { createServer } from "node:http";
 import { createReadStream, statSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { POSER_MODEL } from "../src/poser/config.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const dist = resolve(root, "dist/scene-node");
 const types = { ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html",
-  ".woff2": "font/woff2", ".txt": "text/plain", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".png": "image/png" };
+  ".woff2": "font/woff2", ".txt": "text/plain", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".png": "image/png", ".webp": "image/webp" };
 const port = Number(process.argv[2] || 5196);
 const HOST = "127.0.0.1";
 const server = createServer((req, res) => {
@@ -24,8 +23,7 @@ const server = createServer((req, res) => {
   let file;
   if (url === "/scene/" || url === "/scene/index.html") file = resolve(dist, "scene/index.html");
   else if (url === "/scene/content.js") file = resolve(root, "scene/content.js");
-  else if (/^\/fonts\/[\w.-]+\.(woff2|txt)$/.test(url) || /^\/icons\/[\w.-]+\.(svg|png)$/.test(url) || url === POSER_MODEL.url) file = resolve(root, "public" + url);
-  else if (/^\/assets\/[\w.-]+\.[\w]+$/.test(url)) file = resolve(dist, url.slice(1));
+  else if (/^\/(assets|fonts|icons|thumbs)\/[\w.-]+\.\w+$/.test(url)) file = resolve(dist, url.slice(1));
   else return stop(404);
   const stat = statSync(file, { throwIfNoEntry: false });
   if (!stat?.isFile()) return stop(404);

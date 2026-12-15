@@ -10,7 +10,7 @@ import { SCENE_NODE } from "../scene-node/mode.js";
 import { useCameraCuts } from "../scene-node/CameraCuts.jsx";
 import ToolLabel from "../scene-node/ToolLabel.jsx";
 import { useObjectPathTools } from "../scene-node/ObjectPathTools.jsx";
-import Timeline, { timelineTake } from "../motion/timeline.jsx";
+import SceneTimeline from "../motion/timeline.jsx";
 import { DEFAULT_PLAYBACK_SPEED, sceneObjectNameDisplayKo } from "../app-stage.jsx";
 
 import { trackFeature } from "../analytics.js";
@@ -46,7 +46,7 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 	const liveFrame = useStudioPlaybackFrame();
 	const tab = DOCK_TABS.some((entry) => entry.key === requestedTab) ? requestedTab : DOCK_TABS[0].key;
 	const {
-		motion, waypointMode, craneSelectedIndex,
+		Timeline = SceneTimeline, timelineTake = () => null, motion, waypointMode, craneSelectedIndex,
 		isCameraSelection, addActiveCranePoint, deleteSelectedCranePoint, setCraneSelectedIndex, tlFrameCount,
 		tlFps, characters, activeCharIndex, ghostLayers, pathSpeed,
 		tlPlaying, workflowMode, waypoints, pendingWaypointFrame,

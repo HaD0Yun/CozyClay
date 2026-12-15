@@ -37,7 +37,11 @@ export function turnClosed(turnId) { if (S.working?.turnId === turnId) S.working
 /** The number made.turn holds for agent turn `turnId` in the mounted objects document, or null when it made nothing there. */
 export const turnNumber = turnId => S.ledger?.turns.get(turnId) ?? null;
 // App hands every bus event to the window (as agent-progress.js reads them)
-if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("cozyclay:command", event => { if (event?.detail?.type === "agent.turn.closed") turnClosed(event.detail.turnId); });
+if (import.meta.env?.VITE_THREE_NODE !== "1" && typeof window !== "undefined" && window.addEventListener) {
+	window.addEventListener("cozyclay:command", event => {
+		if (event?.detail?.type === "agent.turn.closed") turnClosed(event.detail.turnId);
+	});
+}
 
 /** A ledger of the ids an objects document has held: { held: Set, turns: Map(turnId -> n) }. */
 export function createIdLedger(objects = [], before = null) {

@@ -22,3 +22,8 @@ export const refusalCode = error => error?.code
  */
 export const STUDIO_REFUSAL_RULES = Object.freeze(["type", "unknown_field", "missing", "items", "unique", "format", "enum", "range", "variant",
 	"unknown_action", "spec", "recipe", "check", "unclassified"]);
+
+export class StudioProtocolError extends Error {
+	constructor(code, message, details = {}) { super(message); this.name = "StudioProtocolError"; this.code = code; this.details = details; }
+	toJSON() { return { code: this.code, message: this.message, ...(Object.keys(this.details).length ? { details: this.details } : {}) }; }
+}
