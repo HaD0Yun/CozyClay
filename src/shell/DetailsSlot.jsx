@@ -11,6 +11,7 @@ import ProxyFigurePanel from "../panels/ProxyFigurePanel.jsx";
 import PosePanel from "../panels/PosePanel.jsx";
 import RigControlPanel from "../panels/RigControlPanel.jsx";
 import PoseImagePanel from "../panels/PoseImagePanel.jsx";
+import { SCENE_NODE } from "../scene-node/mode.js";
 import EnvironmentPanel from "../panels/EnvironmentPanel.jsx";
 import PropsPanel from "../panels/PropsPanel.jsx";
 import ObjectTransformPanel from "../panels/ObjectTransformPanel.jsx";
@@ -28,8 +29,7 @@ export default function DetailsSlot() {
 		keyLightSelected, keyLight, lighting, isCameraSelection,
 		shot: sceneShot, moveSequence, cameraKeys, activeShot, cameraReadoutAt,
 		isCharacterSelection, characters, openStudio,
-		posing, workflowMode, activeChar,
-		activeCharIndex,
+		posing, workflowMode, activeChar, activeCharIndex,
 		selectablePoses, ikMode, ikApplyPoseAsKey, motion, setStudioPick,
 		appContext, activeRig,
 		tlFrame,
@@ -75,9 +75,9 @@ export default function DetailsSlot() {
 				{/* #570: the selection is the panel's title; "Details" only
 				    names an empty panel. */}
 				{selection ? (
-					<div className="details-selection" data-testid="details-selection">
+					<div className="details-selection" data-testid="details-selection" title={SCENE_NODE ? selection.type : undefined}>
 						<span className="details-selection-name inspector-heading-selection">{selection.name}</span>
-						{selection.type && <span className="details-selection-type">{selection.type}</span>}
+						{!SCENE_NODE && selection.type && <span className="details-selection-type">{selection.type}</span>}
 					</div>
 				) : <strong className="details-panel-title">{ko("Details", "세부 정보")}</strong>}
 				{selectedSceneObject && (
@@ -117,7 +117,7 @@ export default function DetailsSlot() {
 				)}
 			</p>
 		)}
-		<PoseImagePanel hidden={workflowMode !== "pose"} capturePoseImage={capturePoseImage} />
+		{!SCENE_NODE && <PoseImagePanel hidden={workflowMode !== "pose"} capturePoseImage={capturePoseImage} />}
 		{/* Shot TYPE presets live in the viewport toolbar dropdown — not
 			    duplicated here. */}
 
@@ -260,7 +260,7 @@ export default function DetailsSlot() {
 		<ObjectLookPanel />
 		</>)}
 			</div>
-			{selectedSceneObject && (
+			{selectedSceneObject && !SCENE_NODE && (
 				<div className="inspector-footer">
 					<span>{ko("Delete or Backspace to remove", "Delete 또는 Backspace로 삭제")}</span>
 				</div>
@@ -269,7 +269,7 @@ export default function DetailsSlot() {
 			{/* #570: the Agent always sits at the foot of the right column.
 			    Collapsed it is one 44px bar; Window › Agent, Cmd/Ctrl+B and
 			    the bar's own chevron fold it open and shut. */}
-			{!embedMode && !studioAgentMode && (
+			{AgentPanel && !embedMode && !studioAgentMode && (
 				<button
 					type="button"
 					className="studio-agent-bar"
@@ -284,7 +284,7 @@ export default function DetailsSlot() {
 					<svg viewBox="0 0 10 10" aria-hidden="true"><path d="m2.5 6 2.5-2.5L7.5 6" /></svg>
 				</button>
 			)}
-			{!embedMode && <div className="studio-agent-inspector" hidden={!studioAgentMode}>
+			{AgentPanel && !embedMode && <div className="studio-agent-inspector" hidden={!studioAgentMode}>
 				<div
 					className="workspace-splitter shell-splitter shell-agent-splitter"
 					role="separator"

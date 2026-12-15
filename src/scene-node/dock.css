@@ -1,0 +1,81 @@
+.app[data-shell="glass"]:not([data-embed-mode]):has(.v2-dock[data-camera-only]) {
+	--shell-dock-default: 176px;
+}
+/* The 3.3.7 shot card reserves 84px below its preview. Compress the header
+   first on short docks so the preview and the stage mask still line up. */
+@media (width > 600px) {
+	.app[data-shell="glass"]:not([data-embed-mode]) .dock-shot-card {
+		/* Include the one-pixel divider in the preview's 14px inset. */
+		padding-left: 13px;
+	}
+	.app[data-shell="glass"]:not([data-embed-mode]) .dock-shot-head {
+		height: calc(var(--shell-dock) - var(--shot-slot-h) - 84px);
+	}
+}
+
+/* Opening a cut must leave its heading under the pointer for a second
+   click. Put the controls by the transport, or below the cuts on narrow docks. */
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-head:has(.tl-camera-editor) {
+	margin-bottom: 0;
+}
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-head .tl-camera-editor {
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+	mask-image: none;
+}
+/* Keep the disclosure in reach when a rail point or curve is selected. */
+.v2-sequencer .tl-camera-editor .tl-camera-advanced { margin-left: auto; }
+.v2-sequencer .tl-camera-editor .tl-camera-advanced[open] { flex: 1; }
+.v2-sequencer .tl-camera-editor .tl-camera-advanced[open] summary { order: 1; margin-left: auto; }
+.v2-sequencer .tl-camera-advanced[open]::details-content {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.v2-sequencer .tl-camera-advanced[open] label {
+	display: inline-flex;
+	align-items: center;
+}
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-head .tl-camera-editor:has(> .tl-camera-advanced[open]) > :not(.tl-camera-advanced) {
+	display: none;
+}
+.v2-sequencer .tl-camera-editor .tl-camera-tool.danger:not(:hover, :focus-visible),
+.v2-sequencer .tl-camera-editor > label { color: var(--text-2); }
+.v2-sequencer .tl-camera-tool .scene-tool-icon { width: 14px; height: 14px; }
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-camera-editor > label input {
+	width: 52px;
+	font-variant-numeric: tabular-nums;
+}
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-dock .pose-key-bar:not(.posing) {
+	top: 48px;
+	z-index: 12;
+}
+.v2-dock .pose-key-bar:not(.posing) .pose-key-status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	clip-path: inset(50%);
+}
+@container (max-width: 1090px) {
+	.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-head:has(.tl-camera-editor) {
+		position: static;
+	}
+	.v2-sequencer .tl-head .tl-camera-editor {
+		position: absolute;
+		inset: auto 0 0;
+		height: var(--tl-camera-bar-height);
+	}
+	.v2-sequencer:has(.tl-camera-editor) .tl-body {
+		margin-bottom: var(--tl-camera-bar-height);
+	}
+}
+
+/* Keep the ruler, cuts and keys on the same horizontal scale. */
+.v2-sequencer .tl-body:has(.tl-track.shots) { --tl-surface-min-width: 0px; }
+@media (width <= 600px) {
+	/* The narrow layout stacks 36px of tabs and the 80px shot card. */
+	.app[data-shell="glass"]:not([data-embed-mode]):has(.v2-dock[data-cuts-collapsed]) {
+		--shell-dock: min(43dvh, calc(var(--shell-dock-height) + 116px));
+	}
+}

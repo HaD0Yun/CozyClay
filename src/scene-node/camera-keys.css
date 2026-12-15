@@ -1,0 +1,196 @@
+/* The ruler and body rows stay still as editing tools appear. When the
+   user expands individual joints, scroll to reach the extra rows. */
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-body:has(> .tl-surface:not(.prop-subject)) {
+	min-height: 0;
+	overflow-y: auto;
+}
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-surface:not(.prop-subject) {
+	--tl-track-row-height: 24px;
+	--tl-track-group-height: max(66px, 100cqh - var(--tl-ruler-height) - 2 * var(--tl-track-row-height));
+	--tl-surface-height: calc(var(--tl-ruler-height) + 2 * var(--tl-track-row-height) + var(--tl-track-group-height));
+}
+
+/* With no body work to show, the shots get the whole track area. */
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-dock[data-camera-only] .v2-sequencer .tl-surface:not(.prop-subject):not(#_):not(#_) {
+	--tl-track-group-height: max(66px, 100cqh - var(--tl-ruler-height));
+	--tl-surface-height: calc(var(--tl-ruler-height) + var(--tl-track-group-height));
+	grid-template-rows: var(--tl-ruler-height) var(--tl-track-group-height);
+}
+
+/* Resolve cqh against the timeline body once, before descending into
+   individual shots, which are themselves size query containers. */
+@property --cut-track-height {
+	syntax: "<length>";
+	initial-value: 104px;
+	inherits: true;
+}
+
+/* Selecting a rail must not move the adjacent keys or re-tile the strip. */
+.v2-sequencer .tl-track.shots {
+	--cut-track-height: var(--tl-track-group-height);
+	--cut-motion: min(var(--cut-track-height) - 27px, clamp(44px, var(--cut-track-height) * .30, 108px));
+	--cut-head: calc(var(--cut-track-height) - var(--cut-motion));
+	--cut-title: clamp(22px, var(--cut-head) * .36, 25px);
+	--key-centre: calc(var(--cut-motion) / 2);
+	--tl-key-strip-height: min(28px, var(--cut-motion) - 10px);
+	--tl-clip-inset: 4px;
+	--tl-shot-gap: 1px;
+}
+/* Collapse only the filmstrip. Keep a title/trim row above the editable
+   motion lane, including the minimum graph height on small pose docks. */
+.v2-dock[data-cuts-collapsed] .tl-track.shots {
+	--cut-head: min(30px, var(--cut-track-height) - 39px);
+	--cut-motion: calc(var(--cut-track-height) - var(--cut-head));
+	--cut-title: calc(var(--cut-head) - var(--tl-clip-inset));
+}
+.v2-sequencer .tl-track.shots .tl-track-label-stack {
+	grid-template-rows: var(--cut-head) var(--cut-motion);
+}
+.v2-sequencer .tl-track.shots .tl-track-subrow { height: 100%; }
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-track.shots .tl-track-add {
+	top: calc(var(--tl-clip-inset) + var(--cut-title) / 2);
+	transform: translateY(-50%);
+}
+.v2-sequencer .tl-track.shots .scene-cuts-toggle {
+	align-self: flex-start;
+	gap: 4px;
+	margin: var(--tl-clip-inset) 0 0 -7px;
+	padding: 0 6px;
+	height: var(--cut-title);
+	border: 0;
+	border-radius: var(--r-1);
+	background: none;
+	cursor: pointer;
+}
+.v2-sequencer .scene-cuts-toggle::before { display: none; }
+/* Include the empty part of the track header in the hit area, clear of +. */
+.v2-sequencer .scene-cuts-toggle::after {
+	content: "";
+	position: absolute;
+	inset: 0 34px 0 0;
+}
+.v2-sequencer .scene-cuts-toggle .scene-tool-icon {
+	width: 13px;
+	height: 13px;
+	color: var(--text-2);
+	stroke-width: 1.7;
+}
+.v2-sequencer .scene-cuts-toggle[aria-expanded="true"] .scene-tool-icon { transform: rotate(90deg); }
+.v2-sequencer .scene-cuts-toggle:is(:hover, :focus-visible) { background: var(--chip-fill); }
+.v2-sequencer .scene-cuts-toggle:focus-visible { outline: 1px solid var(--select); }
+
+/* The track, its diamonds and the motion label share a centre line. */
+.v2-sequencer .tl-shot-block .tl-shot-key-surface {
+	bottom: calc(var(--key-centre) - var(--tl-clip-inset) - var(--tl-key-strip-height) / 2);
+	border: 0;
+	border-radius: 4px;
+}
+.v2-sequencer .tl-shot-key-surface::before {
+	content: "";
+	position: absolute;
+	inset: 50% -8px auto;
+	height: 1px;
+	background: var(--divider-strong);
+	pointer-events: none;
+}
+.v2-sequencer .tl-lane.shots .tl-marker.cam {
+	bottom: var(--key-centre);
+	height: var(--tl-key-strip-height);
+	margin: 0;
+	background: transparent;
+	box-shadow: none;
+	transform: translateY(50%);
+	touch-action: none;
+}
+.v2-sequencer .tl-marker.cam::before,
+.v2-sequencer .tl-marker.cam::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: var(--cam-offset, 0px);
+	pointer-events: none;
+	background: var(--camera);
+}
+.v2-sequencer .tl-marker.cam::before {
+	width: var(--cam-run, 0px);
+	height: 1px;
+	transform: translateY(-50%);
+}
+.v2-sequencer .tl-marker.cam::after {
+	width: 6px;
+	height: 6px;
+	border-radius: 1px;
+	transform: translate(-50%, -50%) rotate(45deg);
+}
+.v2-sequencer .tl-marker.cam[data-grouped]:not(:hover, :active, [data-current])::after {
+	width: 1.5px;
+	height: 8px;
+	border-radius: 0;
+	transform: translate(-50%, -50%);
+}
+.v2-sequencer .tl-lane.shots .tl-marker.cam:is(:hover, :active, [data-current]) { z-index: 10; }
+.v2-sequencer .tl-lane.shots:not(:has(.cam:hover)) .tl-marker.cam[data-current]::after,
+.v2-sequencer .tl-marker.cam:is(:hover, :active)::after {
+	opacity: 1;
+	background: var(--seg-on-text);
+	box-shadow: 0 0 0 1.5px var(--clip-camera-alt);
+}
+.v2-sequencer .tl-marker.cam:active { cursor: grabbing; }
+
+/* Keep scrolled keys behind the fixed track names when zooming in. */
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-surface[data-zoomed] :is(.tl-ruler-label, .tl-track-label) {
+	z-index: 11;
+	background: var(--glass-text-panel-flat);
+}
+
+/* Keep the graph and the add-point target separate on a rail. */
+.v2-sequencer .tl-shot-block.has-dolly .sg-shot {
+	top: calc(var(--cut-head) - var(--tl-clip-inset) + min(16px, var(--cut-motion) - 28px));
+	bottom: 12px;
+}
+.v2-sequencer .tl-shot-block.has-dolly .tl-shot-key-surface {
+	bottom: 0;
+	height: 12px;
+}
+.v2-sequencer .tl-shot-block.has-dolly .tl-shot-key-surface::before { opacity: 0; }
+.v2-sequencer .tl-shot-block.has-dolly .sg-shot .sg-body { border-radius: 0; }
+.v2-sequencer .tl-shot-block.has-dolly .sg-shot :is(.sg-axis, .sg-playhead) { stroke: none; }
+.v2-sequencer .tl-shot-block.has-dolly .sg-shot .sg-fill { fill: none; }
+
+/* Keep these commands in one predictable place across all cut lengths. */
+.v2-sequencer .scene-shot-actions {
+	display: flex;
+	align-items: center;
+	flex: 0 1 calc(var(--tl-track-tree-width) - 18px);
+	min-width: 72px;
+	gap: 4px;
+	border-right: 1px solid var(--divider);
+	padding: 0 8px 0 5px;
+}
+.v2-sequencer .scene-shot-actions b {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--text-row);
+	font-weight: 500;
+}
+.v2-sequencer .scene-shot-actions button {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 25px;
+	height: 22px;
+	border: none;
+	border-radius: var(--r-1);
+	padding: 0;
+	color: var(--text-2);
+	background: var(--field-fill);
+	cursor: pointer;
+}
+.v2-sequencer .scene-shot-actions button:disabled { cursor: default; opacity: .4; }
+.v2-sequencer .scene-shot-actions .scene-tool-icon { width: 14px; height: 14px; }
+.v2-sequencer .scene-shot-actions button:is(:hover, :focus-visible):enabled {
+	color: var(--text-1);
+	background: var(--select-tint);
+}

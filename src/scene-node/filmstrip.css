@@ -1,0 +1,151 @@
+/* Only the shot under the pointer responds to hover. */
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-lane.shots:hover {
+	background: var(--glass-text-panel-flat);
+}
+.app[data-shell="glass"] .v2-sequencer .tl-lane.shots .tl-shot-block {
+	--cut-top: var(--surface-raised);
+	--text-2: #a5a9b1;
+	padding: 0;
+	container-type: size;
+	border-radius: 2px 2px 0 0;
+	background: var(--glass-text-panel-flat);
+	box-shadow: none;
+}
+.v2-sequencer .tl-shot-block.active {
+	--cut-accent: var(--select);
+}
+.app[data-shell="glass"] .v2-sequencer .tl-lane.shots .tl-shot-block.active {
+	--cut-top: var(--seg-on);
+	--text-2: #c1cddd;
+}
+.v2-sequencer .shot-filmstrip {
+	position: absolute;
+	inset: var(--cut-title) 0 calc(var(--cut-motion) - var(--tl-clip-inset));
+	display: flex;
+	background: var(--surface-bar);
+	overflow: hidden;
+	pointer-events: none;
+}
+.v2-sequencer .shot-filmstrip canvas {
+	flex: 1 1 0;
+	width: 0;
+	min-width: 0;
+	height: 100%;
+	object-fit: cover;
+	/* WebGL returns the bottom row first. */
+	transform: scaleY(-1);
+}
+.v2-sequencer .tl-shot-block:not(.active, :hover, .selected) .shot-filmstrip canvas {
+	filter: saturate(.68) brightness(.77);
+}
+.v2-sequencer .tl-shot-block:is(.selected, .moving, :focus-within)::after {
+	content: "";
+	position: absolute;
+	inset: 0 0 calc(var(--cut-motion) - var(--tl-clip-inset));
+	border: 1.5px solid var(--select);
+	border-radius: 2px;
+	z-index: 6;
+	pointer-events: none;
+}
+.v2-sequencer .tl-shot-block .tl-shot-label {
+	height: var(--cut-title);
+	flex-direction: row;
+	align-items: center;
+	gap: 5px;
+	padding: 0 9px;
+	color: var(--text-2);
+	background: var(--cut-top);
+	box-shadow: inset 0 2px var(--cut-accent, transparent);
+	pointer-events: none;
+}
+.v2-sequencer .tl-shot-block:hover .tl-shot-label {
+	background: color-mix(in srgb, var(--cut-top), white 6%);
+}
+.v2-sequencer .tl-shot-label .scene-tool-icon {
+	flex: none;
+	width: 13px;
+	height: 13px;
+}
+.v2-sequencer .tl-shot-label b { flex: 1; }
+.v2-sequencer .tl-shot-label b span {
+	display: block;
+	width: max-content;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+/* Keep the name in view when the start of a long cut scrolls under
+   the track list. Stop before the duration or the next cut. */
+.v2-sequencer .tl-surface[data-zoomed] :is(.tl-shot-block, .tl-shot-label, .tl-shot-label b) {
+	overflow: clip;
+}
+.v2-sequencer .tl-surface[data-zoomed] .tl-shot-label b span,
+.v2-sequencer .tl-surface[data-zoomed] .tl-shot-name-input {
+	position: sticky;
+	left: calc(var(--tl-label-w) + 9px);
+}
+.v2-sequencer .tl-surface[data-zoomed] .tl-shot-name-input { max-width: 220px; }
+.v2-sequencer .tl-shot-label small {
+	margin-left: auto;
+	padding: 0;
+	font-variant-numeric: tabular-nums;
+}
+.v2-sequencer .tl-shot-block .tl-shot-name-input {
+	min-width: 0;
+	margin: 0 8px;
+	height: var(--cut-title);
+	padding: 0 4px;
+	z-index: 7;
+}
+@container (max-width: 110px) {
+	.v2-sequencer .tl-shot-label small,
+	.v2-sequencer .tl-shot-label .scene-tool-icon { display: none; }
+	.v2-sequencer .tl-shot-block .tl-shot-label { padding: 0 5px; }
+}
+.v2-sequencer .tl-shot-label .cut-number { display: none; }
+@container (max-width: 59px) {
+	.v2-sequencer .tl-shot-block .tl-shot-label { justify-content: center; padding: 0; }
+	.v2-sequencer .tl-shot-label b { display: none; }
+	.v2-sequencer .tl-shot-label .cut-number { display: inline; font-variant-numeric: tabular-nums; }
+}
+@container (max-width: 19px) {
+	.v2-sequencer .tl-shot-label .cut-number { display: none; }
+}
+
+/* Compact editing still has room for a single representative frame. */
+@container (height < 82px) {
+	.v2-sequencer .shot-filmstrip {
+		top: 0;
+		width: min(54px, 38cqw);
+	}
+	.v2-sequencer .shot-filmstrip + .tl-shot-label {
+		margin-left: min(54px, 38cqw);
+		height: calc(var(--cut-head) - var(--tl-clip-inset));
+	}
+	.v2-sequencer .tl-shot-block .tl-shot-name-input { margin: 0 2px; }
+}
+@container (height < 82px) and (width < 168px) {
+	.v2-sequencer .shot-filmstrip + .tl-shot-label .scene-tool-icon,
+	.v2-sequencer .shot-filmstrip + .tl-shot-label small { display: none; }
+}
+@container (height < 82px) and (width < 86px) {
+	.v2-sequencer .shot-filmstrip { width: 100%; }
+	.v2-sequencer .shot-filmstrip + .tl-shot-label { visibility: hidden; }
+}
+.v2-sequencer .tl-shot-block .tl-shot-edge {
+	width: min(9px, 25%);
+	bottom: calc(var(--cut-motion) - var(--tl-clip-inset));
+	z-index: 6;
+}
+.v2-sequencer .tl-shot-edge::before {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	width: 2px;
+	height: 14px;
+	border-radius: 1px;
+	background: var(--seg-on-text);
+	box-shadow: 0 0 0 1px var(--glass-text-panel-flat);
+}

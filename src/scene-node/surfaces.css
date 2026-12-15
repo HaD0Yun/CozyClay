@@ -1,0 +1,121 @@
+/* Keep the shared Studio geometry and both windows into the same canvas.
+   These are opaque mask rectangles, independent of the scene colours. */
+.app[data-shell="glass"]:not([data-embed-mode]) .workspace::after {
+	--shell-round-cut: linear-gradient(#000 0 0);
+	--shell-shot-cut: var(--shell-round-cut);
+}
+.viewport::before { content: none; }
+/* The inset images come from the canvas below the overlay. Sliding the
+   frame on entry would leave its picture offset from the controls. */
+.stage, .vp-shot-preview, .vp-inset.plan {
+	border-radius: 0;
+	box-shadow: none;
+	animation: none;
+}
+.vp-inset.plan { border-color: var(--popover-border); }
+.vp-inset-resize {
+	background: var(--glass-capsule);
+	border-radius: var(--r-1) 0 0;
+}
+.vp-inset-resize::before, .vp-inset-resize::after { border-color: var(--text-2); }
+.vp-shot-preview-tag { left: 5px; gap: 0; }
+.vp-shot-preview-tag .vp-rec-dot { display: none; }
+
+/* Match the three groups over the viewport. */
+.app[data-shell="glass"]:not([data-embed-mode]) {
+	--tool-inset: 8px;
+	--tool-top: calc(var(--shell-gap) + var(--tool-inset));
+
+	/* The camera measures the bottom of .topbar to centre the view.
+	   Inset its contents without moving that reference edge. */
+	& .v2-topbar .menubar {
+		position: relative;
+		top: var(--tool-top);
+		margin-left: var(--tool-inset);
+	}
+	& .v2-topbar .menubar, & .vp-mode-toolbar {
+		height: 26px;
+		padding: 0 2px;
+	}
+	& .vp-mode-toolbar, & .vp-overlay-rail {
+		top: var(--tool-top);
+		border-radius: var(--r-2);
+	}
+	& .vp-overlay-rail {
+		right: var(--tool-inset);
+		width: 32px;
+		padding-block: 4px;
+	}
+	/* Keep the lens value inside the rail, even at three digits. */
+	& .vp-overlay-rail:has([data-vp-menu="lens"]) { width: 40px; }
+	& .vp-overlay-rail [data-vp-menu="lens"] .vp-value { width: 36px; }
+	& .menubar-trigger, & .vp-mode-key { height: 22px; }
+	& .menubar-trigger, & .vp-mode-key, & .vp-overlay-rail :is(button, .vp-value) {
+		border-radius: var(--r-1);
+	}
+	& .vp-overlay-rail .vp-snap-value.on {
+		color: var(--select);
+		background: var(--select-tint);
+	}
+
+	/* Flat rows and a rule between sections instead of nested cards. */
+	& .v2-outliner :is(.v2-outliner-search-wrap, .hierarchy-row-wrap),
+	& .studio-library :is(.content-search, .content-folder, .content-storage-toggle, .content-tile-thumb) {
+		border-radius: var(--r-1);
+	}
+	& .studio-right-column .v2-details-section.v2-details-section {
+		border-top: 1px solid var(--row-divider);
+		& .foldout-head { padding: 4px 16px 0; }
+		& .foldout-body {
+			margin: 0;
+			padding: 4px 16px 12px;
+			background: none;
+			border-radius: 0;
+		}
+		& :is(.subject-box, .btn, .sb-model, .number-field, .field > input[type], .field > select, .field > textarea, .dropdown .trigger) {
+			border-radius: var(--r-1);
+		}
+	}
+
+	/* Keep the same hit targets and keyboard outlines. */
+	& .v2-dock :is(.dock-tabs, .dock-tabs button, .dock-shot-ratios, .dock-shot-ratios button, .dock-shot-look, .dock-lens-scrub),
+	& .v2-sequencer :is(.tl-head-group, .tl-btn, .tl-sequencer-actions, .tl-seq-action,
+		.tl-track-add, .tl-toggle, .tl-frame-box, .tl-motion-clip, input, select),
+	& .v2-sequencer .tl-transport > .tl-btn:is(:first-child, .play, :nth-child(3)) {
+		border-radius: var(--r-1);
+	}
+	& .v2-dock .dock-shot-ratios {
+		background: var(--field-fill);
+	}
+	& .v2-dock .dock-shot-card {
+		box-shadow: none;
+		border-left: 1px solid var(--hairline);
+	}
+	& .v2-dock .dock-shot-frame { border-radius: 0; box-shadow: none; }
+	& .shell-panel-tabs { left: calc(var(--shell-gap) + var(--tool-inset)); }
+}
+
+/* The all-assets grid has a separate, ID-weighted tile size rule. */
+.content-browser .content-all .content-tile-thumb:not(#_):not(#_) { border-radius: var(--r-1); }
+
+/* Menus and transient readouts can sit outside the panel tree. */
+.v2-preferences { --prefs-dialog-shadow: none; }
+.menubar-menu, .menubar-dialog-backdrop { --menu-shadow: none; }
+.viewport { --vp-shadow: none; }
+.menubar-menu, .viewport-titlebar .vp-menu {
+	border-color: var(--popover-border);
+	background: var(--popover-surface);
+}
+.vp-menu input[type="range"], .studio-right-column input[type="range"] {
+	background: var(--grip-hover);
+}
+.modal-overlay, .pose-image-viewer, .vp-inset-tag, .caption, .pose-rotation-readout, .tutorial-cue {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+.toast, .vp-inset-tag:not(.vp-shot-preview-tag), .caption, .pose-rotation-readout, .tutorial-cue {
+	border-color: var(--popover-border);
+	border-radius: var(--r-1);
+	background: var(--popover-surface);
+	box-shadow: none;
+}

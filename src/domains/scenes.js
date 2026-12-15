@@ -142,7 +142,7 @@ function createScenesDomain(appContext, initial, name, castStyle = DEFAULT_CAST_
 export function useScenes(appContext) {
 	const [domain] = useState(() => {
 		if (appContext.storeDomain("scenes")) return appContext.storeDomain("scenes");
-		const session = loadProjectSession();
+		const session = appContext.shared.startup.session ?? loadProjectSession();
 		return createScenesDomain(appContext, appContext.shared.startup.document, session?.name ?? null, session?.castStyle);
 	});
 	const scenes = useDocumentDomain(domain.documentStore, "scenes");

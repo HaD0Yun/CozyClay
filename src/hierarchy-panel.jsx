@@ -1,3 +1,4 @@
+import { SCENE_NODE } from "./scene-node/mode.js";
 import AddSceneEntries from "./shell/AddSceneEntries.jsx"; import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ko } from "./locale.js";
@@ -116,12 +117,12 @@ function displayHierarchyLabel(node) {
 }
 
 const OUTLINER_TYPES = {
-	empty: "Empty",
-	folder: "Folder",
-	mesh: "Mesh",
-	cast: "Cast",
-	cam: "Cam",
-	light: "Light",
+	empty: ko("Empty", "빈 오브젝트"),
+	folder: ko("Folder", "폴더"),
+	mesh: ko("Mesh", "메시"),
+	cast: ko("Cast", "캐스트"),
+	cam: ko("Cam", "카메라"),
+	light: ko("Light", "조명"),
 };
 
 function outlinerTypeFor(node) {
@@ -134,18 +135,7 @@ function outlinerTypeFor(node) {
 				: node.kind === "light"
 					? "light"
 					: "folder";
-	const label = key === "empty"
-		? ko(OUTLINER_TYPES[key], "빈 오브젝트")
-		: key === "folder"
-		? ko(OUTLINER_TYPES[key], "폴더")
-		: key === "mesh"
-			? ko(OUTLINER_TYPES[key], "메시")
-			: key === "cast"
-				? ko(OUTLINER_TYPES[key], "캐스트")
-				: key === "cam"
-					? ko(OUTLINER_TYPES[key], "카메라")
-					: ko(OUTLINER_TYPES[key], "조명");
-	return { key, label };
+	return { key, label: OUTLINER_TYPES[key] };
 }
 
 function OutlinerChip({ type }) {
@@ -570,7 +560,7 @@ export default function HierarchyPanel({
 	onSceneRename,
 	onSceneDelete,
 }) {
-	const [expanded, setExpanded] = useState(() => new Set(["shot", ...(ikRowId ? [ikRowId] : [])]));
+	const [expanded, setExpanded] = useState(() => new Set(["shot", ...(SCENE_NODE ? ["props"] : []), ...(ikRowId ? [ikRowId] : [])]));
 	const [search, setSearch] = useState("");
 	const [contextMenu, setContextMenu] = useState(null);
 	// Row currently in in-place rename. The panel owns it: F2/Return and the

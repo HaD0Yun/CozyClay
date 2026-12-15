@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useStudioShell } from "./studio-shell-context.js";
 import SourceOffer from "../source-offer.jsx"; import AiReferenceMenuItem from "./AiReferenceMenuItem.jsx";
 import ExportMoreItems from "./ExportMoreItems.jsx"; import ExportAspectChoice from "./ExportAspectChoice.jsx";
+import { SCENE_NODE } from "../scene-node/mode.js";
 import { ko } from "../locale.js"; import { WORKFLOW_ENTRY_ENABLED } from "../workflow-entry.js";
 import { noteShortcutsOpened } from "../shortcut-friction.js";
 import { appVersion } from "../app-version.js";
@@ -167,7 +168,7 @@ function Shortcut({ keys }) {
 const MENUS = [
 	{ id: "file", label: () => ko("File", "파일") },
 	{ id: "edit", label: () => ko("Edit", "편집") },
-	{ id: "window", label: () => ko("Window", "창") },
+	...(SCENE_NODE ? [] : [{ id: "window", label: () => ko("Window", "창") }]),
 	{ id: "help", label: () => ko("Help", "도움말") },
 ];
 
@@ -492,7 +493,7 @@ export default function MenuBar({ preferences }) {
 }
 
 const SHORTCUTS = [
-	["1 2 3 4", () => ko("Stage / Pose / Camera / Motion mode", "배치 / 포즈 / 카메라 / 모션 모드")],
+	SCENE_NODE ? ["1 2 3", () => ko("Stage / Pose / Camera", "배치 / 포즈 / 카메라", "布景 / 姿势 / 摄像机")] : ["1 2 3 4", () => ko("Stage / Pose / Camera / Motion mode", "배치 / 포즈 / 카메라 / 모션 모드")],
 	["W E R", () => ko("Pick the tool of the current mode", "현재 모드의 도구 선택")],
 	["F", () => ko("Frame the selection", "선택 항목으로 화면 맞춤")],
 	["Space", () => ko("Play / pause", "재생 / 일시정지")],
@@ -502,7 +503,7 @@ const SHORTCUTS = [
 	[`${MOD}S`, () => ko("Save", "저장")],
 	[`${MOD}E`, () => ko("Export keyframe pack", "키프레임 팩 내보내기")],
 	[`${MOD}D`, () => ko("Duplicate object", "오브젝트 복제")],
-	[`${MOD}B`, () => ko("Agent", "에이전트")],
+	...(SCENE_NODE ? [] : [[`${MOD}B`, () => ko("Agent", "에이전트")]]),
 	["Delete", () => ko("Delete the selection", "선택 항목 삭제")],
 ];
 

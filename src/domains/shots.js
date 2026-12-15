@@ -344,7 +344,7 @@ export function useShots(appContext) {
   function deleteCameraRail() {
     if (!cameraRail || !activeShot) return; // refused while an agent turn holds the scene: the rail and the draw mode stay
     if (settleUiRefusal('the camera rail was not deleted', () => clearShotCameraRail(activeShot.id)) === null) return; setRailDraw(false);
-    appContext.notify(ko('Camera rail deleted — Follow keeps the current distance', '카메라 레일 삭제됨 — 팔로우가 현재 거리를 유지합니다'));
+    appContext.notify(activeCamera.keyedRail ? ko('Original camera keys restored', '원래 카메라 키를 복원했습니다', '已恢复原摄像机关键帧') : ko('Camera rail deleted — Follow keeps the current distance', '카메라 레일 삭제됨 — 팔로우가 현재 거리를 유지합니다'));
   }
   function drawCameraRail(stroke) {
     const simplified = simplifyStroke(stroke, 0.12);

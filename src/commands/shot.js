@@ -82,8 +82,8 @@ export function register(registry, ports) {
     shotOf(shotId);
     return owner().write(current => reorderShot(current, shotId, startFrame, owner().state().frameCount));
   }
-  // A rail owns the frames it covers, so the camera keys there go. Its answer
-  // names the move it makes: length, speed, height, aim and lens.
+  // Redrawing only the path of an imported move keeps the keys that drive it.
+  // A new camera setup owns the covered frames and replaces those keys.
   function setRail({ shotId, points, height, aim, aimHeight, focalMm, rollDeg }) {
     const shot = shotOf(shotId), cast = [...ports.state().characters, ...ports.state().objects];
     for (const id of Array.isArray(aim) ? aim : []) if (!cast.some(row => row.id === id)) fail('STALE_TARGET', `Aim ${id} is not a character or object in this scene.`);
@@ -91,12 +91,13 @@ export function register(registry, ports) {
     const span = railFollow?.mode === 'range' ? [shot.startFrame + railFollow.startFrame, shot.startFrame + railFollow.endFrame] : [shot.startFrame, shot.endFrame];
     // a speed curve pins moments to places along the rail it was made on: a rail through other points runs at an even speed again
     const was = createCameraBlock(shot.camera), curve = !was.dollyTiming ? '' : JSON.stringify(was.cameraRail) === JSON.stringify(points.map(({ x, z }) => ({ x, z }))) ? 'kept' : 'removed';
-    const patch = { cameraRail: points, mode: 'rail', railFollow, ...(curve === 'removed' ? { dollyTiming: null } : {}), ...(focalMm === undefined ? {} : { focalMm }), ...(rollDeg === undefined ? {} : { rollDeg }),
+    const keyedRail = was.keyedRail && [height, aim, aimHeight, focalMm, rollDeg].every(v => v === undefined);
+    const patch = { cameraRail: points, mode: 'rail', keyedRail, railFollow, ...(curve === 'removed' ? { dollyTiming: null } : {}), ...(focalMm === undefined ? {} : { focalMm }), ...(rollDeg === undefined ? {} : { rollDeg }),
       ...(height === undefined ? {} : { craneHeight: { points: typeof height === 'number' ? [{ t: 0, height }, { t: 1, height }] : height } }),
       ...(aim === undefined && aimHeight === undefined ? {} : { aim: aimOf(aim === undefined ? createCameraBlock(shot.camera).aim : aim && (Array.isArray(aim) ? { ids: aim } : { point: aim }), aimHeight) }),
       // a named aim is held: a head the user set to turn to nothing turns to it again
       ...(aim && createCameraBlock(shot.camera).head?.follow === false ? { head: null } : {}) };
-    const keys = shot.cameraKeys.filter(key => key.frame < span[0] || key.frame > span[1]);
+    const keys = keyedRail ? shot.cameraKeys : shot.cameraKeys.filter(key => key.frame < span[0] || key.frame > span[1]);
     const markTurns = block => block.craneHeight?.points.filter(point => point.yawDeg || point.pitchDeg).length ?? 0, marks = n => `${n} crane mark${n === 1 ? '' : 's'}`, turnedBefore = markTurns(createCameraBlock(shot.camera));
     patchShot(shotId, row => ({ ...row, cameraKeys: keys, camera: updateCameraBlock(row.camera, patch) }));
     const camera = createCameraBlock(shotOf(shotId).camera), metres = buildRail(camera.cameraRail)?.length ?? 0;

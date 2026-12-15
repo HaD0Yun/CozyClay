@@ -115,7 +115,7 @@ function fixture() {
 		updateStableItem: (list, id, update) => list.map((item) => item.id === id ? update(item) : item),
 		createStableItemId: () => "new-key", recordShotUndo: () => { deps.undoCount += 1; }, undoCount: 0,
 		setShots: (list) => { deps.shots = list; deps.shotWrites += 1; }, shotWrites: 0,
-		embedMode: false, sceneObjects: [], ko: (english) => english, isKo: false, setToast() {}, setRecordedVideoName() {},
+		embedMode: false, source: null, sceneObjects: [], ko: (english) => english, isKo: false, setToast() {}, setRecordedVideoName() {},
 		startExportAttempt: (descriptor) => startExportAttempt(descriptor, { capture: (event, props) => lifecycle.push({ event, props }) }),
 		exportFailureCode, track: (event) => legacy.push(event), trackFeature() {}, trackActivation() {},
 		// #466: the optional use-case question after a finished export.
@@ -192,6 +192,29 @@ function editor(run) {
 		fov: run.camera.fov, scale: run.rig.scale.toArray(), placement: run.parent.position.toArray(), bone: run.bone.position.toArray(),
 		look: { ...run.deps.look.current }, propFrame: run.deps.propFrameRef.current };
 }
+
+// A filmstrip borrows the export pose without opening a recording job.
+// Its small capture must leave the editor intact even if the draw fails.
+{
+	const preview = fixture();
+	const original = editor(preview);
+	const target = preview.deps.captureRef.current.createExportCapture({ width: 192, height: 108 });
+	try {
+		const pixels = preview.api.withExportFrame(2, null, target);
+		assert.equal(pixels.byteLength, 192 * 108 * 4);
+		assert.deepEqual(preview.captures[0].camera, [1, 2, 4]);
+		assert.deepEqual(editor(preview), original);
+		preview.deps.renderError = new Error("preview interrupted");
+		assert.throws(() => preview.api.withExportFrame(2, null, target), /preview interrupted/);
+		assert.deepEqual(editor(preview), original);
+		assert.equal(preview.api.job, null);
+		assert.equal(preview.lifecycle.length, 0);
+		assert.equal(preview.deps.shotWrites, 0);
+	} finally {
+		target.dispose();
+	}
+}
+console.log("PASS filmstrip draws restore camera, pose and time without recording");
 
 // Guard is acquired before depth, pack endpoint captures, or even a frame's
 // synchronous handoff. A second video click must never toggle cancellation.

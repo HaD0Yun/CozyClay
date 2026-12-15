@@ -1,3 +1,4 @@
+import { SCENE_NODE } from "../scene-node/mode.js";
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
 import { Vector3Row } from "../ui.jsx";
@@ -17,9 +18,7 @@ export default function CameraTransformPanel({ isCameraSelection }) {
 	return (
 		<Foldout hidden={!isCameraSelection} title={ko("Transform", "변환")}>
 			<div data-testid="camera-transform">
-				<p className="inspector-hint v2-details-hint">
-					{ko("Type a value and press Enter, or drag a number sideways to scrub (Shift for fine).", "값을 입력하고 Enter를 누르거나 숫자를 좌우로 끌어 조절하세요(Shift는 미세 조정).")}
-				</p>
+				{!SCENE_NODE && <p className="inspector-hint v2-details-hint">{ko("Type a value and press Enter, or drag a number sideways to scrub (Shift for fine).", "값을 입력하고 Enter를 누르거나 숫자를 좌우로 끌어 조절하세요(Shift는 미세 조정).")}</p>}
 				<Vector3Row
 					label={ko("Position", "위치")}
 					fields={[

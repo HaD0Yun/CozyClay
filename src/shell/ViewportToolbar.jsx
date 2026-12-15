@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useStudioPlaybackFrame, useStudioShell } from "./studio-shell-context.js";
 import ShotPreviewHeader from "./ShotPreviewHeader.jsx";
 import RailIcon from "./RailIcon.jsx"; import FlySpeedPill from "./FlySpeedPill.jsx";
+import { SCENE_NODE } from "../scene-node/mode.js";
 import { ko } from "../locale.js";
 import { PRESETS, SHOT_ASPECT_PRESETS } from "../app-stage.jsx";
 import { CAMERA_PRESETS } from "../camera-move.js";
@@ -21,9 +22,10 @@ const MODES = [
 	{ id: "scene", key: "1", label: ko("Stage", "배치") },
 	{ id: "pose", key: "2", label: ko("Pose", "포즈") },
 	{ id: "camera", key: "3", label: ko("Camera", "카메라") },
-	{ id: "motion", key: "4", label: ko("Motion", "모션") },
-	// #739: an isolated turntable for one sculpt.
-	{ id: "sculpt", key: "5", label: ko("Sculpt", "조형") },
+	...(SCENE_NODE ? [] : [
+		{ id: "motion", key: "4", label: ko("Motion", "모션") },
+		{ id: "sculpt", key: "5", label: ko("Sculpt", "조형") },
+	]),
 ];
 
 // The gizmo's snap increments (TRANSLATE_SNAP / ROTATE_SNAP in
@@ -76,15 +78,13 @@ function MenuItem({ checked, role = "menuitemradio", className = "", children, .
 export default function ViewportToolbar() {
 	const {
 		workflowMode, selectWorkflowMode, poseRefusal, gizmoMode, setGizmoMode, snapEnabled,
-		setSnapEnabled, preset, applyPreset, cameraPresetId,
-		runStudioAction, shotAspectKey, fovDeg, shotsDomain, shot: sceneShot, shots, activeShot,
-		setNonce, workspaceLayout, viewMenuTriggerRef, viewMenuOpen,
+		setSnapEnabled, preset, applyPreset, cameraPresetId, runStudioAction, shotAspectKey, fovDeg,
+		shotsDomain, shot: sceneShot, shots, activeShot, setNonce, workspaceLayout, viewMenuTriggerRef, viewMenuOpen,
 		setViewMenuOpen, viewLooksActive, gridView, setGridView, guideMode, toonLook, setToonLook,
 		autoColor, setAutoColor, isCharacterSelection, partColoursChoice, embedMode,
 		agentCollapsed, addSceneObject, flySpeed, setFlySpeed, frameAll, setAxisView,
 		ikEditTool, setIkEditTool, motion, setRangePinPartPick,
-		sculptView, requestSculptView, sculptParts,
-		cameraReadoutAt,
+		sculptView, requestSculptView, sculptParts, cameraReadoutAt,
 	} = useStudioShell();
 	const menu = useOverlayMenu(), viewportTools = useViewportTools(), shot = cameraReadoutAt(useStudioPlaybackFrame()).shot ?? sceneShot;
 
@@ -221,8 +221,7 @@ export default function ViewportToolbar() {
 							<button
 								type="button"
 								role="tab"
-								key={mode.id}
-								data-mode-key={mode.key}
+								key={mode.id} data-mode-key={mode.key}
 								data-mode={mode.id} data-fid={`mode_${mode.id}`}
 								className={"vp-mode-key" + (active ? " active" : "")}
 								aria-selected={active}
@@ -439,11 +438,11 @@ export default function ViewportToolbar() {
 									<span className="view-menu-mark" aria-hidden="true">{gridView ? "✓" : ""}</span>
 									{ko("Reference grid", "기준 그리드")}
 								</button>
-								<button type="button" role="menuitemcheckbox" className={"view-menu-item toon-look-switch" + (toonLook ? " active" : "")} aria-checked={toonLook} aria-pressed={toonLook}
+								{!SCENE_NODE && <button type="button" role="menuitemcheckbox" className={"view-menu-item toon-look-switch" + (toonLook ? " active" : "")} aria-checked={toonLook} aria-pressed={toonLook}
 									title={ko("Flat two-tone shading with black lines, in the viewport and in every capture and export", "검은 선과 2단 명암의 평평한 그림 — 뷰포트와 모든 캡처·내보내기에 적용")} onClick={() => setToonLook((v) => !v)}>
 									<span className="view-menu-mark" aria-hidden="true">{toonLook ? "✓" : ""}</span>
 									{ko("Toon look", "툰 룩")}
-								</button>
+								</button>}
 								<button
 									type="button"
 									role="menuitemcheckbox"
@@ -507,7 +506,7 @@ export default function ViewportToolbar() {
 								{/* Panel visibility belongs to the same menu (R4): the
 								    agent column is something you show, not a mode, so it
 								    gets a checkmark here instead of a topbar button. */}
-								{!embedMode && (
+								{!SCENE_NODE && !embedMode && (
 									<div className="view-menu-group" role="group" aria-label={ko("Panels", "패널")}>
 										<span className="view-menu-label" aria-hidden="true">{ko("Panels", "패널")}</span>
 										<button

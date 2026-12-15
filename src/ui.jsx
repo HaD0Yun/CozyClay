@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { createScrubGesture } from "./ui-scrub.js";
 import { isImeComposing } from "./ime.js";
 import { usePopover } from "./popover.js";
+import { SCENE_NODE } from "./scene-node/mode.js";
+import { ko } from "./locale.js";
 
 // Custom dropdown, structurally matched to the reference (`.dropdown`,
 // `dd-caret`, `dropdown-menu`, `dropdown-item`, `dd-check`) with the keyboard
@@ -479,15 +481,12 @@ export function NumberField({ label, value, step, precision = 2, scrubRange, onC
 // per axis. `fields` entries are `{ axis, value, step, precision, onChange }`.
 export function Vector3Row({ label, fields }) {
 	return (
-		<div className="vec3-row v2-details-transform-row">
+		<div className="vec3-row v2-details-transform-row" title={SCENE_NODE ? ko("Drag a value sideways. Hold Shift for fine adjustments.", "숫자를 좌우로 끌어 조절하고 Shift로 미세 조정하세요.", "左右拖动数值，按住 Shift 微调。") : undefined}>
 			<span className="vec3-label v2-details-transform-label">{label}</span>
 			{fields.map((field) => (
 				<NumberField
-					key={field.axis}
-					label={field.axis}
-					value={field.value}
-					step={field.step}
-					precision={field.precision}
+					key={field.axis} label={field.axis}
+					value={field.value} step={field.step} precision={field.precision}
 					scrubRange={field.scrubRange}
 					onChange={field.onChange}
 					onScrubStart={field.onScrubStart}

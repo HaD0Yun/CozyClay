@@ -106,7 +106,8 @@ export function railShotFields(value, cameraRail) {
 	const focalMm = cameraRail && Number.isFinite(value.focalMm) && value.focalMm > 0 ? value.focalMm : null;
 	const rollDeg = cameraRail ? cameraRoll(value.rollDeg) : 0;
 	const aimTake = cameraRail ? cloneAimTake(value.aimTake) : null;
-	return { ...(aim ? { aim } : {}), ...(head ? { head } : {}), ...(focalMm ? { focalMm } : {}), ...(rollDeg ? { rollDeg } : {}), ...(aimTake ? { aimTake } : {}) };
+	return { ...(cameraRail && value.keyedRail === true ? { keyedRail: true } : {}),
+		...(aim ? { aim } : {}), ...(head ? { head } : {}), ...(focalMm ? { focalMm } : {}), ...(rollDeg ? { rollDeg } : {}), ...(aimTake ? { aimTake } : {}) };
 }
 
 /** Build a complete block from a partial or stored camera value. */
@@ -158,13 +159,14 @@ export function updateCameraBlock(camera, patch = {}) {
 	});
 }
 
-/** Delete authored rail geometry and return rail mode to free Follow. */
+/** Removing an imported rail returns to its original camera keys. */
 export function removeCameraRail(camera) {
 	const current = createCameraBlock(camera);
 	return updateCameraBlock(current, {
-		mode: current.mode === "rail" ? "follow" : current.mode,
+		mode: current.mode === "rail" ? current.keyedRail ? "keys" : "follow" : current.mode,
 		cameraRail: null,
-		railFollow: null,
+		railFollow: current.keyedRail ? { mode: "off" } : null,
 		craneHeight: null,
+		...(current.keyedRail ? { dollyTiming: null } : {}),
 	});
 }

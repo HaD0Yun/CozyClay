@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Line, Text } from "@react-three/drei";
+import { Line } from "@react-three/drei"; import { Text } from "./scene-node/viewport-label.jsx";
 import * as THREE from "three";
 import { aimAt } from "./controls.jsx";
 import { PLAN_LAYER } from "./dualview.jsx"; import { createFloorRaycastTools, floorPointAt } from "./floor-raycast.js";
 import { EMPTY_MARKER_SIZE, isEmptyObject, objectSize } from "./scene-objects.js";
 import { displayObjectLabel } from "./object-catalog.jsx";
 import { ko } from "./locale.js";
+import { SCENE_NODE } from "./scene-node/mode.js";
+import { RAIL_INK, RailStroke } from "./scene-node/rail-guide.jsx";
 import { isProxyFigure } from "./scenes.js";
 import { prepareRailBend } from "./camera-follow.js";
 import { MARK_GAP, MAX_PATH_MARKS, MAX_PATH_POINTS, nearestPathFraction, pathCurve, pathMarkFractions, pathPointAtFraction } from "./object-path.js";
@@ -253,7 +255,7 @@ function SceneObjectFootprint({ object, selected, dragging, turning }) {
 }
 
 const WAYPOINT_COLOR = "#078267";
-const RAIL_COLOR = "#7137c8"; // saturated violet, same identity as its timeline lane
+const RAIL_COLOR = "#7137c8";
 const SUBJECT_PATH_COLOR = "#008f83";
 
 function directionTriangle(from, to, distance = 0.26) {
@@ -363,7 +365,9 @@ function ObjectPathLine({ path, selectedIndex = null, hoverIndex = null, lit = f
 	);
 }
 
-function CameraRailLine({ points, live = false, color = RAIL_COLOR }) {
+function CameraRailLine({ points, live = false, color: override }) {
+	const sceneRail = SCENE_NODE && !override;
+	const color = override ?? (sceneRail ? RAIL_INK : RAIL_COLOR);
 	const directionGeometry = useMemo(() => {
 		if (live || !points || points.length < 2) return null;
 		const head = points[0];
@@ -393,9 +397,12 @@ function CameraRailLine({ points, live = false, color = RAIL_COLOR }) {
 	if (!points || points.length < 2) return null;
 	const first = points[0];
 	const last = points[points.length - 1];
+	const stroke = points.map(point => [point.x, 0.03, point.z]);
 	return (
 		<group>
-			<Line points={points.map((point) => [point.x, 0.03, point.z])} color={color} lineWidth={live ? 2.5 : 3.5} transparent opacity={live ? 0.72 : 0.96} depthWrite={false} depthTest={false} renderOrder={9} />
+			{sceneRail ? <RailStroke points={stroke} plan active={live} /> : (
+				<Line points={stroke} color={color} lineWidth={live ? 2.5 : 3.5} transparent opacity={live ? 0.72 : 0.96} depthWrite={false} depthTest={false} renderOrder={9} />
+			)}
 			{!live && (
 				<>
 					<mesh position={[first.x, 0.04, first.z]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>

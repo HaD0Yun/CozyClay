@@ -7,6 +7,7 @@ import {
 	createShot,
 	cutAtFrame,
 	duplicateShot,
+	duplicateShotStart,
 	initialShots,
 	removeShot,
 	reorderShot,
@@ -82,10 +83,14 @@ assert.deepEqual(removedMiddle.map(({ startFrame, endFrame }) => [startFrame, en
 const removedAll = removeShot(removeShot(removedMiddle, removedMiddle[1].id), removedMiddle[0].id);
 assert.deepEqual(removedAll, [], "the final Shot is deletable");
 
+assert.equal(duplicateShotStart(shots, shots[0], 200), 60, "the editor previews the exact available interval");
 const duplicated = duplicateShot(shots, shots[0].id, 200);
 assert.deepEqual(duplicated.map(({ startFrame, endFrame }) => [startFrame, endFrame]), [[20, 59], [60, 99], [100, 139]]);
 assert.notEqual(duplicated[0].camera, duplicated[1].camera);
 const fullShot = createShot("Full", 0, 99);
+assert.equal(duplicateShotStart([fullShot], fullShot, 100), undefined);
+assert.equal(duplicateShotStart([fullShot], fullShot, 199), undefined);
+assert.equal(duplicateShotStart([fullShot], fullShot, 200), 100);
 assert.equal(duplicateShot([fullShot], fullShot.id, 100).length, 1, "duplicate rejects a timeline with no free range");
 
 const railCamera = { mode: "rail", cameraRail: [{ x: 0, z: 0 }, { x: 2, z: 2 }], railFollow: { mode: "range", startFrame: 5, endFrame: 20 } };

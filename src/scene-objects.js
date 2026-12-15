@@ -981,8 +981,7 @@ export function normalizeSceneObject(record) {
 	const sculpt = entry.kind === SCULPT_KIND ? normalizeSculptRecipe(record.recipe) : null;
 	// Same rule as a cutout without its picture: nothing to draw, so dropped.
 	if (sculpt && !sculpt.ok) return null;
-	if (isCutout && (typeof record.assetId !== "string" || !record.assetId)) return null;
-	if (isMesh && (typeof record.assetId !== "string" || !record.assetId)) return null;
+	if ((isCutout || isMesh) && (typeof record.assetId !== "string" || !record.assetId)) return null;
 	// Defensive import fallback, not a migration: hand-authored or external
 	// payloads may carry one `scale` (the pre-split record shape). It fans
 	// out to all three axes only when no axis is present — an explicit
@@ -1067,6 +1066,8 @@ export function normalizeSceneObject(record) {
 		...textFields(record),
 		// Who made it, in which turn, for which motion, and what its maker said it is for (object-made.js).
 		...madeFields(record),
+		// A duplicated local scene root references trusted geometry by name, never by URL or executable code.
+		...(entry.kind === EMPTY_KIND && typeof record.sourceRoot === "string" && record.sourceRoot.startsWith("three-") ? { sourceRoot: record.sourceRoot } : {}),
 	};
 }
 

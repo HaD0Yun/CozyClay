@@ -1,0 +1,68 @@
+.scene-tool-icon {
+	display: block;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.3;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	pointer-events: none;
+}
+.scene-edit-rail { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.scene-tool-name {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-seq-action {
+	display: inline-grid;
+	place-items: center;
+	width: 30px;
+	padding: 0;
+}
+@container (min-width: 520px) {
+	.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-head .tl-sequencer-actions:not(:empty) { display: flex; }
+	.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-head .tl-seq-action.cut { display: inline-grid; }
+}
+
+/* Keep the viewport's compact mode controls at all widths. */
+.app[data-shell="glass"]:not([data-embed-mode]) .vp-mode-key .vp-icon { display: block; }
+.app[data-shell="glass"]:not([data-embed-mode]) .vp-mode-key .vp-mode-name { display: none; }
+
+.app[data-shell="glass"]:not([data-embed-mode]) .move-slate.v2-details-value-box {
+	color: var(--text-2);
+	background: none;
+	padding: 0;
+	letter-spacing: normal;
+	line-height: 1.5;
+	font-family: inherit;
+}
+
+/* Let each transform use the whole column, including its sign and decimals. */
+.app[data-shell="glass"] .studio-right-column .v2-details-section .vec3-row.v2-details-transform-row {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	height: auto;
+	row-gap: 0;
+	padding-bottom: 4px;
+}
+.app[data-shell="glass"] .studio-right-column .vec3-row .vec3-label {
+	grid-column: 1 / -1;
+}
+.app[data-shell="glass"] .studio-right-column .vec3-row .number-field.v2-details-number-field {
+	--details-axis-width: 7px;
+	gap: 2px;
+	padding: 0 4px;
+}
+
+/* Align the three camera readings, keeping units beside their numbers. */
+.studio-right-column .foldout-body:has([data-testid="camera-performance-record"]) .v2-details-readout {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	white-space: nowrap;
+}
+.studio-right-column .foldout-body:has([data-testid="camera-performance-record"]) .v2-details-readout small {
+	display: block;
+	margin-bottom: 2px;
+}

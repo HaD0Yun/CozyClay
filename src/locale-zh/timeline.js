@@ -68,7 +68,7 @@ export const ZH_TIMELINE = {
 	"Read automatically from the camera position": "根据摄影机位置自动读取",
 	"Distance": "距离",
 	"Read automatically from the camera tilt": "根据摄影机俯仰自动读取",
-	"Lens height of the selected crane point — click a purple dot in the scene to pick one, double-click the lifted curve to add one": "所选升降点的镜头高度 — 点击场景中的紫色点进行选择，双击抬起的曲线进行添加",
+	"Click a rail point to adjust its height. Double-click the curve to add a point.": "点击轨道上的点调整高度，双击曲线添加新点。",
 	"Point height": "点高度",
 	"Crane points on this rail — click the Shot block's key strip to add one": "此轨道上的升降点 — 点击镜头块的关键帧条添加",
 	" pts": " 个点",

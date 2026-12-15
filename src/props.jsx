@@ -267,7 +267,7 @@ const placeLocal = new THREE.Matrix4();
 const placeWorld = new THREE.Matrix4();
 const placeFrame = new THREE.Matrix4();
 
-function SceneObject({ object, selected, frameRef = null, take = null, attachFrameRef = null, registryRef = null, travelLookupRef = null, cast = null, fadeOpacity = null, depthRank = 0 }) {
+function SceneObject({ object, content, selected, frameRef = null, take = null, attachFrameRef = null, registryRef = null, travelLookupRef = null, cast = null, fadeOpacity = null, depthRank = 0 }) {
 	const groupRef = useRef(null);
 	const attach = object.attach ?? null;
 	// An object on a travel path — or one CARRIED by a character — is placed
@@ -369,7 +369,7 @@ function SceneObject({ object, selected, frameRef = null, take = null, attachFra
 			// the viewport picker walks up from a hit mesh to find this id
 			userData={{ sceneObjectId: object.id }}
 		>
-			<SceneObjectContent object={object} depthRank={depthRank} />
+			{content ?? <SceneObjectContent object={object} depthRank={depthRank} />}
 			{selected && <SelectionBox object={object} />}
 		</group>
 	);
@@ -383,7 +383,7 @@ function SceneObject({ object, selected, frameRef = null, take = null, attachFra
  * callback for the offscreen export, which renders outside the frame loop and would otherwise record props one frame stale; `worldRef` with a
  * "where is this prop" lookup, so a reparent converts from the transform on
  * screen instead of from a second computation of it. `cast` is the characters on stage: a light aims only at one of them. */
-export function SetProps({ objects = [], authoredObjects = null, selectedId = null, frameRef = null, take = null, attachFrameRef = null, attachFrameAtRef = null, cast = null, syncRef = null, worldRef = null, fadeOpacity = null }) {
+export function SetProps({ objects = [], source = null, authoredObjects = null, selectedId = null, frameRef = null, take = null, attachFrameRef = null, attachFrameAtRef = null, cast = null, syncRef = null, worldRef = null, fadeOpacity = null }) {
 	const registryRef = useRef(null);
 	// The authored records by id: a child's travel is its routed parent's
 	// route against the parent's AUTHORED pose, which the display copies in
@@ -395,7 +395,7 @@ export function SetProps({ objects = [], authoredObjects = null, selectedId = nu
 	const depthRanks = useMemo(() => coplanarDepthRanks(authoredObjects ?? objects), [authoredObjects, objects]);
 	if (!registryRef.current) registryRef.current = new Map();
 	// A light that aims at a record is placed again once every record stands where this frame puts it.
-	if (syncRef) syncRef.current = () => { for (const entry of registryRef.current.values()) entry.place(); for (const o of objects) if (o.light?.aim?.id) registryRef.current.get(o.id)?.place(); };
+	if (syncRef) syncRef.current = () => { source?.seek(frameRef.current); for (const entry of registryRef.current.values()) entry.place(); for (const o of objects) if (o.light?.aim?.id) registryRef.current.get(o.id)?.place(); };
 	if (worldRef) worldRef.current = (id, out) => registryRef.current.get(id)?.world(out) ?? null;
 	return (
 		<group>
@@ -403,7 +403,7 @@ export function SetProps({ objects = [], authoredObjects = null, selectedId = nu
 			{capPracticalLights(objects).map((object) => (
 				<SceneObject
 					key={object.id}
-					object={object}
+					object={object} content={source?.renderRoot(object)}
 					selected={object.id === selectedId}
 					frameRef={frameRef}
 					take={take}

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 // component sheet (topbar.css, viewport.css, pose.css...) opens a layer.
 import "./styles/tokens.css";
 import "./styles/themes.css";
+import "./styles/light.css";
 import { applyTheme, readTheme } from "./theme.js";
 import App from "./App.jsx";
 import ErrorBoundary from "./error-boundary.jsx";

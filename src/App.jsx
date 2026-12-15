@@ -60,7 +60,7 @@ import FirstSuccessGuide from "./first-success-guide.jsx";
 import { useEmbedBridge } from "./use-embed-bridge.js";
 import { useAssetShelf } from "./use-asset-shelf.js";
 import { StudioProtocolError } from "./studio-agent-protocol.js";
-import { elementByPath } from "./studio-elements.js"; import { WORLD } from "./world-scale.js";
+import { elementByPath } from "./studio-elements.js"; import { WORLD as STUDIO_WORLD } from "./world-scale.js";
 import {
 	resolveStudioToast,
 } from "./studio-actions.js";
@@ -370,7 +370,7 @@ async function fetchImportSource(url) {
 	});
 }
 
-export default function App() {
+export default function App({ sceneNode = null } = {}) {
 	// App retains the lifetime and ownership of these cells; the facade only
 	// centralizes access for current and long-lived callbacks.
 	const [appContext] = useState(() => createAppContext({
@@ -471,7 +471,7 @@ export default function App() {
 		window.parent?.postMessage({ type: "cozyclay:playground-ready" }, "*");
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
-	const [startup] = useState(loadSceneStartup);
+	const [startup] = useState(() => sceneNode?.startup ?? loadSceneStartup());
 	const startupScene = startup.document.scenes[activeSceneIndex(startup.document.scenes, startup.document.activeSceneId)];
 	const startupStage = createSceneStage(startupScene.stage);
 	const startupCreatedScene = startup.startupCreatedScene === true;
@@ -1094,7 +1094,7 @@ export default function App() {
 	const [partColoursEnabled, setPartColoursEnabled] = useState(false);
 	const [partColoursMode, setPartColoursMode] = useState("shaded");
 
-	const [selectedHierarchyId, setSelectedHierarchyId] = useState(() => characterRowId(startupStage.characters[0]?.id) ?? "shot");
+	const [selectedHierarchyId, setSelectedHierarchyId] = useState(() => characterRowId(startupStage.characters[0]?.id) ?? sceneNode?.selectionFor(startupScene) ?? "shot");
 	// The studio is easier to read when the operator chooses a department first.
 	// Keep the underlying selection model intact, but use this small workflow
 	// state to surface only the tools that belong to the current job.
@@ -1114,6 +1114,7 @@ export default function App() {
 	// False when the mode refuses (its reason shows as a toast): the 1-5 keys report that as shortcut:ignored.
 	// `hinted`: a pointer click on the disabled tab already showed the reason (friction-hint.js).
 	function selectWorkflowMode(next, { hinted = false } = {}) {
+		if (sceneNode && (next === "motion" || next === "sculpt")) return false;
 		if (next === "pose" && poseRefusal) {
 			if (!poseEntry.request() && !hinted) setToast(poseEntry.plan.reason);
 			return poseEntry.handled;
@@ -1144,7 +1145,7 @@ export default function App() {
 	// ...and whatever else ends IK (a take starting playback, the rig going
 	// away) hands the operator back to Motion instead of a dead Pose mode.
 	useEffect(() => {
-		if (!ikMode && workflowMode === "pose") setWorkflowMode("motion");
+		if (!ikMode && workflowMode === "pose") setWorkflowMode(sceneNode ? "scene" : "motion");
 	}, [ikMode]);
 
 	const toggleHierarchyHidden = (hierarchyId) => {
@@ -1178,7 +1179,7 @@ export default function App() {
 		get characters() { return characters; },
 		get editorCamRef() { return editorCamRef; },
 		get editorLook() { return editorLook; },
-		get frameWorldTarget() { return frameWorldTarget; },
+		get frameWorldTarget() { return frameWorldTarget; }, sceneInstances: sceneNode?.instances,
 		get look() { return look; },
 		get lookThroughShot() { return lookThroughShot; },
 		get markCraftAction() { return markCraftAction; },
@@ -1938,6 +1939,8 @@ export default function App() {
 			return { ...object, autoColor: autoColorHex(object.id) };
 		});
 	}, [animatedSceneObjects, autoColor]);
+	const source = sceneNode?.applies(activeSceneId, sceneObjects) ? sceneNode : null;
+	const WORLD = source?.world ?? STUDIO_WORLD;
 	const stageSceneObjects = useMemo(
 		() => displaySceneObjects.filter((object) => !isEffectivelyHidden(object, sceneObjects, characters)),
 		[displaySceneObjects, sceneObjects, characters],
@@ -2168,13 +2171,13 @@ export default function App() {
 	const agentCollapsedRef = useRef(agentCollapsed);
 	useEffect(() => { agentCollapsedRef.current = agentCollapsed; }, [agentCollapsed]);
 	useEffect(() => {
-		if (embedMode) return;
+		if (embedMode || sceneNode) return;
 		// The toolbar control and Workflow's button dispatch the event; Cmd/Ctrl+B calls toggle with the keydown.
 		const toggle = (event) => { notePanelToggled(agentCollapsedRef.current, event?.type === "keydown" ? "key" : "button"); noteNavSwitch("agent_panel"); setAgentCollapsed(value => rememberAgentPane(!value)); };
 		const key = event => { if ((event.metaKey || event.ctrlKey) && event.code === "KeyB") { event.preventDefault(); toggle(event); } };
 		window.addEventListener("cozyclay:agent-panel-toggle", toggle); window.addEventListener("keydown", key);
 		return () => { window.removeEventListener("cozyclay:agent-panel-toggle", toggle); window.removeEventListener("keydown", key); };
-	}, [embedMode]);
+	}, [embedMode, sceneNode]);
 	const projectHandleRef = useRef(null);
 	
 
@@ -2797,7 +2800,7 @@ export default function App() {
 		return executeExportRequest(retryExportRef.current);
 	}
 
-	function applyExportFrame(frame) {
+	function applyExportFrame(frame, capture) {
 		// Props on a travel path read this ref inside their own useFrame, so a
 		// recorded frame shows the same placement the preview would.
 		propFrameRef.current = frame;
@@ -2834,7 +2837,7 @@ export default function App() {
 			cam.fov = framing.fovDeg;
 			applyCameraOptics(cam, shotForFrame?.optics);
 		}
-		return (recRef.current?.capture ?? captureRef.current)?.render() ?? null;
+		return capture?.render() ?? null;
 	}
 
 	function snapshotExportRig(rig) {
@@ -2854,7 +2857,7 @@ export default function App() {
 
 	// Restore at each synchronous capture boundary, including the depth
 	// prepass, rather than holding an export pose across a hash/codec await.
-	function withExportFrame(frame, render = null) {
+	function withExportFrame(frame, render = null, capture = recRef.current?.capture ?? captureRef.current) {
 		const cam = shotCamRef.current;
 		if (!cam) throw Object.assign(new Error("The shot renderer is not ready"), { exportFailureCode: "render_failed" });
 		const cameraSnapshot = { position: cam.position.clone(), quaternion: cam.quaternion.clone(),
@@ -2863,7 +2866,7 @@ export default function App() {
 		const proxySnapshots = [];
 		const context = recRef.current?.request.context;
 		const cast = context?.characters ?? characters;
-		const scene = (recRef.current?.capture ?? captureRef.current)?.scene;
+		const scene = capture?.scene;
 		const pickIdByCharacter = new Map(characterViews.map(view => [view.id, view.pickId]));
 		if (typeof scene?.traverse === "function") scene.traverse(node => {
 			const index = cast.findIndex(entry => isProxyFigure(entry) && node.userData.characterPick === pickIdByCharacter.get(entry.id));
@@ -2886,7 +2889,7 @@ export default function App() {
 				node.rotation.y = proxyYaw(placement.rot, placement.posture);
 				node.updateMatrixWorld(true);
 			}
-			const plate = applyExportFrame(frame);
+			const plate = applyExportFrame(frame, capture);
 			return render ? render(plate) : plate;
 		} catch (error) {
 			throw Object.assign(new Error(error?.message || String(error), { cause: error }), { exportFailureCode: exportFailureCode(error, "render_failed") });
@@ -2983,7 +2986,7 @@ export default function App() {
 		if (download) {
 			const slate = (moveSequence?.slate ?? "shot").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "shot";
 			// Default plate filename: const name = `cozyclay-${slate}.mp4`
-			const name = fileName ?? `cozyclay-${slate}.mp4`;
+			const name = fileName ?? `cozyclay-${source ? projectName || source.title : slate}.mp4`;
 			await saveExport(result.blob, name);
 			setRecordedVideoName(name);
 			setToast((isKo, ko) => ko(`${name} exported · ${result.frameCount} frames`, `${name} 내보냄 · ${result.frameCount}프레임`, `已导出 ${name} · ${result.frameCount} 帧`));
@@ -3374,7 +3377,7 @@ export default function App() {
 		startupWarmed.current = true;
 		// Parse the thumbnail rigs during startup idle so the first pose-studio
 		// open starts rendering immediately instead of paying a 100ms+ FBX parse.
-		warmPoseThumbnails();
+		if (!sceneNode) warmPoseThumbnails();
 		if (startupCreatedScene) track("scene:created", { scene_source: "startup" });
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
@@ -3637,10 +3640,19 @@ export default function App() {
 	// The dense rail (spline through the drawn control points) — shared by
 	// the follow controller and the Top-View display.
 	const railCurve = useMemo(() => (cameraRail ? buildRail(cameraRail) : null), [cameraRail]);
+	const showRail = !!railCurve && (!sceneNode || !activeCamera.keyedRail || (shotCameraSelected && workflowMode === "camera" && !lookThroughShot));
 
 	// A rail shot with an aim holds its cast (or a world point) instead of the subject.
 	const cameraAnchorTrack = cameraSubjects.track;
 	const followTrack = useShotCameraTracks({ shots, fps: tlFps, filmback, fovDeg, characters, objects: sceneObjects, frameCount: tlFrameCount, activeId: activeChar.id, motion, subjects: cameraSubjects });
+	function selectRailMark(index, shotId = activeShot?.id) {
+		setCraneSelectedIndex(index);
+		const shot = shots.find(row => row.id === shotId);
+		if (!shot?.camera?.keyedRail || index == null) return;
+		const curve = shot === activeShot ? railCurve : buildRail(shot.camera.cameraRail);
+		const mark = railViewAt(followTrack, shot, curve, shot.camera.craneHeight?.points[index]?.t);
+		if (mark) setTlFrame(mark.frame);
+	}
 
 	const playbackScene = useMemo(() => playbackSceneWithTrack(playbackSceneBase, subjectTrack, followTrack, cameraAnchorTrack), [playbackSceneBase, subjectTrack, followTrack, cameraAnchorTrack]);
 	// A rail shot's camera as this render shows it (its aim take left out), with the head its track was built with:
@@ -4311,8 +4323,18 @@ export default function App() {
 			sculptName={sculptTarget?.name ?? null}
 		/>
 	) : null;
+	// A change of playhead, selection or viewport does not change a shot's pictures.
+	// Each strip tracks its own cut and camera edits separately.
+	const pictureRevision = useMemo(() => ({}), [activeSceneId, sceneObjects, characters, motion, activeChar.id,
+		ikTick, rigMountEpoch, keyLight, lighting, environmentImage, floor, filmback, fovDeg, tlFrameCount, tlFps]);
 	// The single shell snapshot keeps subsequent region work out of App.
 	const shellContext = {
+		shotPreview: sceneNode && {
+			revision: pictureRevision, aspect: shotOutput.aspect,
+			paused: tlPlaying || movePlaying || recState !== "idle",
+			open: size => shotCamRef.current && !recRef.current && captureRef.current?.createExportCapture(size),
+			draw: (frame, target) => !recRef.current && withExportFrame(frame, null, target),
+		},
 		sculptPanel,
 		projectMenuOpen, setProjectMenuOpen, projectDirty, projectName, castStyle: scenesDomain.castStyle, projectStartupOpen,
 		setProjectStartupOpen, setProjectBrowserOpen, runStudioAction,
@@ -4333,7 +4355,7 @@ export default function App() {
 		gridView, setGridView, autoColor, setAutoColor, toonLook, setToonLook,
 		guideMode,
 		isCharacterSelection, partColoursChoice, embedMode, agentCollapsed, sceneSaveError,
-		studioAgentError, studioAgentMode, setStudioAgentMode, AgentPanel, setAgentCollapsed,
+		studioAgentError, studioAgentMode, setStudioAgentMode, AgentPanel: sceneNode ? null : AgentPanel, setAgentCollapsed,
 		buildStudioAgentContext, highlightAgentTargets, selectedSceneObject, rigSelection,
 		inspectorActionsOpen, setInspectorActionsOpen, deleteSelectedSceneObject, inspectorHasContent, keyLightSelected,
 		keyLight, lighting, isCameraSelection, moveSequence,
@@ -4361,7 +4383,7 @@ export default function App() {
 		projectAssetGraphSignature, assetTrash, deleteUnusedAsset, undoDeletedAsset, deletingAssetId,
 		waypointMode,
 		craneSelectedIndex,
-		addActiveCranePoint, deleteSelectedCranePoint, setCraneSelectedIndex, tlFps, ghostLayers,
+		addActiveCranePoint, deleteSelectedCranePoint, setCraneSelectedIndex: selectRailMark, tlFps, ghostLayers,
 		pathSpeed, tlPlaying, pendingWaypointFrame, stateBadge, bodyContact,
 		activeShotIdx, railDraw, pathDraw, pathTarget, setPathDraw, setRailDraw,
 		setWorkspaceLayout, timingTokenRef, railCurve, ikAddKeyframe, ikDeleteKeyframe, pathPointIndex, setPathPointIndex,
@@ -4437,14 +4459,14 @@ export default function App() {
 								planZoom={workspaceLayout.planZoom}
 							/>
 							{/* Sky, fog and exposure of the stage look (stage-sky.jsx), for every pane and export. */}
-							<StageAtmosphere lighting={lighting} keyLight={keyLight} theme={uiTheme} grid={gridView} />
-							<FinishSetting on={toonLook} onChange={setToonLook} />
-							<StageLights keyLight={keyLight} lighting={lighting} neutral={gridView} light={uiTheme === "light"} />
+							{source ? <source.Stage source={source} frameRef={propFrameRef} /> : <StageAtmosphere lighting={lighting} keyLight={keyLight} theme={uiTheme} grid={gridView} />}
+							{!sceneNode && <FinishSetting on={toonLook} onChange={setToonLook} />}
+							{!source && <StageLights keyLight={keyLight} lighting={lighting} neutral={gridView} light={uiTheme === "light"} />}
 							<StageSceneProbe />
 							<KeyLightPuck
 								keyLight={keyLight}
 								selected={keyLightSelected}
-								visible={!preview && !lookThroughShot && !sculptMode}
+								visible={!source && !preview && !lookThroughShot && !sculptMode}
 								paneRef={mainPaneRef}
 								camRef={editorCamRef}
 								onSelect={() => selectHierarchy("light")}
@@ -4455,7 +4477,7 @@ export default function App() {
 							/>
 							{gridView ? <GridFloor layer={GIZMO_LAYER} light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} /> : floor && <Room light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} />}
 							<SetProps
-								objects={stageSceneObjects}
+								source={source} objects={stageSceneObjects}
 								authoredObjects={sceneObjects}
 								selectedId={selectedSceneObjectId}
 								frameRef={propFrameRef}
@@ -4463,8 +4485,7 @@ export default function App() {
 								attachFrameRef={attachFrameRef}
 								attachFrameAtRef={attachFrameAtRef}
 								cast={characters}
-								syncRef={propSyncRef}
-								worldRef={propWorldRef}
+								syncRef={propSyncRef} worldRef={propWorldRef}
 								fadeOpacity={workflowMode === "pose" ? poseObjectOpacity : null}
 							/>
 
@@ -4809,7 +4830,7 @@ export default function App() {
 								}
 								onGroundClick={waypointMode ? addFloorWaypoint : undefined}
 							/>
-							{!preview && railCurve && (
+							{!preview && showRail && (
 								<CameraRailScenePreview
 									points={railCurve.points}
 									cumLen={railCurve.cumLen}
@@ -4845,7 +4866,7 @@ export default function App() {
 								rail={railCurve}
 								crane={activeCamera.craneHeight}
 								selectedIndex={craneSelectedIndex}
-								enabled={gizmoMode === "rotate" && !preview && !lookThroughShot && !ikMode && !posing && !!railCurve && !!activeCamera.craneHeight}
+								enabled={gizmoMode === "rotate" && !preview && !lookThroughShot && !ikMode && !posing && showRail && !!activeCamera.craneHeight}
 								view={railCurve && craneSelectedIndex != null ? railViewAt(followTrack, activeShot, railCurve, activeCamera.craneHeight?.points?.[craneSelectedIndex]?.t) : null}
 								paneRef={mainPaneRef}
 								camRef={editorCamRef}
@@ -4857,14 +4878,14 @@ export default function App() {
 								controlPoints={activeCamera.cameraRail}
 								selectedIndex={craneSelectedIndex}
 								mode={gizmoMode}
-								enabled={!preview && !lookThroughShot && !ikMode && !posing && !!railCurve && !!activeCamera.craneHeight}
+								enabled={!preview && !lookThroughShot && !ikMode && !posing && showRail && !!activeCamera.craneHeight}
 								paneRef={mainPaneRef}
 								camRef={editorCamRef}
-								onSelect={setCraneSelectedIndex}
+								onSelect={selectRailMark}
 								onChangePoints={shotsDomain.changeCranePoints}
 								onChangeRail={shotsDomain.changeCraneRail}
 							/>
-							<EditorCamSeed camRef={editorCamRef} lookRef={editorLook} subject={activeChar} />
+							<EditorCamSeed key={source?.sceneId} camRef={editorCamRef} lookRef={editorLook} subject={activeChar} seed={source?.editor} paneRef={mainPaneRef} />
 							<CameraGlide glide={camGlide} camRef={editorCamRef} lookRef={editorLook} onDone={() => { setCamGlide(null); window.dispatchEvent(new Event("cozyclay:editor-framed")); }} />
 							<ViewportMeasurement camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef} /><ContextChipTools camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef} />
 							<ShotLookApplier camRef={shotCamRef} look={look} />

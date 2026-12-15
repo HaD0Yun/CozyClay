@@ -318,7 +318,7 @@ export function CameraGlide({ glide, camRef, lookRef, onDone }) {
 	return null;
 }
 
-export function EditorCamSeed({ camRef, lookRef, subject }) {
+export function EditorCamSeed({ camRef, lookRef, subject, seed = null, paneRef }) {
 	const seeded = useRef(false);
 	const invalidate = useThree((state) => state.invalidate);
 	useEffect(() => {
@@ -329,7 +329,7 @@ export function EditorCamSeed({ camRef, lookRef, subject }) {
 		// The selected character owns the first read. The shot camera remains a
 		// useful reference in the inset; mixing its position into this seed pushed
 		// the editor eye several metres back and made the mannequin look tiny.
-		const frame = editorFrameForSubject(subject && { ...subject, scale: bodyScale(subject) }); // as large as it stands (figure.js)
+		const frame = seed?.(cam, paneRef?.current) ?? editorFrameForSubject(subject && { ...subject, scale: bodyScale(subject) }); // as large as it stands (figure.js)
 		const { target, position } = frame;
 		cam.position.set(position.x, position.y, position.z);
 		const angles = aimAt(cam.position, target);

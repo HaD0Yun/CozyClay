@@ -2,6 +2,7 @@
 // on a timeline: gaps are valid free-camera time, overlaps are rejected.
 
 import { cameraMoveAt } from "./camera-move.js";
+import { railFromKeys, sliceKeyedRail } from "./keyed-rail.js";
 import { cloneCameraBlock, createCameraBlock } from "./camera-block.js";
 import {
 	createStableItemId,
@@ -106,6 +107,13 @@ function overlaps(shots, startFrame, endFrame, ignoredShotId = null) {
 	return shots.some((shot) => shot.id !== ignoredShotId && startFrame <= shot.endFrame && endFrame >= shot.startFrame);
 }
 
+function trimmedShot(source, part) {
+	const keys = sliceKeyedRail(source, part.startFrame, part.endFrame);
+	if (!keys) return part;
+	const trimmed = { ...part, cameraKeys: uniqueKeys(keys, part.startFrame, part.endFrame) };
+	return { ...trimmed, camera: createCameraBlock(railFromKeys(trimmed)) };
+}
+
 /** Split the named Shot at the frame. Gap frames remain gaps. */
 export function cutAtFrame(shots, shotId, frame, currentFraming) {
 	if (!Array.isArray(shots) || !currentFraming) return shots;
@@ -125,7 +133,7 @@ export function cutAtFrame(shots, shotId, frame, currentFraming) {
 		// the cut frame's key comes last so it replaces a source key on the same frame
 		{ id: createStableItemId("camera-key"), frame: cutFrame, framing: currentFraming, ...(outgoingEase !== undefined ? { ease: outgoingEase } : {}) },
 	], rebaseRecordedAim(source.camera, cutFrame - source.startFrame)), ...shotExtras(source) };
-	return [...shots.slice(0, index), upstream, downstream, ...shots.slice(index + 1)];
+	return [...shots.slice(0, index), trimmedShot(source, upstream), trimmedShot(source, downstream), ...shots.slice(index + 1)];
 }
 
 /** Add a 2-second Shot without editing an existing one. */
@@ -168,7 +176,7 @@ export function resizeShot(shots, shotId, edge, rawFrame, frameCount) {
 	const startFrame = edge === "start" ? Math.min(frame, shot.endFrame) : shot.startFrame;
 	const endFrame = edge === "end" ? Math.max(frame, shot.startFrame) : shot.endFrame;
 	if ((startFrame === shot.startFrame && endFrame === shot.endFrame) || overlaps(shots, startFrame, endFrame, shotId)) return shots;
-	return updateStableItem(shots, shotId, (entry) => ({
+	return updateStableItem(shots, shotId, (entry) => trimmedShot(entry, {
 		...entry, startFrame, endFrame,
 		camera: rebaseRecordedAim(entry.camera, startFrame - entry.startFrame),
 		cameraKeys: uniqueKeys(entry.cameraKeys, startFrame, endFrame),
@@ -207,13 +215,17 @@ function freeStart(shots, duration, frameCount, preferred) {
 	return candidates.find((start) => start >= 0 && start + duration <= frameCount && !overlaps(shots, start, start + duration - 1));
 }
 
+export function duplicateShotStart(shots, source, frameCount) {
+	const duration = source.endFrame - source.startFrame + 1;
+	return freeStart(shots, duration, Math.max(1, frameNumber(frameCount, 1)), source.endFrame + 1);
+}
+
 export function duplicateShot(shots, shotId, frameCount) {
 	const source = shotById(shots, shotId);
-	const duration = source.endFrame - source.startFrame + 1;
-	const startFrame = freeStart(shots, duration, Math.max(1, frameNumber(frameCount, 1)), source.endFrame + 1);
+	const startFrame = duplicateShotStart(shots, source, frameCount);
 	if (startFrame === undefined) return shots;
 	const delta = startFrame - source.startFrame;
-	const duplicate = { ...createShot(`${source.name} copy`, startFrame, startFrame + duration - 1,
+	const duplicate = { ...createShot(`${source.name} copy`, startFrame, source.endFrame + delta,
 		source.cameraKeys.map((key) => ({ ...key, id: createStableItemId("camera-key"), frame: key.frame + delta })), source.camera), ...shotExtras(source) };
 	return [...shots, duplicate].sort((a, b) => a.startFrame - b.startFrame);
 }

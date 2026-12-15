@@ -1,3 +1,4 @@
+import { SCENE_NODE } from "../scene-node/mode.js";
 import { useContext, useEffect, useRef } from "react";
 import { AppContext } from "../app-context.js";
 import Foldout from "./Foldout.jsx";
@@ -49,12 +50,10 @@ export default function ObjectTransformPanel({
 <Foldout hidden={!selectedSceneObject} title={ko("Transform", "변환")}>
 						{selectedSceneObject && (
 							<>
-								<p className="inspector-hint v2-details-hint">
-								{ko("Type a value and press Enter, or drag a number sideways to scrub (Shift for fine).", "값을 입력하고 Enter를 누르거나 숫자를 좌우로 끌어 조절하세요(Shift는 미세 조정).")}
-								</p>
-								<label className="check snap-toggle details-toggle-row">
+								{!SCENE_NODE && <p className="inspector-hint v2-details-hint">{ko("Type a value and press Enter, or drag a number sideways to scrub (Shift for fine).", "값을 입력하고 Enter를 누르거나 숫자를 좌우로 끌어 조절하세요(Shift는 미세 조정).")}</p>}
+								<label className="check snap-toggle details-toggle-row" title={SCENE_NODE ? ko("Hold Ctrl to invert", "Ctrl을 누르면 반대로 적용", "按住 Ctrl 反转") : undefined}>
 									<span>
-									{ko(<>Snap to grid — hold <kbd>Ctrl</kbd> to invert</>, <>격자에 맞추기 — <kbd>Ctrl</kbd>을 누르고 있으면 반대로</>, <>吸附到网格 — 按住 <kbd>Ctrl</kbd> 反转</>)}
+									{SCENE_NODE ? ko("Snap to grid", "격자 맞춤", "吸附到网格") : ko(<>Snap to grid — hold <kbd>Ctrl</kbd> to invert</>, <>격자에 맞추기 — <kbd>Ctrl</kbd>을 누르고 있으면 반대로</>, <>吸附到网格 — 按住 <kbd>Ctrl</kbd> 反转</>)}
 									</span>
 									<input type="checkbox" checked={snapEnabled} onChange={(event) => setSnapEnabled(event.target.checked)} />
 								</label>

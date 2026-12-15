@@ -3,6 +3,7 @@
 // On a narrow window the pane is one of the panels that take turns (StudioShell folds it to show another), so there it
 // starts folded until asked for (also when the choice kept from a wide window is "open"), and a fold or an unfold there
 // is not a choice to keep. The pane that is open at start leaves the keyboard with the stage (AgentPanel.jsx).
+import { SCENE_NODE } from "../scene-node/mode.js";
 const AGENT_PANE_KEY = "cozyclay.shell.agent-pane.v1", NARROW = "(max-width: 1000px)";
 const narrowWindow = () => globalThis.matchMedia?.(NARROW).matches === true;
 // The landing page's playground (?embed=playground) shows no pane, yet shares the Studio's address and its Cmd/Ctrl+B:
@@ -11,7 +12,7 @@ const noPane = (location = globalThis.location) => new URLSearchParams(location?
 
 /** The pane's fold at start: folded on a narrow window, else the stored choice, else open. */
 export function agentPaneFolded(storage = globalThis.localStorage, narrow = narrowWindow()) {
-	if (narrow) return true;
+	if (SCENE_NODE || narrow) return true;
 	try {
 		return storage?.getItem(AGENT_PANE_KEY) === "folded";
 	} catch { /* a blocked store has no choice kept */ }

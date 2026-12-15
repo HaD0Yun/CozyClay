@@ -52,14 +52,16 @@ export function CameraFollowControls({ shot, characters, sceneObjects, shown, ru
 	const gone = picked.filter((id) => !names.has(id) || (!aim && characters.some((entry) => entry.id === id && isEffectivelyHidden(entry, sceneObjects, characters))));
 	// The Studio's camera inspector shows controls only (its hint lines are hidden by the shell's style), so each
 	// line is also the tooltip of the control it explains.
-	const followText = !rail || follows ? followHint({ picked, gone, aim }) : undefined;
+	const originalAim = camera.keyedRail && !aim && !picked.length;
+	const followText = originalAim ? ko("Use the shot's original aim", "샷의 원래 시선 사용", "使用镜头的原始朝向")
+		: !rail || follows ? followHint({ picked, gone, aim }) : undefined;
 	const headText = (follows
 		? ko("Turn the camera by hand (right-drag in Look through, the rotate gizmo, or these fields): the rail keeps that turn from the subject over the whole shot.", "카메라를 손으로 돌리면(샷 시점에서 오른쪽 드래그, 회전 기즈모, 이 칸) 레일이 대상에서 그만큼 돌린 각도를 샷 내내 유지합니다.", "手动转动摄影机（镜头视角中右键拖动、旋转控件或这些字段）：轨道在整个镜头中保持相对对象的这一偏转。")
 		: ko("The head turns to no one: it holds the angle you set by hand over the whole rail.", "대상을 바라보지 않습니다: 손으로 정한 각도를 레일 내내 유지합니다.", "不朝向任何对象：整条轨道保持手动设定的角度。"))
 		+ " " + ko("A recorded aim take replaces this angle on its frames; Discard take to use it again.", "녹화한 시선은 그 프레임에서 이 각도를 대신합니다. 다시 쓰려면 촬영본을 삭제하세요.", "已录制的朝向在其帧上替代此角度；放弃此条即可恢复。");
 	return (
 		<div data-testid="camera-follow-controls">
-			<div className="v2-details-field" role="group" aria-label={ko("Follows", "따라갈 대상", "跟随对象")} title={followText} data-testid="camera-follow-pick">
+			{(!originalAim || characters.length > 0) && <div className="v2-details-field" role="group" aria-label={ko("Follows", "따라갈 대상", "跟随对象")} title={followText} data-testid="camera-follow-pick">
 				<label>{ko("Follows", "따라갈 대상", "跟随对象")}</label>
 				<div className="camera-follow-pick">
 					{characters.map((entry, index) => (
@@ -75,13 +77,14 @@ export function CameraFollowControls({ shot, characters, sceneObjects, shown, ru
 						</button>
 					))}
 				</div>
-			</div>
+			</div>}
 			{/* with the head turned to no one, the line under the switch below says what the camera does */}
 			{followText && <p className="inspector-hint v2-details-hint" data-testid="camera-follow-hint">{followText}</p>}
 			{rail && <>
 				<button type="button" className="btn full camera-head-follow" aria-pressed={follows} data-testid="camera-head-follow" title={headText}
 					onClick={() => setCamera({ head: toggleRailHeadFollow(head, shown ?? { yaw: 0, pitch: 0 }) })}>
-					{follows ? ko("Turn to subject: On", "대상 바라보기: 켜짐", "朝向对象：开") : ko("Turn to subject: Off", "대상 바라보기: 꺼짐", "朝向对象：关")}
+					{originalAim ? follows ? ko("Original aim", "원래 시선", "原始朝向") : ko("Fixed angle", "고정 각도", "固定角度")
+						: follows ? ko("Turn to subject: On", "대상 바라보기: 켜짐", "朝向对象：开") : ko("Turn to subject: Off", "대상 바라보기: 꺼짐", "朝向对象：关")}
 				</button>
 				{/* Y pans and X tilts, as in the Transform's Rotation row */}
 				<div data-testid="camera-head-angle">

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Line, Text } from "@react-three/drei";
+import { Line } from "@react-three/drei"; import { Text } from "./scene-node/viewport-label.jsx";
 import * as THREE from "three";
 import { GIZMO_LAYER } from "./dualview.jsx";
+import { SCENE_NODE } from "./scene-node/mode.js";
+import { RailGuide, RailPoint, RailStroke } from "./scene-node/rail-guide.jsx";
 import { craneHeightAt, prepareRailBend, railPoint } from "./camera-follow.js";
 import { floorDragStart } from "./rail-dot-drag.js"; import { railTurnAt } from "./camera-rail-head.js";
 import { insertPathMark, MARK_GAP, MAX_PATH_LEAN, MAX_PATH_MARKS, MAX_PATH_POINTS, nearestPathFraction, pathCurve, pathMarkFractions, pathMarks, pathPointAtFraction } from "./object-path.js";
@@ -245,16 +247,7 @@ export function CameraRailScenePreview({ points, cumLen, length, crane }) {
 		rootRef.current?.traverse((node) => node.layers.set(GIZMO_LAYER));
 	});
 	if (!lines) return null;
-	// drei's Line renders screen-space fat lines: a WebGL <line> is always
-	// 1px, which reads as a hairline on dense displays.
-	return (
-		<group ref={rootRef}>
-			<Line points={lines.floor} color="#a78bfa" lineWidth={2} transparent opacity={lines.lifted ? 0.35 : 0.8} depthWrite={false} />
-			{lines.lifted && (
-				<Line points={lines.lifted} color="#a78bfa" lineWidth={2.5} transparent opacity={0.9} depthWrite={false} />
-			)}
-		</group>
-	);
+	return <group ref={rootRef}><RailGuide {...lines} /></group>;
 }
 
 
@@ -1132,10 +1125,12 @@ export function CraneHandles({ rail, crane, controlPoints, selectedIndex, enable
 				const base = railPoint(rail, point.t * rail.length);
 				return (
 					<group key={`${index}:${crane.points.length}`} position={[base.x, point.height, base.z]}>
-						<mesh userData={{ craneIndex: index }} renderOrder={998}>
-							<sphereGeometry args={[0.085, 16, 12]} />
-							<meshBasicMaterial color={index === selectedIndex ? "#ffb454" : "#a78bfa"} depthTest={false} transparent opacity={0.95} />
-						</mesh>
+						{SCENE_NODE ? <RailPoint selected={index === selectedIndex} /> : (
+							<mesh userData={{ craneIndex: index }} renderOrder={998}>
+								<sphereGeometry args={[0.085, 16, 12]} />
+								<meshBasicMaterial color={index === selectedIndex ? "#ffb454" : "#a78bfa"} depthTest={false} transparent opacity={0.95} />
+							</mesh>
+						)}
 						{/* the real click target: a dot is a dozen pixels from a few
 						    metres back, so an invisible halo carries the press */}
 						<mesh userData={{ craneIndex: index }}>
@@ -1163,6 +1158,7 @@ export function CraneHandles({ rail, crane, controlPoints, selectedIndex, enable
 					}
 				}
 				if (span.length < 2) return null;
+				if (SCENE_NODE) return <RailStroke points={span} active />;
 				return <Line points={span} color="#ffb454" lineWidth={4} transparent opacity={0.9} />;
 			})()}
 		</group>

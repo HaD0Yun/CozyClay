@@ -140,6 +140,7 @@ export function loadSceneStartup() {
 		const document = result.document;
 		return {
 			document,
+			storageStatus: result.status,
 			saveBlocked: false,
 			error: null,
 			// The startup scene is authored silently; without this flag the

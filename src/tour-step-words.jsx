@@ -135,7 +135,7 @@ export const STEP_WORDS = {
 		see: ({ role }) => (RAIL[role] ?? RAIL["select-shot"]).see(),
 	},
 	refine: {
-		act: () => ko(<>Press one of the <b>violet dots</b> on the rail and drag it sideways.</>, <>레일 위 <b>보라색 점</b> 하나를 누른 채 옆으로 끌어 보세요.</>, <>按住轨道上的一个<b>紫色点</b>往旁边拖。</>),
+		act: () => ko(<>Drag a <b>rail point</b> sideways.</>, <>레일 위의 <b>점</b>을 옆으로 끌어 보세요.</>, <>向一侧拖动<b>轨道上的点</b>。</>),
 		see: () => ko("The camera's path bends there. Click a dot and drag its up arrow to raise or lower the camera at that point.", "그 지점에서 카메라 길이 휩니다. 점을 클릭한 뒤 위쪽 화살표를 끌면 그 지점의 카메라 높이가 바뀝니다.", "路线会在那里弯曲。点一个点再拖它的向上箭头，可以升降那里的摄影机。"),
 	},
 	play: {

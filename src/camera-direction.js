@@ -5,6 +5,7 @@
 import { createCameraBlock } from "./camera-block.js";
 import { buildFollowTrack, buildRail, buildRailFollowTrack } from "./camera-follow.js";
 import { shortestArc } from "./camera-move.js";
+import { keyedRailTrack } from "./keyed-rail.js";
 import { RAIL_SCHEDULE_LEGACY, RAIL_SCHEDULE_RANGE, RAIL_SCHEDULE_TOO_SHORT, resolveRailSchedule } from "./camera-rail-schedule.js";
 import { shotAtFrame } from "./cuts.js";
 import { objectTransformAt } from "./object-path.js";
@@ -79,6 +80,10 @@ function shotTrack(shot, camera, { subjectTrack, fps, yawDegOf, aimAt, filmback,
 	}
 	if (schedule.kind !== RAIL_SCHEDULE_RANGE && schedule.kind !== RAIL_SCHEDULE_LEGACY) return {};
 	const from = start + schedule.startFrame, length = schedule.endFrame - schedule.startFrame + 1;
+	if (camera.keyedRail && !camera.aim && !shot.subjectIds?.length && shot.cameraKeys?.length) {
+		const samples = keyedRailTrack(shot.cameraKeys, camera, rail, from, length, filmback);
+		if (samples) return { from, samples, rail: rail.length };
+	}
 	const aim = camera.aim ? Array.from({ length }, (_, offset) => railAimPoint(camera.aim, from + offset, aimAt)) : null;
 	const aimed = aim?.every(Boolean) ? aim : null, follows = camera.head?.follow !== false;
 	const subject = subjectSlice.slice(schedule.startFrame, schedule.endFrame + 1);

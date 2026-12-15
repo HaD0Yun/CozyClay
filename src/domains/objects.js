@@ -582,7 +582,7 @@ export function useObjects(appContext) {
 		if (!copy) return;
 		// Unity drops the duplicate exactly on top of the original; for blocking,
 		// one grid step to the side means you can see that it worked.
-		const placed = { ...withoutMade(object), id: copy.id, name: copy.name, x: object.x + 0.5 };
+		const placed = { ...withoutMade(object), id: copy.id, name: copy.name, x: object.x + 0.5, ...appContext.shared.sceneInstances?.duplicateFields(object, objects) };
 		domain.write((objects) => [...objects, placed]);
 		appContext.shared.setSelectedHierarchyId(`object:${placed.id}`);
 		appContext.notify((isKo, ko) => ko(`${placed.name} duplicated`, `${sceneObjectNameDisplayKo(placed.name)} 복제됨`, `${sceneObjectNameDisplayKo(placed.name)}已复制`));
@@ -594,11 +594,10 @@ export function useObjects(appContext) {
 	function frameSelection(id = selectedSceneObjectId) {
 		const object = sceneObjects.find((item) => item.id === id) ?? null;
 		if (!object) return;
+		const bounds = appContext.shared.sceneInstances?.bounds(id);
 		const size = objectSize(object);
-		appContext.shared.frameWorldTarget(
-			{ x: object.x, y: (object.y ?? 0) + size.height / 2, z: object.z },
-			Math.max(size.width, size.height, size.depth, 0.5),
-		);
+		const center = bounds?.center ?? { x: object.x, y: (object.y ?? 0) + size.height / 2, z: object.z };
+		appContext.shared.frameWorldTarget(center, bounds?.reach ?? Math.max(size.width, size.height, size.depth, 0.5));
 	}
 
 	/** Outliner "Group under new Empty": the object's parent node, made on the

@@ -1,6 +1,7 @@
 import { loadAutoColor, saveAutoColor } from "../auto-color.js";
 import { readStoredGridView, writeStoredGridView } from "../grid-view.js";
 import { ko } from "../locale.js";
+import { SCENE_NODE } from "../scene-node/mode.js";
 import ExportFolderPreference from "./ExportFolderPreference.jsx";
 import {
 	LanguageControls,
@@ -23,9 +24,9 @@ export function preferenceSection(section, props) {
 						<PreferenceRow title={ko("Language", "언어")} description={ko("Choose the labels used throughout the editor.", "에디터에서 사용할 언어를 선택하세요.")}>
 							<LanguageControls />
 						</PreferenceRow>
-						<PreferenceRow title={ko("Theme", "테마")} description={ko("Dark keeps the studio dim around the stage; Light uses bright glass panels.", "다크는 무대 주변을 어둡게, 라이트는 밝은 유리 패널을 써요.")}>
+						{!SCENE_NODE && <PreferenceRow title={ko("Theme", "테마")} description={ko("Dark keeps the studio dim around the stage; Light uses bright glass panels.", "다크는 무대 주변을 어둡게, 라이트는 밝은 유리 패널을 써요.")}>
 							<ThemeControls />
-						</PreferenceRow>
+						</PreferenceRow>}
 					</PreferenceSection>
 					<PreferenceSection title={ko("Editor", "에디터")}>
 						<PreferenceRow title={ko("Auto colour", "자동 색")} description={ko("Give scene objects stable display colours.", "씬 오브젝트에 고정된 표시 색을 사용해요.")}>

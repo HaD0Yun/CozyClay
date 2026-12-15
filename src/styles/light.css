@@ -1,0 +1,113 @@
+/* The standalone Studio offers an optional light palette. */
+@layer shell {
+	/* Light: translucent glass over a neutral window, system-blue accent. */
+	:root[data-theme="light"] {
+		color-scheme: light;
+		--surface-0: #eaeaed;
+		--surface-bar: #f4f4f6;
+		--surface-panel: #f7f7f9;
+		--surface-raised: #ffffff;
+		--popover-surface: rgba(255,255,255,.96);
+		--popover-blur: blur(24px) saturate(1.6);
+		--popover-shadow: 0 10px 30px rgba(30,32,40,.16), 0 1px 3px rgba(30,32,40,.08);
+		--surface-active: #e4e4e9;
+		--field: #ececf0;
+		--field-deep: #e6e6eb;
+		--row-divider: #e2e2e7;
+		--overlay: rgba(252,252,253,.66);
+		--divider-strong: #d2d2d8;
+
+		--text-1: #1d1d1f;
+		--text-2: #6e6e73;
+		--text-3: #86868b;
+		--text-row: #3a3a3c;
+		--text-off: #aeaeb2;
+		--text-selected: #000;
+
+		--select: #0a6ee0;
+		--select-tint: rgba(0,122,255,.14);
+		--select-text: #0060d6;
+		--on-select: #fff;
+		--primary: #0a6ee0;
+		--primary-fill: #0a6ee0;
+		--camera: #7d6fae;
+		--danger: #d1343a;
+		--axis-x: #e5484d;
+		--axis-y: #30a46c;
+		--axis-z: #2f6fd6;
+		--ok: #30a46c;
+		--project-swatch: #0a6ee0;
+
+		--chip-folder: #a2845e;
+		--chip-mesh: #8e8e93;
+		--chip-cast: #34c759;
+		--chip-camera: #8e5cf6;
+		--chip-light: #c9a227;
+		--chip-motion: #5e8ef0;
+		--clip-camera: #e5e1ed;
+		--clip-camera-alt: #ece9f3;
+		--clip-body: #d9e4dc;
+		--clip-body-selected: #c9dbcf;
+		--clip-prompt: #e9efea;
+		--clip-prompt-text: #3a5241;
+
+		/* The shell frame (shell.css, the gutters around the panels) sits a
+		   step under the panels, so their edges read against it. */
+		--shell-frame: #e8e9ed;
+		--glass-panel: rgba(250,250,252,.74);
+		--glass-text-panel: rgba(250,250,252,.82);
+		--glass-text-panel-flat: rgba(250,250,252,.82);
+		--glass-capsule: #f3f3f5;
+		--glass-blur: blur(40px) saturate(1.6);
+		--capsule-blur: none;
+		/* A crisp hairline and a short shadow: on the near-white frame a wide,
+		   faint shadow left every panel edge a blur. */
+		--panel-shadow-outer: 0 0 0 1px rgba(30,32,40,.09), 0 1px 2px rgba(30,32,40,.06), 0 6px 18px -10px rgba(30,32,40,.18);
+		--panel-shadow-inset: inset 0 .5px 0 rgba(255,255,255,.95);
+		--panel-shadow: var(--panel-shadow-outer), var(--panel-shadow-inset);
+		--capsule-shadow: 0 0 0 1px rgba(30,32,40,.08);
+		--grip: rgba(30,32,40,.14);
+		--grip-hover: rgba(30,32,40,.4);
+
+		--label: #86868b;
+		--text-soft: #3a3a3c;
+		--field-fill: rgba(30,32,40,.05);
+		--card-fill: rgba(255,255,255,.62);
+		--card-ring: 0 0 0 .5px rgba(30,32,40,.08);
+		--chip-fill: rgba(30,32,40,.06);
+		--hairline: rgba(30,32,40,.07);
+		--seg-on: #fff;
+		--seg-on-shadow: 0 1px 2px rgba(30,32,40,.12), 0 0 0 .5px rgba(30,32,40,.06);
+		--seg-on-text: #0060d6;
+		--row-sel-bg: #0a6ee0;
+		--row-sel-text: #fff;
+		--row-sel-icon: #fff;
+		--row-sel-meta: rgba(255,255,255,.75);
+		--tile-fill: rgba(30,32,40,.04);
+		--tile-sel-fill: rgba(0,122,255,.08);
+		--tile-sel-ring: inset 0 0 0 1.5px #007aff;
+		--tile-stroke: #3a3a3c;
+		--tile-label: #6e6e73;
+		--snap-on-fill: rgba(0,122,255,.1);
+		--frame-well: #131315;
+
+		/* Legacy literals in styles.css read these (dark keeps each fallback). */
+		--lg-ink-rgb: 30,32,40;
+		--lg-2c2c2c: #ffffff;
+		--lg-1a1a1a: #f2f2f5;
+		--lg-232323: #f6f6f8;
+		--lg-1e1e1e: #f4f4f6;
+		--lg-2a2a2a: #eeeef1;
+		--lg-101013: #f4f4f6;
+		--lg-11151e: #f4f4f6;
+		--lg-3c3c3c: #d8d8de;
+		--lg-383838: #dcdce2;
+		--lg-424242: #d0d0d6;
+		--lg-4a4a4a: #c8c8cf;
+		--lg-3f3f3f: #d4d4da;
+		--lg-5c5c5c: #b8b8c0;
+		--lg-d2d2d2: #3a3a3c;
+		--lg-9a9a9a: #6e6e73;
+		--lg-c4c4c4: #48484a;
+	}
+}

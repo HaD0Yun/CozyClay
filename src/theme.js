@@ -5,11 +5,13 @@ export const THEME_KEY = "cozyclay.theme.v1";
 export const DEFAULT_THEME = "light";
 
 import { useEffect, useState } from "react";
+import { SCENE_NODE } from "./scene-node/mode.js";
 
 /** The theme on <html data-theme>, following Preferences' live switch. */
 export function useUiTheme() {
 	const [theme, setTheme] = useState(() => globalThis.document?.documentElement.dataset.theme ?? readTheme());
 	useEffect(() => {
+		if (SCENE_NODE) return;
 		const onChange = (event) => setTheme(event.detail);
 		globalThis.addEventListener("cozyclay:theme-change", onChange);
 		return () => globalThis.removeEventListener("cozyclay:theme-change", onChange);
@@ -18,6 +20,7 @@ export function useUiTheme() {
 }
 
 export function readTheme() {
+	if (SCENE_NODE) return "dark";
 	try {
 		const stored = globalThis.localStorage?.getItem(THEME_KEY);
 		return THEMES.includes(stored) ? stored : DEFAULT_THEME;
@@ -27,7 +30,7 @@ export function readTheme() {
 }
 
 export function applyTheme(theme) {
-	const next = THEMES.includes(theme) ? theme : DEFAULT_THEME;
+	const next = SCENE_NODE ? "dark" : THEMES.includes(theme) ? theme : DEFAULT_THEME;
 	document.documentElement.dataset.theme = next;
 	return next;
 }

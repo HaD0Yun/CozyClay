@@ -1,3 +1,4 @@
+import { SCENE_NODE } from "../scene-node/mode.js";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ko } from "../locale.js";
@@ -50,7 +51,7 @@ export default function ProjectPanel({
 				<span className="caret">▾</span>
 			</button>
 			{menu && (globalThis.document ? createPortal(menu, globalThis.document.body) : menu)}
-			<GuestStart />
+			{!SCENE_NODE && <GuestStart />}
 		</div>
 	);
 }

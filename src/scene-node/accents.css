@@ -1,0 +1,123 @@
+/* Scene uses the Studio layout. Its panels, controls and menus have
+   opaque fills so the scene never changes the contrast of the editor. */
+@layer shell {
+	:root[data-theme="dark"] {
+		--shell-frame: #0b0b0c;
+		--surface-panel: #101012;
+		--surface-bar: #161618;
+		--surface-raised: #1c1c1f;
+		--surface-active: #262629;
+		--row-divider: #222225;
+		--hairline: #27272a;
+		--divider-strong: #323236;
+		--grip: #38383d;
+		--grip-hover: #68686e;
+		--label: #a1a1a8;
+		--text-row: #d3d3d7;
+		--text-2: #a6a6ae;
+		--text-3: #82828a;
+
+		--float-radius: 0px;
+		--capsule-radius: 4px;
+		--r-1: 3px;
+		--r-2: 4px;
+		--glass-panel: var(--surface-panel);
+		--glass-text-panel: var(--surface-panel);
+		--glass-text-panel-flat: var(--surface-panel);
+		--glass-capsule: var(--surface-bar);
+		--glass-blur: none;
+		--capsule-blur: none;
+		--panel-shadow: none;
+		--panel-shadow-inset: none;
+		--panel-shadow-outer: none;
+		--capsule-shadow: none;
+		--popover-border: var(--divider-strong);
+		--popover-shadow: none;
+		--card-fill: var(--surface-bar);
+		--card-ring: none;
+		--field-fill: var(--surface-raised);
+		--chip-fill: var(--surface-active);
+		--tile-fill: var(--surface-raised);
+
+		/* Blue is reserved for actions, selections and time markers. */
+		--select: #92a9c7;
+		--select-tint: #1d2836;
+		--primary: #28384c;
+		--primary-fill: var(--primary);
+		--project-swatch: var(--primary);
+		--camera: #7993b5;
+		--ok: var(--select);
+		--seg-on: #233145;
+		--seg-on-text: #dfe8f5;
+		--seg-on-fill: var(--seg-on);
+		--seg-on-shadow: none;
+		--row-sel-bg: var(--select-tint);
+		--row-sel-icon: var(--select);
+		--tile-sel-fill: var(--seg-on);
+		--tile-sel-ring: inset 0 0 0 1px var(--camera);
+		--snap-on-fill: var(--select-tint);
+
+		/* Text labels are neutral. The spatial handles retain their axes. */
+		--axis-x: var(--text-2);
+		--axis-y: var(--text-2);
+		--axis-z: var(--text-2);
+		--chip-folder: var(--text-2);
+		--chip-mesh: var(--text-2);
+		--chip-cast: var(--camera);
+		--chip-camera: var(--camera);
+		--chip-light: var(--text-2);
+		--chip-motion: #617895;
+		--clip-camera: #141b25;
+		--clip-camera-alt: #1a283a;
+		--clip-body: var(--clip-camera);
+		--clip-body-selected: var(--clip-camera-alt);
+		--clip-prompt: var(--clip-camera);
+		--clip-prompt-text: var(--seg-on-text);
+	}
+}
+
+.vp-tool-key.active,
+.v2-preferences .v2-preferences__language.is-selected,
+.app[data-shell="glass"]:not([data-embed-mode]) .dock-shot-look[data-active="true"] {
+	background: var(--primary-fill);
+}
+
+.v2-outliner .hierarchy-row-wrap.selected {
+	--select-tint: var(--row-sel-bg);
+}
+
+.v2-sequencer {
+	--tl-pin: var(--select-tint);
+	--tl-focus: var(--select);
+}
+
+.v2-sequencer .tl-playhead {
+	--primary-fill: var(--camera);
+}
+
+.app[data-shell="glass"] .v2-sequencer .tl-motion-clip {
+	--text-2: #a5b1c2;
+}
+.v2-sequencer .tl-camera-advanced,
+.v2-sequencer .tl-camera-advanced label { color: var(--text-2); }
+.v2-sequencer .tl-camera-advanced summary { color: var(--select); }
+
+/* Give the title its own backing without tinting the camera image. */
+.vp-shot-preview-meta {
+	background: var(--glass-panel);
+	color: var(--text-1);
+	padding: 2px 5px;
+	border-radius: 2px;
+}
+.vp-rec-dot { background: var(--select); box-shadow: none; }
+
+.tour-rail-ghost-ink {
+	stroke: var(--select);
+	stroke-width: 2;
+}
+
+.tour-rail-ghost-hand,
+.tour-dot-cue-ring {
+	border-color: var(--select);
+	box-shadow: 0 0 0 3px var(--select-tint);
+}

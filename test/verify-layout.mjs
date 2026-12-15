@@ -139,7 +139,7 @@ expect("the heavy motion pipeline starts collapsed", app.includes("function Fold
 expect(
 	"recording stays clean unless review burn-in is explicitly enabled",
 	app.includes("capture: (frame, kind) => withExportFrame(frame, !kind ? null :") &&
-		app.includes("const plate = applyExportFrame(frame);") &&
+		app.includes("const plate = applyExportFrame(frame, capture);") &&
 		app.includes("if (!shotForFrame?.review?.burnIn) return pixels;") &&
 		// a pass (depth) is never burnt in: its only decoration is the plate's own softening
 		app.includes("decorate: passKind ? soften : exportReviewDecoration") &&

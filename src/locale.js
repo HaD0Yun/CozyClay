@@ -1,13 +1,14 @@
 // CozyClay UI locale: English by default, Korean and Simplified Chinese on request.
 //
-// An explicit choice saved in localStorage wins. Without one, the UI always
-// starts in English regardless of browser or operating-system language.
+// An explicit choice saved in localStorage wins. For a fresh profile the
+// standalone Studio starts in English and the local scene opens in Korean.
 // The locale is fixed for the lifetime of the page — every label goes through
 // ko() at render time, so switching saves the choice and reloads.
 //
 // Chinese lives in a central dictionary (locale-zh.js) keyed by the English
 // default, so the call sites stay unchanged upstream. A third argument
 // overrides the dictionary where one English string needs two translations.
+import { SCENE_NODE } from "./scene-node/mode.js";
 import { ZH } from "./locale-zh.js";
 
 const KEY = "cozyclay.locale";
@@ -22,7 +23,7 @@ function stored() {
 	}
 }
 
-export const LOCALE = stored() ?? "en";
+export const LOCALE = SCENE_NODE ? stored() ?? "ko" : stored() ?? "en";
 export const isKo = LOCALE === "ko";
 export const isZh = LOCALE === "zh";
 // Whether the operator has ever picked a language. A Korean browser that has

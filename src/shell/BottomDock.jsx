@@ -1,10 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"; import PoseKeyBar from "./PoseKeyBar.jsx";
 import { useStudioPlaybackFrame, useStudioShell } from "./studio-shell-context.js";
 import { logStore } from "./log-store.js";
+import { readStored, writeStored } from "./dock-storage.js";
 import "./dock.css";
 import LibrarySlot from "./LibrarySlot.jsx";
 import LensScrub from "./lens-scrub.jsx";
 import { ko } from "../locale.js";
+import { SCENE_NODE } from "../scene-node/mode.js";
+import { useCameraCuts } from "../scene-node/CameraCuts.jsx";
+import { useObjectPathTools } from "../scene-node/ObjectPathTools.jsx";
 import Timeline, { timelineTake } from "../motion/timeline.jsx";
 import { DEFAULT_PLAYBACK_SPEED, sceneObjectNameDisplayKo } from "../app-stage.jsx";
 
@@ -12,11 +16,6 @@ import { trackFeature } from "../analytics.js";
 import { defaultRailRange } from "../camera-rail-schedule.js";
 import { insertPathMark, pathMarks } from "../object-path.js";
 
-// G11: the dock resizes within [220, 480] px, and never so far that the 3D
-// viewport drops under 480 px (top bar 44 + status bar 24 + three 1 px gaps).
-// Never below the sequencer's own grid (shell.css --shell-dock-default, 276
-// px): a shorter dock would have to scroll its lanes.
-const DOCK_MIN_HEIGHT = 276;
 const DOCK_MAX_HEIGHT = 480;
 const VIEWPORT_MIN_HEIGHT = 480;
 const SHELL_FIXED_ROWS = 44 + 24 + 3;
@@ -24,25 +23,9 @@ const SHELL_FIXED_ROWS = 44 + 24 + 3;
 // the lanes; they are dropped so the dock opens at its real grid height.
 const DOCK_HEIGHT_KEY = "cozyclay.dock.height.v2";
 
-function clampDockHeight(height) {
+function clampDockHeight(height, minimum) {
 	const roomy = Math.min(DOCK_MAX_HEIGHT, window.innerHeight - SHELL_FIXED_ROWS - VIEWPORT_MIN_HEIGHT);
-	return Math.round(Math.min(Math.max(DOCK_MIN_HEIGHT, roomy), Math.max(DOCK_MIN_HEIGHT, height)));
-}
-
-function readStored(key) {
-	try {
-		return globalThis.localStorage?.getItem(key) ?? null;
-	} catch {
-		return null;
-	}
-}
-
-function writeStored(key, value) {
-	try {
-		globalThis.localStorage?.setItem(key, value);
-	} catch (error) {
-		console.warn(`[cozyclay] could not store ${key}`, error);
-	}
+	return Math.round(Math.min(Math.max(minimum, roomy), Math.max(minimum, height)));
 }
 
 function readDockHeight() {
@@ -60,8 +43,7 @@ const DOCK_TABS = [
  * does not offer (an old "board") opens its first tab. */
 export default function BottomDock({ tab: requestedTab = "animation", onTabChange, embedded = false }) {
 	const liveFrame = useStudioPlaybackFrame();
-	const tabs = DOCK_TABS;
-	const tab = tabs.some((entry) => entry.key === requestedTab) ? requestedTab : tabs[0].key;
+	const tab = DOCK_TABS.some((entry) => entry.key === requestedTab) ? requestedTab : DOCK_TABS[0].key;
 	const {
 		motion, waypointMode, craneSelectedIndex,
 		isCameraSelection, addActiveCranePoint, deleteSelectedCranePoint, setCraneSelectedIndex, tlFrameCount,
@@ -69,7 +51,7 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 		tlPlaying, workflowMode, waypoints, pendingWaypointFrame,
 		stateBadge, ikMode, ikChains, ikFrames,
 		rangePins, rangePinSelection, ikEditTool, rangePinPreview, footSnap,
-		bodyContact, shots, shotAspectKey, activeShotIdx, railDraw,
+		bodyContact, shots, shotAspectKey, shotPreview, activeShotIdx, railDraw,
 		pathDraw, pathTarget, setPathDraw, setRailDraw, setWorkspaceLayout,
 		changeSceneObject, timingTokenRef, beginSceneTransaction, endSceneTransaction, railCurve,
 		posing, ikAddKeyframe, ikDeleteKeyframe, ikMoveKeyframe, setRangePinSelection, setIkEditTool,
@@ -83,10 +65,23 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 		clearMotion, subscribeToasts, exportStatus, exportPhaseLabel,
 		pathPointIndex, setPathPointIndex,
 	} = useStudioShell();
+	// Only show the body lanes when editing a pose, or when there's content to edit.
+	const cameraOnly = SCENE_NODE && (!characters.length ||
+		!(ikMode || ikFrames?.length || motion || characters[activeCharIndex]?.layer?.notes?.length));
+	// A saved compact size should still fit the pose toolbar and both body rows.
+	const minimum = SCENE_NODE ? (cameraOnly ? 176 : 216) : 276;
 	const dockRef = useRef(null);
 	const [dockHeight, setDockHeight] = useState(readDockHeight);
-	const dockHeightRef = useRef(dockHeight);
-	dockHeightRef.current = dockHeight;
+	const [dragHeight, setDragHeight] = useState(null);
+	function togglePathDraw() {
+		setPathDraw((current) => !current);
+		if (!pathDraw) setRailDraw(false);
+		setWorkspaceLayout((current) => ({ ...current, insetCollapsed: false }));
+	}
+	const object = pathTarget ? { id: pathTarget.id, name: sceneObjectNameDisplayKo(pathTarget.name), path: pathTarget.path } : null;
+	const { pathObject, pathControl } = useObjectPathTools(object, pathDraw, togglePathDraw);
+	const cuts = useCameraCuts(tab === "animation" && !pathObject, dragHeight > minimum);
+	const visibleHeight = cuts.collapsed ? minimum : dragHeight ?? dockHeight;
 
 	// The dock height is the shell row's --shell-dock-height. null keeps the
 	// shell's responsive default; a stored size is re-clamped on every window
@@ -95,16 +90,18 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 		const app = dockRef.current?.closest(".app");
 		if (!app) return undefined;
 		const apply = () => {
-			if (dockHeightRef.current === null) app.style.removeProperty("--shell-dock-height");
-			else app.style.setProperty("--shell-dock-height", `${clampDockHeight(dockHeightRef.current)}px`);
+			if (visibleHeight === null) app.style.removeProperty("--shell-dock-height");
+			else app.style.setProperty("--shell-dock-height", `${clampDockHeight(visibleHeight, minimum)}px`);
 		};
 		apply();
 		window.addEventListener("resize", apply);
 		return () => window.removeEventListener("resize", apply);
-	}, [dockHeight]);
+	}, [visibleHeight, minimum]);
 
 	function commitDockHeight(next) {
-		const height = clampDockHeight(next);
+		const height = clampDockHeight(next, minimum);
+		if (cuts.collapsed && height === minimum) return;
+		if (cuts.collapsed) cuts.expand();
 		setDockHeight(height);
 		writeStored(DOCK_HEIGHT_KEY, String(height));
 	}
@@ -117,14 +114,15 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 		const startHeight = dockRef.current.getBoundingClientRect().height;
 		let latest = startHeight;
 		const onMove = (move) => {
-			latest = clampDockHeight(startHeight - (move.clientY - startY));
-			setDockHeight(latest);
+			latest = clampDockHeight(startHeight - (move.clientY - startY), minimum);
+			setDragHeight(latest);
 		};
 		const onUp = () => {
 			document.body.classList.remove("is-resizing", "resize-timeline");
 			window.removeEventListener("pointermove", onMove);
 			window.removeEventListener("pointerup", onUp);
 			window.removeEventListener("pointercancel", onUp);
+			setDragHeight(null);
 			commitDockHeight(latest);
 		};
 		document.body.classList.add("is-resizing", "resize-timeline");
@@ -138,7 +136,7 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 		const current = dockRef.current.getBoundingClientRect().height;
 		if (event.key === "ArrowUp") commitDockHeight(current + step);
 		else if (event.key === "ArrowDown") commitDockHeight(current - step);
-		else if (event.key === "Home") commitDockHeight(DOCK_MIN_HEIGHT);
+		else if (event.key === "Home") commitDockHeight(minimum);
 		else if (event.key === "End") commitDockHeight(DOCK_MAX_HEIGHT);
 		else return;
 		event.preventDefault();
@@ -165,7 +163,7 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 	}, [exportPhase, exportLabel, exportMessage, exportDone, exportTotal]);
 
 	return (
-		<div className="bottom-window v2-dock" ref={dockRef}>
+		<div className="bottom-window v2-dock" data-camera-only={cameraOnly || undefined} data-cuts-collapsed={cuts.collapsed || undefined} ref={dockRef}>
 			<div
 				className="v2-dock-resize"
 				data-testid="dock-resize-handle"
@@ -173,14 +171,12 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 				tabIndex={0}
 				aria-orientation="horizontal"
 				aria-label={ko("Resize bottom dock", "하단 도크 크기 조절")}
-				aria-valuemin={DOCK_MIN_HEIGHT}
-				aria-valuemax={DOCK_MAX_HEIGHT}
-				aria-valuenow={dockHeight ?? undefined}
-				onPointerDown={beginDockResize}
-				onKeyDown={onDockResizeKey}
+				aria-valuemin={minimum} aria-valuemax={DOCK_MAX_HEIGHT}
+				aria-valuenow={visibleHeight == null ? undefined : clampDockHeight(visibleHeight, minimum)}
+				onPointerDown={beginDockResize} onKeyDown={onDockResizeKey}
 			/>
 			{!embedded && <div className="dock-tabs" role="tablist" aria-label={ko("Dock", "도크")}>
-				{tabs.map((entry) => (
+				{DOCK_TABS.map((entry) => (
 					<button
 						type="button"
 						role="tab"
@@ -196,7 +192,7 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 			{!embedded && <LibrarySlot active={tab === "assets"} />}
 			<div className="bottom-timeline" hidden={tab !== "animation"}><PoseKeyBar frame={liveFrame} frameCount={tlFrameCount} poseMode={Boolean(ikMode)} keyedFrames={ikFrames ?? []} characterId={characters[activeCharIndex]?.id ?? null} />
 			<Timeline
-				frame={liveFrame}
+				frame={liveFrame} cameraOnly={cameraOnly} allowNotes={!SCENE_NODE || characters.length > 0}
 				craneSelectedIndex={craneSelectedIndex}
 				cameraSelected={isCameraSelection}
 				onCranePointAdd={addActiveCranePoint}
@@ -224,16 +220,13 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 			footSnap={footSnap}
 			bodyContact={bodyContact}
 				shots={shots}
-				shotAspect={shotAspectKey}
+				shotAspect={shotAspectKey} shotPreview={tab === "animation" && !cuts.collapsed ? shotPreview : null}
+				cutsControl={cuts.control} pathControl={pathControl}
 				activeShotIdx={activeShotIdx}
 				railDraw={railDraw}
 				pathDraw={pathDraw}
-				pathObject={pathTarget ? { id: pathTarget.id, name: sceneObjectNameDisplayKo(pathTarget.name), path: pathTarget.path } : null}
-				onObjectPathDrawToggle={() => {
-					setPathDraw((current) => !current);
-					if (!pathDraw) setRailDraw(false);
-					setWorkspaceLayout((current) => ({ ...current, insetCollapsed: false }));
-				}}
+				pathObject={pathObject}
+				onObjectPathDrawToggle={togglePathDraw}
 				onObjectPathChange={(path) => {
 					if (pathTarget) changeSceneObject(pathTarget.id, { path }, timingTokenRef.current ?? undefined);
 				}}
