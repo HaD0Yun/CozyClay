@@ -26,8 +26,8 @@ export async function pixelHash(pixels, subtle = globalThis.crypto?.subtle) {
 	return hex;
 }
 
-// WebGL reads rows bottom-up; video frames are top-down.
-function flipRows(source, destination, width, height) {
+// WebGL reads rows bottom-up. Video frames and still images are top-down.
+export function flipRows(source, destination, width, height) {
 	const stride = width * 4;
 	for (let row = 0; row < height; row++) {
 		const from = (height - 1 - row) * stride;

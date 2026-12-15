@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useImperativeHandle } from "react";
 import { AppContext } from "../app-context.js";
 import StudioShell from "../shell/StudioShell.jsx";
 import { StudioShellContext } from "../shell/studio-shell-context.js";
@@ -25,8 +25,9 @@ import "../previs.css";
 import "../shell/mode.css";
 
 const empty = [];
-export default function SceneEditor({ source }) {
+export default function SceneEditor({ source, ref }) {
 	const files = useProject(source);
+	useImperativeHandle(ref, () => files, [files]);
 	const { editor, document: project } = files;
 	const scene = activeScene(project.scenes, project.activeSceneId);
 	const [toast, setToast] = useState(source.startup.toast);

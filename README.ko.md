@@ -203,6 +203,7 @@ npm test
 
 | 문서 | 내용 |
 | --- | --- |
+| [독립 장면 편집기](scene/README.md) | 내장 채팅 없이 `cclay scene serve`로 열고 `cclay scene mcp`로 외부 에이전트 연결 |
 | [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | AI 에이전트를 위해 쓴 설치·실행·연결 안내 |
 | [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, 모델 제공자, 세션 |
 | [`mcp/README.md`](mcp/README.md) | MCP 도구와 라이브 프로토콜 |

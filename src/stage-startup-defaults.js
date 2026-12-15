@@ -117,7 +117,7 @@ export function loadWorkspaceLayout() {
 
 /** Load the Scene envelope once. Legacy single-scene objects are migrated by
  * scenes.js; a new room starts empty (createSceneDocument seeds no objects). */
-export function loadSceneStartup() {
+export function loadSceneStartup(storage) {
 	// The landing-page playground never reads or writes the visitor's saved
 	// scenes: it opens the preset the page fetched (or an empty room if that
 	// fetch failed) and saving stays off for the whole session.
@@ -127,7 +127,7 @@ export function loadSceneStartup() {
 		return { document, saveBlocked: true, error: null, startupCreatedScene: false, toast: null };
 	}
 	try {
-		const result = loadSceneDocumentFromStorage(localStorage);
+		const result = loadSceneDocumentFromStorage(storage ?? localStorage);
 		if (result.status === "future") {
 			const document = createSceneDocument();
 			return {

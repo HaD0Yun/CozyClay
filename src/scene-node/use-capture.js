@@ -14,7 +14,7 @@ export function useCapture(view) {
 	const { propFrameRef, syncCarriers, propSyncRef, source, shotCamRef, shots, playbackScene, poseAt, rigs, characters,
 		tlPlaying, shotOutput, activeSceneId, sceneObjects, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps } = view;
 	const captureRef = useRef(null);
-	const revision = useMemo(() => ({ activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps }), [activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor,
+	const revision = useMemo(() => ({ source, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps }), [source, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor,
 		filmback, fovDeg, tlFrameCount, tlFps]);
 	function sync(frame) {
 		propFrameRef.current = frame;

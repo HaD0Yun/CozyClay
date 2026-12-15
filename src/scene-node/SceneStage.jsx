@@ -19,8 +19,10 @@ export default function SceneStage({ source, frameRef }) {
 		gl.toneMapping = source.renderer.toneMapping ?? mapping;
 		gl.toneMappingExposure = source.renderer.toneMappingExposure ?? exposure;
 		source.seek(frameRef.current);
+		source.markMounted(true);
 		invalidate();
 		return () => {
+			source.markMounted(false);
 			Object.assign(scene, previous);
 			gl.toneMapping = mapping;
 			gl.toneMappingExposure = exposure;

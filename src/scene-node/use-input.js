@@ -6,9 +6,26 @@ const modes = { Digit1: "scene", Digit2: "pose", Digit3: "camera" };
 
 export function useInput(editor) {
 	useEffect(() => {
-		const end = () => editor.finishPointer(false);
-		const cancel = () => editor.finishPointer(true);
+		// A rail knob consumes pointerup in capture. Observe it there, but let
+		// the control apply the last delta before committing the gesture.
+		let release;
+		function settle() {
+			if (!release) return;
+			clearTimeout(release.timer);
+			const { cancel } = release;
+			release = null;
+			editor.finishPointer(cancel);
+		}
+		function start() {
+			settle();
+			editor.startPointer();
+		}
+		function end(event) {
+			clearTimeout(release?.timer);
+			release = { cancel: event.type !== "pointerup", timer: setTimeout(settle, 0) };
+		}
 		function keydown(event) {
+			settle();
 			if (event.defaultPrevented || event.isComposing || event.target?.closest?.("input, textarea, select, [contenteditable=true]")) return;
 			const view = editor.view;
 			if (view.flyingRef.current || document.querySelector("dialog[open], [role=dialog][aria-modal=true]")) return;
@@ -36,16 +53,17 @@ export function useInput(editor) {
 			else return;
 			event.preventDefault();
 		}
-		window.addEventListener("pointerdown", editor.startPointer, true);
-		window.addEventListener("pointerup", end);
-		window.addEventListener("pointercancel", cancel);
-		window.addEventListener("blur", cancel);
+		window.addEventListener("pointerdown", start, true);
+		window.addEventListener("pointerup", end, true);
+		window.addEventListener("pointercancel", end, true);
+		window.addEventListener("blur", end);
 		window.addEventListener("keydown", keydown);
 		return () => {
-			window.removeEventListener("pointerdown", editor.startPointer, true);
-			window.removeEventListener("pointerup", end);
-			window.removeEventListener("pointercancel", cancel);
-			window.removeEventListener("blur", cancel);
+			settle();
+			window.removeEventListener("pointerdown", start, true);
+			window.removeEventListener("pointerup", end, true);
+			window.removeEventListener("pointercancel", end, true);
+			window.removeEventListener("blur", end);
 			window.removeEventListener("keydown", keydown);
 		};
 	}, [editor]);

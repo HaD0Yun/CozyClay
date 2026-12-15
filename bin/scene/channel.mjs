@@ -1,0 +1,85 @@
+import { randomUUID } from "node:crypto";
+import { watchFile, unwatchFile } from "node:fs";
+import { readScene } from "./file.mjs";
+
+function json(res, status, value) {
+	res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+	res.end(JSON.stringify(value));
+}
+
+async function body(req, limit) {
+	const parts = [];
+	let bytes = 0;
+	for await (const part of req) {
+		if ((bytes += part.length) > limit) throw new Error("Request too large");
+		parts.push(part);
+	}
+	return JSON.parse(Buffer.concat(parts).toString("utf8"));
+}
+
+const send = (client, data) => client.write("data: " + JSON.stringify(data) + "\n\n");
+
+// The HTTP surface can only report editor state and sample a shot. Code changes
+// are local filesystem operations outside the browser. No HTTP write/eval API.
+export function sceneChannel(file) {
+	const clients = new Set(), pending = new Map();
+	function changed() {
+		try {
+			const { revision } = readScene(file);
+			for (const client of clients) send(client, { revision });
+		} catch (error) {
+			for (const client of clients) send(client, { error: error.message });
+		}
+	}
+	function subscribe(req, res) {
+		res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
+		if (!clients.size) watchFile(file, { interval: 250, persistent: false }, changed);
+		clients.add(res);
+		const timer = setInterval(() => res.write(": live\n\n"), 20000);
+		res.once("close", () => {
+			clearInterval(timer);
+			clients.delete(res);
+			if (!clients.size) unwatchFile(file, changed);
+			for (const entry of pending.values()) if (entry.client === res) entry.finish(409, { error: "Editor disconnected." });
+		});
+		// Catch renames between serving the document and the first subscription.
+		try { send(res, { revision: readScene(file).revision }); }
+		catch (error) { send(res, { error: error.message }); }
+	}
+	function inquire(res, query) {
+		if (!["status", "capture"].includes(query?.action)) return json(res, 400, { error: "Unknown scene query." });
+		const disk = readScene(file);
+		if (query.scope !== disk.scope) return json(res, 409, { error: "This preview serves a different file. Check --file and --port." });
+		if (query.revision !== disk.revision) return json(res, 409, { error: "The scene file changed. Read the source again." });
+		const client = Array.from(clients).at(-1);
+		if (!client) return json(res, 200, { connected: false, revision: disk.revision });
+		if (pending.size >= 16) return json(res, 429, { error: "Editor busy." });
+		const id = randomUUID();
+		function finish(status, result) {
+			clearTimeout(timer);
+			pending.delete(id);
+			if (!res.destroyed) json(res, status, result);
+		}
+		const timer = setTimeout(() => finish(408, { error: "The editor did not respond in time." }), 10000);
+		pending.set(id, { client, finish });
+		send(client, { id, action: query.action, frame: query.frame, revision: disk.revision });
+	}
+	return async (req, res, path) => {
+		const { origin, host } = req.headers;
+		const browser = origin === "http://" + host && req.headers["sec-fetch-site"] !== "cross-site";
+		if (path === "/scene/events" && req.method === "GET" &&
+			(browser || (!origin && req.headers["sec-fetch-site"] === "same-origin"))) return subscribe(req, res);
+		if (req.method !== "POST" || req.headers["content-type"] !== "application/json") return json(res, 405, {});
+		try {
+			if (path === "/scene/query" && !origin && !req.headers["sec-fetch-site"]) return inquire(res, await body(req, 2048));
+			if (path === "/scene/reply" && browser) {
+				const data = await body(req, 2 * 1024 * 1024);
+				const entry = pending.get(data.id);
+				if (!entry) return json(res, 404, {});
+				entry.finish(200, { ...data.result, connected: true });
+				return json(res, 200, {});
+			}
+			json(res, 403, {});
+		} catch (error) { json(res, 400, { error: error.message }); }
+	};
+}

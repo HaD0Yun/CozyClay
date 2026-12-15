@@ -109,6 +109,7 @@ export function createSession(initial) {
 	}
 	const editor = {
 		store, read, scene, edit, stage, change, begin, finish, notify, scenes, perform,
+		get editing() { return pressed || !!gesture; },
 		startPointer: () => { pressed = true; },
 		beginPointer: () => { if (pressed && !gesture) begin(null, { pointer: true }); },
 		finishPointer: cancel => { pressed = false; if (gesture?.pointer) finish(cancel); },

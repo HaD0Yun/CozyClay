@@ -82,6 +82,19 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
     if (next !== slices[domain]) publish({ ...slices, [domain]: copy(next) });
     return slices[domain];
   }
+  // A new external source is the baseline for every hand edit. Rebase both
+  // sides of the cursor atomically so Undo cannot resurrect a stale object.
+  function rebase(domain, update) {
+    requireOwner(domain);
+    if (active) fail('TARGET_BUSY', 'Finish the current edit before refreshing its source.');
+    function transform(entry) {
+      const before = entry.snapshot[domain], next = update(before);
+      if (next === before) return entry;
+      return { ...entry, snapshot: freeze({ ...entry.snapshot, [domain]: copy(next) }) };
+    }
+    history = { present: transform(history.present), past: history.past.map(transform), future: history.future.map(transform) };
+    publish(history.present.snapshot);
+  }
   // The oldest snapshot has no retained pre-image. Its id cannot promise Undo.
   const retainedEntries = () => [...(history.past.length ? [...history.past.slice(1), history.present] : []), ...history.future];
   function step(redo) {
@@ -93,7 +106,7 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
     return entry;
   }
   return {
-    owns, read: domain => { requireOwner(domain); return slices[domain]; }, write, beginAction, recordAction,
+    owns, read: domain => { requireOwner(domain); return slices[domain]; }, write, beginAction, recordAction, rebase,
     dispose() { active?.cancel(); listeners.clear(); },
     undo: () => step(false), redo: () => step(true),
     canUndo: id => !active && history.past.length > 0 && (id === undefined || history.present.historyEntryId === id),

@@ -28,7 +28,7 @@ import { createStudioRoutes } from "./studio-routes.mjs";
 import { announceReady } from "./host-contract.mjs";
 import { createHostGate, takeHostSecret } from "./host-secret.mjs";
 import { handleOAuthRequest } from "./codex-auth.mjs";
-import { createAgentHandler } from "./agent/agent-routes.mjs";
+import { HELP } from "./help.mjs";
 import { liveHubPort } from "./live-endpoint.mjs";
 import { officialPackageCheck } from "./package-signature.mjs";
 import {
@@ -124,34 +124,6 @@ function parseArgs(argv) {
 const STATE_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "cozyclay");
 const STATE_FILE = join(STATE_DIR, "state.json");
 
-const HELP = `cozyclay - browser-based 3D staging studio
-
-  npx cozyclay              start the studio and open it
-  npx cozyclay mcp          run the MCP server (for Claude, Cursor, any MCP client)
-  cclay live status         drive a running studio from the terminal
-                            (cclay live --help lists every verb)
-  cclay update              install the latest cozyclay globally (npm install -g)
-  cclay update --check      only compare: exit 0 latest, 10 newer exists, 11 unknown
-  cclay update --off|--on   stop or resume update notices (launch line, Studio chip)
-  npx cozyclay --port 5200  serve on another port
-  npx cozyclay --no-open    do not open a browser
-  npx cozyclay --no-star    never ask about starring the repo
-  npx cozyclay --no-update-check
-                            do not look for a newer release
-  npx cozyclay --via site   say where you found CozyClay (site, playground, x,
-                            hn, reddit, github, friend or other); recorded once,
-                            with the anonymous first launch
-  cclay telemetry status   show anonymous telemetry status
-  cclay telemetry off      disable anonymous telemetry
-  cclay telemetry on       enable anonymous telemetry
-  cclay telemetry internal on|off
-                            mark or unmark this installation as internal QA
-
-cclay is the same command, shorter: a global install gives you both.
-
-Everything - staging, posing, compiled motion, cameras, timeline, playback -
-runs locally with no extra setup.`;
-
 function serveFile(res, path) {
 	const type = TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
 	res.writeHead(200, {
@@ -190,7 +162,10 @@ function readVersion() {
 }
 
 const argv = process.argv.slice(2);
-if (argv[0] === "mcp") {
+if (argv[0] === "scene") {
+	const { runScene } = await import("./scene/run.mjs");
+	await runScene(argv.slice(1));
+} else if (argv[0] === "mcp") {
 	await runMcp(argv.slice(1));
 } else if (argv[0] === "live") {
 	// Loaded on demand: the terminal controller is JSON over one socket and has
@@ -270,6 +245,7 @@ process.on("SIGTERM", () => shutdown(143));
 
 // A source checkout has mcp/node_modules; the package loads the Studio's live
 // tools from the staged MCP runtime that `cclay mcp` also uses (#576).
+const { createAgentHandler } = await import("./agent/agent-routes.mjs");
 const agentHandler = createAgentHandler({ port: () => opts.port, ...(SOURCE_CHECKOUT ? {} : { mcpRuntime: { ensure: ensureMcpRuntime } }) });
 const studioRoutes = createStudioRoutes({ port: opts.port, stateFile: STATE_FILE, takeRuntime, update: { currentVersion: version, stateDir: STATE_DIR, kind: INSTALL_KIND, host: LAUNCH_HOST, enabled: updateChecksEnabled, pkgRoot: PKG_ROOT }, restart: { getServer: () => server, closeHub: () => agentHandler.close(), hostSecret } });
 server = createServer((req, res) => {

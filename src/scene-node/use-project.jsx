@@ -30,7 +30,7 @@ async function collect(project, scenesDocument, workspaceLayout) {
 	return { ...project, scenesDocument, workspaceLayout, savedAt: Date.now(), assets: [...assets.values()] };
 }
 
-function useLocalCopy(editor, blocked) {
+function useLocalCopy(editor, blocked, storage) {
 	useEffect(() => {
 		if (blocked) return;
 		let timer;
@@ -38,13 +38,13 @@ function useLocalCopy(editor, blocked) {
 			if (!timer) return;
 			clearTimeout(timer);
 			timer = null;
-			try { localStorage.setItem(SCENES_STORAGE_KEY, serializeSceneDocument(editor.read())); }
+			try { storage.setItem(SCENES_STORAGE_KEY, serializeSceneDocument(editor.read())); }
 			catch (error) { editor.notify(error.message); }
 		};
 		const unsubscribe = editor.store.subscribe(() => { clearTimeout(timer); timer = setTimeout(save, 130); });
 		window.addEventListener("pagehide", save);
 		return () => { unsubscribe(); save(); window.removeEventListener("pagehide", save); };
-	}, [editor, blocked]);
+	}, [editor, blocked, storage]);
 }
 
 function session(document, project, handle = null) {
@@ -54,6 +54,7 @@ function session(document, project, handle = null) {
 
 export function useProject(source) {
 	const { startup } = source;
+	const { storage } = startup;
 	const [loaded, setLoaded] = useState(() => session(startup.document, { name: source.title, castStyle: "rig", ...startup.session }));
 	const { editor, project, handle, baseline, key } = loaded;
 	const { slices: { project: document } } = useSyncExternalStore(editor.store.subscribe, editor.store.getSnapshot);
@@ -63,7 +64,7 @@ export function useProject(source) {
 	const [projectSaveState, setState] = useState("saved");
 	const [projectManifest, setManifest] = useState(null);
 	const busy = useRef(false);
-	useLocalCopy(editor, startup.saveBlocked);
+	useLocalCopy(editor, startup.saveBlocked, storage);
 	const projectDirty = baseline !== document;
 	function close() {
 		setProjectMenuOpen(false);
@@ -76,7 +77,7 @@ export function useProject(source) {
 		close();
 		editor.finish();
 		if (next.workspaceLayout) localStorage.setItem(WORKSPACE_LAYOUT_KEY, JSON.stringify(next.workspaceLayout));
-		storeProjectSession(next.name, { castStyle: next.castStyle });
+		storeProjectSession(next.name, { castStyle: next.castStyle }, storage);
 		setPlaybackFrame(0);
 		setState("saved");
 		setManifest(resourceManifest({ ...next, scenesDocument: doc }));
@@ -85,9 +86,9 @@ export function useProject(source) {
 	// Write the replacement only after the previous editor flushed its pending copy.
 	useEffect(() => {
 		if (startup.saveBlocked || !project.scenesDocument) return;
-		try { localStorage.setItem(SCENES_STORAGE_KEY, serializeSceneDocument(editor.read())); }
+		try { storage.setItem(SCENES_STORAGE_KEY, serializeSceneDocument(editor.read())); }
 		catch (error) { editor.notify(error.message); }
-	}, [editor, startup.saveBlocked, project.scenesDocument]);
+	}, [editor, startup.saveBlocked, project.scenesDocument, storage]);
 	async function open(entry) {
 		try {
 			let selected;
@@ -127,7 +128,7 @@ export function useProject(source) {
 				await writeProjectFile(target, serialized);
 				await rememberRecentProject(target, name, projectSummary(input));
 			} else downloadProjectFallback(serialized, name);
-			storeProjectSession(name, { castStyle: project.castStyle });
+			storeProjectSession(name, { castStyle: project.castStyle }, storage);
 			setLoaded({ ...loaded, baseline: snapshot, handle: target, project: { ...project, name } });
 			setState("saved");
 		} catch (error) {
@@ -142,7 +143,14 @@ export function useProject(source) {
 		"project.new": () => setProjectStartupOpen(true), "project.browse": () => setProjectBrowserOpen(true),
 		"project.save": () => save(false), "project.saveAs": () => save(true),
 	};
-	return { editor, key, document, actions,
+	function refresh(update, title) {
+		editor.store.rebase("project", update);
+		const rename = !handle && project.name === source.title;
+		if (rename) storeProjectSession(title, { castStyle: project.castStyle }, storage);
+		setLoaded({ ...loaded, baseline: projectDirty || handle ? baseline : editor.read(),
+			project: rename ? { ...project, name: title } : project });
+	}
+	return { editor, key, document, actions, refresh, busy,
 		fields: { projectName: project.name, castStyle: project.castStyle, projectDirty, projectMenuOpen, setProjectMenuOpen,
 			projectSaveState, projectStartupOpen, setProjectStartupOpen, setProjectBrowserOpen, projectManifest,
 			saveStatus: { state: projectSaveState, text, dirty: projectDirty, name: project.name } },

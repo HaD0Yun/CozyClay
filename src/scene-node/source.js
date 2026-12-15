@@ -108,6 +108,20 @@ export function createSource(factory, locale = "en") {
 	}
 	return {
 		title, scene, sceneId, editor, renderer, instances, poster, seek, createDocument,
+		dispose() {
+			const resources = new Set();
+			function collect(node) {
+				if (node.geometry) resources.add(node.geometry);
+				for (const material of [node.material].flat().filter(Boolean)) {
+					resources.add(material);
+					for (const uniform of Object.values(material)) if (uniform?.isTexture) resources.add(uniform);
+				}
+			}
+			scene.traverse(collect);
+			for (const root of bindings.values()) root.content.traverse(collect);
+			for (const resource of resources) resource.dispose?.();
+			source.dispose?.();
+		},
 		// Only upgrade untouched source moves in older projects. Never replace a
 		// drawn rail, a trimmed shot, edited keys or an explicitly removed rail.
 		restoreRails(document) {
