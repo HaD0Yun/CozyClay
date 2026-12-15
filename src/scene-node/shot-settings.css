@@ -1,0 +1,63 @@
+/* Keep shot settings out of the way of the cut, including on small docks. */
+.app[data-shell="glass"] .v2-sequencer .tl-head .tl-camera-advanced[popover] {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	width: min(232px, 100vw - 16px);
+	padding: 8px;
+	border: 1px solid var(--popover-border);
+	border-radius: var(--r-2);
+	background: var(--surface-bar);
+	color: var(--text-row);
+	font: 500 11px var(--sans);
+}
+.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-head .tl-camera-editor .scene-shot-settings {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	& .scene-shot-actions {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		grid-column: 1 / -1;
+		border-bottom: 1px solid var(--divider-strong);
+		padding: 0 0 8px 6px;
+	}
+	& b {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	& label {
+		display: grid;
+		align-items: center;
+		grid-column: 1 / -1;
+		grid-template-columns: 1fr 58px 12px;
+		color: var(--text-2);
+		padding-inline: 6px 0;
+	}
+	& input {
+		width: 100%;
+		height: 24px;
+		color: var(--text-1);
+		background: var(--field-fill);
+		font-variant-numeric: tabular-nums;
+	}
+	& label > small { display: inline; color: var(--text-2); font-size: inherit; }
+	& button {
+		border: 0;
+		border-radius: var(--r-1);
+		padding: 0 6px;
+		height: 26px;
+		font: inherit;
+		color: var(--text-row);
+		background: var(--surface-raised);
+		cursor: pointer;
+	}
+	& button:disabled { opacity: .45; cursor: default; }
+	& button.active { color: var(--seg-on-text); background: var(--seg-on); }
+	& button.danger { order: 1; grid-column: 1 / -1; }
+	& button:is(:hover, :focus-visible):enabled { background: var(--chip-fill); color: var(--text-1); }
+	& :is(.danger, [data-fid="shot_delete"]):is(:hover, :focus-visible) { color: var(--danger); }
+}

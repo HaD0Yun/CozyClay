@@ -48,7 +48,7 @@ export default function RailFocus({ shot }) {
 		const offset = size.x >= size.z ? new Vector3(0.15, 0.55, 1) : new Vector3(1, 0.55, 0.15);
 		aimEditor(offset.setLength(distance).add(target), target);
 	}
-	return <button type="button" className="btn full scene-edit-rail" data-testid="scene-edit-rail" onClick={edit}>
+	return <button type="button" className="btn full scene-edit-rail" data-testid="scene-edit-rail" aria-pressed={focused} onClick={edit}>
 		{focused ? <><ToolLabel icon="back" />{ko("Back to scene", "장면으로", "返回场景")}</>
 			: <><ToolLabel icon="path" />{ko("Edit rail", "레일 편집", "编辑轨道")}</>}
 	</button>;

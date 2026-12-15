@@ -107,6 +107,8 @@
 	background: var(--popover-surface);
 }
 .vp-menu input[type="range"], .studio-right-column input[type="range"] {
+	color: var(--text-1);
+	accent-color: var(--select);
 	background: var(--grip-hover);
 }
 .modal-overlay, .pose-image-viewer, .vp-inset-tag, .caption, .pose-rotation-readout, .tutorial-cue {

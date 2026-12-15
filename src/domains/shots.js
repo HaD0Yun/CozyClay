@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { aimAt } from '../controls.jsx';
 import { PRESETS, DEFAULT_DURATION_S, TIMELINE_FPS } from '../app-stage.jsx';
 import { usePlaybackFrameState } from '../motion/playback-frame-store.js';
+import { useCraneSelection } from '../motion/use-crane-selection.js';
 import { CAMERA_MOVES, focalMmToFov, fovToFocalMm } from '../shot.js';
 import { frameSubjectsAt, presetFrameArgs } from '../studio-frame-subject.js';
 import { createDocumentStore } from '../document-store.js';
@@ -238,11 +239,11 @@ export function useShots(appContext) {
   const [movePlaying, setMovePlaying] = useState(false);
   const [moveFollow] = useState(true);
   const [railDraw, setRailDraw] = useState(false);
-  const [craneSelectedIndex, setCraneSelectedIndex] = useState(null);
   const [tlFrame, setTlFrameState] = useState(0), [tlFps, setTlFps] = useState(TIMELINE_FPS);
   const { setTlFrame, commitPlaybackFrame, activeShotIdx, activeShot } = usePlaybackFrameState({ frameCount: tlFrameCount, setReactFrame: setTlFrameState, shots });
   const cameraKeys = activeShot?.cameraKeys ?? [], activeCamera = createCameraBlock(activeShot?.camera);
-  const craneActive = !!activeCamera.craneHeight, cameraRail = activeCamera.cameraRail;
+  const [craneSelectedIndex, setCraneSelectedIndex] = useCraneSelection(activeShot?.id, activeCamera.craneHeight);
+  const cameraRail = activeCamera.cameraRail;
   const activeShotDuration = activeShot ? activeShot.endFrame - activeShot.startFrame + 1 : 0;
   const hasCameraKeys = shots.some(shot => shot.cameraKeys.length > 0);
   const selectedShotId = () => domain.read()[shotIndexAtFrame(domain.read(), appContext.live.state?.timeline.currentFrame ?? tlFrame)]?.id;
@@ -310,14 +311,14 @@ export function useShots(appContext) {
     const shot = domain.read().find(row => row.id === shotId), camera = createCameraBlock(shot?.camera), points = camera.craneHeight?.points;
     if (!points || points.length >= 8) return;
     let t = Number.isFinite(requestedT) ? Math.max(0.02, Math.min(0.98, requestedT)) : null;
-    if (t != null) { const nearby = points.findIndex(point => Math.abs(point.t - t) < 0.02); if (nearby >= 0) { setCraneSelectedIndex(nearby); return; } }
+    if (t != null) { const nearby = points.findIndex(point => Math.abs(point.t - t) < 0.02); if (nearby >= 0) { setCraneSelectedIndex(nearby, shotId); return; } }
     let gap = 0;
     if (t == null) {
       for (let i = 1; i < points.length - 1; i++) if (points[i + 1].t - points[i].t > points[gap + 1].t - points[gap].t) gap = i;
       t = (points[gap].t + points[gap + 1].t) / 2;
     } else { gap = points.findIndex((point, index) => index < points.length - 1 && t > point.t && t < points[index + 1].t); if (gap < 0) return; }
     changeActiveCamera({ craneHeight: { points: [...points.slice(0, gap + 1), { t, height: craneHeightAt(camera.craneHeight, t), ...railTurnAt(camera.craneHeight, t) }, ...points.slice(gap + 1)] } }, shotId);
-    trackFeature('crane_graph'); setCraneSelectedIndex(gap + 1);
+    trackFeature('crane_graph'); setCraneSelectedIndex(gap + 1, shotId);
   }
   function deleteSelectedCranePoint() {
     const points = activeCamera.craneHeight?.points;
@@ -414,7 +415,7 @@ export function useShots(appContext) {
   return { ...domain, shots, setShots, editShots, fovDeg, setFovDeg, cameraMove, customMove, startupShotState,
     movePlaying, setMovePlaying, moveFollow, railDraw, setRailDraw, craneSelectedIndex, setCraneSelectedIndex,
     tlFrame, setTlFrame, commitPlaybackFrame, tlFrameCount, setTlFrameCount, tlFps, setTlFps, activeShotIdx, activeShot, cameraKeys,
-    activeCamera, craneActive, cameraRail, activeShotDuration, hasCameraKeys, changeActiveCamera,
+    activeCamera, cameraRail, activeShotDuration, hasCameraKeys, changeActiveCamera,
     syncActiveCameraFraming, commitManualCameraFraming, beginCameraFramingGesture,
     setShotCameraRail, clearShotCameraRail, addCameraKeyframe, moveCameraKeyframe, removeCameraKeyframe,
     addTimelineShot, splitTimelineShot, duplicateTimelineShot, removeTimelineShot, moveTimelineShot, setTimelineShotRange,

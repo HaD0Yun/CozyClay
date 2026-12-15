@@ -7,7 +7,6 @@
 	stroke-linejoin: round;
 	pointer-events: none;
 }
-.scene-edit-rail { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .scene-tool-name {
 	position: absolute;
 	width: 1px;
@@ -65,4 +64,42 @@
 .studio-right-column .foldout-body:has([data-testid="camera-performance-record"]) .v2-details-readout small {
 	display: block;
 	margin-bottom: 2px;
+}
+
+.app[data-shell="glass"]:not([data-embed-mode]) .studio-right-column .v2-details-section {
+	& .btn.scene-edit-rail,
+	& .scene-camera-record .btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		padding: 0;
+	}
+	& .btn.scene-edit-rail,
+	& .scene-camera-record .btn[aria-expanded="true"] {
+		color: var(--seg-on-text);
+		background: var(--seg-on);
+	}
+	& .btn.scene-edit-rail:is(:focus-visible, :hover, [aria-pressed="true"]) {
+		background: var(--primary);
+	}
+	& [data-testid="camera-head-angle"] .vec3-row .vec3-label { grid-column: 1; }
+	& .scene-camera-record {
+		display: grid;
+		grid-template-columns: 1fr 30px;
+		gap: 4px;
+		margin-top: 8px;
+	}
+	& .scene-camera-record .btn.full { margin: 0; }
+	& .scene-camera-record .btn.full::before {
+		content: "";
+		width: 8px;
+		height: 8px;
+		border: 1.5px solid currentColor;
+		border-radius: 50%;
+	}
+	& .scene-camera-record .btn[aria-pressed="true"]::before {
+		border-radius: 1px;
+		background: currentColor;
+	}
 }

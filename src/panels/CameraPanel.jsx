@@ -1,5 +1,6 @@
 import { SCENE_NODE } from "../scene-node/mode.js";
 import RailFocus from "../scene-node/RailFocus.jsx";
+import { RecordingTools } from "../scene-node/CameraTools.jsx";
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
 import { Field } from "../ui.jsx";
@@ -59,14 +60,15 @@ export default function CameraPanel({ isCameraSelection, shot: sceneShot, moveSe
 						{activeShot && <CameraFollowControls shot={activeShot} characters={characters} sceneObjects={sceneObjects} shown={readout.camera} runStudioAction={runStudioAction} />}
 
 						{!SCENE_NODE && <h3 className="move-head v2-details-subsection-title">{ko("Camera performance", "퍼포먼스")}</h3>}
-						<button type="button" className="btn full" data-testid="camera-performance-record" disabled={!activeShot}
-							aria-pressed={cameraPerformanceRecording}
-							onClick={cameraPerformanceRecording ? stopCameraPerformance : startCameraPerformance}>
-							{rail
-								? cameraPerformanceRecording ? ko("Discard recording", "녹화 취소", "放弃录制") : activeShot.camera.aimTake ? ko("Record aim again", "시선 다시 녹화", "重新录制朝向") : ko("Record aim", "시선 녹화", "录制朝向")
-								: cameraPerformanceRecording ? ko("Stop + save keys", "정지 + 키 저장") : ko("Record walk camera", "Walk 녹화")}
-						</button>
-						{rail && <RailAimFeelControls disabled={cameraPerformanceRecording} />}
+						<RecordingTools settings={rail && <RailAimFeelControls disabled={cameraPerformanceRecording} />}>
+							<button type="button" className="btn full" data-testid="camera-performance-record" disabled={!activeShot}
+								aria-pressed={cameraPerformanceRecording}
+								onClick={cameraPerformanceRecording ? stopCameraPerformance : startCameraPerformance}>
+								{rail
+									? cameraPerformanceRecording ? ko("Discard recording", "녹화 취소", "放弃录制") : activeShot.camera.aimTake ? ko("Record aim again", "시선 다시 녹화", "重新录制朝向") : ko("Record aim", "시선 녹화", "录制朝向")
+									: cameraPerformanceRecording ? ko("Stop + save keys", "정지 + 키 저장") : ko("Record walk camera", "Walk 녹화")}
+							</button>
+						</RecordingTools>
 						{rail && activeShot.camera.aimTake && <button type="button" className="btn full" data-testid="camera-take-discard" disabled={cameraPerformanceRecording}
 							onClick={() => runStudioAction("shot.setCamera", { shotId: activeShot.id, patch: { aimTake: null } })}>
 							{ko("Discard take", "촬영본 삭제", "放弃此条")}

@@ -143,54 +143,55 @@
 	background: var(--glass-text-panel-flat);
 }
 
-/* Keep the graph and the add-point target separate on a rail. */
+/* Reserve an equal inset above and below the graph. The lower one is
+   also a target for inserting points at the exact time under the cursor. */
+.v2-sequencer .tl-shot-block.has-dolly {
+	--point-target: clamp(7px, (var(--cut-motion) - 30px) / 2, 12px);
+}
 .v2-sequencer .tl-shot-block.has-dolly .sg-shot {
-	top: calc(var(--cut-head) - var(--tl-clip-inset) + min(16px, var(--cut-motion) - 28px));
-	bottom: 12px;
+	top: calc(var(--cut-head) + var(--point-target));
+	bottom: var(--point-target);
 }
 .v2-sequencer .tl-shot-block.has-dolly .tl-shot-key-surface {
 	bottom: 0;
-	height: 12px;
+	height: var(--point-target);
 }
 .v2-sequencer .tl-shot-block.has-dolly .tl-shot-key-surface::before { opacity: 0; }
 .v2-sequencer .tl-shot-block.has-dolly .sg-shot .sg-body { border-radius: 0; }
 .v2-sequencer .tl-shot-block.has-dolly .sg-shot :is(.sg-axis, .sg-playhead) { stroke: none; }
 .v2-sequencer .tl-shot-block.has-dolly .sg-shot .sg-fill { fill: none; }
 
-/* Keep these commands in one predictable place across all cut lengths. */
-.v2-sequencer .scene-shot-actions {
-	display: flex;
-	align-items: center;
-	flex: 0 1 calc(var(--tl-track-tree-width) - 18px);
-	min-width: 72px;
-	gap: 4px;
-	border-right: 1px solid var(--divider);
-	padding: 0 8px 0 5px;
+/* Match the rings on the rail in the viewport. */
+.v2-sequencer .tl-shot-block .tl-crane-knob {
+	width: 8px;
+	height: 8px;
+	border: 1.5px solid var(--camera);
+	background: var(--glass-text-panel-flat);
+	box-shadow: 0 0 0 1px var(--glass-text-panel-flat);
+	opacity: 1;
 }
-.v2-sequencer .scene-shot-actions b {
-	min-width: 0;
-	flex: 1;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--text-row);
-	font-weight: 500;
+.v2-sequencer .tl-shot-block:not(.active, .selected, :hover) .tl-crane-knob { border-color: var(--grip-hover); }
+.v2-sequencer .tl-shot-block .tl-crane-knob:is(.selected, :hover, :focus-visible) {
+	background: var(--seg-on-text);
+	border-color: var(--seg-on-text);
 }
-.v2-sequencer .scene-shot-actions button {
-	display: grid;
-	place-items: center;
-	flex: none;
-	width: 25px;
-	height: 22px;
-	border: none;
+.v2-sequencer .tl-shot-block .tl-crane-fill { fill: none; }
+.v2-sequencer .tl-shot-block .tl-crane-grid { opacity: .2; }
+.v2-sequencer .tl-shot-block:not(.active, .selected, :hover) .tl-crane-line { opacity: .6; }
+.v2-sequencer .tl-track.shots .cam-mode-switch {
+	display: inline-flex;
+	gap: 2px;
+	padding: 2px;
 	border-radius: var(--r-1);
-	padding: 0;
-	color: var(--text-2);
 	background: var(--field-fill);
-	cursor: pointer;
 }
-.v2-sequencer .scene-shot-actions button:disabled { cursor: default; opacity: .4; }
-.v2-sequencer .scene-shot-actions .scene-tool-icon { width: 14px; height: 14px; }
-.v2-sequencer .scene-shot-actions button:is(:hover, :focus-visible):enabled {
-	color: var(--text-1);
-	background: var(--select-tint);
+.v2-sequencer .tl-track.shots .cam-mode-switch button {
+	width: 56px;
+	height: 23px;
+	color: var(--text-2);
+	border-radius: var(--r-1);
+}
+.v2-sequencer .tl-track.shots .cam-mode-switch button:is(:hover, :focus-visible, .active) {
+	background: var(--seg-on);
+	color: var(--seg-on-text);
 }

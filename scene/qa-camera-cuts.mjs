@@ -30,9 +30,11 @@ try {
 	await b.settled();
 	// Keep a real mix of imported rails and individually editable keys. Remove
 	// the first rail using the same control as the user, then reopen the scene.
-	await b.change("document.querySelector('.tl-camera-advanced')", () => b.click(".tl-shot-block .tl-shot-label"));
-	await b.click(".tl-camera-advanced summary");
+	await b.change("document.querySelector('[data-testid=scene-shot-options]')", () => b.click(".tl-shot-block .tl-shot-label"));
+	await b.click("[data-testid=scene-shot-options]");
+	assert.ok(await b.evaluate("!!document.querySelector('.tl-camera-advanced:popover-open')"));
 	await b.change("document.querySelector('.tl-marker.cam')", () => b.click(".tl-camera-advanced button.danger"));
+	assert.equal(await b.evaluate("!!document.querySelector('.tl-camera-advanced:popover-open')"), false);
 	await b.arm("JSON.parse(localStorage['cozyclay.scenes.v5']).scenes[0].shotDocument.shots[0].camera.mode === 'keys'");
 	await b.settled();
 	await b.navigate(b.base);

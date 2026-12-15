@@ -4,7 +4,6 @@
 }
 .app[data-shell="glass"] .v2-sequencer .tl-lane.shots .tl-shot-block {
 	--cut-top: var(--surface-raised);
-	--text-2: #a5a9b1;
 	padding: 0;
 	container-type: size;
 	border-radius: 2px 2px 0 0;
@@ -16,7 +15,7 @@
 }
 .app[data-shell="glass"] .v2-sequencer .tl-lane.shots .tl-shot-block.active {
 	--cut-top: var(--seg-on);
-	--text-2: #c1cddd;
+	--text-2: var(--text-soft);
 }
 .v2-sequencer .shot-filmstrip {
 	position: absolute;

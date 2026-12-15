@@ -8,6 +8,7 @@ import LensScrub from "./lens-scrub.jsx";
 import { ko } from "../locale.js";
 import { SCENE_NODE } from "../scene-node/mode.js";
 import { useCameraCuts } from "../scene-node/CameraCuts.jsx";
+import ToolLabel from "../scene-node/ToolLabel.jsx";
 import { useObjectPathTools } from "../scene-node/ObjectPathTools.jsx";
 import Timeline, { timelineTake } from "../motion/timeline.jsx";
 import { DEFAULT_PLAYBACK_SPEED, sceneObjectNameDisplayKo } from "../app-stage.jsx";
@@ -182,10 +183,11 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 						role="tab"
 						key={entry.key}
 						data-testid={`dock-tab-${entry.key}`} data-fid={`dock_tab_${entry.key}`}
+						title={SCENE_NODE ? entry.label() : undefined}
 						aria-selected={tab === entry.key}
 						onClick={() => onTabChange?.(entry.key)}
 					>
-						{entry.label()}
+						{SCENE_NODE ? <ToolLabel icon={entry.key}>{entry.label()}</ToolLabel> : entry.label()}
 					</button>
 				))}
 			</div>}

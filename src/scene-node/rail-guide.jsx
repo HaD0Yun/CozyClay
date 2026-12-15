@@ -3,9 +3,9 @@ import { Line } from "@react-three/drei";
 import { CanvasTexture, SRGBColorSpace } from "three";
 import { SCENE_NODE } from "./mode.js";
 
-export const RAIL_INK = "#a4b8ce";
-const EDGE = "#101b29";
-const ACTIVE = "#dae8f7";
+export const RAIL_INK = "#ccc";
+const EDGE = "#111";
+const ACTIVE = "#fff";
 
 // A fine edge keeps the guide legible over both sky and dark geometry.
 export function RailStroke({ points, plan = false, active = false }) {

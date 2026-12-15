@@ -528,7 +528,7 @@ export default function App({ sceneNode = null } = {}) {
 		fovDeg, cameraMove, customMove, startupShotState, shots, setShots, editShots, movePlaying,
 		setMovePlaying, moveFollow, railDraw, setRailDraw, craneSelectedIndex, setCraneSelectedIndex, tlFrame,
 		setTlFrame, tlFrameCount, setTlFrameCount, tlFps, activeShotIdx, activeShot, cameraKeys,
-		activeCamera, craneActive, cameraRail, activeShotDuration, hasCameraKeys, changeActiveCamera,
+		activeCamera, cameraRail, activeShotDuration, hasCameraKeys, changeActiveCamera,
 		addActiveCranePoint, deleteSelectedCranePoint, syncActiveCameraFraming,
 		commitManualCameraFraming, beginCameraFramingGesture, setShotCameraRail,
 		clearShotCameraRail, toggleCameraRailDraw, deleteCameraRail, previewCameraShot,
@@ -2002,10 +2002,6 @@ export default function App({ sceneNode = null } = {}) {
 			if (move) runStudioAction("character.update", { characterId: move.characterId, patch: { parent: move.parent } });
 		},
 	};
-
-	useEffect(() => {
-		setCraneSelectedIndex(null);
-	}, [activeShot?.id, craneActive]);
 
 	const frameCountRef = useRef(DEFAULT_DURATION_S * TIMELINE_FPS);
 	frameCountRef.current = tlFrameCount;
@@ -3646,7 +3642,7 @@ export default function App({ sceneNode = null } = {}) {
 	const cameraAnchorTrack = cameraSubjects.track;
 	const followTrack = useShotCameraTracks({ shots, fps: tlFps, filmback, fovDeg, characters, objects: sceneObjects, frameCount: tlFrameCount, activeId: activeChar.id, motion, subjects: cameraSubjects });
 	function selectRailMark(index, shotId = activeShot?.id) {
-		setCraneSelectedIndex(index);
+		setCraneSelectedIndex(index, shotId);
 		const shot = shots.find(row => row.id === shotId);
 		if (!shot?.camera?.keyedRail || index == null) return;
 		const curve = shot === activeShot ? railCurve : buildRail(shot.camera.cameraRail);

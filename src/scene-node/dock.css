@@ -1,5 +1,5 @@
 .app[data-shell="glass"]:not([data-embed-mode]):has(.v2-dock[data-camera-only]) {
-	--shell-dock-default: 176px;
+	--shell-dock-default: clamp(176px, 20dvh, 216px);
 }
 /* The 3.3.7 shot card reserves 84px below its preview. Compress the header
    first on short docks so the preview and the stage mask still line up. */
@@ -13,39 +13,62 @@
 	}
 }
 
-/* Opening a cut must leave its heading under the pointer for a second
-   click. Put the controls by the transport, or below the cuts on narrow docks. */
+/* Shot selection never takes space from the filmstrip or shifts the graph
+   under a drag. Keep the tools in the same row as playback and split. */
 .app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-head:has(.tl-camera-editor) {
 	margin-bottom: 0;
 }
 .app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-head .tl-camera-editor {
-	flex: 1 1 auto;
+	flex: none;
 	min-width: 0;
-	margin: 0;
+	margin: 0 0 0 auto;
+	padding: 0;
+	gap: 2px;
+	overflow: visible;
 	mask-image: none;
-}
-/* Keep the disclosure in reach when a rail point or curve is selected. */
-.v2-sequencer .tl-camera-editor .tl-camera-advanced { margin-left: auto; }
-.v2-sequencer .tl-camera-editor .tl-camera-advanced[open] { flex: 1; }
-.v2-sequencer .tl-camera-editor .tl-camera-advanced[open] summary { order: 1; margin-left: auto; }
-.v2-sequencer .tl-camera-advanced[open]::details-content {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-}
-.v2-sequencer .tl-camera-advanced[open] label {
-	display: inline-flex;
-	align-items: center;
-}
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-head .tl-camera-editor:has(> .tl-camera-advanced[open]) > :not(.tl-camera-advanced) {
-	display: none;
-}
-.v2-sequencer .tl-camera-editor .tl-camera-tool.danger:not(:hover, :focus-visible),
-.v2-sequencer .tl-camera-editor > label { color: var(--text-2); }
-.v2-sequencer .tl-camera-tool .scene-tool-icon { width: 14px; height: 14px; }
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-camera-editor > label input {
-	width: 52px;
-	font-variant-numeric: tabular-nums;
+	& + .tl-sequencer-actions { margin-left: 0; }
+	& > button {
+		display: grid;
+		place-items: center;
+		flex: none;
+		padding: 0;
+		width: 28px;
+		height: 28px;
+		border-radius: var(--r-1);
+	}
+	& > button:not(.active, :hover, :focus-visible, :has(+ :popover-open)) {
+		background: none;
+		color: var(--text-row);
+	}
+	& > button:is(:focus-visible, :hover, :has(+ :popover-open)) {
+		background: var(--seg-on);
+		color: var(--seg-on-text);
+	}
+	& > .tl-point-height {
+		order: -2;
+		color: var(--text-2);
+		background: var(--field-fill);
+		height: 26px;
+		border-radius: var(--r-1);
+		gap: 0;
+		padding: 0 6px 0 3px;
+		margin-right: 4px;
+	}
+	& > .tl-point-height:focus-within { outline: 1px solid var(--select); }
+	& > .tl-point-height small { display: inline; color: inherit; font-size: 11px; }
+	& > .tl-point-height input {
+		appearance: textfield;
+		width: 48px;
+		padding: 0 3px;
+		background: none;
+		outline: none;
+		box-shadow: none;
+		font: 500 11px var(--sans);
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+	& > .tl-point-height input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+	& > .tl-remove-point { order: -1; }
 }
 .app[data-shell="glass"]:not([data-embed-mode]) .v2-dock .pose-key-bar:not(.posing) {
 	top: 48px;
@@ -57,22 +80,48 @@
 	height: 1px;
 	clip-path: inset(50%);
 }
-@container (max-width: 1090px) {
-	.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-head:has(.tl-camera-editor) {
-		position: static;
-	}
-	.v2-sequencer .tl-head .tl-camera-editor {
-		position: absolute;
-		inset: auto 0 0;
-		height: var(--tl-camera-bar-height);
-	}
-	.v2-sequencer:has(.tl-camera-editor) .tl-body {
-		margin-bottom: var(--tl-camera-bar-height);
-	}
-}
 
 /* Keep the ruler, cuts and keys on the same horizontal scale. */
 .v2-sequencer .tl-body:has(.tl-track.shots) { --tl-surface-min-width: 0px; }
+
+/* Leave room for the selected point's tools on narrow desktops. Below
+   600px the tabs already have their own row above the transport. */
+.v2-dock .dock-tabs .scene-tool-icon { display: none; }
+.v2-dock .dock-tabs .scene-tool-name {
+	position: static;
+	clip-path: none;
+	height: auto;
+	width: auto;
+}
+@media (width > 600px) {
+	.app[data-shell="glass"]:not([data-embed-mode]) .v2-dock { container: scene-dock / inline-size; }
+	@container scene-dock (width < 1000px) {
+		.app[data-shell="glass"]:not([data-embed-mode]) .v2-dock .dock-tabs {
+			width: 64px;
+			left: 8px;
+			& button { display: grid; place-items: center; }
+			& .scene-tool-icon { display: block; }
+			& .scene-tool-name { position: absolute; clip-path: inset(50%); }
+		}
+		.app[data-shell="glass"]:not([data-embed-mode]) .v2-dock .v2-sequencer .tl-head { padding-left: 80px; }
+	}
+}
+@container (width < 590px) {
+	.app[data-shell="glass"]:not([data-embed-mode]) .v2-dock .v2-sequencer .tl-head {
+		padding-right: 42px;
+		& .tl-camera-editor > button { width: 24px; }
+		& .tl-point-height .scene-tool-icon { display: none; }
+		& .tl-transport > .tl-btn:not(.play) { width: 20px; }
+		&:has(.tl-point-height) .tl-readout { display: none; }
+	}
+}
+/* Leave room for a character's note pin without shrinking the hit areas. */
+@container (width < 420px) {
+	.app[data-shell="glass"]:not([data-embed-mode]) .v2-dock .v2-sequencer .tl-head .tl-camera-editor {
+		gap: 0;
+		& > .tl-point-height { padding-inline: 0 2px; margin-right: 0; }
+	}
+}
 @media (width <= 600px) {
 	/* The narrow layout stacks 36px of tabs and the 80px shot card. */
 	.app[data-shell="glass"]:not([data-embed-mode]):has(.v2-dock[data-cuts-collapsed]) {

@@ -10,6 +10,7 @@ import "./filmstrip.css";
 import "./object-path.css";
 import "./tools.css";
 import "./dock.css";
+import "./shot-settings.css";
 import "./surfaces.css";
 import { ko, LOCALE } from "../locale.js";
 import { installDomMutationGuard } from "../dom-mutation-guard.js";
