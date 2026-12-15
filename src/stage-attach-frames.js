@@ -25,7 +25,6 @@ const attachScale = new THREE.Vector3();
 const attachRootPos = new THREE.Vector3();
 const attachRootQuat = new THREE.Quaternion();
 const ATTACH_UNIT_SCALE = new THREE.Vector3(1, 1, 1);
-export const attachWorldMatrix = new THREE.Matrix4();
 const attachLocalMatrix = new THREE.Matrix4();
 const attachToMatrix = new THREE.Matrix4();
 const attachInverseMatrix = new THREE.Matrix4();

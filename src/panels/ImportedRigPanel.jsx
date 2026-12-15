@@ -6,7 +6,6 @@
 import { useState } from "react";
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
-import { SCENE_NODE } from "../scene-node/mode.js";
 import { useBus } from "../app-context.js";
 import { RIG_TEMPLATE_IDS } from "../character-rig.js";
 import { readaptCharacter } from "../character-import.js";
@@ -20,7 +19,6 @@ export default function ImportedRigPanel({ isCharacterSelection, activeChar }) {
 		try {
 			const fields = await readaptCharacter(activeChar, value || null);
 			run("character.update", { characterId: activeChar.id, patch: fields });
-			if (!SCENE_NODE) run("motion.clear", { characterId: activeChar.id });
 		} catch (failure) {
 			setError(failure.message);
 		}

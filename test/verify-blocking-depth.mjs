@@ -22,9 +22,8 @@ const expect = (name, condition, detail = "") => {
 	if (!condition) failures += 1;
 };
 
-// The studio source spans App.jsx and app-stage.jsx (module-level extraction); pin against both.
-const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
+const app = readFileSync(new URL("../src/scene-node/SceneViewport.jsx", import.meta.url), "utf8")
+	+ readFileSync(new URL("../src/scene-node/SceneCameras.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/stage-capture.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/stage-characters.jsx", import.meta.url), "utf8");
 const room = readFileSync(new URL("../src/room.jsx", import.meta.url), "utf8");

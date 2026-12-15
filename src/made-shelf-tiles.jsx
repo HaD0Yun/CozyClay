@@ -10,14 +10,13 @@ import { madeCardMatches, madePayload, madeTileKey } from "./made-tile-payload.j
 
 const skeleton = (n) => <span className="content-tile is-loading" key={`made-loading-${n}`} aria-hidden="true"><span className="content-tile-thumb"><span className="content-tile-skeleton" /></span></span>;
 
-/** `emptyNote`: the folder's own empty line, shown when the folder has nothing else and no card is kept. */
-export default function MadeShelfTiles({ query, selectedKey, onSelect, onAssetGrab, onAssetPlace, emptyNote = null }) {
+export default function MadeShelfTiles({ query, selectedKey, onSelect, onAssetGrab, onAssetPlace }) {
 	const cards = useSyncExternalStore(subscribeMadeShelf, madeShelfCards, madeShelfCards);
 	const [note, setNote] = useState("");
 	const [confirmDelete, setConfirmDelete] = useState(null);
 	useEffect(() => { void refreshMadeShelf(); }, []);
 	if (cards === null) return [0, 1, 2].map(skeleton);
-	if (!cards.length) return emptyNote ? <p className="content-empty" data-testid="made-shelf-empty">{emptyNote}</p> : null;
+	if (!cards.length) return null;
 	const selected = cards.find((card) => madeTileKey(card.id) === selectedKey) ?? null;
 	const tiles = cards.filter((card) => madeCardMatches(card, query)).map((card) => {
 		const key = madeTileKey(card.id);

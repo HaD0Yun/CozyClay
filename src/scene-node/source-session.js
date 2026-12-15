@@ -1,18 +1,52 @@
-import { SCENES_STORAGE_KEY, serializeSceneDocument } from "../scenes.js";
+import {
+	LEGACY_SCENE_STORAGE_KEY, LEGACY_SCENES_STORAGE_KEYS, SCENES_STORAGE_KEY,
+	loadSceneDocumentFromStorage, serializeSceneDocument,
+} from "../scenes.js";
 import { loadProjectSession, storeProjectSession } from "../project.js";
-import { loadSceneStartup } from "../stage-startup-defaults.js";
+import { isPlaygroundEmbed, takePlaygroundProject } from "../playground.js";
+import { ko } from "../locale.js";
 import { setPlaybackFrame } from "../motion/playback-frame-store.js";
 import { sourceUpdate } from "./source-update.js";
 
 const key = "cozyclay.scene-source.v1";
+const studioKeys = [SCENES_STORAGE_KEY, ...LEGACY_SCENES_STORAGE_KEYS, LEGACY_SCENE_STORAGE_KEY];
 
 function storageFor(scope) {
-	if (!scope) return localStorage;
+	// Older Studio tabs wrote a different document to this origin. Only use
+	// the unscoped key for a clean checkout or a previous scene-editor save.
+	try {
+		if (!scope && (localStorage.getItem(key) || !studioKeys.some(name => localStorage.getItem(name)))) return localStorage;
+	} catch { /* loadSaved handles denied persistence */ }
+	scope ||= "bundled";
 	const prefix = "cozyclay." + scope + ".";
 	return {
 		getItem: name => localStorage.getItem(prefix + name),
 		setItem: (name, value) => localStorage.setItem(prefix + name, value),
 	};
+}
+
+// With no usable document, open the source itself. Never overwrite a
+// newer document or persist changes from a landing page preview.
+function loadSaved(storage) {
+	if (isPlaygroundEmbed(globalThis.location?.search)) {
+		return { document: takePlaygroundProject()?.document, saveBlocked: true };
+	}
+	try {
+		const { status, document, dropped } = loadSceneDocumentFromStorage(storage);
+		if (status === "future") {
+			return { saveBlocked: true, toast: ko("Saved scenes were written by a newer CozyClay — they have been left untouched and this session will not save", "저장된 장면은 더 최신 CozyClay에서 만들어졌어요. 이 세션에서는 건드리지 않고 저장도 하지 않습니다.") };
+		}
+		if (status === "absent") return { saveBlocked: false };
+		if (status === "corrupt") {
+			return { saveBlocked: false, toast: ko("Saved scenes were unreadable — starting fresh; your previous scenes were kept for recovery", "저장된 장면을 읽을 수 없어 새로 시작합니다. 이전 장면은 복구용으로 보관했어요.", "无法读取已保存的场景 — 将重新开始；之前的场景已保留以便恢复。") };
+		}
+		return {
+			document, saveBlocked: false,
+			toast: dropped > 0 ? ko(`${dropped} saved scene(s) could not be restored`, `저장된 장면 ${dropped}개를 복원하지 못했어요.`, `有 ${dropped} 个已保存的场景无法恢复。`) : null,
+		};
+	} catch {
+		return { saveBlocked: true };
+	}
 }
 
 export function rememberSource(source, doc) {
@@ -24,11 +58,11 @@ export function rememberSource(source, doc) {
 
 export function openSource(source, scope) {
 	const storage = storageFor(scope);
-	const startup = { ...loadSceneStartup(storage), storage };
-	if (startup.storageStatus === "absent") {
+	const startup = { ...loadSaved(storage), storage };
+	if (!startup.document) {
 		startup.document = source.template;
-		storeProjectSession(source.title, {}, storage);
-	} else {
+		if (!startup.saveBlocked) storeProjectSession(source.title, {}, storage);
+	} else if (!startup.saveBlocked) {
 		let saved;
 		try { saved = JSON.parse(storage.getItem(key)); } catch { /* keep the saved scene */ }
 		if (source.revision && saved?.revision !== source.revision && saved?.defaults) {
@@ -37,7 +71,7 @@ export function openSource(source, scope) {
 		}
 		source.restoreRails(startup.document);
 	}
-	startup.session = loadProjectSession(storage);
+	startup.session = startup.saveBlocked ? null : loadProjectSession(storage);
 	source.localizeDefaults(startup.document, startup.session);
 	const doc = startup.document, active = doc.scenes.find(s => s.id === doc.activeSceneId);
 	if (active && source.applies(active.id, active.objects)) setPlaybackFrame(source.poster);

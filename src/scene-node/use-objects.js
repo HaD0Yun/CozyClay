@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Matrix4 } from "three";
-import { createSculptObject, createSceneObject, updateSceneObject, removeSceneObject, sceneObjectHierarchyId, sceneObjectIdFromHierarchy,
+import { autoColorHex } from "../auto-color.js";
+import { CUTOUT_KIND, createSculptObject, createSceneObject, updateSceneObject, removeSceneObject, sceneObjectHierarchyId, sceneObjectIdFromHierarchy,
 	groupUnderNewEmpty, setSceneObjectParent, setSceneObjectAttach, descendantsOf } from "../scene-objects.js";
 import { ATTACH_BONE_ROWS, attachPlacementPatch, placeSceneObject, sceneObjectMatrix } from "../stage-attach-frames.js";
 import { characterIdFromHierarchyId, parseRigNodeId } from "../hierarchy-model.js";
@@ -11,12 +12,16 @@ import { characterName } from "../character-name.js";
 import { ko } from "../locale.js";
 
 export function useObjects(editor, view) {
-	const { selectedSceneObject, selectedSceneObjectId, sceneObjects, source, characters,
+	const { selectedSceneObject, selectedSceneObjectId, sceneObjects, autoColor, source, characters,
 		setSelectedHierarchyId, setGizmoMode, tlFrame, tlFrameCount, tlFps } = view;
 	const [pathDraw, setPathDraw] = useState(false), [pathPointIndex, setPathPointIndex] = useState(null);
 	const [renameRequest, setRenameRequest] = useState(null);
 	const pathDragTokenRef = useRef(null), planPathTokenRef = useRef(null), timingTokenRef = useRef(null);
 	const propWorldRef = useRef(null), propSyncRef = useRef(null);
+	const stageSceneObjects = useMemo(() => !autoColor ? sceneObjects : sceneObjects.map(object => {
+		if (object.renderer === CUTOUT_KIND) return object;
+		return { ...object, autoColor: autoColorHex(object.id) };
+	}), [sceneObjects, autoColor]);
 	const routeOwner = routeOwnerFor(sceneObjects, selectedSceneObjectId);
 	const pathTarget = selectedSceneObject?.attach ? null : routeOwner ?? selectedSceneObject;
 	const animated = useMemo(() => sceneObjectsAt(sceneObjects, tlFrame, { frameCount: tlFrameCount, fps: tlFps }),
@@ -109,7 +114,7 @@ export function useObjects(editor, view) {
 	}
 	const group = (children, parent) => change(rows => children.reduce((list, id) => setSceneObjectParent(list, id, parent), rows));
 	return {
-		stageSceneObjects: sceneObjects, gizmoSceneObject, routeOwner, pathDraw, setPathDraw, pathTarget, pathPointIndex, setPathPointIndex,
+		stageSceneObjects, gizmoSceneObject, routeOwner, pathDraw, setPathDraw, pathTarget, pathPointIndex, setPathPointIndex,
 		pathDragTokenRef, planPathTokenRef, timingTokenRef, propWorldRef, propSyncRef, store: { objects: sceneObjects },
 		recentObjectColors, objectColorDraft, setObjectColorDraft, rememberSceneObjectColor: hex => setRecent(list => [hex, ...list.filter(x => x !== hex)].slice(0, 8)),
 		objectDomain: { read, write: change }, insertObject, addSceneObject, changeSceneObject, deleteSceneObject, deleteSelectedSceneObject: () => deleteSceneObject(),

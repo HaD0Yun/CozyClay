@@ -2,7 +2,7 @@ import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
 import { PoseTileGrid } from "../posestudio.jsx";
 import { DEFAULT_POSE } from "../poses.js";
-import { poseLabelKo } from "../app-stage.jsx";
+import { poseLabelKo } from "../stage-labels-ko.js";
 import ReferenceImageField from "./ReferenceImageField.jsx";
 import { useBus } from '../app-context.js';
 

@@ -1,4 +1,3 @@
-// Both editors use the same gestures, shot selection and rail editing controls.
 // The document owner supplies the operations that commit an edit.
 import { createCameraBlock } from '../camera-block.js';
 import { craneHeightAt, buildRail, simplifyStroke } from '../camera-follow.js';
@@ -9,7 +8,7 @@ import { ko } from '../locale.js';
 import { settleUiRefusal } from './ui-refusal.js';
 
 export function shotControls({ appContext, notify, domain, selectedShotId, activeShot, activeCamera, cameraRail, activeShotDuration,
-    tlFrameCount, tlFps, setTlFrame, setMovePlaying, setCraneSelectedIndex, craneSelectedIndex, railDraw, setRailDraw, keepHandFraming }) {
+    setTlFrame, setMovePlaying, setCraneSelectedIndex, craneSelectedIndex, railDraw, setRailDraw, keepHandFraming }) {
   function changeActiveCamera(patch, shotId = selectedShotId()) {
     if (!shotId) return;
     return domain.edit('shot.setCamera', { shotId, patch });
@@ -53,7 +52,6 @@ export function shotControls({ appContext, notify, domain, selectedShotId, activ
   function previewCameraShot(shotId) {
     const selected = domain.read().find(row => row.id === shotId);
     if (!selected) throw new Error(`Unknown shots ID: ${shotId}`);
-    if (appContext.shared.waypointMode) return;
     if (appContext.shared.tlPlaying && appContext.shared.cameraPreviewEndRef.current === selected.endFrame) {
       appContext.shared.cameraPreviewEndRef.current = null; appContext.shared.setTlPlaying(false); return;
     }
@@ -87,7 +85,7 @@ export function shotControls({ appContext, notify, domain, selectedShotId, activ
     return changeActiveCamera({ cameraRail: points });
   }
   function toggleCameraRailDraw() {
-    if (!activeShot || appContext.shared.waypointMode) return;
+    if (!activeShot) return;
     domain.finishGesture();
     syncActiveCameraFraming();
     const next = !railDraw;
@@ -103,19 +101,9 @@ export function shotControls({ appContext, notify, domain, selectedShotId, activ
   function drawCameraRail(stroke) {
     const simplified = simplifyStroke(stroke, 0.12);
     if (simplified.length < 2) return;
-    // A refused stroke (an agent turn holds the scene; the bus tells the user) draws nothing and keeps the draw mode on.
     if (settleUiRefusal('the camera rail was not drawn', () => changeCameraRail(simplified)) === null) return;
     setRailDraw(false);
     const curve = buildRail(simplified);
-    if (appContext.shared.playgroundMode && activeShot && curve) {
-      const travel = Math.ceil(curve.length / 4 * tlFps) + Math.round(tlFps * 0.5); // the landing rail is ridden at an easy 4 m/s
-      const endFrame = Math.min(tlFrameCount - 1, activeShot.startFrame + Math.max(travel, activeShot.endFrame - activeShot.startFrame));
-      setTimelineShotRange(activeShot.id, activeShot.startFrame, endFrame);
-      // In the landing playground a drawn rail opens the player
-      // on the shot camera, but leave playback to the visitor.
-      appContext.shared.enterPreview(); appContext.shared.setTlPlaying(false); setTlFrame(activeShot.startFrame);
-      notify(ko('Rail drawn — you are looking through the shot camera. Press ▶ to ride it; Esc goes back to flying.', '레일 완성 — 샷 카메라 시점으로 전환했습니다. ▶ 로 재생, Esc 로 복귀', '轨道已绘制 — 现在通过镜头摄像机观看。按 ▶ 沿轨道播放；按 Esc 返回自由飞行。')); return;
-    }
     const length = curve ? curve.length.toFixed(1) : '?'; notify(ko(`Camera rail drawn — ${length} m, ${simplified.length} control points`, `카메라 레일 완성 — ${length} m, 제어점 ${simplified.length}개`, `摄像机轨道已绘制 — ${length} m，${simplified.length} 个控制点`));
   }
   return { changeActiveCamera,

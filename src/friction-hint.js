@@ -12,27 +12,18 @@
 import { ko } from "./locale.js";
 import { placeNear } from "./hint-placement.js";
 
-const SHOW_MS = 2200, FIX_SHOW_MS = 6000, SAME_HINT_GAP_MS = 4000, SELECTION_HINT_GAP_MS = 60_000;
+const SHOW_MS = 2200, FIX_SHOW_MS = 6000, SAME_HINT_GAP_MS = 4000;
 
 const FALLBACK = {
 	tool_pin: () => ko("Select a bone to pin first", "먼저 고정할 뼈를 선택하세요", "请先选择要固定的骨骼"),
 	tool_ik: () => ko("Select a character first", "먼저 인물을 선택하세요", "请先选择角色"),
 	mode_pose: () => ko("Select a character to pose first", "먼저 포즈를 잡을 인물을 선택하세요", "请先选择要摆姿势的角色"),
-	agent_send: () => ko("Type a message first", "먼저 메시지를 입력하세요", "请先输入消息"),
 };
-const HOSTED_AGENT = () => ko("The agent connects in the local app: npx cozyclay", "에이전트는 로컬 앱에서 연결돼요: npx cozyclay", "智能体需在本地应用中连接：npx cozyclay");
 
-let node = null, hideTimer = null, last = { text: "", at: -Infinity }, lastSelectionHintAt = -Infinity;
+let node = null, hideTimer = null, last = { text: "", at: -Infinity };
 let now = () => performance.now(), mount = (text, anchor, fix) => showHint(text, anchor, fix);
 // (control, element) => { label, run } | null: the Studio's fix for a disabled control (disabled-hint-fixes.js).
 let fixFor = () => null;
-
-/** The public cozyclay.org site, where no local agent server can run. */
-function hostedSite() {
-	const runtime = globalThis.__COZYCLAY_RUNTIME__;
-	if (runtime?.distribution === "npm") return false;
-	return /(^|\.)cozyclay\.org$/.test(globalThis.location?.hostname ?? "");
-}
 
 function hide() {
 	clearTimeout(hideTimer);
@@ -90,14 +81,13 @@ export function hintNear(element, text) {
 /** The reason a disabled control gives: the hosted agent note, else its own stated reason or title, else the per-control
  * fallback. A control whose title names its action ("Send (Enter)") states the reason in data-disabled-reason. */
 function disabledReason(element, control) {
-	if (control === "agent_connect" && hostedSite()) return HOSTED_AGENT();
 	// data-disabled-reason is sometimes a machine id (no-shots, export-running); only a sentence is shown.
 	const reason = (element?.getAttribute?.("data-disabled-reason") || "").trim();
 	const own = (/\s/.test(reason) ? reason : element?.getAttribute?.("title") || "").trim().slice(0, 140);
 	return own || FALLBACK[control]?.() || null;
 }
 
-/** A click on a disabled control (click-friction.js): the reason beside it, and the fix when the Studio has one. */
+/** A click on a disabled control: the reason beside it, and the fix when the Studio has one. */
 export function hintDisabledClick(element, control) {
 	try {
 		const text = disabledReason(element, control);
@@ -114,20 +104,10 @@ export function setHintFixes(lookup) {
 	return () => { fixFor = () => null; };
 }
 
-/** Delete, Duplicate or Frame with nothing selected (shortcut-friction.js); at most once a minute. */
-export function hintNoSelection() {
-	try {
-		const at = now();
-		if (at - lastSelectionHintAt < SELECTION_HINT_GAP_MS) return;
-		lastSelectionHintAt = at;
-		show(ko("Select something first", "먼저 무언가를 선택하세요", "请先选择对象"));
-	} catch { /* advisory */ }
-}
-
 /** Tests only: capture shown hints and drive the clock; returns the restore. */
 export function frictionHintSeam({ capture, clock }) {
 	const previous = [mount, now];
 	mount = capture; now = clock;
-	last = { text: "", at: -Infinity }; lastSelectionHintAt = -Infinity;
-	return () => { [mount, now] = previous; last = { text: "", at: -Infinity }; lastSelectionHintAt = -Infinity; };
+	last = { text: "", at: -Infinity };
+	return () => { [mount, now] = previous; last = { text: "", at: -Infinity }; };
 }

@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PerspectiveCamera, Vector3 } from "three";
 import { fitAspect } from "../src/shot-frame.js";
+import { applyCameraOptics } from "../src/camera-optics.js";
+import { createShotSurround } from "../src/scene-node/shot-surround.js";
 import { SHOT_ASPECT_RATIOS, focalMmToFov, fovToFocalMm } from "../src/shot.js";
 import { SHOT_ASPECT_PRESETS } from "../src/stage-startup-defaults.js";
 
@@ -31,6 +33,38 @@ function paneUv(pane, aspect, p) {
 	return [(sx - img.x) / img.w, (sy - img.y) / img.h];
 }
 const near = (a, b, tol = 0.01) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
+
+check("standalone overscan keeps every output ray in its gate, including lens shift and roll", () => {
+	const frame = { style: {} }, surround = { firstElementChild: frame };
+	const drawSurround = createShotSurround();
+	const stage = { x: 196, y: 3, w: 1109, h: 874 };
+	const panes = [{ x: 246, y: 51, w: 1009, h: 778 }, { x: 253.5, y: 127.5, w: 791, h: 665 }];
+	for (const [key, aspect] of RATIOS) for (const pane of panes) for (const optics of [null, { shiftX: .17, shiftY: -.19 }]) {
+		const shot = camera(aspect), gate = fitAspect(pane, aspect);
+		shot.rotateZ(.21);
+		shot.updateMatrixWorld(true);
+		applyCameraOptics(shot, optics);
+		const matrix = shot.projectionMatrix.clone();
+		let draws = 0;
+		drawSurround(surround, (view, target, crop, ink) => {
+			draws++;
+			assert.notEqual(view, shot);
+			assert.equal(target, stage);
+			assert.equal(crop, null);
+			assert.equal(ink, false);
+			view.updateMatrixWorld(true);
+			for (const [x, y] of [[-1, 1], [1, -1], [0, 0], [.21, -.7], [-1.05, 1.03]]) {
+				const p = new Vector3(x, y, .5).unproject(shot).project(view);
+				const pixel = [stage.x + (1 + p.x) * stage.w / 2, stage.y + (1 - p.y) * stage.h / 2];
+				assert.ok(near(pixel, [gate.x + (1 + x) * gate.w / 2, gate.y + (1 - y) * gate.h / 2], 1e-6), key);
+			}
+		}, shot, pane, () => stage, false);
+		assert.equal(draws, 1);
+		assert.ok(shot.projectionMatrix.equals(matrix));
+		assert.ok(near(["left", "top", "width", "height"].map(k => parseFloat(frame.style[k])),
+			[gate.x - stage.x, gate.y - stage.y, gate.w, gate.h], 1e-6));
+	}
+});
 
 check("fitAspect is the largest centred rect of the aspect", () => {
 	for (const [, aspect] of RATIOS) {
@@ -73,7 +107,7 @@ check("user case: Camera mode, 2.39, 18 mm readout, Look through vs the 2390x100
 
 check("Look through draws into the open stage, not under the panels", () => {
 	const css = readFileSync(new URL("../src/shell/shell.css", import.meta.url), "utf8");
-	const rule = /\[data-shot-look\]:not\(\[data-embed-mode\]\) \.vp-main,[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+	const rule = /\[data-shot-look\] \.vp-main,[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? "";
 	// clear of the panels, the tool rails and the exit pill, the same on both sides (centred)
 	assert.ok(rule.includes("--shot-look-x: calc(var(--shell-gap) * 2 + 44px)") && rule.includes("--shot-look-y:"), "rail and pill bands");
 	assert.ok(rule.includes("inset: calc(var(--shell-stage-top) + var(--shot-look-y)) calc(var(--shell-center-right) + var(--shot-look-x)) calc(var(--shell-center-bottom) + var(--shot-look-y)) calc(var(--shell-center-left) + var(--shot-look-x));"), "symmetric pane inset");

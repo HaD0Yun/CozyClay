@@ -12,9 +12,9 @@ import { withPoseFadeLifted } from "../pose-fade.js";
 // before returning a plate so the playhead and unsaved IK previews stay put.
 export function useCapture(view) {
 	const { propFrameRef, syncCarriers, propSyncRef, source, shotCamRef, shots, playbackScene, poseAt, rigs, characters,
-		tlPlaying, shotOutput, activeSceneId, sceneObjects, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps } = view;
+		tlPlaying, shotOutput, sketch, activeSceneId, sceneObjects, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps } = view;
 	const captureRef = useRef(null);
-	const revision = useMemo(() => ({ source, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps }), [source, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor,
+	const revision = useMemo(() => ({ source, sketch, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps }), [source, sketch, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor,
 		filmback, fovDeg, tlFrameCount, tlFps]);
 	function sync(frame) {
 		propFrameRef.current = frame;
@@ -22,7 +22,7 @@ export function useCapture(view) {
 		syncCarriers();
 		propSyncRef.current?.();
 	}
-	function withExportFrame(frame, render = null, capture = captureRef.current) {
+	function sampleFrames(frames, capture, draw) {
 		const cam = shotCamRef.current;
 		if (!cam || !capture) throw new Error("The shot renderer is not ready");
 		const prev = propFrameRef.current;
@@ -35,7 +35,7 @@ export function useCapture(view) {
 				proxies.push({ node, id, position: node.position.clone(), quaternion: node.quaternion.clone() });
 			}
 		});
-		try {
+		function sample(frame, index) {
 			for (const entry of characters) {
 				const proxy = proxies.find(row => row.id === entry.id);
 				const node = proxy?.node ?? rigs[entry.id]?.parent;
@@ -54,11 +54,10 @@ export function useCapture(view) {
 				cam.fov = framing.fovDeg;
 			}
 			applyCameraOptics(cam, row?.optics);
-			return withPoseFadeLifted(() => sync(frame), () => {
-				const plate = capture.render();
-				return render ? render(plate) : plate;
-			});
-		} finally {
+			sync(frame);
+			return draw(frame, index);
+		}
+		function restore() {
 			for (const snapshot of snapshots) restoreExportRig(snapshot);
 			for (const { node, position, quaternion } of proxies) {
 				node.position.copy(position);
@@ -66,12 +65,31 @@ export function useCapture(view) {
 				node.updateMatrixWorld(true);
 			}
 			cam.copy(camera, false);
+		}
+		// A sheet is one synchronous visit to the timeline. Reset partial poses
+		// and optics between shots, but animate the playhead only once on exit.
+		try {
+			return withPoseFadeLifted(null, () => {
+				let result;
+				for (let i = 0; i < frames.length; i++) {
+					if (i) restore();
+					result = sample(frames[i], i);
+				}
+				return result;
+			});
+		} finally {
+			restore();
 			sync(prev);
 		}
+	}
+	function withExportFrame(frame, renderPass = null, capture = captureRef.current) {
+		// Depth passes already draw their own target. Do not render colour too.
+		return sampleFrames([frame], capture, () => renderPass ? renderPass() : capture.render());
 	}
 	return { captureRef, withExportFrame, shotPreview: {
 		revision, aspect: shotOutput.aspect, paused: tlPlaying,
 		open: size => shotCamRef.current && captureRef.current?.createExportCapture(size),
 		draw: (frame, target) => withExportFrame(frame, null, target),
+		sampleFrames,
 	} };
 }

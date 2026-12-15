@@ -1,12 +1,17 @@
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { createSketchColors } from "./sketch.js";
+import { createShotSurround } from "./shot-surround.js";
 import ViewportToolbar from "../shell/ViewportToolbar.jsx";
 import ReviewOverlay from "../review-overlay.jsx";
 import ObjectGizmo from "../object-gizmo.jsx";
 import { GIZMO_LAYER, DualRender } from "../dualview.jsx";
 import { isEffectivelyHidden } from "../scene-objects.js";
 import { ko } from "../locale.js";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { ContextLossGuard, GlRecoveryNotice } from "../gl-context-recovery.jsx";
-import { RenderLoopController, ViewportLayoutInvalidator, KeyLightPuck, ObjectPathHandles, CaptureRig } from "../app-stage.jsx";
+import { RenderLoopController, ViewportLayoutInvalidator } from "../stage-canvas-rigs.jsx";
+import { KeyLightPuck, ObjectPathHandles } from "../stage-editor-gizmos.jsx";
+import { CaptureRig } from "../stage-capture.jsx";
 import { StageAtmosphere, StageLights, Room } from "../room.jsx";
 import { GridFloor } from "../grid-floor.jsx";
 import { SetProps } from "../props.jsx";
@@ -16,7 +21,23 @@ import { RailControls } from "../shell/RailControls.jsx";
 import { SceneCameras } from "./SceneCameras.jsx";
 import { SceneCast } from "./SceneCast.jsx";
 
+function SketchFinish({ settings, source }) {
+	const readStage = useThree(state => state.get);
+	const colors = useMemo(() => createSketchColors(), []);
+	useLayoutEffect(() => colors.dispose, [colors, source]);
+	useLayoutEffect(() => {
+		const { scene, invalidate } = readStage();
+		scene.userData.finishLook = { sketch: colors, paint: settings.paint, occlusion: false, saturation: 1,
+			line: { width: settings.width, amount: 1, own: 1, crease: .88 } };
+		invalidate();
+		return () => { delete scene.userData.finishLook; invalidate(); };
+	}, [readStage, colors, settings]);
+	return null;
+}
+
 export default function SceneViewport({ view }) {
+	const surroundRef = useRef(null);
+	const shotSurround = useMemo(() => ({ ref: surroundRef, draw: createShotSurround() }), []);
 	const { viewportDrop, stageRef, renderActive, glRecovery, insetPos, workspaceLayout, source, propFrameRef,
 		lighting, keyLight, uiTheme, gridView, keyLightSelected, preview, lookThroughShot, mainPaneRef, editorCamRef,
 		selectHierarchy, changeKeyLight, endGestureUndo, floor, stageSceneObjects, sceneObjects, selectedSceneObjectId,
@@ -41,6 +62,7 @@ export default function SceneViewport({ view }) {
 					key={glRecovery.epoch}
 				>
 					<ContextLossGuard recovery={glRecovery} />
+					{view.sketch.enabled && <SketchFinish settings={view.sketch} source={source} />}
 					<RenderLoopController stageRef={stageRef} />
 					<ViewportLayoutInvalidator
 						insetX={insetPos?.x ?? null}
@@ -130,6 +152,7 @@ export default function SceneViewport({ view }) {
 						height={shotOutput.height}
 					/>
 					<DualRender
+						shotSurround={shotSurround}
 						stageRef={stageRef}
 						mainRef={mainPaneRef}
 						insetRef={insetPaneRef}
@@ -158,6 +181,9 @@ export default function SceneViewport({ view }) {
 				)}
 
 				<GlRecoveryNotice recovery={glRecovery} />
+				{lookThroughShot && !ikMode && !preview && (
+					<div className="scene-shot-surround" ref={surroundRef} aria-hidden="true"><div className="scene-shot-frame" /></div>
+				)}
 				<ViewportPanes {...view} />
 			</div>
 		</div>

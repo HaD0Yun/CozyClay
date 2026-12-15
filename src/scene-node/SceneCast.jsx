@@ -2,7 +2,7 @@ import ObjectGizmo from "../object-gizmo.jsx";
 import { NEW_CHARACTER_MODEL as TRACK_RIG } from "../scenes.js";
 import { LowvisSkin } from "../lowvis/studio/skin.jsx";
 import { ObjectCarrier } from "../props.jsx";
-import { PlaybackCharacter } from "../app-stage.jsx";
+import { PlaybackCharacter } from "../stage-characters.jsx";
 import { PoseKeyGhosts } from "../pose-key-ghosts.jsx";
 import { IkHandles } from "../posestudio.jsx";
 import { FingerHandles } from "../finger-handles.jsx";

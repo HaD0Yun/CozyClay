@@ -1,13 +1,13 @@
 export const HELP = `cozyclay - browser-based 3D staging studio
 
   npx cozyclay              start the studio and open it
-  npx cozyclay mcp          run the MCP server (for Claude, Cursor, any MCP client)
-  cclay scene --help        edit a standalone Three.js scene over CLI or MCP
-  cclay live status         drive a running studio from the terminal
-                            (cclay live --help lists every verb)
+  cclay --file PATH         watch a trusted Three.js scene (default port 5196)
+  cclay scene init          create scene/content.js without overwriting it
+  cclay scene --help        read, edit, inspect and capture a scene
+  cclay mcp --file PATH     serve the same file over MCP stdio
   cclay update              install the latest cozyclay globally (npm install -g)
   cclay update --check      only compare: exit 0 latest, 10 newer exists, 11 unknown
-  cclay update --off|--on   stop or resume update notices (launch line, Studio chip)
+  cclay update --off|--on   stop or resume update notices
   npx cozyclay --port 5200  serve on another port
   npx cozyclay --no-open    do not open a browser
   npx cozyclay --no-star    never ask about starring the repo
@@ -24,5 +24,4 @@ export const HELP = `cozyclay - browser-based 3D staging studio
 
 cclay is the same command, shorter: a global install gives you both.
 
-Everything - staging, posing, compiled motion, cameras, timeline, playback -
-runs locally with no extra setup.`;
+Only open files from trusted sources. Scene code runs in the browser.`;

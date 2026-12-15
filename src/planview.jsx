@@ -7,7 +7,6 @@ import { PLAN_LAYER } from "./dualview.jsx"; import { createFloorRaycastTools, f
 import { EMPTY_MARKER_SIZE, isEmptyObject, objectSize } from "./scene-objects.js";
 import { displayObjectLabel } from "./object-catalog.jsx";
 import { ko } from "./locale.js";
-import { SCENE_NODE } from "./scene-node/mode.js";
 import { RAIL_INK, RailStroke } from "./scene-node/rail-guide.jsx";
 import { isProxyFigure } from "./scenes.js";
 import { prepareRailBend } from "./camera-follow.js";
@@ -366,7 +365,7 @@ function ObjectPathLine({ path, selectedIndex = null, hoverIndex = null, lit = f
 }
 
 function CameraRailLine({ points, live = false, color: override }) {
-	const sceneRail = SCENE_NODE && !override;
+	const sceneRail = !override;
 	const color = override ?? (sceneRail ? RAIL_INK : RAIL_COLOR);
 	const directionGeometry = useMemo(() => {
 		if (live || !points || points.length < 2) return null;
@@ -448,7 +447,7 @@ function CameraRailLine({ points, live = false, color: override }) {
  * in chronological frame order. Lies flat on the deck like the pucks, so it
  * reads from straight above and never enters shot-camera exports.
  */
-function WaypointPath({ waypoints, start, activeWaypointId }) {
+function WaypointPath({ waypoints, start }) {
 	const pathPoints = useMemo(() => [{ x: start.x, z: start.z }, ...waypoints], [start.x, start.z, waypoints]);
 
 	return (
@@ -457,18 +456,17 @@ function WaypointPath({ waypoints, start, activeWaypointId }) {
 				<Line points={pathPoints.map((point) => [point.x, 0.02, point.z])} color={WAYPOINT_COLOR} lineWidth={2.5} transparent opacity={0.9} depthWrite={false} depthTest={false} renderOrder={9} />
 			)}
 			{waypoints.map((w, i) => {
-				const active = w.id === activeWaypointId;
 				return (
 				<group key={w.id} position={[w.x, 0, w.z]}>
 					<mesh position={[0, 0.045, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={11}>
-						<circleGeometry args={[active ? 0.2 : 0.15, 20]} />
-						<meshBasicMaterial color={active ? "#ffd76c" : WAYPOINT_COLOR} depthWrite={false} depthTest={false} />
+						<circleGeometry args={[0.15, 20]} />
+						<meshBasicMaterial color={WAYPOINT_COLOR} depthWrite={false} depthTest={false} />
 					</mesh>
 					<Text
 						position={[0, 0.05, 0.3]}
 						rotation={[-Math.PI / 2, 0, 0]}
 						fontSize={0.26}
-						color={active ? "#ffd76c" : WAYPOINT_COLOR}
+						color={WAYPOINT_COLOR}
 						anchorX="center"
 						anchorY="middle"
 						outlineWidth={0.04}
@@ -498,7 +496,7 @@ function WaypointPath({ waypoints, start, activeWaypointId }) {
  * reports moves that still hit it, so a fast drag off the edge silently strands
  * the puck.
  */
-export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, characters = [], characterPlacements = [], onMoveCharacter, onCharacterGestureStart, onWaypointGestureStart, onCameraGestureStart, pathStart = null, waypoints, activeWaypointId, onSelectWaypoint, onMoveWaypoint, onSelectEntity, sceneObjects = [], selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, cameraRailPoints = null, railDraw = false, onRailStroke, pathDraw = false, onPathStroke, objectPath = null, objectPathSelectedIndex = null, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, subjectTrack = null, onCameraChange, keyLight = null, minimal = false, planZoom = 1, onPlanZoom, planOpen = false, cast = null }) {
+export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, characters = [], characterPlacements = [], onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, pathStart = null, waypoints, onSelectEntity, sceneObjects = [], selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, cameraRailPoints = null, railDraw = false, onRailStroke, pathDraw = false, onPathStroke, objectPath = null, objectPathSelectedIndex = null, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, subjectTrack = null, onCameraChange, keyLight = null, planZoom = 1, onPlanZoom, planOpen = false, cast = null }) {
 	characters = characters.map(entry => {
 		const placement = isProxyFigure(entry) && characterPlacements.find(view => view.id === entry.id);
 		return placement ? { ...entry, x: placement.position[0], z: placement.position[2], rot: placement.rot } : entry;
@@ -514,15 +512,9 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, chara
 	const camPos = useRef();
 	const camRot = useRef();
 	const dragRef = useRef(null);
-	// Numbered waypoints are direct-manipulation handles. Empty floor presses
-	// intentionally do nothing; root keyframes are authored in the timeline.
 	const tools = useMemo(() => createFloorRaycastTools(), []);
-	// The view's pan and zoom (plan-navigation.js). Coming up for a drawing it
-	// frames what this board draws: the cast, the camera and the drawn rail, and
-	// off the minimal board also the props, the routes and where each body of
-	// the cast is over the timeline; for a rail, the cast and its travel only.
 	const castTravel = () => (cast ? travelPoints(cast.characters.filter((entry) => !entry.hidden).map((entry) => entry.id), cast.frameCount, (id, frame) => castAimPoint(id, frame, cast)) : []);
-	const isPanMove = usePlanNavigation({ hostRef, planCamRef, planZoom, onPlanZoom, open: planOpen, content: () => (minimal ? { targets: targets().filter((entry) => !entry.objectId), rail: cameraRailPoints } : latest.current.railDraw ? { targets: targets().filter((entry) => !entry.objectId), track: subjectTrack, travel: castTravel(), rail: cameraRailPoints } : { targets: targets(), waypoints: latest.current.waypoints, track: subjectTrack, travel: castTravel(), rail: cameraRailPoints, objects: latest.current.sceneObjects }) });
+	const isPanMove = usePlanNavigation({ hostRef, planCamRef, planZoom, onPlanZoom, open: planOpen, content: () => (latest.current.railDraw ? { targets: targets().filter((entry) => !entry.objectId), track: subjectTrack, travel: castTravel(), rail: cameraRailPoints } : { targets: targets(), waypoints: latest.current.waypoints, track: subjectTrack, travel: castTravel(), rail: cameraRailPoints, objects: latest.current.sceneObjects }) });
 
 	// The overlay belongs to the plan camera alone. Without this the pucks would
 	// be drawn flat across the floor of the shot — and into exported frames.
@@ -534,8 +526,8 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, chara
 	// clears dragRef, so a dep that changes while dragging (charA.x does, on the
 	// very first move) would kill the drag after one frame. Read live values
 	// through a ref and keep the effect's deps stable.
-	const latest = useRef({ objectPath, objectPathSelectedIndex, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, characters, waypoints, onSelectWaypoint, onMoveWaypoint, onMoveCharacter, onCharacterGestureStart, onWaypointGestureStart, onCameraGestureStart, onSelectEntity, sceneObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, railDraw, onRailStroke, pathDraw, onPathStroke, onCameraChange });
-	latest.current = { objectPath, objectPathSelectedIndex, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, characters, waypoints, onSelectWaypoint, onMoveWaypoint, onMoveCharacter, onCharacterGestureStart, onWaypointGestureStart, onCameraGestureStart, onSelectEntity, sceneObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, railDraw, onRailStroke, pathDraw, onPathStroke, onCameraChange };
+	const latest = useRef({ objectPath, objectPathSelectedIndex, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, characters, waypoints, onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, onSelectEntity, sceneObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, railDraw, onRailStroke, pathDraw, onPathStroke, onCameraChange });
+	latest.current = { objectPath, objectPathSelectedIndex, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, characters, waypoints, onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, onSelectEntity, sceneObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, railDraw, onRailStroke, pathDraw, onPathStroke, onCameraChange };
 
 	const targets = () => {
 		const cast = latest.current.characters;
@@ -596,21 +588,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, chara
 		/** pointer -> a point on the floor, seen through the plan camera */
 		const toFloor = (event) => floorPointAt(event, host, planCamRef.current, tools);
 
-		// A generous nearest-point hit target makes the numbered roots draggable
-		// directly, without requiring a prior timeline selection/focus step.
 		const pick = (p) => {
-			let nearestWaypoint = null;
-			let nearestDistance = Infinity;
-			for (const waypoint of latest.current.waypoints) {
-				const distance = (p.x - waypoint.x) ** 2 + (p.z - waypoint.z) ** 2;
-				if (distance < nearestDistance) {
-					nearestWaypoint = waypoint;
-					nearestDistance = distance;
-				}
-			}
-			if (nearestWaypoint && nearestDistance < 0.5 ** 2) {
-				return { id: `waypoint:${nearestWaypoint.id}`, mode: "waypoint", origin: nearestWaypoint };
-			}
 			// Overlapping pucks (S1 sitting on the camera, like a close-up
 			// setup): the FIRST list entry used to win, so grabbing S1 near the
 			// cam moved the camera instead and the character never budged —
@@ -667,12 +645,11 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, chara
 			dragRef.current = grip;
 			setDrag({ id: grip.id, mode: grip.mode });
 			if (grip.mode === "pathPoint") latest.current.onObjectPathPointSelect?.(grip.origin.pathIndex);
-			else if (grip.mode === "waypoint") latest.current.onSelectWaypoint?.(grip.origin.id);
 			else latest.current.onSelectEntity?.(grip.id);
 			// Scene-object grips only: select FIRST (the call above), then
 			// begin — App's select handler settles any open transaction, so
 			// beginning before the select would leak the freshly-issued token
-			// instantly (plan §6.4). Camera, character and waypoint grips
+			// instantly (plan §6.4). Camera and character grips
 			// write separate state and must never open a scene transaction.
 			if (grip.mode === "pathPoint") {
 				// One undo entry per mark drag, like every other plan gesture.
@@ -695,10 +672,6 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, chara
 				// One undo entry per character gesture: App snapshots the cast
 				// here, the drag's per-tick moves then apply on top.
 				latest.current.onCharacterGestureStart?.();
-			} else if (grip.mode === "waypoint") {
-				// Same contract for the root path: one entry per waypoint drag,
-				// snapshotted before the first onMoveWaypoint tick lands.
-				latest.current.onWaypointGestureStart?.();
 			} else if (grip.id === "cam") {
 				// The camera puck writes shot framing (move AND turn), so its
 				// gesture opens a shot-level entry before the first commit.
@@ -768,11 +741,6 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, chara
 						: entry;
 				});
 				latest.current.onObjectPathChange?.({ points: moved });
-				return;
-			}
-
-			if (grip.mode === "waypoint") {
-				latest.current.onMoveWaypoint?.(grip.origin.id, snap(p.x, ROOM_LIMIT), snap(p.z, ROOM_LIMIT));
 				return;
 			}
 
@@ -945,7 +913,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, chara
 			{/* Minimal board (landing playground): camera, cast and the rail only.
 			    Footprints, labels, waypoints, guides and the light are the working
 			    board's business and read as clutter to someone drawing a first dolly. */}
-			{!minimal && sceneObjects.map((object) => (
+			{sceneObjects.map((object) => (
 				<SceneObjectFootprint
 					key={object.id}
 					object={object}
@@ -954,18 +922,18 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, chara
 				/>
 			))}
 
-			{!minimal && waypoints.length > 0 && <WaypointPath waypoints={waypoints} start={pathStart ?? characters[0] ?? { x: 0, z: 0 }} activeWaypointId={activeWaypointId} />}
-			{!minimal && (railDraw || cameraRailPoints) && <SubjectMovementGuide track={subjectTrack} />}
+			{waypoints.length > 0 && <WaypointPath waypoints={waypoints} start={pathStart ?? characters[0] ?? { x: 0, z: 0 }} />}
+			{(railDraw || cameraRailPoints) && <SubjectMovementGuide track={subjectTrack} />}
 			{cameraRailPoints && cameraRailPoints.length > 1 && <CameraRailLine points={cameraRailPoints} />}
 			{railStroke && railStroke.length > 1 && <CameraRailLine points={railStroke} live />}
 			{/* The selected object's travel path, drawn in its own colour so a
 			    prop's route never reads as the camera's rail. */}
-			{!minimal && objectPath && objectPath.points?.length > 1 && <ObjectPathLine path={objectPath} selectedIndex={objectPathSelectedIndex} hoverIndex={hoverMark} lit={hoverLine} />}
+			{objectPath && objectPath.points?.length > 1 && <ObjectPathLine path={objectPath} selectedIndex={objectPathSelectedIndex} hoverIndex={hoverMark} lit={hoverLine} />}
 			{/* The sun on the floor plan: a gold disc + a stem toward the stage
 			    centre, so blocking can read where the light comes from without
 			    switching to the 3D scene. Not draggable here — the 3D puck owns
 			    the gesture; this is a readout. */}
-			{!minimal && keyLight && (
+			{keyLight && (
 				<group position={[keyLight.x, 0, keyLight.z]}>
 					<mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
 						<circleGeometry args={[PUCK_R * 0.7, 20]} />

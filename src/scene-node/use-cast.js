@@ -44,6 +44,20 @@ function castOwner(editor) {
 		beginGesture: editor.beginPointer, finishGesture: editor.finishPointer, undoScene: editor.undoScene, redoScene: editor.redoScene };
 }
 
+export function characterRows(characters, { tlFrame, shots, partColoursEnabled, partColoursMode, setMounted }) {
+	return characters.flatMap((entry, index) => {
+		if (entry.hidden) return [];
+		const at = placementAt(entry, tlFrame, { shotAt: frame => shotAtFrame(shots, frame) });
+		return [{
+			position: [at.x, entry.y ?? 0, at.z], rot: at.rot, posture: at.posture,
+			id: entry.id, pickId: entry.id, model: entry.model, entry, parent: entry.parent,
+			tint: entry.tint ?? defaultCharacterTint(entry, index), colour: entry.tint ?? defaultCharacterColour(entry, index),
+			partColoursEnabled, partColoursMode, scale: bodyScale(entry), pose: entry.pose ?? DEFAULT_POSE,
+			...(isProxyFigure(entry) ? {} : { onRig: rig => setMounted(prev => prev[entry.id] === rig ? prev : { ...prev, [entry.id]: rig }) }),
+		}];
+	});
+}
+
 export function useSceneCast(editor, view) {
 	const { characters: entries, activeChar, tlFrame, shots, selectedHierarchyId, setSelectedHierarchyId,
 		sceneObjects, partColoursEnabled, partColoursMode, setWorkflowMode, exitPreview } = view;
@@ -57,17 +71,7 @@ export function useSceneCast(editor, view) {
 	const rigs = useMemo(() => Object.fromEntries(characters.filter(entry => !entry.hidden && !isProxyFigure(entry) && mounted[entry.id])
 		.map(entry => [entry.id, mounted[entry.id]])), [characters, mounted]);
 	if (Object.keys(mounted).length !== Object.keys(rigs).length) setMounted(rigs);
-	const characterViews = useMemo(() => characters.flatMap((entry, index) => {
-		if (entry.hidden) return [];
-		const at = placementAt(entry, tlFrame, { shotAt: frame => shotAtFrame(shots, frame) });
-		return [{
-			position: [at.x, entry.y ?? 0, at.z], rot: at.rot, posture: at.posture,
-			id: entry.id, pickId: entry.id, model: entry.model, entry, parent: entry.parent,
-			tint: entry.tint ?? defaultCharacterTint(entry, index), colour: entry.tint ?? defaultCharacterColour(entry, index),
-			partColoursEnabled, partColoursMode, scale: bodyScale(entry), pose: entry.pose ?? DEFAULT_POSE,
-			onRig: rig => setMounted(prev => prev[entry.id] === rig ? prev : { ...prev, [entry.id]: rig }),
-		}];
-	}), [characters, partColoursEnabled, partColoursMode, shots, tlFrame]);
+	const characterViews = useMemo(() => characterRows(characters, { tlFrame, shots, partColoursEnabled, partColoursMode, setMounted }), [characters, partColoursEnabled, partColoursMode, shots, tlFrame]);
 	const gizmoView = characterGizmoView({ selected: !!characterIdFromHierarchyId(selectedHierarchyId), characters,
 		activeCharacterId: activeChar.id, activeCharacter: activeChar, activeId: activeChar.id, shots, frame: tlFrame });
 	const attachFrameAtRef = useRef(null), carrierRegistryRef = useRef(new Set());
@@ -110,7 +114,6 @@ export function useSceneCast(editor, view) {
 		gizmoView, characterGizmoObject: characterGizmoObject(gizmoView, activeChar), moveGizmo, moveCharacter, removeCharacter,
 		posing: false, openStudio, selectablePoses, studioPick, setStudioPick,
 		spawnCharacter: (model, x, z) => add({ character: { model: model ?? NEW_CHARACTER_MODEL, x, z } }).characterId,
-		selectActiveCharacterInHierarchy: () => setSelectedHierarchyId(characterRowId(activeChar.id)),
 		actions: {
 			"cast.replace": ({ characters }) => editor.stage(() => ({ characters: characters.map((row, index) => createCharacterEntry(row, index)) })),
 			"character.add": add, "character.remove": ({ characterId }) => removeCharacter(characterId), "character.update": owner.transform,

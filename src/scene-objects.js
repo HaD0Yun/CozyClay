@@ -30,7 +30,7 @@ import { objectSize } from "./object-size.js";
 import { EFFECT_ENTRY, effectFields } from "./effects/effect-record.js";
 import { TEXT_ENTRY, TEXT_KIND, textFields, textPatch } from "./text/text-record.js";
 import { LIGHT_KIND, LIGHT_MENU_ENTRIES, lightLibraryEntry, objectLookFields, objectLookPatch, objectGraspFields, objectGraspPatch, objectMaterialKeys } from "./object-look.js";
-export { OBJECT_COLORS, normalizeObjectColor, rememberObjectColor, readStoredObjectColors, writeStoredObjectColors } from "./object-colors.js";
+export { OBJECT_COLORS, normalizeObjectColor, rememberObjectColor } from "./object-colors.js";
 export { isEffectivelyHidden };
 
 export const DEFAULT_SCENE_OBJECTS = [];
@@ -517,10 +517,6 @@ export function createSculptObject({ recipe, name = "" } = {}, existing = [], pl
 	};
 }
 
-export function duplicateSculptOptions(object) {
-	return { recipe: object.recipe, name: object.name };
-}
-
 /** Every writable transform channel and the rule that keeps it in the room. */
 const TRANSFORM_LIMITS = {
 	x: (value) => clamp(value, OBJECT_POSITION_LIMITS.min.x, OBJECT_POSITION_LIMITS.max.x),
@@ -574,7 +570,7 @@ const tidy = (value) => {
 	const rounded = Math.round(value * 1e9) / 1e9;
 	return rounded === 0 ? 0 : rounded;
 };
-export const tidyAngle = (deg) => tidy(wrapAngle(tidy(deg)));
+const tidyAngle = (deg) => tidy(wrapAngle(tidy(deg)));
 
 const orientationOf = (record) =>
 	new Quaternion().setFromEuler(new Euler((record.rotX ?? 0) * DEG, (record.rot ?? 0) * DEG, (record.rotZ ?? 0) * DEG, EULER_ORDER));
@@ -1105,10 +1101,14 @@ export function loadScene(raw) {
 	if (version > SCENE_VERSION) {
 		return { status: "future", objects: [], dropped: 0 };
 	}
+	return normalizeObjectList(payload.objects);
+}
+
+export function normalizeObjectList(records) {
 	const seen = new Set();
 	const objects = [];
 	let dropped = 0;
-	for (const record of payload.objects) {
+	for (const record of records) {
 		const normalized = normalizeSceneObject(record);
 		// Unknown renderers and duplicate ids are dropped and counted, so the
 		// caller can report what was lost instead of silently degrading.

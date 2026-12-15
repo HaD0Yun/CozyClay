@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { cameraBrowser } from "../test/camera-browser-harness.mjs";
 
 const b = await cameraBrowser();
-const settle = () => b.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+const { afterPaint } = b;
 const resize = async (width, height) => {
 	await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-	await settle();
+	await afterPaint();
 };
 const geometry = () => b.evaluate(`[".tl-ruler-lane", ".tl-lane.shots", ".shot-filmstrip", ".sg-shot"].map(selector => {
 	const {x, y, width, height} = document.querySelector(selector).getBoundingClientRect();
@@ -17,7 +17,7 @@ const panel = ".tl-camera-advanced:popover-open";
 const visible = selector => b.evaluate(`!!document.querySelector('${selector}')?.getClientRects().length`);
 const click = async selector => {
 	await b.click(selector);
-	await settle();
+	await afterPaint();
 };
 const unreachable = () => b.evaluate(`(() => {
 	const tools = [
@@ -35,9 +35,8 @@ const unreachable = () => b.evaluate(`(() => {
 })()`);
 try {
 	await resize(1280, 810);
-	await b.arm("document.querySelector('.shot-filmstrip canvas[data-frame]') && document.querySelector('.tl-crane-knob')");
-	await b.settled();
-	await settle();
+	await b.waitFor("document.querySelector('.shot-filmstrip canvas[data-frame]') && document.querySelector('.tl-crane-knob')");
+	await afterPaint();
 	const before = await geometry();
 	const tones = await b.evaluate(`(() => {
 		const color = (selector, key) => getComputedStyle(document.querySelector(selector))[key];
@@ -92,8 +91,7 @@ try {
 	await resize(1280, 810);
 	await click("[data-testid=viewport-add]");
 	await click("[data-add=character]");
-	await b.arm("document.querySelector('[data-testid=timeline-note-add]')");
-	await b.settled();
+	await b.waitFor("document.querySelector('[data-testid=timeline-note-add]')");
 	await click(".tl-shot-block.active .tl-crane-knob:nth-of-type(2)");
 	for (const [width, height] of [[1776, 1236], [1280, 810], [1024, 790], [960, 810], [601, 850], [390, 840], [320, 770]]) {
 		await resize(width, height);
@@ -105,7 +103,7 @@ try {
 		assert.ok(await visible(panel + " label small"), "show units");
 		assert.deepEqual(await unreachable(), [], width + "px settings");
 		await b.escape();
-		await settle();
+		await afterPaint();
 		assert.equal(await visible(panel), false);
 	}
 	console.log("PASS Stable cuts, point selection, inspector, height/speed and settings with and without a character at seven widths");

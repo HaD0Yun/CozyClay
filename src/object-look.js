@@ -89,7 +89,7 @@ const aimOf = (value) => {
 
 /** A stored or requested light repaired into the full record. `type` falls back
  * to `typeHint` (the kind it was created as), then to "point". */
-export function normalizeObjectLight(value, typeHint = "point") {
+function normalizeObjectLight(value, typeHint = "point") {
 	const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
 	const type = LIGHT_TYPES.includes(source.type) ? source.type : LIGHT_TYPES.includes(typeHint) ? typeHint : "point";
 	const base = LIGHT_DEFAULTS[type];
@@ -107,7 +107,7 @@ export function normalizeObjectLight(value, typeHint = "point") {
 }
 
 /** A glow repaired into `{ color, intensity, halo }`, or null for none. */
-export function normalizeObjectGlow(value) {
+function normalizeObjectGlow(value) {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
 	return {
 		color: hex(value.color, GLOW_DEFAULTS.color),
@@ -212,29 +212,6 @@ export function capPracticalLights(objects) {
 		: shadowless.has(object.id) ? { ...object, light: { ...object.light, shadow: false }, shadowCapped: true } : object));
 }
 
-/** Receipt warnings, one per light past either cap, limited to `ids` when
- * given (the records an edit touched). */
-function shadowCapWarnings(objects, ids = null, isHidden = undefined) {
-	const { casting, capped, unlit } = practicalShadows(objects, isHidden);
-	const touched = (id) => !ids || ids.includes(id);
-	return [
-		...unlit.filter(touched).map((id) => ({ code: "LIGHT_CAP", id, message: `Lights nothing: only the first ${PRACTICAL_LIGHT_CAP} shown lights are drawn.` })),
-		...capped.filter(touched).map((id) => ({ code: "SHADOW_CAP", id, message: `Renders without a shadow: only ${PRACTICAL_SHADOW_CAP} lights cast shadows (${wholeIds(casting, 56)}).` })),
-	].slice(0, 4);
-}
-/** The ids joined, as many whole ones as fit `room` characters, then how many more: an id is never cut. */
-function wholeIds(ids, room) {
-	let shown = 0, length = 0;
-	while (shown < ids.length && length + ids[shown].length + 2 <= room) length += ids[shown++].length + 2;
-	return [...ids.slice(0, shown), ...(shown < ids.length ? [`${ids.length - shown} more`] : [])].join(", ");
-}
-
-/** A command result with the shadow-cap warnings for the records it touched
- * appended, so a receipt says when a requested shadow is not drawn. */
-export function withShadowCapWarnings(result, objects) {
-	const warnings = shadowCapWarnings(objects, result?.affectedIds ?? []);
-	return warnings.length ? { ...result, warnings: [...(result.warnings ?? []), ...warnings] } : result;
-}
 // A record's grasp sockets ride the same normalize and patch paths (object-grasp.js).
 export { objectGraspFields, objectGraspPatch } from "./object-grasp.js";
 export { objectMaterialKeys } from "./material-presets.js";

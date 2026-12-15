@@ -1,10 +1,10 @@
-import { timelineContentExtent } from "../timeline-extent.js";
-import { shotAtFrame, shotIndexAtFrame } from "../cuts.js";
+import { timelineContentExtent, timelineSpan } from "../timeline-extent.js";
+import { shotAtFrame } from "../cuts.js";
 import { sampleAt } from "../sample-at.js";
 import { placementAt } from "../root-path.js";
 import { bodyScale } from "../lowvis/studio/figure.js";
 import { burnInRgba, reviewSlate } from "../review-burn-in.js";
-import { TIMELINE_FPS } from "../app-stage.jsx";
+import { TIMELINE_FPS } from "../timeline-defaults.js";
 import { focusDistance } from "../camera-optics.js";
 import { renderPass } from "../render-passes.js";
 import { surveyedDepthPlate, PLATE_PASS, depthRangeOverFrames, createDepthSoftener, DEPTH_SOFTEN_PX } from "../depth-plate.js";
@@ -15,7 +15,7 @@ import { ko } from "../locale.js";
 export function createVideoExports(inputs) {
 	const { characters, activeChar, motion, tlFrameCount, recRef, shots, playbackScene, sceneObjects, shotOutput,
 		projectName, withExportFrame, shotCamRef, updateExportStatus, exportBoundary, executeExportRequest,
-		exportRequest, moveSequence, setRecordedVideoName, setToast, tlFrame } = inputs;
+		exportRequest, moveSequence, setRecordedVideoName, setToast } = inputs;
 	function currentRecordFrameCount() {
 		const contentExtent = timelineContentExtent(
 			characters,
@@ -27,6 +27,12 @@ export function createVideoExports(inputs) {
 		// motion exists, content is the authoritative record
 		// range even if an older timeline count was left behind.
 		return contentExtent > 0 ? contentExtent : tlFrameCount;
+	}
+
+	// Both passes use the same inclusive range. Only a requested shot trims it.
+	function videoRange(shot = null) {
+		if (shot) return { startFrame: shot.startFrame, endFrame: shot.endFrame };
+		return { startFrame: 0, endFrame: Math.max(0, timelineSpan(currentRecordFrameCount(), shots) - 1) };
 	}
 
 	function exportReviewDecoration(frame, pixels) {
@@ -48,8 +54,7 @@ export function createVideoExports(inputs) {
 		return burnInRgba(pixels, output.width, output.height, reviewSlate({ shot: shotForFrame, frame, fps: TIMELINE_FPS,
 			focalMm: sampled?.focalMm, projectName, focusDistance: focusDistance(sampled?.pos, target) }));
 	}
-	// The greys of a depth video are the shot's own: one pre-pass over its frames counts how much surface stands at each
-	// distance (depth-plate.js). These are the two steps of that walk: draw a frame's pass, then the job's own step.
+	// Survey the requested range once so every cut uses the same depth scale.
 	function depthPrePass(job, startFrame, endFrame, options) {
 		return [(frame) => {
 			job.controller.signal.throwIfAborted();
@@ -72,7 +77,10 @@ export function createVideoExports(inputs) {
 		// "log" (the default) is the plate made at full precision where the renderer can read it back; the other curves,
 		// and "log" where it cannot, are drawn straight into 8 bits.
 		const plate = passKind === "depth" && depthCurve === "log" && job.capture.precise ? await surveyedDepthPlate(output, startFrame, resolvedEndFrame, ...depthPrePass(job, startFrame, resolvedEndFrame, PLATE_PASS)) : null;
-		if (passKind === "depth" && !plate && !depthRange && resolvedEndFrame > startFrame) depthRange = await depthRangeOverFrames(startFrame, resolvedEndFrame, shotCamRef.current.near, depthCurve, ...depthPrePass(job, startFrame, resolvedEndFrame, { depthCurve }));
+		if (passKind === "depth" && !plate && !depthRange) {
+			depthRange = await depthRangeOverFrames(startFrame, resolvedEndFrame, shotCamRef.current, depthCurve,
+				...depthPrePass(job, startFrame, resolvedEndFrame, { depthCurve }));
+		}
 		const soften = passKind === "depth" && !plate ? createDepthSoftener(output.width, output.height, DEPTH_SOFTEN_PX * output.height / 1080) : null;
 		const result = await exportOffscreenVideo({
 			startFrame, endFrame: resolvedEndFrame, fps: TIMELINE_FPS,
@@ -108,14 +116,12 @@ export function createVideoExports(inputs) {
 
 	async function exportDepthVideo(shotId = null) {
 		if (recRef.current) return null;
-		const atPlayhead = shotIndexAtFrame(shots, tlFrame);
-		const target = shotId ? shots.find((entry) => entry.id === shotId) : shots[atPlayhead >= 0 ? atPlayhead : 0] ?? null;
+		const target = shotId ? shots.find((entry) => entry.id === shotId) : null;
 		if (shotId && !target) return null;
-		const startFrame = target && (shotId || !motion) ? target.startFrame : 0;
-		const endFrame = target && (shotId || !motion) ? target.endFrame : Math.max(0, currentRecordFrameCount() - 1);
+		const range = videoRange(target);
 		return executeExportRequest(exportRequest("depth_video", async (job) => {
-			if (!target) throw Object.assign(new Error("Add a shot before exporting depth video"), { exportFailureCode: "render_failed" });
-			return runShotExport({ startFrame, endFrame, passKind: "depth", fileName: "blocking-depth.mp4" }, job);
+			if (!shots.length) throw Object.assign(new Error("Add a shot before exporting depth video"), { exportFailureCode: "render_failed" });
+			return runShotExport({ ...range, passKind: "depth", fileName: "blocking-depth.mp4" }, job);
 		}));
 	}
 
@@ -124,5 +130,5 @@ export function createVideoExports(inputs) {
 			finalizing: ko("Finalizing", "마무리 중"), completed: ko("Completed", "완료"),
 			failed: ko("Failed", "실패"), cancelled: ko("Cancelled", "취소됨") })[phase] ?? "";
 	}
-	return { currentRecordFrameCount, runShotExport, stopShotRecording, exportDepthVideo, exportPhaseLabel };
+	return { currentRecordFrameCount, videoRange, runShotExport, stopShotRecording, exportDepthVideo, exportPhaseLabel };
 }

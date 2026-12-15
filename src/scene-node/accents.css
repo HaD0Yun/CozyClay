@@ -90,7 +90,7 @@
 
 .vp-tool-key.active,
 .v2-preferences .v2-preferences__language.is-selected,
-.app[data-shell="glass"]:not([data-embed-mode]) .dock-shot-look[data-active="true"] {
+.app[data-shell="glass"] .dock-shot-look[data-active="true"] {
 	background: var(--primary-fill);
 	color: var(--seg-on-text);
 }
@@ -100,7 +100,6 @@
 }
 
 .v2-sequencer {
-	--tl-pin: var(--select-tint);
 	--tl-focus: var(--select);
 }
 
@@ -109,7 +108,7 @@
 	box-shadow: 0 0 0 1px rgba(0, 0, 0, .38);
 }
 
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-frame-box {
+.app[data-shell="glass"] .v2-sequencer .tl-frame-box {
 	background: var(--text-1);
 	color: var(--glass-text-panel-flat);
 }
@@ -124,14 +123,3 @@
 	border-radius: 2px;
 }
 .vp-rec-dot { background: var(--select); box-shadow: none; }
-
-.tour-rail-ghost-ink {
-	stroke: var(--select);
-	stroke-width: 2;
-}
-
-.tour-rail-ghost-hand,
-.tour-dot-cue-ring {
-	border-color: var(--select);
-	box-shadow: 0 0 0 3px var(--select-tint);
-}

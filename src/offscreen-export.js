@@ -18,7 +18,7 @@ export function normalizeFrameRange(startFrame, endFrame) {
 	return { startFrame: start, endFrame: end, frameCount: end - start + 1 };
 }
 
-export async function pixelHash(pixels, subtle = globalThis.crypto?.subtle) {
+async function pixelHash(pixels, subtle = globalThis.crypto?.subtle) {
 	if (!subtle) throw new Error("Web Crypto is unavailable, so pixel hashes cannot be computed");
 	const digest = new Uint8Array(await subtle.digest("SHA-256", pixels));
 	let hex = "";

@@ -1,6 +1,6 @@
 /* Keep the shared Studio geometry and both windows into the same canvas.
    These are opaque mask rectangles, independent of the scene colours. */
-.app[data-shell="glass"]:not([data-embed-mode]) .workspace::after {
+.app[data-shell="glass"] .workspace::after {
 	--shell-round-cut: linear-gradient(#000 0 0);
 	--shell-shot-cut: var(--shell-round-cut);
 }
@@ -21,8 +21,32 @@
 .vp-shot-preview-tag { left: 5px; gap: 0; }
 .vp-shot-preview-tag .vp-rec-dot { display: none; }
 
-/* Match the three groups over the viewport. */
-.app[data-shell="glass"]:not([data-embed-mode]) {
+/* Only the editor sees the dimmed overscan. The gate shares the same bounds
+   as the shot guides, while tools remain above the matte. */
+.scene-shot-surround {
+	position: absolute;
+	inset: var(--shell-gap) var(--shell-center-right) var(--shell-center-bottom) var(--shell-center-left);
+	pointer-events: none;
+	overflow: hidden;
+	z-index: 2;
+}
+.scene-shot-frame {
+	position: absolute;
+	outline: 1px solid rgb(255 255 255 / 40%);
+	box-shadow: 0 0 0 100vmax rgb(0 0 0 / 65%);
+}
+.scene-shot-surround ~ .film-frame,
+.scene-shot-surround ~ .vp-main .caption,
+.app[data-dock-tab="animation"] .scene-shot-surround ~ .vp-look-through-exit { display: none; }
+.app[data-shot-look][data-dock-tab="animation"] :is(.vp-main, .shot-guides.lookthrough) {
+	/* The narrow shell adds a second row of tools. Reserve its height on both
+	   sides of the frame, capped when a short window also has a panel open. */
+	--gate-edge: min(max(48px, var(--shell-stage-top) - var(--shell-gap)), (100dvh - var(--shell-center-bottom)) * .25);
+	inset-block: calc(var(--shell-gap) + var(--gate-edge)) calc(var(--shell-center-bottom) + var(--gate-edge));
+}
+
+/* Align the menu with the right-hand tools. */
+.app[data-shell="glass"] {
 	--tool-inset: 8px;
 	--tool-top: calc(var(--shell-gap) + var(--tool-inset));
 
@@ -32,16 +56,12 @@
 		position: relative;
 		top: var(--tool-top);
 		margin-left: var(--tool-inset);
-	}
-	& .v2-topbar .menubar, & .vp-mode-toolbar {
 		height: 26px;
 		padding: 0 2px;
 	}
-	& .vp-mode-toolbar, & .vp-overlay-rail {
+	& .vp-overlay-rail {
 		top: var(--tool-top);
 		border-radius: var(--r-2);
-	}
-	& .vp-overlay-rail {
 		right: var(--tool-inset);
 		width: 32px;
 		padding-block: 4px;
@@ -49,8 +69,8 @@
 	/* Keep the lens value inside the rail, even at three digits. */
 	& .vp-overlay-rail:has([data-vp-menu="lens"]) { width: 40px; }
 	& .vp-overlay-rail [data-vp-menu="lens"] .vp-value { width: 36px; }
-	& .menubar-trigger, & .vp-mode-key { height: 22px; }
-	& .menubar-trigger, & .vp-mode-key, & .vp-overlay-rail :is(button, .vp-value) {
+	& .menubar-trigger { height: 22px; }
+	& .menubar-trigger, & .vp-overlay-rail :is(button, .vp-value) {
 		border-radius: var(--r-1);
 	}
 	& .vp-overlay-rail .vp-snap-value.on {
@@ -60,7 +80,7 @@
 
 	/* Flat rows and a rule between sections instead of nested cards. */
 	& .v2-outliner :is(.v2-outliner-search-wrap, .hierarchy-row-wrap),
-	& .studio-library :is(.content-search, .content-folder, .content-storage-toggle, .content-tile-thumb) {
+	& .studio-library :is(.content-search, .content-storage-toggle, .content-tile-thumb) {
 		border-radius: var(--r-1);
 	}
 	& .studio-right-column .v2-details-section.v2-details-section {
@@ -80,7 +100,7 @@
 	/* Keep the same hit targets and keyboard outlines. */
 	& .v2-dock :is(.dock-tabs, .dock-tabs button, .dock-shot-ratios, .dock-shot-ratios button, .dock-shot-look, .dock-lens-scrub),
 	& .v2-sequencer :is(.tl-head-group, .tl-btn, .tl-sequencer-actions, .tl-seq-action,
-		.tl-track-add, .tl-toggle, .tl-frame-box, .tl-motion-clip, input, select),
+		.tl-track-add, .tl-toggle, .tl-frame-box, input, select),
 	& .v2-sequencer .tl-transport > .tl-btn:is(:first-child, .play, :nth-child(3)) {
 		border-radius: var(--r-1);
 	}
@@ -106,16 +126,30 @@
 	border-color: var(--popover-border);
 	background: var(--popover-surface);
 }
+.vp-menu .sketch-settings {
+	margin: 4px 6px 0;
+	padding: 8px 0 4px;
+	border-top: 1px solid var(--row-divider);
+	color: var(--text-2);
+}
+.vp-menu .sketch-settings label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	min-height: 26px;
+}
+.vp-menu .sketch-settings input { flex: 0 0 94px; min-width: 0; margin: 0; }
 .vp-menu input[type="range"], .studio-right-column input[type="range"] {
 	color: var(--text-1);
 	accent-color: var(--select);
 	background: var(--grip-hover);
 }
-.modal-overlay, .pose-image-viewer, .vp-inset-tag, .caption, .pose-rotation-readout, .tutorial-cue {
+.modal-overlay, .vp-inset-tag, .caption, .pose-rotation-readout {
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
 }
-.toast, .vp-inset-tag:not(.vp-shot-preview-tag), .caption, .pose-rotation-readout, .tutorial-cue {
+.toast, .vp-inset-tag:not(.vp-shot-preview-tag), .caption, .pose-rotation-readout {
 	border-color: var(--popover-border);
 	border-radius: var(--r-1);
 	background: var(--popover-surface);

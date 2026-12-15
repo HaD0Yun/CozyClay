@@ -9,7 +9,7 @@ const POPOVER_OPEN_EVENT = "cozyclay:popover-open";
 /**
  * Join the exclusive popover group while `open` is truthy. A new truthy
  * `open` value (a context menu re-opened at another row) announces again.
- * With `insideRefs`, a mousedown outside every ref also closes the popover.
+ * With `insideRefs`, a pointer press outside every ref also closes the popover.
  */
 export function usePopover(open, close, insideRefs = null) {
 	const live = useRef({ close, insideRefs });
@@ -23,15 +23,16 @@ export function usePopover(open, close, insideRefs = null) {
 		const onOtherOpen = (event) => {
 			if (event.detail !== token) live.current.close();
 		};
-		const onDocMouseDown = (event) => {
+		const onDocPointerDown = (event) => {
 			const refs = live.current.insideRefs;
 			if (refs && !refs.some((ref) => ref.current?.contains(event.target))) live.current.close();
 		};
 		window.addEventListener(POPOVER_OPEN_EVENT, onOtherOpen);
-		document.addEventListener("mousedown", onDocMouseDown);
+		// The stage can consume a press before it reaches the document.
+		window.addEventListener("pointerdown", onDocPointerDown, true);
 		return () => {
 			window.removeEventListener(POPOVER_OPEN_EVENT, onOtherOpen);
-			document.removeEventListener("mousedown", onDocMouseDown);
+			window.removeEventListener("pointerdown", onDocPointerDown, true);
 		};
 	}, [open]);
 }

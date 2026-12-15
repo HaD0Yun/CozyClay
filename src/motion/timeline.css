@@ -17,7 +17,6 @@
 	--tl-playhead-head-width: 5px;
 	--tl-playhead-head-height: 6px;
 	--tl-key-size: 8px;
-	--tl-pin-height: 6px;
 	--tl-control-gap: 2px;
 	--tl-font-ui: 12px;
 	--tl-font-secondary: 11px;
@@ -35,12 +34,10 @@
 	--tl-camera-rail: var(--clip-camera-alt);
 	--tl-chip-folder: var(--chip-folder);
 	--tl-chip-mesh: var(--chip-mesh);
-	--tl-chip-cast: var(--chip-cast);
 	--tl-chip-camera: var(--chip-camera);
 	--tl-chip-light: var(--chip-light);
 	--tl-chip-motion: var(--chip-motion);
 	--tl-focus: rgba(232, 163, 61, .72);
-	--tl-pin: rgba(232, 163, 61, .35);
 	--tl-overlay: rgba(12, 12, 13, .78);
 	box-sizing: border-box;
 	flex: none;
@@ -133,7 +130,6 @@
 .v2-sequencer .tl-btn:focus-visible,
 .v2-sequencer .tl-seq-action:focus-visible,
 .v2-sequencer .tl-track-add:focus-visible,
-.v2-sequencer .tl-pin-band:focus-visible,
 .v2-sequencer .tl-shot-block:focus-visible,
 .v2-sequencer .tl-crane-knob:focus-visible {
 	outline: var(--tl-divider-width, 1px) solid var(--select, #e8a33d);
@@ -225,25 +221,11 @@
 	background: var(--tl-transparent, transparent);
 }
 
-.v2-sequencer .tl-view-tools .tl-btn.zoom,
-.v2-sequencer .tl-view-tools .tl-btn.wp {
-	width: auto;
-	min-width: var(--h-control, 28px);
-	padding: 0 var(--sp-1, 8px);
-	font-size: var(--tl-font-secondary, 11px);
-}
-
-.v2-sequencer .tl-btn.wp.on {
-	background: var(--select-tint, rgba(232, 163, 61, .14));
-	color: var(--select, #e8a33d);
-}
-
 .v2-sequencer .tl-pose-tools {
 	color: var(--text-2, #9b9ba1);
 }
 
-.v2-sequencer .tl-pose-hint,
-.v2-sequencer .tl-wp-hint {
+.v2-sequencer .tl-pose-hint {
 	max-width: var(--tl-hint-width, 240px);
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -252,8 +234,7 @@
 	white-space: nowrap;
 }
 
-.v2-sequencer .tl-btn.ik,
-.v2-sequencer .tl-btn.clear {
+.v2-sequencer .tl-btn.ik {
 	width: auto;
 	min-width: var(--h-control, 28px);
 	padding: 0 var(--sp-1, 8px);
@@ -266,51 +247,6 @@
 .v2-sequencer .tl-btn.ik.contact.on {
 	background: var(--select-tint, rgba(232, 163, 61, .14));
 	color: var(--select, #e8a33d);
-}
-
-.v2-sequencer .tl-motion-tools {
-	min-width: 0;
-}
-
-.v2-sequencer .tl-motion-speed-editor {
-	min-width: 0;
-	height: var(--h-control, 28px);
-	padding: 0 var(--sp-1, 8px);
-	display: inline-flex;
-	align-items: center;
-	gap: var(--tl-control-gap, 2px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--surface-field, #0f0f11);
-	color: var(--text-2, #9b9ba1);
-	font-size: var(--tl-font-secondary, 11px);
-}
-
-.v2-sequencer .tl-motion-speed-editor input[type="range"] {
-	width: var(--tl-speed-width, 90px);
-	accent-color: var(--ok, #4fbf7a);
-}
-
-.v2-sequencer .tl-motion-speed-editor input[type="number"] {
-	width: var(--tl-speed-number-width, 44px);
-	height: var(--h-row, 24px);
-	padding: 0 var(--tl-control-gap, 2px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--field-deep, #0c0c0d);
-	color: var(--text-1, #e4e4e7);
-	font: inherit;
-	font-family: var(--mono, 'JetBrains Mono'), monospace;
-	font-variant-numeric: tabular-nums;
-}
-
-.v2-sequencer .tl-motion-speed-editor input:focus-visible {
-	outline: var(--tl-divider-width, 1px) solid var(--select, #e8a33d);
-	outline-offset: var(--tl-divider-width, 1px);
-}
-
-.v2-sequencer .tl-motion-speed-editor small {
-	color: var(--ok, #4fbf7a);
 }
 
 .v2-sequencer .tl-toggle {
@@ -432,23 +368,14 @@
 	min-height: 0;
 	height: 100%;
 	display: grid;
-	/* Ruler, then the lanes in TRACKS order: Body group, Root path row, Camera Cuts group. */
+	/* Ruler, Body / IK and Camera Cuts. */
 	grid-template-rows:
 		var(--tl-ruler-height, 24px)
-		var(--tl-track-group-height, 114px)
-		var(--tl-track-row-height, 38px)
+		calc(var(--tl-track-row-height, 38px) * 2)
 		var(--tl-track-group-height, 114px);
 	border-radius: var(--r-2, 6px);
 	background: var(--surface-bar, #121214);
 	overflow: hidden;
-}
-
-.v2-sequencer .tl-surface.empty-shots {
-	grid-template-rows:
-		var(--tl-ruler-height, 24px)
-		var(--tl-track-group-height, 114px)
-		var(--tl-track-row-height, 38px)
-		var(--tl-track-group-height, 114px);
 }
 
 .v2-sequencer .tl-ruler {
@@ -607,23 +534,6 @@
 .v2-sequencer .tl-track-chip.rail,
 .v2-sequencer .tl-track-chip.crane { --tl-chip-dot: var(--camera, #a78bfa); }
 
-.v2-sequencer .tl-track-chip.root { --tl-chip-dot: var(--tl-chip-cast, #5fb584); }
-
-.v2-sequencer .tl-track-owner,
-.v2-sequencer .tl-path-speed {
-	position: absolute;
-	right: var(--sp-1, 8px);
-	color: var(--text-3, #636369);
-	font-family: var(--mono, 'JetBrains Mono'), monospace;
-	font-size: var(--tl-font-secondary, 11px);
-	font-style: normal;
-	font-variant-numeric: tabular-nums;
-}
-
-.v2-sequencer .tl-path-speed {
-	bottom: var(--tl-control-gap, 2px);
-}
-
 .v2-sequencer .tl-track-add {
 	position: absolute;
 	top: var(--tl-control-gap, 2px);
@@ -669,10 +579,6 @@
 	background: var(--surface-raised, #1e1e21);
 }
 
-.v2-sequencer .tl-lane.root {
-	cursor: crosshair;
-}
-
 .v2-sequencer .tl-grid {
 	top: 0;
 	bottom: 0;
@@ -680,58 +586,6 @@
 	width: var(--tl-divider-width, 1px);
 	background: var(--row-divider, #1d1d20);
 	pointer-events: none;
-}
-
-.v2-sequencer .tl-motion-clip {
-	top: var(--tl-clip-inset, 7px);
-	height: calc(var(--tl-track-row-height, 38px) - (var(--tl-clip-inset, 7px) * 2));
-	transform: none;
-	left: calc(var(--tl-f-start) * 100% + var(--tl-clip-inset, 7px));
-	width: max(var(--tl-min-clip-width, 1px), calc((var(--tl-f-end) - var(--tl-f-start)) * 100% - (var(--tl-clip-inset, 7px) * 2)));
-	padding: 0 var(--sp-1, 8px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--tl-body-clip, #23402f);
-	color: var(--text-row, #c9c9ce);
-	font-size: var(--tl-font-secondary, 11px);
-	font-weight: 500;
-	box-shadow: none;
-}
-
-.v2-sequencer .tl-motion-clip.selected {
-	background: var(--tl-body-clip-selected, #2e5a3f);
-	border: 0;
-	box-shadow: inset 0 0 0 var(--tl-divider-width, 1px) var(--ok, #4fbf7a);
-}
-
-.v2-sequencer .tl-motion-clip.trimming,
-.v2-sequencer .tl-motion-clip.retiming {
-	background: var(--tl-body-clip-selected, #2e5a3f);
-	border: 0;
-	box-shadow: inset 0 0 0 var(--tl-divider-width, 1px) var(--select, #e8a33d);
-}
-
-.v2-sequencer .tl-motion-clip-label {
-	min-width: 0;
-	font-family: var(--mono, 'JetBrains Mono'), monospace;
-	font-size: var(--tl-font-secondary, 11px);
-	font-variant-numeric: tabular-nums;
-}
-
-.v2-sequencer .tl-motion-clip-handle {
-	width: var(--tl-handle-width, 6px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--ok, #4fbf7a);
-}
-
-.v2-sequencer .tl-motion-clip-handle:hover {
-	background: var(--text-1, #e4e4e7);
-}
-
-.v2-sequencer .tl-motion-clip-handle.speed,
-.v2-sequencer .tl-motion-clip-handle.speed:hover {
-	background: var(--select, #e8a33d);
 }
 
 /* Shots cut against each other: a hairline between neighbours, not a wide gutter, so a run of cuts reads as
@@ -772,16 +626,9 @@
 	color: var(--text-1, #e4e4e7);
 }
 
-.v2-sequencer .tl-shot-label small,
-.v2-sequencer .tl-shot-camera-summary > small {
+.v2-sequencer .tl-shot-label small {
 	background: var(--tl-camera-clip, #3d3354);
 	color: var(--text-2, #9b9ba1);
-	font-size: var(--tl-font-secondary, 11px);
-}
-
-.v2-sequencer .tl-shot-camera-summary > b,
-.v2-sequencer .tl-camera-block-state {
-	color: var(--camera, #a78bfa);
 	font-size: var(--tl-font-secondary, 11px);
 }
 
@@ -821,13 +668,6 @@
    and an in-block bar would sit on the shot's name, turning a click on the
    name into Delete. Keep the edges flush so the pointer can travel from the
    block into the bar without ending :hover in a gap. */
-.v2-sequencer .tl-shot-actions {
-	top: auto;
-	bottom: 100%;
-	left: 0;
-	right: auto;
-	background: var(--overlay, rgba(12, 12, 13, .78));
-}
 
 /* The block clips its own box (overflow hidden) so the hanging bar only exists
    while it is wanted; the label clips its own text, so nothing else escapes. */
@@ -836,25 +676,6 @@
 .v2-sequencer .tl-shot-block.selected,
 .v2-sequencer .tl-shot-block.active {
 	overflow: visible;
-}
-
-.v2-sequencer .tl-shot-block.selected .tl-shot-actions,
-.v2-sequencer .tl-shot-block.active .tl-shot-actions {
-	display: flex;
-}
-
-.v2-sequencer .tl-shot-actions button {
-	height: var(--h-row, 24px);
-	border-radius: var(--r-1, 4px);
-	background: var(--surface-raised, #1e1e21);
-	color: var(--text-row, #c9c9ce);
-	font-size: var(--tl-font-secondary, 11px);
-}
-
-.v2-sequencer .tl-shot-actions button:hover,
-.v2-sequencer .tl-shot-actions button:focus-visible {
-	background: var(--surface-active, #26262a);
-	color: var(--text-1, #e4e4e7);
 }
 
 .v2-sequencer .tl-shot-name-input {
@@ -905,15 +726,6 @@
 .v2-sequencer .tl-marker.cam[data-edge="start"] { margin-left: 7px; }
 .v2-sequencer .tl-marker.cam[data-edge="end"] { margin-left: -7px; }
 
-.v2-sequencer .tl-marker.wp {
-	background: var(--ok, #4fbf7a);
-}
-
-.v2-sequencer .tl-marker.wp.pending {
-	background: var(--tl-transparent, transparent);
-	border: var(--tl-divider-width, 1px) solid var(--select, #e8a33d);
-}
-
 .v2-sequencer .tl-marker.ik {
 	top: calc((var(--tl-track-row-height, 38px) * 2) + (var(--tl-track-row-height, 38px) / 2));
 	background: var(--select, #e8a33d);
@@ -943,53 +755,6 @@
 .v2-sequencer .tl-ik-run.current {
 	background: var(--select, #e8a33d);
 	box-shadow: 0 0 0 var(--tl-divider-width, 1px) var(--select, #e8a33d);
-}
-
-.v2-sequencer .tl-pin-band,
-.v2-sequencer .tl-pin-pending {
-	position: absolute;
-	top: calc(var(--tl-track-row-height, 38px) + (var(--tl-track-row-height, 38px) / 2));
-	left: calc(var(--tl-f-start) * 100%);
-	width: max(var(--tl-min-pin-width, 1px), calc((var(--tl-f-end) - var(--tl-f-start)) * 100%));
-	height: var(--tl-pin-height, 6px);
-	padding: 0;
-	transform: translateY(-50%);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--tl-pin, rgba(232, 163, 61, .35));
-	pointer-events: auto;
-	z-index: 4;
-}
-
-.v2-sequencer .tl-pin-band:hover,
-.v2-sequencer .tl-pin-band.selected {
-	background: var(--select, #e8a33d);
-}
-
-.v2-sequencer .tl-pin-band-ramp,
-.v2-sequencer .tl-pin-band-core {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	display: block;
-	background: inherit;
-}
-
-.v2-sequencer .tl-pin-band-core {
-	left: 0;
-	right: 0;
-}
-
-.v2-sequencer .tl-pin-band-ramp.start {
-	left: 0;
-	width: calc((var(--tl-pin-ramp-start) - var(--tl-f-start)) / max(.0001, var(--tl-f-end) - var(--tl-f-start)) * 100%);
-	opacity: .55;
-}
-
-.v2-sequencer .tl-pin-band-ramp.end {
-	right: 0;
-	width: calc((var(--tl-f-end) - var(--tl-pin-ramp-end)) / max(.0001, var(--tl-f-end) - var(--tl-f-start)) * 100%);
-	opacity: .55;
 }
 
 .v2-sequencer .tl-playhead {
@@ -1023,20 +788,6 @@
 	align-items: center;
 	gap: var(--sp-1, 8px);
 	background: var(--surface-bar, #121214);
-}
-
-.v2-sequencer .tl-badge {
-	flex: none;
-	height: var(--h-row, 24px);
-	display: inline-flex;
-	align-items: center;
-	padding: 0 var(--sp-1, 8px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--select-tint, rgba(232, 163, 61, .14));
-	color: var(--select, #e8a33d);
-	font-family: var(--mono, 'JetBrains Mono'), monospace;
-	font-size: var(--tl-font-secondary, 11px);
 }
 
 .v2-sequencer .tl-track.objmo .tl-track-label,

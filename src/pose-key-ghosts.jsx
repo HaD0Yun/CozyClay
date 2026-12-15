@@ -13,11 +13,11 @@ import { usePoseGhosts } from "./motion/pose-key-door.js";
 
 const GHOST_MAX = 8;
 /** The ghosts' look: faded, desaturated, never writing depth. */
-export const ghostMaterial = () => new THREE.MeshBasicMaterial({ color: "#9ca8b8", transparent: true, opacity: 0.2, depthWrite: false });
+const ghostMaterial = () => new THREE.MeshBasicMaterial({ color: "#9ca8b8", transparent: true, opacity: 0.2, depthWrite: false });
 const noRay = () => {};
-export const bonesOf = (root) => { const bones = []; root.traverse((node) => { if (node.isBone) bones.push(node); }); return bones; };
+const bonesOf = (root) => { const bones = []; root.traverse((node) => { if (node.isBone) bones.push(node); }); return bones; };
 
-export function ghostOf(rig, material) {
+function ghostOf(rig, material) {
 	const copy = cloneSkeleton(rig);
 	copy.traverse((node) => {
 		node.layers.set(GIZMO_LAYER);

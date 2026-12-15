@@ -42,8 +42,8 @@ expect(
 
 /* --- the wiring keeps the mode display-only ------------------------------ */
 
-import { readStudioSource } from "./bus/verify-domain-modules.mjs";
-const app = readStudioSource();
+const app = ["scene-node/use-objects.js", "shell/ViewportToolbar.jsx", "panels/ObjectTransformPanel.jsx"]
+	.map(path => readFileSync(new URL("../src/" + path, import.meta.url), "utf8")).join("\n");
 const props = readFileSync(new URL("../src/props.jsx", import.meta.url), "utf8");
 const autoFlatSource = readFileSync(new URL("../src/auto-flat.js", import.meta.url), "utf8");
 const planview = readFileSync(new URL("../src/planview.jsx", import.meta.url), "utf8");

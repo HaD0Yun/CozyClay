@@ -1,73 +1,10 @@
 import { appVersion } from "./app-version.js";
-import { FIRST_EDIT_KINDS, FIRST_EDIT_VERSION } from "./semantic-edit.js";
-import { AGENT_TOOL_NAMES, AGENT_TURN_END_KEYS, AGENT_TURN_END_VALUES, turnEndPropAllowed, ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, LAUNCH_HOST_VALUES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, sceneSourceAllowed, uiLocale } from "./analytics-values.js";
+import { ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, LAUNCH_HOST_VALUES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, sceneSourceAllowed, uiLocale } from "./analytics-values.js";
 import { FRICTION_SUMMARY_KEYS, bump as bumpFriction, observeLongTasks, snapshot as frictionSnapshot } from "./analytics-friction.js";
 import { beaconSender, installSessionBeacons } from "./analytics-session.js";
-import { STRICT_EVENT_KEYS, strictPropValidator, turnOriginAllowed } from "./analytics-strict.js";
+import { STRICT_EVENT_KEYS, strictPropValidator } from "./analytics-strict.js";
 import { launcherUpdateStatus, randomPageId } from "./analytics-page.js";
 import { ackFirstLaunch } from "./first-launch-ack.js"; import { WHERE_VALUES, withErrorWhere } from "./error-where.js";
-export const MCP_TOOL_CATEGORIES = Object.freeze(["read", "camera", "scene_write", "prompt_authoring", "frame_capture", "motion_generate", "motion_apply", "project_io", "other"]);
-// The live MCP tools (mcp/tool-handlers.mjs liveWorkspaceTools), live_status (mcpToolCategory gives it "read") and "other".
-// Any other name is sent as "other"; test/verify-analytics.mjs holds the two lists equal.
-export const MCP_TOOL_NAMES = Object.freeze([
-	"describe_scene", "describe_shot", "render_prompt", "mark_camera_move", "describe_camera_move", "save_project", "set_camera",
-	"frame_shot", "add_character", "place_character", "remove_character", "focus_character", "place_object", "import_mesh",
-	"sculpt_object", "compare_sculpt", "group_objects", "update_object", "remove_object", "apply_batch", "add_scene",
-	"switch_scene", "open_project", "capture_frame", "studio_commands", "studio_run", "live_status", "other",
-]);
-// The Studio agent's families follow the Workflow ones (bin/agent/turn-telemetry.mjs agentToolCategory).
-export const AGENT_TOOL_CATEGORIES = Object.freeze([
-	"workflow_read", "workflow_write", "workflow_run", "frame_capture", "image_generate", "scene_write",
-	"scene_read", "view", "motion", "planning", "scripting", "other",
-]);
-
-export const EXECUTION_TELEMETRY_EVENTS = Object.freeze([
-	"workflow:run_requested",
-	"workflow:run_succeeded",
-	"workflow:run_failed",
-	"workflow:run_cancelled",
-	"workflow:result_applied",
-	"agent:turn_requested",
-	"agent:tool_executed",
-	"agent:turn_succeeded",
-	"agent:turn_failed",
-	"agent:turn_cancelled",
-	"agent:result_applied",
-	"mcp:tool_requested",
-	"mcp:tool_executed",
-	"mcp:result_applied",
-]);
-
-export const EXECUTION_TELEMETRY_PROPERTY_KEYS = Object.freeze({
-	"workflow:run_requested": ["surface", "run_id", "node_count_bucket"],
-	"workflow:run_succeeded": ["run_id", "duration_bucket"],
-	"workflow:run_failed": ["run_id", "duration_bucket", "failure_code"],
-	"workflow:run_cancelled": ["run_id", "duration_bucket", "failure_code"],
-	"workflow:result_applied": ["run_id"],
-	"agent:turn_requested": ["surface", "turn_id"],
-	"agent:tool_executed": ["turn_id", "tool_category", "tool_name", "outcome", "duration_bucket"],
-	"agent:turn_succeeded": ["turn_id", "duration_bucket", "authored", "refused_bucket", "tool_failed", "provider", ...AGENT_TURN_END_KEYS],
-	"agent:turn_failed": ["turn_id", "duration_bucket", "failure_code", "provider", "endpoint", ...AGENT_TURN_END_KEYS],
-	"agent:turn_cancelled": ["turn_id", "duration_bucket", "failure_code", "provider", ...AGENT_TURN_END_KEYS],
-	"agent:result_applied": ["turn_id"],
-	"mcp:tool_requested": ["tool_category", "tool_name", "request_id"],
-	"mcp:tool_executed": ["tool_category", "tool_name", "outcome", "duration_bucket", "request_id"],
-	"mcp:result_applied": ["request_id"],
-});
-
-export const EXECUTION_TELEMETRY_VALUES = Object.freeze({
-	surface: new Set(["studio", "workflow"]),
-	node_count_bucket: new Set(["0", "1-3", "4-10", "gte11"]),
-	duration_bucket: new Set(["lt1s", "1-3s", "3-10s", "10-30s", "gte30s"]),
-	// agent:turn_succeeded: how many tool calls the Studio refused (agent-turn-telemetry.js bucketRefused).
-	refused_bucket: new Set(["0", "1-2", "gte3"]),
-	tool_category: new Set([...MCP_TOOL_CATEGORIES, ...AGENT_TOOL_CATEGORIES]),
-	tool_name: new Set(MCP_TOOL_NAMES),
-	outcome: new Set(["succeeded", "failed", "uncertain", "cancelled"]),
-});
-
-// Closed values for the capsule-figure events. Counts only: no name, prompt or
-// id ever rides along.
 const CAST_PROPERTY_VALUES = Object.freeze({
 	surface: new Set(["assets", "agent", "mcp"]),
 });
@@ -75,23 +12,10 @@ const CAST_PROPERTY_VALUES = Object.freeze({
 const OPT_OUT_KEY = "cozyclay.analyticsOptOut";
 const INTERNAL_QA_KEY = "cozyclay.internalQa";
 const ACTIVATION_KEY = "cozyclay.analyticsActivation";
-const USE_CASE_ASKED_KEY = "cozyclay.useCaseAsked";
 
-// Authored edits are reported as per-session counts of five closed groups,
-// never as individual edits: the kind vocabulary is FIRST_EDIT_KINDS.
-export const EDIT_GROUPS = Object.freeze({
-	pose: Object.freeze(["pose_edit"]),
-	camera: Object.freeze(["camera_key_record", "rail_edit"]),
-	object: Object.freeze(["object_insert", "cutout_insert", "object_transform"]),
-	shot: Object.freeze(["shot_add", "shot_edit"]),
-	prompt: Object.freeze(["prompt_block_add", "prompt_block_edit"]),
-});
-export const EDIT_BUCKET_KEYS = Object.freeze(Object.keys(EDIT_GROUPS).map((group) => `${group}_edit_bucket`));
-export const USE_CASE_VALUES = Object.freeze(["animation", "film", "game", "ad_mv", "personal", "other", "skip"]);
-export const TEAM_VALUES = Object.freeze(["team", "solo", "skip"]);
 // Mirror CAST_STYLES in project.js; kept local so analytics stays import-light.
-export const CAST_STYLE_VALUES = new Set(["rig", "capsule", "hybrid"]);
-export const UPDATE_STATUS_VALUES = Object.freeze(["latest", "outdated", "unknown"]);
+const CAST_STYLE_VALUES = new Set(["rig", "capsule", "hybrid"]);
+const UPDATE_STATUS_VALUES = Object.freeze(["latest", "outdated", "unknown"]);
 const DEFAULT_ALLOWED_ORIGINS = Object.freeze([
 	"https://cozyclay.org",
 	"https://www.cozyclay.org",
@@ -100,12 +24,11 @@ const EXPORT_ATTEMPT_KEYS = ["attempt_id", "export_kind", "format", "surface", "
 export const EVENT_PROPERTIES = Object.freeze({
 	"install:first_launch": ["heard_from"],
 	"app:session_started": ["session_id"],
-	"app:session_ended": ["duration_bucket", "action_count_bucket", "scenes_touched", ...EDIT_BUCKET_KEYS, "session_id"],
-	"app:session_checkpoint": ["duration_bucket", "action_count_bucket", "scenes_touched", ...EDIT_BUCKET_KEYS, "session_id", "checkpoint_seq", ...FRICTION_SUMMARY_KEYS.filter((key) => key !== "active_time")],
+	"app:session_ended": ["duration_bucket", "action_count_bucket", "scenes_touched", "session_id"],
+	"app:session_checkpoint": ["duration_bucket", "action_count_bucket", "scenes_touched", "session_id", "checkpoint_seq", ...FRICTION_SUMMARY_KEYS.filter((key) => key !== "active_time")],
 	...STRICT_EVENT_KEYS,
 	"app:error": ["error_kind", "error_type", "error_source", "error_file", "error_line", "error_col", "where", "locale"],
 	"device:profile": ["gpu_vendor", "gpu_class", "webgl", "cpu_bucket", "memory_bucket", "frame_rate_bucket"],
-	"survey:use_case": ["use_case", "team"],
 	"feature:used": ["name"],
 	"scene:created": ["scene_source", "cast_style"],
 	"cast:proxy_added": ["surface"],
@@ -113,7 +36,6 @@ export const EVENT_PROPERTIES = Object.freeze({
 	"project:saved": ["object_count_bucket", "shot_count_bucket"],
 	"project:opened": ["age_bucket"],
 	"craft:first_action": ["action_kind"],
-	"craft:first_edit": ["edit_kind", "definition_version"],
 	"export:blocking_frame_succeeded": ["format"],
 	"export:video_succeeded": ["format"],
 	"export:keyframe_pack": ["entries", "source"],
@@ -124,10 +46,8 @@ export const EVENT_PROPERTIES = Object.freeze({
 	"export:saved": ["method", "reason"],
 	"playground:opened": [],
 	"playground:first_action": ["action_kind"],
-	"playground:first_edit": ["edit_kind", "definition_version"],
 	"activation:completed": ["activation_path"],
 	"sculpt_run": ["outcome", "rounds", "final_iou", "duration_ms", "had_target"],
-	...EXECUTION_TELEMETRY_PROPERTY_KEYS,
 });
 const FEATURE_NAMES = new Set([
 	"pose_edit", "camera_fly", "orbit", "dolly_rail", "crane_graph", "timeline_scrub",
@@ -142,13 +62,9 @@ const HEARD_FROM_VALUES = new Set(HEARD_FROM_SOURCES);
 const DENIED_PROPERTY_KEYS = new Set(["prompt", "text", "url", "path", "file"]);
 // Sculpt mode (#739): one sculpt_run per finished run. Numbers only: no
 // reference image, recipe, part name or sculpt id ever rides along.
-export const SCULPT_RUN_OUTCOMES = Object.freeze(["done", "cancelled", "failed"]);
+const SCULPT_RUN_OUTCOMES = Object.freeze(["done", "cancelled", "failed"]);
 const SCULPT_RUN_MAX_ROUNDS = 10;
 const SCULPT_RUN_MAX_DURATION_MS = 86_400_000;
-const EXECUTION_FAILURE_CODES = Object.freeze({
-	workflow: new Set(["aborted", "capture_failed", "generation_failed", "unknown"]),
-	agent: new Set(["aborted", "auth", "rate_limited", "tool_failed", "upstream", "network", "unknown", "key_refused", "stale_scene", "capability_missing", "busy", "invalid_request", "timeout", "truncated"]),
-});
 // Only a type label and a same-origin script location cross the boundary; the
 // error message, stack text, URLs and anything a user typed never do.
 const ERROR_PROPERTY_VALUES = Object.freeze({
@@ -182,13 +98,6 @@ let liveGlobals = null, updateStatusSeen = null;
 // session_id on app:session_started, every app:session_checkpoint and app:session_ended: made once per page load.
 const PAGE_LOAD_ID = randomPageId();
 const featureNamesSeen = new Set();
-const EDIT_GROUP_BY_KIND = new Map(Object.entries(EDIT_GROUPS).flatMap(([group, kinds]) => kinds.map((kind) => [kind, group])));
-// A bone drag or gizmo move reaches the semantic boundary many times; edits of
-// one group closer together than this count as one gesture.
-const EDIT_GESTURE_GAP_MS = 1000;
-const sessionEditCounts = Object.fromEntries(Object.keys(EDIT_GROUPS).map((group) => [group, 0]));
-let lastEditGroup = null;
-let lastEditAt = -Infinity;
 const ERROR_SIGNATURE_LIMIT = 10;
 const errorSignaturesSeen = new Set();
 let errorListenersInstalled = false;
@@ -264,32 +173,6 @@ export function sanitizeProps(event, props) {
 			if (key === "source" && props[key] !== "workflow") continue;
 			if (key === "entries" && (!Number.isFinite(props[key]) || props[key] < 0)) continue;
 		}
-		if (event === "craft:first_edit" || event === "playground:first_edit") {
-			if (key === "edit_kind" && !FIRST_EDIT_KINDS.includes(props[key])) continue;
-			if (key === "definition_version" && props[key] !== FIRST_EDIT_VERSION) continue;
-		}
-		if (event.startsWith("workflow:") || event.startsWith("agent:") || event.startsWith("mcp:")) {
-			if (key === "run_id" || key === "turn_id" || key === "request_id") {
-				if (typeof props[key] !== "string" || !/^[a-f0-9]{32}$/.test(props[key])) continue;
-			} else if (key === "surface") {
-				if (!EXECUTION_TELEMETRY_VALUES.surface.has(props[key]) || (event.startsWith("workflow:") && props[key] !== "workflow")) continue;
-			}
-			else if (key === "node_count_bucket" && !EXECUTION_TELEMETRY_VALUES.node_count_bucket.has(props[key])) continue;
-			else if (key === "duration_bucket" && !EXECUTION_TELEMETRY_VALUES.duration_bucket.has(props[key])) continue;
-			else if (key === "refused_bucket" && !EXECUTION_TELEMETRY_VALUES.refused_bucket.has(props[key])) continue;
-			else if (key === "authored" && typeof props[key] !== "boolean") continue;
-			else if (key === "tool_category") {
-				const categories = event.startsWith("agent:") ? AGENT_TOOL_CATEGORIES : MCP_TOOL_CATEGORIES;
-				if (!categories.includes(props[key])) continue;
-			} else if (key === "tool_name") {
-				if (!(event.startsWith("agent:") ? AGENT_TOOL_NAMES.includes(props[key]) : event.startsWith("mcp:") && EXECUTION_TELEMETRY_VALUES.tool_name.has(props[key]))) continue;
-			} else if (key === "outcome") {
-				const outcomes = event === "mcp:tool_executed" ? ["succeeded", "failed", "uncertain", "cancelled"] : ["succeeded", "failed", "cancelled"];
-				if (!outcomes.includes(props[key])) continue;
-			} else if (key === "failure_code" && !EXECUTION_FAILURE_CODES[event.startsWith("agent:") ? "agent" : "workflow"].has(props[key])) continue;
-			else if ((key === "provider" || key === "endpoint") && !turnOriginAllowed(key, props[key])) continue;
-			else if (Object.hasOwn(AGENT_TURN_END_VALUES, key) && !turnEndPropAllowed(key, props[key])) continue;
-		}
 		if (event === "app:error") {
 			if (key === "error_file") {
 				if (typeof props[key] === "string" && ERROR_FILE_PATTERN.test(props[key])) sanitized[key] = props[key];
@@ -313,17 +196,11 @@ export function sanitizeProps(event, props) {
 		}
 		if (key === "cast_style" && !CAST_STYLE_VALUES.has(props[key])) continue;
 		if (event.startsWith("cast:") && !CAST_PROPERTY_VALUES[key]?.has(props[key])) continue;
-		if (event === "survey:use_case") {
-			if (key === "use_case" && !USE_CASE_VALUES.includes(props[key])) continue;
-			if (key === "team" && !TEAM_VALUES.includes(props[key])) continue;
-		}
 		if (key === "scene_source" && !sceneSourceAllowed(event, props[key])) continue;
 		if (isSafePropertyValue(props[key])) sanitized[key] = props[key];
 	}
 	return sanitized;
 }
-
-export const FEATURE_USAGE_NAMES = Object.freeze([...FEATURE_NAMES]);
 
 export function bucketCount(value) {
 	const count = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
@@ -367,7 +244,7 @@ export function bucketMs(ms) {
 	return "gte30s";
 }
 
-export function bucketCpu(cores) {
+function bucketCpu(cores) {
 	if (!Number.isFinite(cores) || cores <= 0) return "unknown";
 	if (cores <= 4) return "1-4";
 	if (cores <= 8) return "5-8";
@@ -376,7 +253,7 @@ export function bucketCpu(cores) {
 }
 
 /** navigator.deviceMemory is Chromium-only and already rounded (max 8). */
-export function bucketMemory(gigabytes) {
+function bucketMemory(gigabytes) {
 	if (!Number.isFinite(gigabytes) || gigabytes <= 0) return "unknown";
 	if (gigabytes < 4) return "lt4";
 	if (gigabytes < 8) return "4-7";
@@ -395,7 +272,7 @@ export function bucketFrameRate(fps) {
  * Reduce a WebGL renderer string to a vendor and a class. The raw string (driver
  * versions, exact model) is a fingerprint and never leaves the browser.
  */
-export function classifyGpu(renderer) {
+function classifyGpu(renderer) {
 	const text = String(renderer ?? "").toLowerCase();
 	if (!text.trim()) return { gpu_vendor: "unknown", gpu_class: "unknown" };
 	if (/swiftshader|llvmpipe|softpipe|software|basic render driver/.test(text)) return { gpu_vendor: "software", gpu_class: "software" };
@@ -480,27 +357,6 @@ export function describeError({ error, filename, lineno, colno, kind = "error" }
 	return props;
 }
 
-/**
- * Count one authored edit by its closed semantic kind (FIRST_EDIT_KINDS). Edits
- * of the same group closer than EDIT_GESTURE_GAP_MS count as one gesture. The
- * first real pose edit of a session is also the `pose_edit` feature signal.
- */
-export function recordSemanticEdit(kind, now = Date.now()) {
-	const group = EDIT_GROUP_BY_KIND.get(kind);
-	if (!group) return false;
-	const continuing = group === lastEditGroup && now - lastEditAt < EDIT_GESTURE_GAP_MS;
-	lastEditGroup = group;
-	lastEditAt = now;
-	if (!continuing) sessionEditCounts[group] += 1;
-	if (kind === "pose_edit") trackFeature("pose_edit");
-	return !continuing;
-}
-
-/** Per-group edit gesture counts for app:session_ended, bucketed like actions. */
-export function sessionEditBuckets() {
-	return Object.fromEntries(Object.entries(sessionEditCounts).map(([group, count]) => [`${group}_edit_bucket`, bucketCount(count)]));
-}
-
 /** Only structured error codes cross the analytics boundary, never messages. */
 export function exportFailureCode(error, fallbackCode = "unknown") {
 	try {
@@ -580,11 +436,11 @@ export function scrubEventUrls(event) {
 	return event;
 }
 
-export function shouldFireActivation(state) {
+function shouldFireActivation(state) {
 	return state?.activationTracked !== true;
 }
 
-export function getAnalyticsOptOut() {
+function getAnalyticsOptOut() {
 	if (optOutPending) return true;
 	return runtimeConfig()?.distribution === "npm"
 		? runtimeConfig()?.telemetryEnabled !== true
@@ -892,20 +748,6 @@ export function analyticsActive() {
 	}
 }
 
-/** The optional one-question use-case card: only while telemetry is on, and at
- * most once per browser profile and origin, answered or dismissed. */
-export function shouldAskUseCase() {
-	return analyticsActive() && readStorage(USE_CASE_ASKED_KEY) !== "1";
-}
-
-export function recordUseCase(useCase, team) {
-	writeStorage(USE_CASE_ASKED_KEY, "1");
-	track("survey:use_case", {
-		use_case: USE_CASE_VALUES.includes(useCase) ? useCase : "skip",
-		team: TEAM_VALUES.includes(team) ? team : "skip",
-	});
-}
-
 function installErrorListeners() {
 	if (errorListenersInstalled || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
 	errorListenersInstalled = true;
@@ -1040,7 +882,7 @@ function installSessionEndListeners(resolved, globalProperties) {
 		live: () => enabled && Boolean(posthog) && !getAnalyticsOptOut() && !posthog.has_opted_out_capturing(),
 		identity: () => ({ ...globalProperties, distinct_id: posthog.get_distinct_id(), $process_person_profile: false, $session_id: sdkSessionId() }) });
 	installSessionBeacons({ target: window, send, startedAt: sessionStartedAt, friction: frictionSnapshot, summary: () => ({ session_id: PAGE_LOAD_ID,
-		duration_bucket: bucketSessionDuration(Date.now() - sessionStartedAt), action_count_bucket: bucketCount(sessionActionCount), scenes_touched: Math.min(20, sessionScenesTouched), ...sessionEditBuckets() }) });
+		duration_bucket: bucketSessionDuration(Date.now() - sessionStartedAt), action_count_bucket: bucketCount(sessionActionCount), scenes_touched: Math.min(20, sessionScenesTouched) }) });
 }
 
 // undefined (left out of the beacon) when the SDK has none to give.

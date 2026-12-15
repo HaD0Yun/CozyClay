@@ -1,5 +1,4 @@
 import { useLayoutEffect, useMemo, useState } from "react";
-import { SCENE_NODE } from "./mode.js";
 import { RAIL_FOLLOW_MIN_FRAMES } from "../camera-rail-schedule.js";
 
 const MIN_PITCH = 10;
@@ -70,14 +69,14 @@ export function useCameraMarkers(shots, displayFrameCount, rulerRef, expanded) {
 	const [width, setWidth] = useState(0);
 	useLayoutEffect(() => {
 		const lane = rulerRef.current;
-		if (!SCENE_NODE || !expanded || !lane) return;
+		if (!expanded || !lane) return;
 		const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
 		observer.observe(lane);
 		return () => observer.disconnect();
 	}, [expanded, rulerRef]);
 	const cameraMarkers = useMemo(() => {
 		const frames = Math.max(1, displayFrameCount - 1);
-		return shots.map(shot => SCENE_NODE && width
+		return shots.map(shot => width
 			? layoutCameraKeys(shot, width / frames)
 			: (shot.cameraKeys ?? []).map(key => ({ key, style: { "--tl-f": key.frame / frames } })));
 	}, [shots, displayFrameCount, width]);

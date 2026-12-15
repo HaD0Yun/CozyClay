@@ -1,14 +1,7 @@
 #!/usr/bin/env node
-// Browser contract for the topbar project menu's dismissal affordances. The
-// menu is plain state in App.jsx, so only a real page can prove the document
-// -level listeners: Escape closes it, a pointerdown outside .project-menu-wrap
-// closes it, and presses inside the wrap keep working (the trigger still
-// toggles, menu items still fire). Mirrors the inspector-actions dismissal
-// contract.
-//
-// Run: `npm run dev:ui` in one shell, then `npm run test:project-menu`, which
-// launches the headless QA browser against QA_URL (default 127.0.0.1:5180).
-
+// Project menu, keyboard dismissal and file round trips in the built editor.
+// npm run test:project-menu runs in an isolated profile.
+import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 
 const port = Number(process.env.CDP_PORT || 9222);
@@ -72,7 +65,7 @@ const rectCentre = async (selector) => {
 			` const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`,
 	);
 	// Fail by name: destructuring null a few frames later blames the wrong line.
-	if (!centre) throw new Error(`no element matches ${selector} — is the QA browser on the studio page (/app/)?`);
+	if (!centre) throw new Error(`no element matches ${selector} — is the QA browser on the scene page (/scene/)?`);
 	return centre;
 };
 const mouse = (type, x, y) =>
@@ -115,7 +108,10 @@ const openMenu = async () => {
 	return menuShown();
 };
 
-// Boot: wait for the studio topbar; the app document may still be loading.
+await send("Page.enable");
+await send("Page.addScriptToEvaluateOnNewDocument", { source: 'localStorage.setItem("cozyclay.locale", "en");' });
+await send("Page.reload");
+if (!await waitFor("document.documentElement.lang === 'en' && !!document.querySelector('.project-menu-trigger')", 30000)) throw new Error("English studio did not load");
 expect("the topbar renders the project menu trigger", await waitFor("!!document.querySelector('.project-menu-trigger')", 30000));
 // #523 (G7): Save and Export moved into the top bar's File menu.
 await clickAt(await rectCentre("[data-testid=menu-file]"));
@@ -145,7 +141,7 @@ expect("Escape closes the menu", (await menuGone()) === "closed");
 /* -------------------------------------- outside pointerdown closes --- */
 expect("the menu reopens after Escape", (await openMenu()) === "open");
 await armMenuGone();
-const outside = await rectCentre("[data-testid=project-save-status]");
+const outside = await rectCentre("#stage canvas");
 await mouse("mousePressed", outside.x, outside.y);
 expect("a pointerdown outside .project-menu-wrap closes the menu", (await menuGone()) === "closed");
 await mouse("mouseReleased", outside.x, outside.y);
@@ -199,7 +195,7 @@ expect(
 
 /* ------------------- an old storyboard file opens as a copy ------------- */
 await evaluate(`(async () => {
-	const project = JSON.parse(await window.__cozyclayProject.export("Storyboard QA"));
+	const project = ${readFileSync(new URL("./fixtures/previs-v5.cclayproject", import.meta.url), "utf8")};
 	project.name = "Storyboard QA";
 	project.previsMode = "storyboard";
 	const scene = project.scenes.scenes[0];
@@ -222,19 +218,35 @@ await evaluate(`(async () => {
 			stylizedAssetId: null,
 		})),
 	};
-	await window.__cozyclayProject.open(JSON.stringify(project));
+	const root = await navigator.storage.getDirectory();
+	const file = await root.getFileHandle("story.cclayproject", { create: true });
+	const writer = await file.createWritable();
+	await writer.write(JSON.stringify(project));
+	await writer.close();
+	window.showOpenFilePicker = async () => [file];
+	window.showSaveFilePicker = async () => root.getFileHandle("copy.cclayproject", { create: true });
 	return true;
 })()`);
+await openMenu();
+await clickAt(await rectCentre('.project-menu [role="menuitem"]:first-of-type'));
+expect("New project shows the file card", await waitFor("!!document.querySelector('[data-testid=start-open-project-card]')"));
+await clickAt(await rectCentre("[data-testid=start-open-project-card]"));
+expect("the copy carries the new name", await waitFor("(document.querySelector('.project-menu-trigger')?.textContent || '').includes('Storyboard QA - Animation')"));
+expect("one toast says it is a copy", await waitFor("[...document.querySelectorAll('.toast, [role=status]')].some((node) => node.textContent.includes('This is a copy: the original file is unchanged.'))"));
+await clickAt(await rectCentre("[data-testid=menu-file]"));
+await clickAt(await rectCentre("[data-testid=topbar-save]"));
+expect("the animation copy saves under its own name", await waitFor("document.querySelector('.project-menu-trigger')?.textContent.includes('copy')"));
 expect(
 	"the storyboard file opens as an animation copy with three plain shots",
-	await waitFor(`(async () => {
-		const project = JSON.parse(await window.__cozyclayProject.export());
+	await evaluate(`(async () => {
+		const root = await navigator.storage.getDirectory();
+		const read = async name => JSON.parse(await (await (await root.getFileHandle(name + ".cclayproject")).getFile()).text());
+		const project = await read("copy");
+		if ((await read("story")).previsMode !== "storyboard") return false;
 		const scene = project.scenes.scenes.find(row => row.id === project.scenes.activeSceneId) || project.scenes.scenes[0];
 		return !("previsMode" in project) && scene.shotDocument.shots.length === 3 && scene.shotDocument.shots.every(shot => !("kind" in shot) && !("caption" in shot));
 	})()`),
 );
-expect("the copy carries the new name", await waitFor("(document.querySelector('.project-menu-trigger')?.textContent || '').includes('Storyboard QA - Animation')"));
-expect("one toast says it is a copy", await waitFor("[...document.querySelectorAll('.toast, [role=status]')].some((node) => node.textContent.includes('This is a copy: the original file is unchanged.'))"));
 await clickAt(await rectCentre("[data-testid=menu-file]"));
 expect("the File menu has no Export as Animation project", !(await evaluate("!!document.querySelector('[data-testid=export-animation-project]')")));
 const copyShot = await screenshot("storyboard-open-as-copy");

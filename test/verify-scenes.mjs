@@ -90,7 +90,7 @@ assert.equal(createSceneStage({ floor: "false" }).floor, true);
 assert.equal(createSceneStage({ floor: false }).floor, false);
 assert.equal(createSceneStage({ shotAspect: "invalid" }).shotAspect, "16:9", "invalid shot aspects repair to the default");
 assert.equal(createSceneStage({ shotAspect: "2.39:1" }).shotAspect, "2.39:1", "the scope aspect survives stage normalization");
-assert.equal(createSceneStage({ shotAspect: "fal 480P" }).shotAspect, "fal 480P", "the Fal H3 480P canvas ratio survives stage normalization");
+assert.equal(createSceneStage({ shotAspect: "12:7" }).shotAspect, "12:7", "the widescreen ratio survives stage normalization");
 assert.equal(createSceneStage({}).sensorId, "fullFrame", "fullFrame is the default filmback");
 assert.equal(createSceneStage({ sensorId: "super16" }).sensorId, "super16", "a named filmback survives");
 assert.equal(createSceneStage({ sensorId: "unknown" }).sensorId, "fullFrame", "an unknown filmback repairs to the default");
@@ -343,32 +343,4 @@ const disorderly = migrateStageFrames({ characters: [{ id: "char-a", layer: {
 	waypoints: [{ frame: 100, x: 0, z: 0 }, { frame: 40, x: 0, z: 0 }, { frame: 40, x: 9, z: 9 }],
 } }] });
 assert.deepEqual(disorderly.characters[0].layer.waypoints.map((waypoint) => waypoint.frame), [48, 120], "duplicate frames collapse and the list stays ascending");
-
-import { readStudioSource, readStudioFunction } from "./bus/verify-domain-modules.mjs";
-const appSource = readStudioSource();
-assert.match(
-	appSource,
-	/actorStageRef\.current = \{[\s\S]{0,280}shotAspect: shotAspectKey,[\s\S]{0,80}sensorId,/,
-	"the outgoing scene snapshots actor state, shot aspect and filmback",
-);
-assert.match(appSource, /loadStoreDomains\(\{[^\n]*cast: stage\.characters \}\)/, "opening a scene restores its cast through the owned load boundary");
-const openSceneBody = /function openScene\(scene, nextScenes[^)]*\) \{([\s\S]*?)\n\t\}/.exec(appSource)?.[1] ?? "";
-assert.doesNotMatch(
-	openSceneBody,
-	/setRigs\(\{\}\)/,
-	"opening a scene preserves mounted rig instances so motion can load immediately"
-);
-const batchSource = readStudioFunction("applyObjectBatch");
-assert.match(
-	batchSource,
-	/batchObjects = domain\.read\(\);[\s\S]*?try \{[\s\S]*?if \(!rolledBack\) domain\.write\(batchObjects\);[\s\S]*?finally \{[\s\S]*?batchObjects = null;/,
-	"apply_batch always releases its transaction and restores mutation state",
-);
-assert.match(
-	openSceneBody,
-	/setRigMountEpoch\(\(value\) => value \+ 1\)/,
-	"opening a scene remounts characters so their rig callbacks report again"
-);
-assert.doesNotMatch(appSource, /InstallApp/, "the premature Install app control is no longer mounted or imported");
-
 console.log("all scene document checks PASS");

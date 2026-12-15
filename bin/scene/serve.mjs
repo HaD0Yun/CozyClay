@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHostGate, takeHostSecret } from "../host-secret.mjs";
 import { readScene } from "./file.mjs";
 import { sceneChannel } from "./channel.mjs";
 
@@ -11,37 +12,70 @@ const types = { ".js": "text/javascript", ".css": "text/css", ".json": "applicat
 const HOST = "127.0.0.1";
 const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'none'; object-src 'none'";
 
-export function serveScene({ port, file }) {
-	readScene(file);
+// Vite and the installed launcher must serve the exact bytes whose hash the
+// editor requested. A rename between the HTML and module requests yields 409.
+export function scenePreview(file) {
+	const channel = sceneChannel(file);
+	const bundled = file === resolve(dist, "scene/content.js");
+	const example = file === fileURLToPath(new URL("../../scene/content.js", import.meta.url));
+	return {
+		inject(html) {
+			const { revision, scope } = readScene(file);
+			const storageKey = bundled ? "bundled" : example ? "" : scope;
+			return html.replace("</head>",
+				'<meta name="cozyclay-scene" content="' + revision + '" data-scope="' + storageKey + '"></head>');
+		},
+		handle(req, res, path) {
+			if (["/scene/events", "/scene/query", "/scene/reply"].includes(path)) {
+				void channel(req, res, path);
+				return true;
+			}
+			if (path !== "/scene/content.js") return false;
+			if (!["GET", "HEAD"].includes(req.method)) {
+				res.writeHead(405).end();
+				return true;
+			}
+			try {
+				const { revision, source } = readScene(file);
+				const expected = new URL(req.url, "http://127.0.0.1").searchParams.get("revision");
+				if (expected && expected !== revision) res.writeHead(409).end();
+				else res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store",
+					"Content-Length": Buffer.byteLength(source) }).end(req.method === "HEAD" ? undefined : source);
+			} catch { res.writeHead(503).end(); }
+			return true;
+		},
+	};
+}
+
+export function serveScene({ port, file, hostSecret = takeHostSecret(), routes, onOpen }) {
+	const allow = createHostGate(hostSecret);
 	const index = resolve(dist, "scene/index.html");
 	if (!statSync(index, { throwIfNoEntry: false })?.isFile()) throw new Error("Scene editor not built. Run npm run build:scene first.");
-	const channel = sceneChannel(file);
+	readScene(file);
+	const preview = scenePreview(file);
 	const server = createServer((req, res) => {
 		const stop = status => { res.writeHead(status); res.end(); };
 		const actual = server.address().port;
-		if (![HOST + ":" + actual, "localhost:" + actual].includes(req.headers.host)) return stop(403);
-		const [path, search] = req.url.split("?");
-		if (["/scene/events", "/scene/query", "/scene/reply"].includes(path)) return channel(req, res, path);
+		if (!allow(req) || ![HOST + ":" + actual, "localhost:" + actual].includes(req.headers.host)) return stop(403);
+		const path = req.url.split("?", 1)[0];
+		try { decodeURI(path); } catch { return stop(400); }
+		const search = req.url.slice(path.length);
+		res.setHeader("X-Content-Type-Options", "nosniff");
+		if (routes && path.startsWith("/__cozyclay/") && routes(req, res, new URL(req.url, "http://" + req.headers.host))) return;
+		if (preview.handle(req, res, path)) return;
 		if (!["GET", "HEAD"].includes(req.method)) return stop(405);
-		if (path === "/" || path === "/scene") {
-			res.setHeader("location", "/scene/");
+		if (["/", "/scene", "/app", "/app/", "/app/index.html"].includes(path)) {
+			res.setHeader("location", "/scene/" + search);
 			return stop(302);
 		}
-		res.setHeader("X-Content-Type-Options", "nosniff");
 		res.setHeader("Referrer-Policy", "no-referrer");
 		res.setHeader("Content-Security-Policy", policy);
 		res.setHeader("Cache-Control", path.startsWith("/assets/") ? "private, max-age=31536000, immutable" : "no-store");
-		if (path === "/scene/" || path === "/scene/index.html" || path === "/scene/content.js") {
+		if (path === "/scene/" || path === "/scene/index.html") {
 			try {
-				const { revision, source, scope } = readScene(file);
-				const script = path.endsWith(".js");
-				const storageKey = file === fileURLToPath(new URL("../../scene/content.js", import.meta.url)) ? "" : scope;
-				const expected = new URLSearchParams(search).get("revision");
-				if (script && expected && expected !== revision) return stop(409);
-				const data = script ? source : readFileSync(index, "utf8").replace("</head>",
-					'<meta name="cozyclay-scene" content="' + revision + '" data-scope="' + storageKey + '"></head>');
-				res.writeHead(200, { "Content-Type": (script ? "text/javascript" : "text/html") + "; charset=utf-8",
-					"Content-Length": Buffer.byteLength(data) });
+				const data = preview.inject(readFileSync(index, "utf8"));
+				if (req.method === "GET") onOpen?.();
+				res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": Buffer.byteLength(data) });
 				return res.end(req.method === "HEAD" ? undefined : data);
 			} catch { return stop(503); }
 		}
@@ -56,6 +90,9 @@ export function serveScene({ port, file }) {
 	});
 	return new Promise((resolve, reject) => {
 		server.once("error", reject);
-		server.listen(port, HOST, () => resolve(server));
+		server.listen(port, HOST, () => {
+			server.off("error", reject);
+			resolve(server);
+		});
 	});
 }

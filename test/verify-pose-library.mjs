@@ -18,13 +18,10 @@ function expect(name, condition, detail = "") {
 const boneIds = new Set(POSE_BONES.map((entry) => entry.id));
 const posesSource = readFileSync(new URL("../src/poses.js", import.meta.url), "utf8");
 const studioSource = readFileSync(new URL("../src/posestudio.jsx", import.meta.url), "utf8");
-// The studio source spans App.jsx and app-stage.jsx (module-level extraction); pin against both.
-import { readStudioSource } from "./bus/verify-domain-modules.mjs";
-const appSource = readStudioSource()
-	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
+const appSource = ["scene-node/use-cast.js", "panels/PosePanel.jsx", "panels/SubjectsPanel.jsx", "shell/DetailsSlot.jsx"]
+	.map(file => readFileSync(new URL("../src/" + file, import.meta.url), "utf8")).join("\n")
 	+ readFileSync(new URL("../src/stage-startup-defaults.js", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/character-name.js", import.meta.url), "utf8");
-const stylesSource = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 
 /* --- no presets ship ------------------------------------------------------- */
 
@@ -47,7 +44,7 @@ for (const [boneId, value] of Object.entries(DEFAULT_POSE.bones ?? {})) {
 }
 expect(
 	"the default is the one pose tile",
-	appSource.includes("const selectablePoses = useMemo(() => [DEFAULT_POSE], []);"),
+	appSource.includes("const selectablePoses = [DEFAULT_POSE];"),
 );
 
 /* --- a project file carries no pose library ------------------------------- */
@@ -60,42 +57,17 @@ expect("its pose library is dropped", older.ok && !("customPoses" in older.proje
 
 /* --- the Inspector picks poses by shape, and the rig is free ---------------- */
 
-// A pose read out of a photograph has no name worth reading, so the Inspector
-// shows the same tiles the studio does instead of a dropdown of labels.
 expect("the pose tiles are a shared component", studioSource.includes("export function PoseTileGrid({"));
 expect("the Inspector renders pose tiles", appSource.includes("<PoseTileGrid") && appSource.includes("poses={selectablePoses}"));
 expect(
 	"the Inspector no longer picks a pose from a dropdown",
 	!appSource.includes('ariaLabel={ko("Subject 1 pose"') && !appSource.includes('ariaLabel={ko("Subject 2 pose"'),
 );
-expect("picking a tile clears a running take first", appSource.includes("const hadMotion = Boolean(motion);"));
-expect(
-	"an old Y Bot changes to the rig figure with one button; an X Bot row has no rig choice",
-	appSource.includes("run('character.update', { characterId: activeChar.id, patch: { model: NEW_CHARACTER_MODEL } })") &&
-	appSource.includes("if (activeChar.model === NEW_CHARACTER_MODEL) return null;") &&
-	appSource.includes('ko("Cube figure", "큐브 인형", "方块人")') && appSource.includes('ko("Block figure", "블록 인형", "积木人")') && appSource.includes('"x-bot-tpose": FIGURE_LABEL'),
-);
-expect("the posture picker keeps the radio-group style", appSource.includes('role="radiogroup"') && stylesSource.includes(".rig-picker"));
-
+expect("a pose can clear existing IK edits", appSource.includes("clearMotion ? { ikEdits: null }"));
 expect("Pose Studio exposes a stable pose id hook", studioSource.includes("data-pose-id={pose.id}"));
 expect("Pose Studio has no save tile", !studioSource.includes('data-pose-id="save-custom"'));
 expect("Pose Studio no longer offers a photo source", !studioSource.includes('data-pose-id="photo-pose"'));
 expect("Pose Studio has no empty-library note", !studioSource.includes("data-pose-empty"));
-expect("Pose Studio applies its synchronous draft selection", studioSource.includes("onApply(selectedIdRef.current)"));
-expect(
-	"Pose Studio explains motion ownership",
-	studioSource.includes("data-pose-motion-warning")
-		&& studioSource.includes('ko("Clear motion and apply pose"')
-		&& studioSource.includes('ikCorrection ? ko("Key pose as IK correction"'),
-);
-expect(
-	"App clears loaded motion before applying a blocking pose",
-	appSource.includes("motionActive={Boolean(motion)}") && appSource.includes("castDomain.run('character.setPose', { characterId: posingChar.id, pose: pose.id, clearMotion: hadMotion })"),
-);
-expect(
-	"Pose Studio keeps tiles inside a scrollable panel",
-	stylesSource.includes(".studio-filters") && stylesSource.includes(".pose-grid") && stylesSource.includes("min-height: 0"),
-);
 
 if (failures.length) {
 	for (const failure of failures) console.error(`FAIL ${failure}`);

@@ -66,21 +66,13 @@ export async function writeHostProjectFile(handle, text) {
 	await requireBridge().write(handle.hostToken, text);
 }
 
-// How many projects the host asked for are still being opened. A brief for
-// one of them waits until this says false (src/host-agent-brief.js).
-let opening = 0;
-export const hostProjectOpening = () => opening > 0;
-
-// Projects the host asks the Studio to open. Returns the unsubscribe function.
-// A listener that returns a promise keeps the project "opening" until it settles.
+// The host can also deliver a project selected before the editor mounted.
 export function subscribeHostProjectOpen(listener) {
 	const files = bridge();
 	if (typeof files?.onOpen !== "function") return () => {};
 	const unsubscribe = files.onOpen((value) => {
 		try {
-			const opened = listener(hostFile(value));
-			opening += 1;
-			Promise.resolve(opened).catch(() => {}).finally(() => { opening -= 1; });
+			Promise.resolve(listener(hostFile(value))).catch(error => console.warn("cozyclay: " + error.message));
 		} catch (error) {
 			console.warn(`cozyclay: ${error.message}`);
 		}

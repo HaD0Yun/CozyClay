@@ -1,4 +1,3 @@
-import { SCENE_NODE } from "./mode.js";
 
 // 16px line icons, matching the viewport tools. Keep each control's
 // translated name in the accessibility tree, including when it changes.
@@ -29,7 +28,6 @@ const icons = {
 };
 
 export default function ToolLabel({ icon, children }) {
-	if (!SCENE_NODE) return children;
 	return <>
 		<svg className="scene-tool-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
 			<path d={icons[icon]} />

@@ -37,9 +37,13 @@ export function useInput(editor) {
 			else if (mod && event.code === "KeyD" && view.selectedSceneObject) editor.perform("object.duplicate");
 			else if (mod || event.altKey) return;
 			else if (modes[event.code]) {
-				if (!event.repeat && view.workflowMode !== modes[event.code]) view.selectWorkflowMode(modes[event.code]);
+				if (event.repeat) return;
+				const mode = modes[event.code];
+				if (mode === "camera" && !view.lookThroughShot) view.enterShotLook();
+				else if (view.workflowMode !== mode) view.selectWorkflowMode(mode);
+				else if (mode === "scene" && view.lookThroughShot) view.exitPreview();
 			} else if (event.code === "Escape") {
-				if (document.querySelector(":popover-open")) return;
+				if (document.querySelector(":popover-open, [data-vp-menu] > [aria-expanded=true]")) return;
 				if (editor.finish(true) || view.cancelPendingIkEdit()) return;
 				if (view.railDraw) view.setRailDraw(false);
 				else if (view.pathDraw) view.setPathDraw(false);

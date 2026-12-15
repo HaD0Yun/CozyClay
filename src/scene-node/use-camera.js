@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { useState, useRef, useMemo } from "react";
-import { DEFAULT_CAMERA_POSITION, moveSequenceSlateKo } from "../app-stage.jsx";
+import { DEFAULT_CAMERA_POSITION, PRESETS } from "../stage-startup-defaults.js";
+import { moveSequenceSlateKo } from "../stage-labels-ko.js";
 import { useShotSubjects, useShotCameraTracks } from "../use-shot-camera-tracks.js";
 import { subjectsCenter } from "../shot-subjects.js";
 import { shotAtFrame } from "../cuts.js";
@@ -18,7 +19,6 @@ import { createCameraReadout } from "../camera-readout.js";
 import { railHandTurn } from "../camera-rail-head.js";
 import { followFramingFromCamera } from "../camera-follow.js";
 import { WORLD as DEFAULT_WORLD } from "../world-scale.js";
-import { PRESETS } from "../stage-startup-defaults.js";
 
 const CAMERA_PITCH_LIMIT = Math.PI / 2;
 
@@ -27,7 +27,7 @@ export function useCamera(view) {
 		sceneObjects, shots, tlFrameCount, tlFps, activeChar, tlFrame, filmback, cameraKeys, activeShot,
 		cameraRail, activeCamera, workflowMode, setCraneSelectedIndex, setTlFrame, tlPlaying, setTlPlaying,
 		propFrameRef, stageRef, enterShotLook, manualCameraOverrideRef, setMovePlaying, cameraPreviewEndRef,
-		runStudioAction, setToast, preview, waypointMode, posing, changeActiveCamera, source } = view;
+		runStudioAction, setToast, preview, posing, changeActiveCamera, source } = view;
 	const [cameraPos, setCameraPos] = useState(DEFAULT_CAMERA_POSITION);
 	const [subjectVisible, setSubjectVisible] = useState(true);
 	const [preset, setPreset] = useState("medium"), [nonce, setNonce] = useState(0);
@@ -164,7 +164,7 @@ export function useCamera(view) {
 		onLockError: () => setToast(ko("Camera recording needs mouse capture. Allow it and try again.", "카메라 녹화에는 마우스 캡처가 필요합니다. 허용한 뒤 다시 시도하세요.", "摄影机录制需要捕获鼠标。请允许后重试。")),
 	});
 	const railRecording = cameraPerformance.rail;
-	const followCamActive = followCameraActive(activeCamera.mode, followTrack, tlPlaying ? playbackFrame() : tlFrame, preview, ikMode, waypointMode, posing);
+	const followCamActive = followCameraActive(activeCamera.mode, followTrack, tlPlaying ? playbackFrame() : tlFrame, preview, ikMode, posing);
 	const cameraReadoutAt = createCameraReadout({ scene: playbackScene, shots, filmback,
 		subjectAt: (row, frame) => subjectsCenter(cameraSubjectsAt(row, frame)), fallback: { shot, transform: null, camera: null } });
 	const applyPreset = key => {

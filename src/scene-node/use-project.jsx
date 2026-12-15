@@ -1,34 +1,17 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { SCENES_STORAGE_KEY, createSceneDocument, migrateScenesDocument, readSceneDocument, serializeSceneDocument } from "../scenes.js";
-import { animationCopyOfStoryboard, createProjectDocument, downloadProjectFallback, hasFileSystemAccess, pickProjectFileForSave,
-	readProjectDocument, readProjectFile, rememberRecentProject, requestHandlePermission, storeProjectSession, writeProjectFile } from "../project.js";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { SCENES_STORAGE_KEY, createSceneDocument, serializeSceneDocument } from "../scenes.js";
+import { readProjectFile, rememberRecentProject, requestHandlePermission, storeProjectSession } from "../project.js";
+import { decodeProject, saveProject } from "./project-files.js";
 import { restoreProjectAssets } from "../project-assets.js";
 import { resourceManifest } from "../project-resources.js";
+import { subscribeHostProjectOpen } from "../host-project-files.js";
 import { pickProjectToOpen } from "../project-open-file.js";
 import { projectSummary } from "../project-summary.js";
-import { openAssetDb, getAsset, referencedAssetIds } from "../scene-assets.js";
 import { WORKSPACE_LAYOUT_KEY } from "../stage-startup-defaults.js";
 import { setPlaybackFrame } from "../motion/playback-frame-store.js";
 import { ko } from "../locale.js";
 import ProjectBrowser from "../project-browser.jsx";
 import { createSession } from "./session.js";
-
-async function collect(project, scenesDocument, workspaceLayout) {
-	const ids = referencedAssetIds(scenesDocument.scenes);
-	// Keep any opaque workflow assets that came with an older project. The
-	// project writer filters this list to exactly the referenced records.
-	const assets = new Map((project.assets ?? []).map(record => [record.id, record]));
-	if (ids.size) {
-		const db = await openAssetDb();
-		try {
-			await Promise.all([...ids].map(async id => {
-				const record = await getAsset(db, id);
-				if (record) assets.set(id, record);
-			}));
-		} finally { db.close(); }
-	}
-	return { ...project, scenesDocument, workspaceLayout, savedAt: Date.now(), assets: [...assets.values()] };
-}
 
 function useLocalCopy(editor, blocked, storage) {
 	useEffect(() => {
@@ -76,12 +59,16 @@ export function useProject(source) {
 		if (editor.read() !== baseline && !window.confirm(ko("Discard unsaved changes?", "저장하지 않은 변경 사항을 버릴까요?", "放弃未保存的更改？"))) return;
 		close();
 		editor.finish();
-		if (next.workspaceLayout) localStorage.setItem(WORKSPACE_LAYOUT_KEY, JSON.stringify(next.workspaceLayout));
+		if (next.workspaceLayout) {
+			try { localStorage.setItem(WORKSPACE_LAYOUT_KEY, JSON.stringify(next.workspaceLayout)); }
+			catch { /* The session can still open with its default layout. */ }
+		}
 		storeProjectSession(next.name, { castStyle: next.castStyle }, storage);
 		setPlaybackFrame(0);
 		setState("saved");
 		setManifest(resourceManifest({ ...next, scenesDocument: doc }));
 		setLoaded(session(doc, next, target));
+		return true;
 	}
 	// Write the replacement only after the previous editor flushed its pending copy.
 	useEffect(() => {
@@ -98,18 +85,16 @@ export function useProject(source) {
 			} else selected = await pickProjectToOpen();
 			if (selected.blocked) throw new Error(ko("Select the file again.", "파일을 다시 선택하세요.", "请重新选择文件。"));
 			if (!selected.file) return;
-			const result = readProjectDocument(selected.file.text);
-			if (!result.ok) throw new Error(ko("Invalid project", "프로젝트 파일을 읽을 수 없어요", "无法读取项目") + " · " + result.reason);
-			const next = result.project.wasStoryboard ? animationCopyOfStoryboard(result.project) : result.project;
-			const checked = readSceneDocument(JSON.stringify(next.scenesDocument));
-			if (!["valid", "migrated"].includes(checked.status) || checked.dropped) throw new Error(ko("Invalid scene", "장면을 열 수 없어요", "场景无效"));
-			const doc = migrateScenesDocument(checked.document);
+			const { project: next, document: doc, handle: target } = decodeProject(selected);
 			source.restoreRails(doc);
 			await restoreProjectAssets({ ...next, scenesDocument: doc });
-			if (selected.handle) await rememberRecentProject(selected.handle, next.name, projectSummary(next));
-			install(next, doc, result.project.wasStoryboard || result.problems.length ? null : selected.handle);
+			if (!install(next, doc, target)) return;
+			if (!target && selected.handle) editor.notify(ko("This is a copy: the original file is unchanged.", "복사본을 열었어요. 원본 파일은 그대로예요.", "已打开副本，原始文件保持不变。"));
+			if (target) await rememberRecentProject(target, next.name, projectSummary(next));
 		} catch (error) { if (error.name !== "AbortError") editor.notify(error.message); }
 	}
+	const openFromHost = useEffectEvent(open);
+	useEffect(() => subscribeHostProjectOpen(handle => openFromHost(handle)), []);
 	async function save(asCopy) {
 		if (busy.current) return;
 		busy.current = true;
@@ -117,17 +102,7 @@ export function useProject(source) {
 		try {
 			editor.finish();
 			const snapshot = editor.read(), layout = editor.view.workspaceLayout;
-			const target = !asCopy && handle ? handle : hasFileSystemAccess() ? await pickProjectFileForSave(project.name) : null;
-			const input = await collect(project, snapshot, layout);
-			const manifest = resourceManifest(input);
-			setManifest(manifest);
-			if (manifest.missing.length) throw new Error(ko("Missing project assets", "프로젝트에 누락된 에셋이 있어요", "项目资源缺失"));
-			const name = target?.name?.replace(/\.cclayproject$/i, "") || project.name;
-			const serialized = JSON.stringify(createProjectDocument({ ...input, name }));
-			if (target) {
-				await writeProjectFile(target, serialized);
-				await rememberRecentProject(target, name, projectSummary(input));
-			} else downloadProjectFallback(serialized, name);
+			const { name, target } = await saveProject(project, snapshot, layout, asCopy ? null : handle, setManifest);
 			storeProjectSession(name, { castStyle: project.castStyle }, storage);
 			setLoaded({ ...loaded, baseline: snapshot, handle: target, project: { ...project, name } });
 			setState("saved");

@@ -51,13 +51,6 @@ const contactJointFor = (normalized) => {
  * its bind pose (a skeleton clone). The measurement reads bind-pose geometry
  * only, so the numbers are identical and re-scanning every skinned vertex per
  * clone is pure waste: studioBounds clones the rig per query (#413). */
-export function shareContactMeasurements(from, to) {
-	if (!from || !to || from === to) return;
-	const radii = contactRadiusCache.get(from);
-	const heights = contactHeightCache.get(from);
-	if (radii && !contactRadiusCache.has(to)) contactRadiusCache.set(to, radii);
-	if (heights && !contactHeightCache.has(to)) contactHeightCache.set(to, heights);
-}
 
 function pointSegmentDistance(point, start, end) {
 	const segment = end.clone().sub(start);
@@ -414,7 +407,6 @@ const CHAINS = {
 	arm: (side) => [`mixamorig${side}Arm`, `mixamorig${side}ForeArm`, `mixamorig${side}Hand`],
 	leg: (side) => [`mixamorig${side}UpLeg`, `mixamorig${side}Leg`, `mixamorig${side}Foot`],
 };
-
 
 /**
  * Resolve the IK rig against a character: the four two-bone chains, plus
@@ -1196,7 +1188,7 @@ function trackIslands(keys, trackId, blendWindow) {
  * boundary pins, a fully baked pose — is one island, so full-strength playback
  * of authored ranges is unchanged too.
  */
-export function correctionWeight(keys, trackId, frame, blendWindow) {
+function correctionWeight(keys, trackId, frame, blendWindow) {
 	const islands = trackIslands(keys, trackId, blendWindow);
 	let best = 0;
 	for (const [first, last, firstBlend, lastBlend] of islands) {

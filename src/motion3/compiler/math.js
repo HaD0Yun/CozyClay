@@ -13,7 +13,7 @@ export function norm(a) {
 	const l = len(a);
 	return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0];
 }
-export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const rad = d => d * Math.PI / 180;
 const deg = r => r * 180 / Math.PI;
 
@@ -28,7 +28,6 @@ export const T = R => [[R[0][0], R[1][0], R[2][0]], [R[0][1], R[1][1], R[2][1]],
 const cols = (a, b, c) => [[a[0], b[0], c[0]], [a[1], b[1], c[1]], [a[2], b[2], c[2]]];
 
 export function rx(d) { const t = rad(d), c = Math.cos(t), s = Math.sin(t); return [[1, 0, 0], [0, c, -s], [0, s, c]]; }
-export function ry(d) { const t = rad(d), c = Math.cos(t), s = Math.sin(t); return [[c, 0, s], [0, 1, 0], [-s, 0, c]]; }
 export function rz(d) { const t = rad(d), c = Math.cos(t), s = Math.sin(t); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; }
 
 /** Rotation by `d` degrees about unit-normalised axis `ax` (Rodrigues). */

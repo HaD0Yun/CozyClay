@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { watchFile, unwatchFile } from "node:fs";
+import { watch, watchFile, unwatchFile } from "node:fs";
+import { basename, dirname } from "node:path";
 import { readScene } from "./file.mjs";
 
 function json(res, status, value) {
@@ -23,23 +24,45 @@ const send = (client, data) => client.write("data: " + JSON.stringify(data) + "\
 // are local filesystem operations outside the browser. No HTTP write/eval API.
 export function sceneChannel(file) {
 	const clients = new Set(), pending = new Map();
+	let watcher, timer;
 	function changed() {
 		try {
 			const { revision } = readScene(file);
+			// Each client deduplicates its own revision. A fast edit and rollback
+			// can otherwise leave a queried client on the intermediate version.
 			for (const client of clients) send(client, { revision });
 		} catch (error) {
 			for (const client of clients) send(client, { error: error.message });
 		}
 	}
+	function start() {
+		// Editors usually rename a temporary file into place. Watching the
+		// directory survives that rename on macOS, Windows and Linux.
+		try {
+			watcher = watch(dirname(file), { persistent: false }, (_, name) => {
+				if (name && name !== basename(file)) return;
+				clearTimeout(timer);
+				timer = setTimeout(changed, 12);
+			});
+			watcher.on("error", () => watcher?.close());
+		} catch { /* Polling also covers network mounts without native events. */ }
+		watchFile(file, { interval: watcher ? 1000 : 250, persistent: false }, changed);
+	}
+	function stop() {
+		unwatchFile(file, changed);
+		clearTimeout(timer);
+		watcher?.close();
+		watcher = null;
+	}
 	function subscribe(req, res) {
 		res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
-		if (!clients.size) watchFile(file, { interval: 250, persistent: false }, changed);
+		if (!clients.size) start();
 		clients.add(res);
 		const timer = setInterval(() => res.write(": live\n\n"), 20000);
 		res.once("close", () => {
 			clearInterval(timer);
 			clients.delete(res);
-			if (!clients.size) unwatchFile(file, changed);
+			if (!clients.size) stop();
 			for (const entry of pending.values()) if (entry.client === res) entry.finish(409, { error: "Editor disconnected." });
 		});
 		// Catch renames between serving the document and the first subscription.
@@ -47,7 +70,7 @@ export function sceneChannel(file) {
 		catch (error) { send(res, { error: error.message }); }
 	}
 	function inquire(res, query) {
-		if (!["status", "capture"].includes(query?.action)) return json(res, 400, { error: "Unknown scene query." });
+		if (!["status", "capture", "measure"].includes(query?.action)) return json(res, 400, { error: "Unknown scene query." });
 		const disk = readScene(file);
 		if (query.scope !== disk.scope) return json(res, 409, { error: "This preview serves a different file. Check --file and --port." });
 		if (query.revision !== disk.revision) return json(res, 409, { error: "The scene file changed. Read the source again." });
@@ -62,7 +85,7 @@ export function sceneChannel(file) {
 		}
 		const timer = setTimeout(() => finish(408, { error: "The editor did not respond in time." }), 10000);
 		pending.set(id, { client, finish });
-		send(client, { id, action: query.action, frame: query.frame, revision: disk.revision });
+		send(client, { id, action: query.action, frame: query.frame, frames: query.frames, inspect: query.inspect, revision: disk.revision });
 	}
 	return async (req, res, path) => {
 		const { origin, host } = req.headers;
@@ -71,9 +94,9 @@ export function sceneChannel(file) {
 			(browser || (!origin && req.headers["sec-fetch-site"] === "same-origin"))) return subscribe(req, res);
 		if (req.method !== "POST" || req.headers["content-type"] !== "application/json") return json(res, 405, {});
 		try {
-			if (path === "/scene/query" && !origin && !req.headers["sec-fetch-site"]) return inquire(res, await body(req, 2048));
+			if (path === "/scene/query" && !origin && !req.headers["sec-fetch-site"]) return inquire(res, await body(req, 16384));
 			if (path === "/scene/reply" && browser) {
-				const data = await body(req, 2 * 1024 * 1024);
+				const data = await body(req, 6 * 1024 * 1024);
 				const entry = pending.get(data.id);
 				if (!entry) return json(res, 404, {});
 				entry.finish(200, { ...data.result, connected: true });

@@ -1,6 +1,7 @@
 // Node-only stdio adapter for the same file-scoped commands as the CLI.
 import { createInterface } from "node:readline";
 import { tools, runTool } from "./tools.mjs";
+import { createParser } from "./syntax.mjs";
 
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
@@ -19,6 +20,12 @@ async function call(options, params) {
 }
 
 export async function runSceneMcp(options) {
+	const parser = createParser();
+	try { await serve({ ...options, validate: parser.validate }); }
+	finally { parser.dispose(); }
+}
+
+async function serve(options) {
 	const input = createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
 	let initialized = false;
 	for await (const line of input) {
@@ -37,7 +44,7 @@ export async function runSceneMcp(options) {
 			reply(id, {
 				protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
 				capabilities: { tools: {} }, serverInfo: { name: "cozyclay-scene", version: "1.0.0" },
-				instructions: "Work in the one selected local Three.js file. Read first, then edit or write, verify with status and capture. Only author trusted scene content.",
+				instructions: "One trusted Three.js file. Read with find for focused edits. Batch related replacements in scene_edit.edits and pass frames to see the result in the same call. Use scene_status with inspect and frames for geometry without images. Keep names stable. Use separate saves for visible milestones.",
 			});
 		} else if (method === "ping") reply(id, {});
 		else if (!initialized) fail(id, -32600, "Initialize first");

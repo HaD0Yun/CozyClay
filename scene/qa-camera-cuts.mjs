@@ -1,6 +1,6 @@
 // QA_URL=http://127.0.0.1:5196/scene/ QA_FIRST_OPEN=1 node tools/qa-browser.mjs -- node scene/qa-camera-cuts.mjs
 import assert from "node:assert/strict";
-import { cameraBrowser } from "../test/camera-browser-harness.mjs";
+import { cameraBrowser, savedScene } from "../test/camera-browser-harness.mjs";
 
 const b = await cameraBrowser();
 const toggle = "[data-testid=scene-camera-cuts-toggle]";
@@ -26,8 +26,7 @@ const measure = () => b.evaluate(`(() => {
 
 try {
 	await b.send("Emulation.setDeviceMetricsOverride", { width: 1776, height: 1236, deviceScaleFactor: 1, mobile: false });
-	await b.arm(`${painted} && document.querySelector('.tl-crane-knob')`);
-	await b.settled();
+	await b.waitFor(`${painted} && document.querySelector('.tl-crane-knob')`);
 	// Keep a real mix of imported rails and individually editable keys. Remove
 	// the first rail using the same control as the user, then reopen the scene.
 	await b.change("document.querySelector('[data-testid=scene-shot-options]')", () => b.click(".tl-shot-block .tl-shot-label"));
@@ -35,11 +34,9 @@ try {
 	assert.ok(await b.evaluate("!!document.querySelector('.tl-camera-advanced:popover-open')"));
 	await b.change("document.querySelector('.tl-marker.cam')", () => b.click(".tl-camera-advanced button.danger"));
 	assert.equal(await b.evaluate("!!document.querySelector('.tl-camera-advanced:popover-open')"), false);
-	await b.arm("JSON.parse(localStorage['cozyclay.scenes.v5']).scenes[0].shotDocument.shots[0].camera.mode === 'keys'");
-	await b.settled();
+	await b.waitFor(`${savedScene}?.shotDocument.shots[0].camera.mode === 'keys'`);
 	await b.navigate(b.base);
-	await b.arm(`${painted} && document.querySelector('.tl-marker.cam') && document.querySelector('.tl-crane-knob')`);
-	await b.settled();
+	await b.waitFor(`${painted} && document.querySelector('.tl-marker.cam') && document.querySelector('.tl-crane-knob')`);
 	// Start with a tall dock so the stage can reclaim the space above it.
 	await b.evaluate("document.querySelector('[data-testid=dock-resize-handle]').focus()");
 	await b.change("document.querySelector('.v2-dock').offsetHeight > 300", async () => {
@@ -58,8 +55,7 @@ try {
 	assert.ok(before.handles > 0 && folded.handles === before.handles);
 	assert.ok(folded.aligned && folded.frames > 0);
 	await b.navigate(b.base);
-	await b.arm(`${expanded} === 'false' && document.querySelector('.tl-marker.cam')`);
-	await b.settled();
+	await b.waitFor(`${expanded} === 'false' && document.querySelector('.tl-marker.cam')`);
 	assert.equal((await measure()).cuts, folded.cuts);
 	await b.change(`${expanded} === 'true' && ${painted}`, () => b.click(toggle));
 	assert.deepEqual(await measure(), before);

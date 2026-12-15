@@ -12,15 +12,10 @@ import {
 	isWorkflowGraph,
 	PROJECT_VERSION,
 	PROJECT_EXTENSION,
-	PROJECT_MAX_RESOURCE_BYTES,
 } from "../src/project.js";
 import { createSceneDocument, createSceneStage, SCENES_VERSION } from "../src/scenes.js";
 import { ASSET_MAX_SOURCE_BYTES, assetIdForBytes, meshIdForBytes, referencedAssetIds } from "../src/scene-assets.js";
 
-// The studio source spans App.jsx and app-stage.jsx (module-level extraction); pin against both.
-import { readStudioSource } from "./bus/verify-domain-modules.mjs";
-const appSource = readStudioSource()
-	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8") + readFileSync(new URL("../src/project-assets.js", import.meta.url), "utf8");
 
 // --- envelope round trip --------------------------------------------------
 const projectPose = { id: "custom_1", label: "My Pose", bones: { hips: [0.1, 0, 0] } };
@@ -309,37 +304,11 @@ import { requestHandlePermission } from "../src/project.js";
 	assert.equal(await requestHandlePermission(handle("prompt", new Error("boom"))), "denied", "a throwing requestPermission reports denied, never throws");
 }
 
+const appSource = readFileSync(new URL("../src/scene-node/use-project.jsx", import.meta.url), "utf8");
 const browserSource = readFileSync(new URL("../src/project-browser.jsx", import.meta.url), "utf8");
 assert.match(appSource, /requestHandlePermission/, "opening a stored handle re-authorizes it inside the click gesture (#51)");
 assert.match(browserSource, /requestHandlePermission/, "the projects folder offers one-click re-authorization (#51)");
 
-// --- App wiring ------------------------------------------------------------
-assert.match(appSource, /createProjectDocument/, "App builds the project envelope");
-assert.match(appSource, /readProjectDocument/, "App parses project files");
-assert.match(appSource, /pickProjectFileForSave/, "Save uses the FS Access picker");
-assert.match(appSource, /downloadProjectFallback/, "non-FS-Access browsers get a download fallback");
-// The store itself happens inside project.js (openProjectFile/pickProjectFileForSave
-// call storeProjectHandle); App's side of the contract is restoring it. The old pin
-// on appSource was satisfied by a dead import, not by a call.
-assert.match(readFileSync(new URL("../src/project.js", import.meta.url), "utf8"), /await storeProjectHandle\(/, "the last handle is remembered for auto-restore");
-assert.match(appSource, /loadStoredProjectHandle/, "App restores the remembered handle on boot");
-assert.match(appSource, /queryHandlePermission/, "auto-restore only with a granted handle");
-assert.match(appSource, /referencedAssetIds/, "export finds the complete referenced asset closure");
-assert.match(appSource, /getAsset/, "export reads referenced asset records from IndexedDB");
-assert.match(appSource, /putAsset/, "open restores embedded asset records to IndexedDB");
-assert.match(appSource, /verifyEmbeddedAsset\(asset\)/, "project open verifies mesh blobs against their mesh- ids");
-assert.match(appSource, /meshBoundsFromAsset\(/, "shelf spawn measures OBJ, FBX and GLB through one helper");
-assert.doesNotMatch(appSource, /type:\s*mimeOk\s*\?\s*mime\s*:\s*"model\/gltf-binary"/, "the MCP mesh File type is not forced onto glTF-binary");
-assert.match(appSource, /data:model\/fbx/, "MCP mesh import accepts a model/fbx data URL");
-assert.match(appSource, /nameLower\.endsWith\("\.fbx"\)/, "MCP mesh import accepts text/plain ASCII FBX by file name");
-assert.doesNotMatch(appSource, /placeAs === "mesh"[\s\S]{0,400}add_character/, "mesh import never stands the file up as a character");
-assert.doesNotMatch(appSource, /placeAs === "mesh"[\s\S]{0,400}createCharacterEntry/, "mesh import never creates a character entry");
-assert.match(appSource, /internWorkflowOutputs\(/, "project save interns workflow image outputs");
-assert.match(appSource, /resolveWorkflowOutputs\(/, "project open restores runtime workflow output URLs");
-assert.match(appSource, /resourceManifest\(/, "App computes project resource status");
-assert.match(appSource, /<ResourceStatus\b/, "the project menu shows resource status");
-assert.match(appSource, /<SaveBlockedDialog\b/, "missing or oversized resources have a save-blocked dialog");
-assert.match(appSource, /__cozyclayProject/, "browser QA can exercise the production project export/open path");
 assert.match(appSource, /projectDirty/, "unsaved changes surface as a dirty marker");
 assert.ok(PROJECT_EXTENSION.length > 1, "project files carry an extension");
 

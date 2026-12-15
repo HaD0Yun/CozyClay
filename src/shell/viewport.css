@@ -2,7 +2,7 @@
 	/* v2 viewport overlays (2a R-viewport, G1, G8, G10). The strip itself is
 	   pointer-transparent: only the pills take the pointer, so the stage keeps
 	   every click between them. */
-	.app:not([data-embed-mode]) .viewport {
+	.app .viewport {
 		/* 2a reference values that have no global token. */
 		--vp-toolbar-h: 32px;
 		--vp-inset-w: 300px;
@@ -10,7 +10,7 @@
 		--vp-shadow: 0 8px 24px rgba(0, 0, 0, .45);
 		--vp-font: 11px;
 	}
-	.app:not([data-embed-mode]) .viewport-titlebar {
+	.app .viewport-titlebar {
 		position: absolute;
 		top: var(--sp-2, 12px);
 		left: var(--sp-2, 12px);
@@ -31,19 +31,6 @@
 		font-size: var(--vp-font);
 		color: var(--text-1);
 	}
-	.app[data-embed-mode] .viewport-titlebar { display: none; }
-	.app[data-embed-mode] .vp-embed-guide {
-		position: absolute;
-		top: var(--sp-1);
-		right: var(--sp-1);
-		z-index: 6;
-		padding: var(--sp-1);
-		border-radius: var(--r-2);
-		background: var(--surface-panel);
-		color: var(--text-2);
-	}
-	.app[data-embed-mode] .vp-embed-guide:hover,
-	.app[data-embed-mode] .vp-embed-guide.on { color: var(--select); }
 
 	.viewport-titlebar button { font-family: inherit; }
 	.viewport-titlebar button:focus-visible {
@@ -166,26 +153,12 @@
 
 	/* G1: one 32px pill, top-centre. The grid columns keep it centred until
 	   the left group needs the room, so it can never cover "+ Add". */
-	.vp-mode-toolbar {
-		box-sizing: border-box;
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		height: var(--vp-toolbar-h);
-		padding: 0 2px;
-		border-radius: var(--r-2, 6px);
-		background: var(--overlay);
-		pointer-events: auto;
-		white-space: nowrap;
-	}
-	.vp-mode-keys,
 	.vp-tool-keys,
 	.vp-values {
 		display: flex;
 		align-items: center;
 		gap: 2px;
 	}
-	.vp-mode-key,
 	.vp-tool-key {
 		box-sizing: border-box;
 		display: inline-grid;
@@ -200,32 +173,16 @@
 		font: 500 var(--vp-font) var(--mono);
 		cursor: pointer;
 	}
-	.vp-mode-key:hover,
 	.vp-tool-key:hover { background: var(--surface-raised); color: var(--text-1); }
-	.vp-mode-key.active {
-		display: inline-flex;
-		gap: 7px;
-		padding: 0 10px 0 9px;
-		background: var(--surface-active);
-		color: var(--text-selected);
-	}
-	.vp-mode-key.active .vp-key-digit { color: var(--select); }
-	.vp-mode-name {
-		font-family: var(--sans);
-		font-size: var(--vp-font);
-		font-weight: 500;
-	}
 	.vp-tool-key.active,
 	.vp-tool-key.active:hover {
 		background: var(--select);
 		color: var(--on-select);
 	}
-	.vp-mode-key[aria-disabled="true"],
 	.vp-tool-key[aria-disabled="true"] {
 		color: var(--text-off);
 		cursor: not-allowed;
 	}
-	.vp-mode-key[aria-disabled="true"]:hover,
 	.vp-tool-key[aria-disabled="true"]:hover { background: none; color: var(--text-off); }
 	.vp-toolbar-divider {
 		flex: none;
@@ -393,7 +350,7 @@
 	/* Bottom-right camera preview inset: a 300px card with a 26px header. The
 	   body below the header stays transparent — the shot camera is drawn into
 	   it by DualRender (src/dualview.jsx reads --shot-preview-header). */
-	.app:not([data-embed-mode]) .vp-shot-preview {
+	.app .vp-shot-preview {
 		--shot-preview-header: 26px;
 		top: auto;
 		right: var(--sp-2, 12px);
@@ -407,8 +364,8 @@
 		box-shadow: var(--vp-shadow);
 		animation: none;
 	}
-	.app:not([data-embed-mode]) .vp-shot-preview .shot-guides { top: var(--shot-preview-header); }
-	.app:not([data-embed-mode]) .vp-shot-preview-tag {
+	.app .vp-shot-preview .shot-guides { top: var(--shot-preview-header); }
+	.app .vp-shot-preview-tag {
 		box-sizing: border-box;
 		position: absolute;
 		top: 0;
@@ -433,7 +390,7 @@
 		text-transform: none;
 		cursor: default;
 	}
-	.app:not([data-embed-mode]) .vp-shot-preview .vp-rec-dot {
+	.app .vp-shot-preview .vp-rec-dot {
 		order: 0;
 		width: 6px;
 		height: 6px;
@@ -450,19 +407,17 @@
 		font-size: var(--vp-font);
 		white-space: nowrap;
 	}
-	/* Embeds keep their compact legacy tag (literal "Shot"). */
-	.app[data-embed-mode] .vp-shot-preview-meta { display: none; }
 	.vp-shot-preview-name { overflow: hidden; text-overflow: ellipsis; }
 	.vp-shot-preview-lens { color: var(--text-3); font-family: var(--mono); }
-	.app:not([data-embed-mode]) .vp-shot-preview .vp-guide-cycle {
+	.app .vp-shot-preview .vp-guide-cycle {
 		order: 2;
 		margin-left: auto;
 		padding: 4px;
 		color: var(--text-3);
 		font-size: var(--vp-font);
 	}
-	.app:not([data-embed-mode]) .vp-shot-preview .vp-guide-cycle.on { color: var(--select); }
-	.app:not([data-embed-mode]) .vp-shot-preview .vp-look-through {
+	.app .vp-shot-preview .vp-guide-cycle.on { color: var(--select); }
+	.app .vp-shot-preview .vp-look-through {
 		order: 3;
 		height: 20px;
 		margin: 0;
@@ -474,8 +429,8 @@
 		letter-spacing: 0;
 		text-transform: none;
 	}
-	.app:not([data-embed-mode]) .vp-shot-preview .vp-guide-cycle:hover,
-	.app:not([data-embed-mode]) .vp-shot-preview .vp-look-through:hover {
+	.app .vp-shot-preview .vp-guide-cycle:hover,
+	.app .vp-shot-preview .vp-look-through:hover {
 		background: var(--surface-raised);
 		color: var(--text-1);
 	}

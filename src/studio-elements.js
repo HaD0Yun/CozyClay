@@ -3,6 +3,7 @@
 // React or any persistence implementation. Fields use generic set/read;
 // lifecycle and composite elements name the commands that own them.
 import { WORLD } from "./world-scale.js";
+import { SHOT_ASPECT_RATIOS } from "./shot.js";
 
 const freezeBounds = (bounds) => bounds && typeof bounds === "object"
 	? Object.freeze({ ...bounds })
@@ -67,7 +68,7 @@ const entries = [
 	{ path: "stage.style", type: "string", persisted: true, undoDomain: "stage", normalizer: "createSceneStage", note: "look / style line for shot prompts" },
 	{ path: "stage.floor", type: "boolean", persisted: true, undoDomain: "stage", normalizer: "createSceneStage", note: "show the lit stage floor in shots and exports; default true" },
 	{ path: "stage.hasEnvSheet", type: "boolean", persisted: true, undoDomain: "stage", normalizer: "createSceneStage", note: "author supplies an environment sheet instead of a description" },
-	{ path: "stage.camera", documentPath: "shotAspect", type: "enum", persisted: true, undoDomain: "stage", normalizer: "createSceneStage", enum: ["16:9", "2.39:1", "9:16", "1:1", "4:3", "12:7", "fal 480P"], note: "output aspect ratio" },
+	{ path: "stage.camera", documentPath: "shotAspect", type: "enum", persisted: true, undoDomain: "stage", normalizer: "createSceneStage", enum: Object.keys(SHOT_ASPECT_RATIOS), note: "output aspect ratio" },
 	{ path: "stage.cameraPresetId", type: "id", nullable: true, persisted: true, undoDomain: "stage", normalizer: "createSceneStage" },
 	{ path: "stage.sensorId", type: "enum", persisted: true, undoDomain: "stage", normalizer: "createSceneStage", enum: ["super16", "super35", "fullFrame", "65mm"] },
 	// The stage look (src/stage-lighting.js). stage.applyLighting writes all of it from a recipe; each field stays tweakable.
@@ -111,10 +112,3 @@ export const STUDIO_ELEMENTS = Object.freeze(entries.map(freezeEntry));
 export function elementByPath(path) {
 	return STUDIO_ELEMENTS.find((entry) => entry.path === path);
 }
-
-export function elementsFor(normalizer) {
-	return STUDIO_ELEMENTS.filter((entry) => entry.normalizer === normalizer);
-}
-
-// One writable vocabulary for UI and agent commands, not a second allowlist.
-export const isSettableElement = element => element.persisted !== false && !element.actions && !element.readOnly;

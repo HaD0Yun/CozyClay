@@ -25,7 +25,7 @@ const SOFT_TAPS = `if ( shadowRadius <= 1.0 ) {
 				}`;
 
 /** Patch the directional/spot PCF filter once; answers whether the soft path is in. */
-export function installSoftShadows(chunks = ShaderChunk) {
+function installSoftShadows(chunks = ShaderChunk) {
 	const source = chunks.shadowmap_pars_fragment;
 	if (source.includes(SOFT_TAPS)) return true;
 	// A three upgrade that rewrites the filter leaves the stock one in place.

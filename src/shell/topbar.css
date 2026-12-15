@@ -24,7 +24,7 @@
 	}
 
 	/* ---------------------------------------------------------- top bar */
-	.app:not([data-embed-mode]) .v2-topbar {
+	.app .v2-topbar {
 		display: flex;
 		align-items: center;
 		gap: var(--sp-3, 16px);
@@ -53,27 +53,6 @@
 	.v2-topbar .project-menu-trigger .project-dirty-dot { order: 1; }
 	.v2-topbar .project-menu-trigger .caret { display: none; }
 	.v2-topbar .topbar-spacer { flex: 1 1 auto; min-width: 0; }
-
-	.v2-topbar .topbar-mcp {
-		display: inline-flex;
-		flex: 0 1 auto;
-		align-items: center;
-		gap: var(--sp-1, 8px);
-		min-width: 0;
-		max-width: none;
-		overflow: hidden;
-		color: var(--text-2, #9b9ba1);
-		font-size: var(--secondary-size);
-		white-space: nowrap;
-	}
-	.v2-topbar .topbar-mcp-dot {
-		flex: none;
-		width: var(--topbar-dot);
-		height: var(--topbar-dot);
-		border-radius: 50%;
-		background: var(--text-off, #4f4f55);
-	}
-	.v2-topbar .topbar-mcp[data-state="connected"] .topbar-mcp-dot { background: var(--ok, #4fbf7a); }
 
 	.menubar-dialog-close svg {
 		width: 12px;
@@ -278,7 +257,7 @@
 	}
 
 	/* -------------------------------------------------------- status bar */
-	.app:not([data-embed-mode]) .v2-statusbar {
+	.app .v2-statusbar {
 		display: flex;
 		align-items: center;
 		gap: var(--sp-3, 16px);
@@ -368,17 +347,16 @@
 
 	/* ------------------------------------------------ narrow windows (G11) */
 	@media (max-width: 720px) {
-		.app:not([data-embed-mode]) .v2-topbar { gap: var(--sp-1, 8px); }
+		.app .v2-topbar { gap: var(--sp-1, 8px); }
 		.v2-topbar .project-menu-trigger { max-width: 96px; }
 		.v2-topbar { --menubar-trigger-pad: 5px 6px; }
 		.v2-statusbar .statusbar-fps { display: none; }
 	}
 	@media (max-width: 520px) {
-		.app:not([data-embed-mode]) .v2-topbar { padding: 0 var(--sp-1, 8px); }
-		.v2-topbar .project-menu-wrap,
-		.v2-topbar .topbar-mcp { display: none; }
+		.app .v2-topbar { padding: 0 var(--sp-1, 8px); }
+		.v2-topbar .project-menu-wrap { display: none; }
 		.v2-statusbar .source-offer,
 		.v2-statusbar .export-status progress { display: none; }
-		.app:not([data-embed-mode]) .v2-statusbar { gap: var(--sp-1, 8px); padding: 0 var(--sp-1, 8px); }
+		.app .v2-statusbar { gap: var(--sp-1, 8px); padding: 0 var(--sp-1, 8px); }
 	}
 }

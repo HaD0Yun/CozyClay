@@ -43,12 +43,11 @@ function Workspace({ editor, project, scene, source, files, children }) {
 	const controls = useControls(editor, scene, source);
 	const timeline = useTimeline(editor, scene);
 	const [bottomTab, setBottomTab] = useState("animation");
-	const [waypointMode, setWaypointMode] = useState(false);
 	const shared = {
 		...editor.scenes, ...controls, ...timeline, source, noteActions, appContext: editor.app, scenes: project.scenes, activeSceneId: scene.id,
 		glRecovery: useGlRecovery(), webGlAvailable: useWebGlAvailable(),
 		runStudioAction: editor.perform, setToast: editor.notify, subscribeToasts: editor.subscribeToasts,
-		bottomTab, setBottomTab, waypointMode, setWaypointMode, waypoints: controls.activeChar.layer?.waypoints ?? empty, ghostLayers: empty, rangePins: empty,
+		bottomTab, setBottomTab, waypoints: controls.activeChar.layer?.waypoints ?? empty,
 		...files.fields,
 	};
 	const cast = useSceneCast(editor, shared);
@@ -73,7 +72,7 @@ function Workspace({ editor, project, scene, source, files, children }) {
 		<StudioShell className={"app" + (view.renderActive ? "" : " render-idle")} style={view.workspaceStyle}
 			data-workflow-mode={view.workflowMode} data-lowvis-skins={skins || undefined}
 			data-rail-draw={view.railDraw ? 1 : undefined} data-shot-look={view.lookThroughShot ? 1 : undefined}
-			data-plan-draw={view.railDraw || view.pathDraw || waypointMode ? 1 : undefined} viewport={<SceneViewport view={view} />}>
+			data-plan-draw={view.railDraw || view.pathDraw ? 1 : undefined} viewport={<SceneViewport view={view} />}>
 			{children}
 			<AssetFeedback {...assets} />
 		</StudioShell>

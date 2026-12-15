@@ -9,14 +9,15 @@ import { assetKind, formatAssetBytes } from "./asset-shelf.js";
 import { assetRecord } from "./scene-asset-cache.js";
 import ResourceStatus from "./resource-status.jsx";
 import { ContentTile, grabProps } from "./content-tile.jsx";
-import SculptShelf from "./sculpt-shelf-tiles.jsx"; import { AllFolders } from "./asset-all-grid.jsx"; import MadeShelfTiles from "./made-shelf-tiles.jsx";
+import SculptShelf from "./sculpt-shelf-tiles.jsx";
+import MadeShelfTiles from "./made-shelf-tiles.jsx";
 import { logStore } from "./shell/log-store.js";
-import { SearchEmpty } from "./search-friction.js";
+import { SearchEmpty, watchNoResults } from "./search-friction.js";
 import "./asset-pane.css";
 
 /** Casting assets offered in the Content browser's Characters folder: the bodies of Add > Character, labelled as there:
  * the one rig, drawn in the Studio's figure look (the X Bot skeleton), and the capsule figure, which has no FBX. */
-export const CHARACTER_ASSETS = addCharacterEntries("rig").map(entry => ({ id: entry.model, label: entry.label() }));
+const CHARACTER_ASSETS = addCharacterEntries("rig").map(entry => ({ id: entry.model, label: entry.label() }));
 
 function CharacterPreview({ model }) {
 	if (model === PROXY_FIGURE_MODEL) {
@@ -312,16 +313,6 @@ function CameraPreview() {
 	);
 }
 
-function MotionPreview() {
-	return (
-		<svg className="asset-card-preview content-glyph is-motion" viewBox="0 0 48 48" aria-hidden="true">
-			<path d="M6 32c6 0 7-14 13-14s7 14 13 14 6-10 10-10" />
-			<circle cx="6" cy="32" r="2.5" />
-			<circle cx="42" cy="22" r="2.5" />
-		</svg>
-	);
-}
-
 function matchesQuery(label, query) {
 	return !query || String(label).toLowerCase().includes(query);
 }
@@ -329,11 +320,9 @@ function matchesQuery(label, query) {
 /** Folder ids in display order. Basic Shapes holds the object catalogue's
  * primitives; Props holds what the user imported. */
 const FOLDERS = [
-	{ id: "all", label: () => ko("All", "전체") },
 	{ id: "basic", label: () => ko("Basic Shapes", "기본 도형") }, { id: "characters", label: () => ko("Characters", "인물") },
 	{ id: "props", label: () => ko("Props", "소품") },
 	{ id: "cameras", label: () => ko("Cameras", "카메라") },
-	{ id: "motions", label: () => ko("Motions", "모션") },
 	{ id: "sculpts", label: () => ko("Sculpts", "조형물", "雕塑") },
 ];
 
@@ -359,10 +348,27 @@ function catalogueTile(entry, props) {
 
 const EmptyNote = ({ children }) => <p className="content-empty">{children}</p>;
 
-const FolderView = ({ folder, ...props }) => (folder === "all" ? <AllFolders folders={FOLDERS.slice(1)} Grid={FolderGrid} {...props} /> : <FolderGrid folder={folder} {...props} />); export function FolderGrid({ folder, query, ...props }) {
-	const { imageAssetIds, meshAssetIds, shots = [], takeVersions = [], onShotOpen, onTakeOpen, selectedKey, onSelect } = props;
+// Asynchronous imports finish independently. Only report an empty search when
+// none of the visible sections has a tile after the search settles.
+function AssetGrid({ query, ...props }) {
+	const empty = useRef(null);
+	useEffect(() => watchNoResults("assets", query, () => empty.current?.getClientRects().length), [query]);
+	return (
+		<div className="content-all" data-testid="content-all">
+			{FOLDERS.map(({ id, label }) => (
+				<section key={id} className="content-all-section" data-folder={id} aria-label={label()}>
+					<h3 className="content-all-head">{label()}</h3>
+					<FolderGrid folder={id} query={query} {...props} />
+				</section>
+			))}
+			{query && <p ref={empty} className="content-empty content-all-none">{ko("Nothing matches this search.", "검색 결과가 없어요.")}</p>}
+		</div>
+	);
+}
+
+function FolderGrid({ folder, query, ...props }) {
+	const { imageAssetIds, meshAssetIds, shots = [], onShotOpen, selectedKey, onSelect } = props;
 	let tiles = [];
-	let empty = null;
 	if (folder === "sculpts") return <SculptShelf query={query} {...props} />;
 	if (folder === "basic") {
 		tiles = OBJECT_LIBRARY
@@ -398,12 +404,8 @@ const FolderView = ({ folder, ...props }) => (folder === "all" ? <AllFolders fol
 			tiles = [
 				...imageAssetIds.map((id) => <ImageAssetTile key={`image:${id}`} id={id} query={query} {...props} />),
 				...meshAssetIds.map((id) => <MeshAssetTile key={`mesh:${id}`} id={id} query={query} {...props} />),
+				<MadeShelfTiles key="made" query={query} {...props} />,
 			];
-			// the agent's made cards share the folder (made-shelf-tiles.jsx); with none of them either, it shows the empty line
-			tiles.push(<MadeShelfTiles key="made" query={query} {...props} emptyNote={!tiles.length && ko(
-				"No imported props yet. Drop or paste a picture, or drop a .glb, .obj or .fbx into the studio.",
-				"아직 가져온 소품이 없어요. 이미지를 드래그하거나 붙여넣고, .glb·.obj·.fbx 파일을 스튜디오에 끌어다 놓으세요.",
-			)} />);
 		}
 	} else if (folder === "cameras") {
 		tiles = shots.filter((shot) => matchesQuery(shot.name ?? shot.id, query)).map((shot) => {
@@ -423,36 +425,12 @@ const FolderView = ({ folder, ...props }) => (folder === "all" ? <AllFolders fol
 				/>
 			);
 		});
-		if (!shots.length) empty = ko("No shot cameras yet. Use + Add › Camera in the viewport.", "아직 샷 카메라가 없어요. 뷰포트의 + Add › 카메라를 사용하세요.");
-	} else if (folder === "motions") {
-		tiles = takeVersions.map((entry, index) => ({ entry, index, label: `v${index + 1}${entry.label ? ` · ${entry.label}` : ""}` }))
-			.filter(({ label }) => matchesQuery(label, query))
-			.map(({ entry, index, label }) => {
-				const key = `take:${index}`;
-				return (
-					<ContentTile
-						key={key}
-						assetKey={key}
-						label={label}
-						type={ko("Motion", "모션")}
-						title={ko(`${label} — double-click to load this take`, `${label} — 더블클릭해 이 테이크 불러오기`, `${label} — 双击以加载此镜次`)}
-						preview={<MotionPreview />}
-						selected={selectedKey === key}
-						onSelect={onSelect}
-						onPlace={onTakeOpen ? () => onTakeOpen(entry) : null}
-					/>
-				);
-			});
-		if (!takeVersions.length) empty = ko("No takes for this character yet. Ask the agent to compile one.", "이 인물의 테이크가 아직 없어요. 에이전트에게 모션 컴파일을 요청하세요.");
 	}
-	if (empty) return <EmptyNote>{empty}</EmptyNote>;
-	if (query && folder !== "props" && !tiles.length) return <SearchEmpty surface="assets" query={query}><EmptyNote>{ko("Nothing matches this search.", "검색 결과가 없어요.")}</EmptyNote></SearchEmpty>;
 	return <div className="content-grid" role="list">{tiles}</div>;
 }
 
 const LOG_KIND_LABEL = {
 	toast: () => ko("Note", "알림"),
-	generation: () => ko("Generate", "생성"),
 	export: () => ko("Export", "내보내기"),
 	info: () => ko("Info", "정보"),
 };
@@ -472,7 +450,7 @@ function LogView({ query }) {
 		const list = listRef.current;
 		if (list) list.scrollTop = list.scrollHeight;
 	}, [visible.length, visible[visible.length - 1]?.text]);
-	if (!entries.length) return <EmptyNote>{ko("No events yet this session. Notices, generation jobs and exports appear here.", "이번 세션의 기록이 아직 없어요. 알림, 생성 작업, 내보내기가 여기에 표시됩니다.")}</EmptyNote>;
+	if (!entries.length) return <EmptyNote>{ko("No notices or exports yet.", "아직 알림이나 내보내기 기록이 없어요.")}</EmptyNote>;
 	if (!visible.length) return <SearchEmpty surface="assets" query={query}><EmptyNote>{ko("Nothing matches this search.", "검색 결과가 없어요.")}</EmptyNote></SearchEmpty>;
 	return (
 		<ol className="content-log" ref={listRef} data-testid="content-log" aria-live="polite">
@@ -487,121 +465,55 @@ function LogView({ query }) {
 	);
 }
 
-function Chevron({ open }) {
-	return (
-		<svg className="content-chevron" viewBox="0 0 12 12" aria-hidden="true" data-open={open || undefined}>
-			<path d="m4 2.5 3.5 3.5L4 9.5" />
-		</svg>
-	);
-}
-
-/**
- * The bottom dock's Content | Log pane (v2 2a, G10/G11).
- *
- * Content lists everything placeable under seven folders; the drag itself is
- * owned by App (ghost overlay + ground raycast on drop), the pane only reports
- * the grab with a discriminated payload, and double-click hands the same
- * payload to `onAssetPlace` for an origin placement.
- *
- * `imageAssetIds` / `meshAssetIds` are null while App's asset scan is in
- * flight, then the SOURCE ids (see asset-shelf.js). `onShelfVisibleChange`
- * tells App when the imported-asset folder is on screen so it scans only then.
- */
+// The dock owns tab visibility so it can suspend asset scans while hidden.
 export default function AssetPane({
 	onAssetGrab, onAssetPlace, imageAssetIds, meshAssetIds = null, manageStorage, onManageStorageToggle,
 	unusedAssetIds, usedAssetIds, usageCounts, graphSignature, trashCount, onDeleteUnusedAsset, onUndoDelete,
-	deletingAssetId, resourceManifest, shots, takeVersions, onShotOpen, onTakeOpen,
-	collapsed, onCollapsedChange, onShelfVisibleChange,
+	deletingAssetId, resourceManifest, shots, onShotOpen,
+	tab = "content", onTabChange,
 }) {
-	const [tab, setTab] = useState("content");
-	const [folder, setFolder] = useState("all");
 	const [search, setSearch] = useState("");
 	const [selectedKey, setSelectedKey] = useState(null);
 	const query = search.trim().toLowerCase();
-	const shelfVisible = !collapsed && tab === "content" && (folder === "props" || folder === "all" || manageStorage);
-	useEffect(() => {
-		onShelfVisibleChange?.(shelfVisible);
-	}, [shelfVisible, onShelfVisibleChange]);
-	const folderLabel = manageStorage ? ko("Manage storage", "저장 공간 관리") : FOLDERS.find((entry) => entry.id === folder).label();
-	const openFolder = (id) => {
-		setFolder(id);
-		setSelectedKey(null);
-		if (manageStorage) onManageStorageToggle();
-	};
 	return (
-		<section className="content-browser" data-testid="content-browser" data-collapsed={collapsed || undefined} aria-label={ko("Content", "콘텐츠")}>
+		<section className="content-browser" data-testid="content-browser" aria-label={ko("Content", "콘텐츠")}>
 			<header className="content-head">
-				<button
-					type="button"
-					className="content-collapse"
-					data-testid="content-collapse"
-					aria-expanded={!collapsed}
-					aria-label={collapsed ? ko("Expand content", "콘텐츠 펼치기") : ko("Collapse content", "콘텐츠 접기")}
-					title={collapsed ? ko("Expand Content", "콘텐츠 펼치기") : ko("Collapse Content — the Sequencer takes the full width", "콘텐츠 접기 — 시퀀서가 전체 너비를 씁니다")}
-					onClick={() => onCollapsedChange(!collapsed)}
-				>
-					<Chevron open={!collapsed} />
-				</button>
 				<div className="content-tabs" role="tablist" aria-label={ko("Content and Log", "콘텐츠와 로그")}>
-					<button type="button" role="tab" data-testid="content-tab-content" aria-selected={tab === "content"} onClick={() => { setTab("content"); if (collapsed) onCollapsedChange(false); }}>{ko("Content", "콘텐츠")}</button>
-					<button type="button" role="tab" data-testid="content-tab-log" aria-selected={tab === "log"} onClick={() => { setTab("log"); if (collapsed) onCollapsedChange(false); }}>{ko("Log", "로그")}</button>
+					<button type="button" role="tab" data-testid="content-tab-content" aria-selected={tab === "content"} onClick={() => onTabChange("content")}>{ko("Content", "콘텐츠")}</button>
+					<button type="button" role="tab" data-testid="content-tab-log" aria-selected={tab === "log"} onClick={() => onTabChange("log")}>{ko("Log", "로그")}</button>
 				</div>
-				{/* No folder picker: Content shows every folder on one scroll (asset-all-grid.jsx). */}
-				{tab === "content" && !collapsed && <button type="button" className="content-storage-toggle" data-testid="content-storage-toggle" aria-pressed={!!manageStorage} onClick={() => { if (manageStorage) openFolder("all"); else onManageStorageToggle(); }}>{manageStorage ? ko("Back to content", "콘텐츠로") : ko("Manage storage", "저장 공간 관리")}</button>}
-				<nav className="content-breadcrumb" aria-label={ko("Location", "위치")}>
-					{tab === "content" ? <>
-						<span>{ko("Content", "콘텐츠")}</span><span aria-hidden="true">/</span><span className="is-leaf">{folderLabel}</span>
-					</> : <>
-						<span>{ko("Log", "로그")}</span><span aria-hidden="true">/</span><span className="is-leaf">{ko("This session", "이번 세션")}</span>
-					</>}
-				</nav>
+				{tab === "content" && <button type="button" className="content-storage-toggle" data-testid="content-storage-toggle"
+					aria-pressed={!!manageStorage}
+					onClick={() => { setSelectedKey(null); onManageStorageToggle(); }}>
+					{manageStorage ? ko("Back to content", "콘텐츠로") : ko("Manage storage", "저장 공간 관리")}
+				</button>}
 				<input
 					type="search"
 					className="content-search"
 					data-testid="content-search"
 					value={search}
 					placeholder={tab === "content" ? ko("Search objects", "오브젝트 검색") : ko("Search", "검색")}
-					aria-label={tab === "content" ? ko(`Search ${folderLabel}`, `${folderLabel} 검색`, `搜索 ${folderLabel}`) : ko("Search the log", "로그 검색")}
+					aria-label={tab === "content" ? ko("Search objects", "오브젝트 검색") : ko("Search the log", "로그 검색")}
 					onChange={(event) => setSearch(event.target.value)}
 				/>
 			</header>
-			{collapsed ? null : tab === "log" ? (
+			{tab === "log" ? (
 				<div className="content-body is-log"><LogView query={query} /></div>
 			) : (
 				<div className="content-body">
-					<nav className="content-folders" aria-label={ko("Folders", "폴더")}>
-						{FOLDERS.map((entry) => (
-							<button
-								type="button"
-								key={entry.id}
-								className="content-folder"
-								data-testid={`content-folder-${entry.id}`}
-								aria-current={!manageStorage && folder === entry.id ? "true" : undefined}
-								onClick={() => openFolder(entry.id)}
-							>
-								{entry.label()}
-							</button>
-						))}
-						<button type="button" className="content-folder is-utility" aria-pressed={manageStorage} onClick={onManageStorageToggle}>
-							{ko("Manage storage", "저장 공간 관리")}
-						</button>
-					</nav>
 					<div className="content-main">
 						{resourceManifest?.items?.length ? <ResourceStatus manifest={resourceManifest} compact /> : null}
 						{manageStorage ? (
 							<StorageManager unusedAssetIds={unusedAssetIds} usedAssetIds={usedAssetIds} usageCounts={usageCounts} graphSignature={graphSignature} trashCount={trashCount} onDelete={onDeleteUnusedAsset} onUndo={onUndoDelete} deletingAssetId={deletingAssetId} />
 						) : (
-							<FolderView
-								folder={folder}
+							<AssetGrid
 								query={query}
 								onAssetGrab={onAssetGrab}
 								onAssetPlace={onAssetPlace}
 								imageAssetIds={imageAssetIds}
 								meshAssetIds={meshAssetIds}
 								shots={shots}
-								takeVersions={takeVersions}
 								onShotOpen={onShotOpen}
-								onTakeOpen={onTakeOpen}
 								selectedKey={selectedKey}
 								onSelect={setSelectedKey}
 							/>

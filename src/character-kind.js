@@ -81,13 +81,6 @@ const FEATURE_LABELS = {
 	take: ["Loading a take", "테이크 불러오기", "加载动作片段"],
 };
 
-// A character's kind (rig or capsule figure) is fixed at creation; character.update refuses a kind change.
-export const KIND_FIXED_REFUSAL = Object.freeze({
-	en: "A character's kind is chosen when it is created; add a new character instead.",
-	ko: "인물 종류는 만들 때 정합니다. 새 인물을 추가하세요.",
-	zh: "角色类型在创建时确定；请改为添加一个新角色。",
-});
-
 export function kindRefusal(feature, ko = false, zh = false) {
 	const label = FEATURE_LABELS[feature]?.[ko ? 1 : zh ? 2 : 0] ?? feature;
 	if (ko) return `캡슐 인물은 리그가 없어요 - ${label}는 리그 인물에서만 됩니다.`;

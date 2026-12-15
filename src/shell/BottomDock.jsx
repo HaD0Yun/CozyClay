@@ -6,12 +6,11 @@ import "./dock.css";
 import LibrarySlot from "./LibrarySlot.jsx";
 import LensScrub from "./lens-scrub.jsx";
 import { ko } from "../locale.js";
-import { SCENE_NODE } from "../scene-node/mode.js";
 import { useCameraCuts } from "../scene-node/CameraCuts.jsx";
 import ToolLabel from "../scene-node/ToolLabel.jsx";
 import { useObjectPathTools } from "../scene-node/ObjectPathTools.jsx";
-import SceneTimeline from "../motion/timeline.jsx";
-import { DEFAULT_PLAYBACK_SPEED, sceneObjectNameDisplayKo } from "../app-stage.jsx";
+import Timeline from "../motion/timeline.jsx";
+import { sceneObjectNameDisplayKo } from "../stage-labels-ko.js";
 
 import { trackFeature } from "../analytics.js";
 import { defaultRailRange } from "../camera-rail-schedule.js";
@@ -42,35 +41,34 @@ const DOCK_TABS = [
 /** Animation | Assets: both stay mounted, so switching keeps the Sequencer's
  * scroll and zoom and the Library's folder and search. A stored tab the dock
  * does not offer (an old "board") opens its first tab. */
-export default function BottomDock({ tab: requestedTab = "animation", onTabChange, embedded = false }) {
+export default function BottomDock({ tab: requestedTab = "animation", onTabChange }) {
 	const liveFrame = useStudioPlaybackFrame();
 	const tab = DOCK_TABS.some((entry) => entry.key === requestedTab) ? requestedTab : DOCK_TABS[0].key;
 	const {
-		Timeline = SceneTimeline, timelineTake = () => null, motion, waypointMode, craneSelectedIndex,
+		craneSelectedIndex,
 		isCameraSelection, addActiveCranePoint, deleteSelectedCranePoint, setCraneSelectedIndex, tlFrameCount,
-		tlFps, characters, activeCharIndex, ghostLayers, pathSpeed,
-		tlPlaying, workflowMode, waypoints, pendingWaypointFrame,
-		stateBadge, ikMode, ikChains, ikFrames,
-		rangePins, rangePinSelection, ikEditTool, rangePinPreview, footSnap,
+		tlFps, characters, activeCharIndex,
+		tlPlaying, workflowMode,
+		ikMode, ikChains, ikFrames,
+		footSnap,
 		bodyContact, shots, shotAspectKey, shotPreview, activeShotIdx, railDraw,
 		pathDraw, pathTarget, setPathDraw, setRailDraw, setWorkspaceLayout,
 		changeSceneObject, timingTokenRef, beginSceneTransaction, endSceneTransaction, railCurve,
-		posing, ikAddKeyframe, ikDeleteKeyframe, ikMoveKeyframe, setRangePinSelection, setIkEditTool,
+		posing, ikAddKeyframe, ikDeleteKeyframe, ikMoveKeyframe,
 		setBodyContact, setToast, setFootSnap, setTlFrame, advanceFrame,
-		stepFrame, cameraPreviewEndRef, manualCameraOverrideRef, setTlPlaying, toggleWaypointMode,
-		setWaypointMode, selectActiveCharacterInHierarchy, setActiveWaypointId, setPendingWaypointFrame, removeWaypoint,
-		queueRootWaypointFrame, setSelectedHierarchyId,
+		stepFrame, cameraPreviewEndRef, manualCameraOverrideRef, setTlPlaying,
+		setSelectedHierarchyId,
 		selectWorkflowMode, addCameraKeyframe, moveCameraKeyframe, removeCameraKeyframe, syncActiveCameraFraming,
 		activeCamera, activeShotDuration, changeActiveCamera, cameraRail, previewCameraShot,
 		toggleCameraRailDraw, deleteCameraRail, selectTimelineShot, shotsDomain, runStudioAction,
-		clearMotion, subscribeToasts, exportStatus, exportPhaseLabel,
+		subscribeToasts, exportStatus, exportPhaseLabel,
 		pathPointIndex, setPathPointIndex,
 	} = useStudioShell();
 	// Only show the body lanes when editing a pose, or when there's content to edit.
-	const cameraOnly = SCENE_NODE && (!characters.length ||
-		!(ikMode || ikFrames?.length || motion || characters[activeCharIndex]?.layer?.notes?.length));
+	const cameraOnly = (!characters.length ||
+		!(ikMode || ikFrames?.length || characters[activeCharIndex]?.layer?.notes?.length));
 	// A saved compact size should still fit the pose toolbar and both body rows.
-	const minimum = SCENE_NODE ? (cameraOnly ? 176 : 216) : 276;
+	const minimum = (cameraOnly ? 176 : 216);
 	const dockRef = useRef(null);
 	const [dockHeight, setDockHeight] = useState(readDockHeight);
 	const [dragHeight, setDragHeight] = useState(null);
@@ -143,9 +141,7 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 		event.preventDefault();
 	}
 
-	// Session Log: every toast (App fans each one out to subscribeToasts),
-	// generation jobs and export phases. The toast sink set lives for the
-	// whole session, so one subscription on mount is enough.
+	// One subscription records toasts and export progress for this session.
 	useEffect(() => subscribeToasts((toast) => logStore.push({ kind: "toast", text: toast.uiMessage })),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[]);
@@ -176,25 +172,25 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 				aria-valuenow={visibleHeight == null ? undefined : clampDockHeight(visibleHeight, minimum)}
 				onPointerDown={beginDockResize} onKeyDown={onDockResizeKey}
 			/>
-			{!embedded && <div className="dock-tabs" role="tablist" aria-label={ko("Dock", "도크")}>
+			<div className="dock-tabs" role="tablist" aria-label={ko("Dock", "도크")}>
 				{DOCK_TABS.map((entry) => (
 					<button
 						type="button"
 						role="tab"
 						key={entry.key}
 						data-testid={`dock-tab-${entry.key}`} data-fid={`dock_tab_${entry.key}`}
-						title={SCENE_NODE ? entry.label() : undefined}
+						title={entry.label()}
 						aria-selected={tab === entry.key}
 						onClick={() => onTabChange?.(entry.key)}
 					>
-						{SCENE_NODE ? <ToolLabel icon={entry.key}>{entry.label()}</ToolLabel> : entry.label()}
+						<ToolLabel icon={entry.key}>{entry.label()}</ToolLabel>
 					</button>
 				))}
-			</div>}
-			{!embedded && <LibrarySlot active={tab === "assets"} />}
+			</div>
+			<LibrarySlot active={tab === "assets"} />
 			<div className="bottom-timeline" hidden={tab !== "animation"}><PoseKeyBar frame={liveFrame} frameCount={tlFrameCount} poseMode={Boolean(ikMode)} keyedFrames={ikFrames ?? []} characterId={characters[activeCharIndex]?.id ?? null} />
 			<Timeline
-				frame={liveFrame} cameraOnly={cameraOnly} allowNotes={!SCENE_NODE || characters.length > 0}
+				frame={liveFrame} cameraOnly={cameraOnly} allowNotes={(characters.length > 0)}
 				craneSelectedIndex={craneSelectedIndex}
 				cameraSelected={isCameraSelection}
 				onCranePointAdd={addActiveCranePoint}
@@ -202,23 +198,11 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 				onCranePointSelect={setCraneSelectedIndex}
 				frameCount={tlFrameCount}
 				fps={tlFps}
-				playbackSpeed={DEFAULT_PLAYBACK_SPEED}
-			trackOwner={characters.length > 1 ? `S${activeCharIndex + 1}` : null}
-			ghostLayers={ghostLayers}
-			pathSpeed={pathSpeed}
 			playing={tlPlaying}
 			workflowMode={workflowMode === "pose" ? "motion" : workflowMode}
-			waypointMode={waypointMode}
-			waypoints={waypoints}
-			pendingWaypointFrame={pendingWaypointFrame}
-			badge={stateBadge}
 			ikMode={ikMode}
 			ikDisabled={!ikChains}
-			motion={timelineTake(motion, characters[activeCharIndex]?.id, runStudioAction)}
 			ikFrames={ikFrames}
-			rangePins={rangePins}
-			selectedPinId={rangePinSelection}
-			pendingPinRange={ikMode && ikEditTool === "pin" ? rangePinPreview?.draft ?? null : null}
 			footSnap={footSnap}
 			bodyContact={bodyContact}
 				shots={shots}
@@ -273,11 +257,10 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 					timingTokenRef.current = null;
 				}}
 				cameraRailLength={railCurve?.length ?? null}
-			shotCutDisabled={!!posing || ikMode || waypointMode}
+			shotCutDisabled={!!posing || ikMode}
 			onIkKeyframeAdd={ikAddKeyframe}
 			onIkKeyframeRemove={ikDeleteKeyframe}
 			onIkKeyframeMove={ikMoveKeyframe}
-			onPinSelect={(id) => { setRangePinSelection(id); setIkEditTool("pin"); }}
 			onBodyContactToggle={() => {
 				setBodyContact((v) => {
 					setToast(v ? ko("Body contact off — floor constraints are disabled", "바닥 접촉 꺼짐 — 바닥 제약이 비활성화됩니다") : ko("Body contact on — body markers stay above the floor", "바닥 접촉 켜짐 — 신체 접촉점이 바닥 아래로 내려가지 않습니다"));
@@ -298,19 +281,6 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 				manualCameraOverrideRef.current = false;
 				setTlPlaying((v) => !v);
 			}}
-			onWaypointToggle={toggleWaypointMode}
-			onMarkerSelect={(id) => {
-				const waypoint = waypoints.find((entry) => entry.id === id);
-				if (!waypoint) throw new Error(`Unknown waypoints ID: ${id}`);
-				setTlFrame(Math.min(waypoint.frame, tlFrameCount - 1));
-				setWaypointMode(true);
-				selectActiveCharacterInHierarchy();
-				setActiveWaypointId(id);
-				setPendingWaypointFrame(null);
-			}}
-			onMarkerRemove={removeWaypoint}
-			onRootKeyframeAdd={queueRootWaypointFrame}
-			
 			onCameraMoveSelect={() => {
 				setSelectedHierarchyId("camera");
 				if (workflowMode !== "camera") selectWorkflowMode("camera");
@@ -334,12 +304,6 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 					changeActiveCamera(nextPatch, shotId);
 					// Measured once the shot is a follow shot: on a rail a hand turn is the head's, not follow framing.
 					if (patch.mode === "follow") syncActiveCameraFraming();
-					if (patch.mode === "follow" && !motion) {
-						setToast(ko(
-							"Follow rides the subject's motion — without a loaded motion the camera composes a static frame",
-							"팔로우 카메라는 인물 모션을 따라 움직입니다 — 모션이 없으면 카메라는 정지 구도를 유지합니다",
-						));
-					}
 					if (patch.mode === "rail" && !cameraRail) {
 						setRailDraw(true);
 						setWorkspaceLayout((current) => ({ ...current, insetCollapsed: false }));
@@ -357,12 +321,11 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 			onShotCut={() => runStudioAction("shot.create")}
 			onShotSplit={(shotId) => runStudioAction("shot.split", { shotId })}
 			onShotMove={(shotId, targetFrame) => runStudioAction("shot.reorder", { shotId, startFrame: Math.max(0, Math.round(targetFrame)) })}
-			onClearMotion={motion ? clearMotion : null}
 		/>
 			</div>
 			{/* Embeds keep their own shot monitor in the viewport (.vp-shot-preview);
 			    the card is styled for the full studio only. */}
-			{tab === "animation" && !embedded && <ShotCard />}
+			{tab === "animation" && <ShotCard />}
 		</div>
 	);
 }
@@ -380,8 +343,7 @@ const CARD_RATIOS = [
  * into the stage canvas under `.vp-shot-preview`, which sits over the card's
  * frame slot (see glass.css); the card holds its title, lens, ratio and look-through. */
 function ShotCard() {
-	const { activeShot, shot: sceneShot, fovDeg, shotsDomain, shotAspectKey, runStudioAction, enterShotLook, exitShotLook, lookThroughShot, tlFps, embedMode, cameraReadoutAt } = useStudioShell(), shot = cameraReadoutAt(useStudioPlaybackFrame()).shot ?? sceneShot;
-	if (embedMode) return null;
+	const { activeShot, shot: sceneShot, fovDeg, shotsDomain, shotAspectKey, runStudioAction, enterShotLook, exitShotLook, lookThroughShot, tlFps, cameraReadoutAt } = useStudioShell(), shot = cameraReadoutAt(useStudioPlaybackFrame()).shot ?? sceneShot;
 	const frames = activeShot && Number.isFinite(activeShot.startFrame) && Number.isFinite(activeShot.endFrame)
 		? `${activeShot.startFrame}–${activeShot.endFrame} · ${((activeShot.endFrame - activeShot.startFrame + 1) / (tlFps || 24)).toFixed(1)}s`
 		: null;

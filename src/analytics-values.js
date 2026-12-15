@@ -1,32 +1,6 @@
-// Closed property values for the export lifecycle, the session-end beacon, agent tool names and the launch host.
+// Closed property values for the export lifecycle, the session-end beacon, and the launch host.
 // Kept out of analytics.js so these vocabularies can grow without growing the
 // core sanitizer; nothing here imports, so analytics.js can depend on it.
-
-// agent:tool_executed tool_name: the tools the agent's model is given (Studio tools, the motion door, plan, script, the
-// task coordinator's, the Workflow canvas's and its frame capture) plus "other"; test/verify-agent-tool-telemetry.mjs holds it to the registry.
-export const AGENT_TOOL_NAMES = Object.freeze([
-	"inspect_studio", "operate_studio", "arrange_objects", "arrange_characters", "patch_elements", "frame_shot", "verify_result",
-	"undo_edit", "run_action", "motion", "motion_result", "plan", "script", "design_motion", "dispatch_task", "dispatch_plan",
-	"steer_task", "cancel_task", "accept_task", "reject_task", "task_board", "undo_task", "quick_edit", "add_reference_node",
-	"describe_workflow", "add_workflow_node", "update_workflow_node", "remove_workflow_node", "connect_workflow_nodes",
-	"disconnect_workflow_nodes", "run_workflow", "set_workflow_node_output", "focus_workflow_node", "describe_scene", "describe_shot",
-	"capture_blocking_frame", "other",
-]);
-// The closed facts on every agent:turn_<outcome> (bin/agent/turn-telemetry.mjs turnFacts, which makes the same sets): the
-// motion engine, token and cost buckets, the model's family (never its id), a coordinator's task counts, and on
-// agent:turn_succeeded the failed tool calls the page counted (agent-turn-telemetry.js). provider: turnOriginAllowed.
-const AGENT_MODEL_FAMILIES = Object.freeze(["claude_opus", "claude_sonnet", "claude_haiku", "claude_fable", "claude_other", "gpt", "gemini", "minimax", "kimi", "scripted", "other"]);
-const TOKEN_BUCKETS = ["0", "lt1k", "1k-10k", "10k-100k", "100k-1m", "gte1m"];
-const TURN_COUNT_BUCKETS = ["0", "1", "2", "3", "4-5", "6-10", "gte11"];
-export const AGENT_TURN_END_VALUES = Object.freeze({
-	engine: ["lowvis", "old"], tokens_in: TOKEN_BUCKETS, tokens_out: TOKEN_BUCKETS, tokens_cache_read: TOKEN_BUCKETS,
-	cost_cents: ["0", "lt1", "1-10", "10-100", "100-500", "gte500"], model_family: AGENT_MODEL_FAMILIES,
-	tasks_dispatched: TURN_COUNT_BUCKETS, tasks_ok: TURN_COUNT_BUCKETS, tasks_failed: TURN_COUNT_BUCKETS, tasks_stopped: TURN_COUNT_BUCKETS, tool_failed: TURN_COUNT_BUCKETS,
-});
-export const AGENT_TURN_END_KEYS = Object.freeze(Object.keys(AGENT_TURN_END_VALUES).filter(key => key !== "tool_failed"));
-/** One closed turn-end fact (AGENT_TURN_END_VALUES). */
-export const turnEndPropAllowed = (key, value) => Object.hasOwn(AGENT_TURN_END_VALUES, key) && AGENT_TURN_END_VALUES[key].includes(value);
-// launch_host, registered on npm events: what started this launch (bin/telemetry-state.mjs launchHostOf).
 export const LAUNCH_HOST_VALUES = Object.freeze(["installer", "desktop", "store", "none"]);
 export const EXPORT_FAILURE_CODES = new Set(["unsupported_codec", "encode_failed", "render_failed", "aborted", "unknown"]);
 const COUNT_BUCKETS = new Set(["0", "1-3", "4-10", "gte11"]);

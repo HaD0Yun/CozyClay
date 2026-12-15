@@ -5,11 +5,9 @@ import { GIZMO_LAYER, SHOT_ASPECT } from "./dualview.jsx";
 import { fitAspect } from "./shot-frame.js";
 import { HANDLE_PROXY_FLAG, claimsPress } from "./gizmo-claim.js";
 import { CUTOUT_KIND, rotatePatch, scalePatch, screenRotatePatch, translatePatch, wrapAngle } from "./scene-objects.js";
-import { dragTravel, dragTurn } from "./held-object-pose.js";
-import { viewportTools } from "./viewport-tools.js"; import { viewportSketch } from "./viewport-sketch.js";
-import { HeldTrail } from "./held-object-edit.jsx";
+import { viewportTools } from "./viewport-tools.js";
 import { ACTIVE_COLOR, ARROW_LEN, AXES, AXIS_VECTORS, BOX_SIZE, CARD_CORNERS, CENTRE_BOX, CORNER_BOX, FAR_HALF_ALPHA, GROUND, PICK_CENTRE_R, PICK_CORNER_R, PICK_SHAFT_R, PICK_TUBE_R,
-	PLANES, PLANE_OFFSET, PLANE_SIZE, RING_R, RING_TUBE, SCREEN_RING_R, SCREEN_SCALE, SHAFT_R, TIP_LEN, TIP_R, gizmoOrigin, gizmoTurn, handleKey } from "./object-gizmo-parts.js";
+	PLANES, PLANE_OFFSET, PLANE_SIZE, RING_R, RING_TUBE, SCREEN_RING_R, SCREEN_SCALE, SHAFT_R, TIP_LEN, TIP_R, gizmoOrigin, handleKey } from "./object-gizmo-parts.js";
 
 /**
  * The transform gizmo for the selected scene object — the thing every 3D tool
@@ -45,7 +43,7 @@ import { ACTIVE_COLOR, ARROW_LEN, AXES, AXIS_VECTORS, BOX_SIZE, CARD_CORNERS, CE
  */
 
 
-export default function ObjectGizmo({ object, objects = [], mode = "move", snap = true, enabled, pickOnly = false, paneRef, camRef, shotAspect = SHOT_ASPECT, onChange, onSelect, onGroundClick, onDragStart, onDragEnd, claimPointer, held = null }) {
+export default function ObjectGizmo({ object, objects = [], mode = "move", snap = true, enabled, pickOnly = false, paneRef, camRef, shotAspect = SHOT_ASPECT, onChange, onSelect, onGroundClick, onDragStart, onDragEnd, claimPointer }) {
 	const { gl, scene } = useThree();
 	// shotAspect null = the camera fills the pane (the editor working view):
 	// pointer mapping uses the pane rect itself instead of a letterboxed
@@ -71,10 +69,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 	const hoverRef = useRef(null); // last hovered key: pointer moves that keep it skip the re-render
 	const dragRef = useRef(null);
 	const stateRef = useRef(null);
-	// `held` (held-object-edit.jsx): the object is drawn by a compiled take. The
-	// gizmo stands on that drawn pose, and while a hand holds the object a move
-	// or rotate drag edits its motion through `held` instead of the record.
-	stateRef.current = { object, objects, mode, snap, onChange, onSelect, onGroundClick, onDragStart, onDragEnd, claimPointer, held };
+	stateRef.current = { object, objects, mode, snap, onChange, onSelect, onGroundClick, onDragStart, onDragEnd, claimPointer };
 	const tools = useMemo(
 		() => ({
 			raycaster: new THREE.Raycaster(),
@@ -247,7 +242,6 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 				// the moment the pointer crosses the ring's ±180° seam.
 				drag.turned += wrapAngle(((angle - drag.lastAngle) * 180) / Math.PI);
 				drag.lastAngle = angle;
-				if (drag.held) return void stateRef.current.held?.rotate(drag.dir, dragTurn(drag.turned, snapping ? 5 : 0));
 				if (drag.axis === "screen") {
 					// The screen ring spins about the view axis: compose the
 					// delta onto the drag-start orientation in quaternion space
@@ -300,7 +294,6 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 				return;
 			}
 			tools.delta.subVectors(tools.hit, drag.hitStart);
-			if (drag.held) return void stateRef.current.held?.move(dragTravel(tools.delta, drag.planeAxes ? drag.planeAxes.map((axis) => AXIS_VECTORS[axis]) : [drag.dir], snapping ? 0.05 : 0));
 			if (drag.planeAxes) {
 				// Plane handle: two axes travel, the third is pinned. This is what
 				// replaced body-dragging — the XZ square is how a set gets dressed.
@@ -349,8 +342,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 			const end = stateRef.current.onDragEnd;
 			const token = drag.token;
 			teardownDrag();
-			if (drag.held) stateRef.current.held?.end(commit);
-			else if (token != null && end) end(token, { commit });
+			if (token != null && end) end(token, { commit });
 		};
 
 		/** pointerup and pointercancel both commit: the travel already applied
@@ -394,8 +386,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 			// (a jump of however far the car has driven). The pivot, and the yaw
 			// the card's corners are seen at, are the shown ones.
 			const live = stateRef.current.objects.find((entry) => entry.id === shown.id) ?? shown;
-			const heldEdit = stateRef.current.held;
-			gizmoOrigin(shown, heldEdit, tools.origin);
+			gizmoOrigin(shown, tools.origin);
 			camera.getWorldDirection(tools.eye);
 			let plane;
 			let drag;
@@ -404,9 +395,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 				// pivot. The screen ring has no axis of its own: it spins
 				// about the camera's own forward, so its plane is the
 				// camera-facing plane through the pivot.
-				// A held object turns about its own axes (its rings are drawn turned too).
-				const turn = gizmoTurn(heldEdit, kind);
-				const spinDir = axis === "screen" ? tools.eye : turn ? dir.clone().applyQuaternion(new THREE.Quaternion(...turn)) : dir;
+				const spinDir = axis === "screen" ? tools.eye : dir;
 				plane = new THREE.Plane().setFromNormalAndCoplanarPoint(spinDir, tools.origin.clone());
 				const hit = new THREE.Vector3();
 				if (!tools.raycaster.ray.intersectPlane(plane, hit)) return false;
@@ -486,20 +475,9 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 				if (!tools.raycaster.ray.intersectPlane(plane, hit)) return false;
 				drag = { mode: "move", dir: dir.clone(), hitStart: hit };
 			}
-			// The coordinator (App) issues the token; the gizmo keeps it on its
-			// own drag ref and presents it on every apply and on the close, so
-			// a resumed pointer stream after a settle is inert by construction
-			// (§6.1). The `cancel` handed over is teardown-only — the
-			// coordinator owns the close, and a close attempted from inside it
-			// is inert because the token is retired first (§5.2).
-			// A held-object drag edits the motion, not the record: no scene transaction.
-			const heldDrag = Boolean(heldEdit?.editable && (kind === "rotate" || (!heldEdit.hinge && (kind === "move" || kind === "plane"))) && heldEdit.begin());
-			let token; try { token = heldDrag ? undefined : stateRef.current.onDragStart?.({
-				owner: "gizmo",
-				cancel: teardownDrag,
-			}); } catch (error) { if (error?.code === "TARGET_BUSY") return true; throw error; } // refused (an agent turn holds the scene; the bus toasts why): claim the press, start no drag
+			const token = stateRef.current.onDragStart?.({ owner: "gizmo", cancel: teardownDrag });
 			const corner = kind === "corner" ? dir : null;
-			dragRef.current = { ...drag, id: live.id, axis, plane, corner, start: { ...live }, token, held: heldDrag };
+			dragRef.current = { ...drag, id: live.id, axis, plane, corner, start: { ...live }, token };
 			// the grabbed handle turns yellow now and stays yellow after
 			// release, until the selection or the tool changes (§3.1)
 			setActiveHandle(handleKey({ axis, plane, corner }));
@@ -510,7 +488,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 			// Only a real transaction gets the extra lifecycle edges: blur and
 			// Escape would otherwise change mid-drag behaviour for callers that
 			// pass no transaction props (the byte-for-byte fallback path).
-			if (token != null || heldDrag) {
+			if (token != null) {
 				window.addEventListener("blur", onBlur);
 				window.addEventListener("keydown", onKeyDown, true);
 			}
@@ -541,7 +519,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 		const onDown = (event) => {
 			// Plain left only. Alt+left orbits, middle pans, right flies — those
 			// belong to the camera and must pass straight through.
-			if (event.button !== 0 || event.altKey || event.target !== gl.domElement || viewportSketch().tool) return; // the Annotate pen owns the press (context-chip-tools.jsx)
+			if (event.button !== 0 || event.altKey || event.target !== gl.domElement) return;
 			// A mode that owns this press outranks selection entirely. This
 			// window-capture listener runs BEFORE any listener below the window
 			// (capture descends root-first), so without this yield the line-edit
@@ -671,7 +649,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 		const camera = camRef?.current;
 		if (!root || !camera || !object) return;
 		camera.getWorldPosition(tools.camPos);
-		gizmoOrigin(object, held, tools.origin);
+		gizmoOrigin(object, tools.origin);
 		root.scale.setScalar(Math.max(0.2625, tools.camPos.distanceTo(tools.origin) * SCREEN_SCALE));
 		if (mode !== "rotate") return;
 		// The rotate rings are view-dependent, so their orientation is frame
@@ -682,14 +660,6 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 		camera.getWorldDirection(tools.eye);
 		const screen = screenRingRef.current;
 		if (screen) screen.quaternion.copy(camera.quaternion);
-		// Turned rings (a held object's own axes): the near/far split and the
-		// billboard are worked out in the gizmo's own frame.
-		const turn = gizmoTurn(held, mode);
-		if (turn) {
-			const unturn = new THREE.Quaternion(...turn).invert();
-			tools.eye.applyQuaternion(unturn);
-			screen?.quaternion.premultiply(unturn);
-		}
 		for (const { axis, u, v } of ringBases) {
 			const ring = ringGroupsRef.current[axis];
 			if (!ring) continue;
@@ -782,8 +752,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 	const centreActive = activeHandle === "centre";
 	const centreHovered = hoveredHandle === "centre";
 	return (<>
-		<HeldTrail trail={held?.trail ?? null} />
-		<group ref={rootRef} position={gizmoOrigin(object, held, new THREE.Vector3()).toArray()} quaternion={gizmoTurn(held, mode) ?? [0, 0, 0, 1]} renderOrder={999}>
+		<group ref={rootRef} position={gizmoOrigin(object, new THREE.Vector3()).toArray()} renderOrder={999}>
 			{AXES.map(({ axis, dir, color }) => {
 				const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 				// The handle under a drag — and, after release, the last one —

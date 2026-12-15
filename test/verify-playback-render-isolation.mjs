@@ -1,27 +1,24 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import * as THREE from "three";
-import { readStudioFunction } from "./bus/verify-domain-modules.mjs";
 import { createShotSubjectSampler } from "../src/camera-direction.js";
 import { createSceneObject } from "../src/scene-objects.js";
 import { probeVisibility } from "../src/motion/playback-probe.js";
 import { SUBJECT_HEIGHT_M } from "../src/shot.js";
 import { bodyScale } from "../src/lowvis/studio/figure.js";
 
-const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
-const playback = await readFile(new URL("../src/domains/playback.js", import.meta.url), "utf8");
+const app = await readFile(new URL("../src/scene-node/SceneCast.jsx", import.meta.url), "utf8");
+const playback = await readFile(new URL("../src/scene-node/use-timeline.js", import.meta.url), "utf8");
 const characters = await readFile(new URL("../src/stage-characters.jsx", import.meta.url), "utf8");
 const rigs = await readFile(new URL("../src/stage-canvas-rigs.jsx", import.meta.url), "utf8");
-const ghosts = await readFile(new URL("../src/view-ghosts.jsx", import.meta.url), "utf8");
 
 assert.match(app, /<PlaybackCharacter/);
 assert.match(app, /entry=\{view\.entry\}/);
 assert.match(characters, /PlaybackCharacter/);
 assert.doesNotMatch(app, /followTrack\?\.\[tlFrame\]/);
-assert.match(playback, /shared\.propFrameRef\.current = frame/);
+assert.match(playback, /propFrameRef\.current = at/);
 assert.match(characters, /usePlaybackSnapshot\(playbackFrame\)/);
 assert.match(characters, /placementAt\(entry, frame/);
-assert.match(ghosts, /usePlaybackSnapshot\(playbackFrame\)/);
 
 const cast = [0, 1, 2].map((x, index) => ({ id: `cast-${index}`, x, z: 0, rot: 0, ...(index === 2 ? { parent: "carrier" } : {}) }));
 const shot = { id: "named", startFrame: 0, endFrame: 1, subjectIds: cast.map(entry => entry.id) };
@@ -33,7 +30,7 @@ const frameRef = { current: 0 }, visibility = [];
 let onFrame;
 const scope = { THREE, SUBJECT_HEIGHT_M, probeVisibility, bodyScale,
 	useRef: current => ({ current }), useEffect() {}, useFrame: callback => { onFrame = callback; } };
-const ShotRig = new Function("scope", `with(scope){return (${readStudioFunction("ShotRig", rigs)});}`)(scope);
+const ShotRig = new Function("scope", `with(scope){return (${rigs.slice(rigs.indexOf("function ShotRig("), rigs.indexOf("\n}", rigs.indexOf("function ShotRig(")) + 2)});}`)(scope);
 ShotRig({ subject: cast[0], subjectsAt: frame => sample(shot, frame), frameRef, camRef: { current: camera },
 	onMetrics: (_position, visible) => visibility.push(visible) });
 onFrame(); onFrame();

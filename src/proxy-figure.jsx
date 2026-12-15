@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { defaultCharacterTint } from "./app-stage.jsx";
+import { defaultCharacterTint } from "./stage-startup-defaults.js";
 import {
 	PROXY_BODY_HEIGHT as BODY_HEIGHT, PROXY_BODY_RADIUS as BODY_RADIUS, PROXY_HEAD_LIFT,
 	PROXY_HEAD_RADIUS as HEAD_RADIUS, PROXY_SIT_LEG_REACH, PROXY_SIT_TORSO_HEIGHT,

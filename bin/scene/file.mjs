@@ -2,7 +2,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { replaceSource } from "./changes.mjs";
+import { checkSyntax } from "./syntax.mjs";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const digest = data => createHash("sha256").update(data).digest("hex");
@@ -31,31 +32,14 @@ export function readScene(file) {
 		source: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
 }
 
-function validate(source) {
-	if (typeof source !== "string" || !source.trim()) throw new Error("Expected non-empty JavaScript source.");
-	checkSize(Buffer.byteLength(source));
-	const checked = spawnSync(process.execPath, ["--input-type=module", "--check"], {
-		input: source, encoding: "utf8", timeout: 5000, windowsHide: true,
-	});
-	if (checked.error) throw checked.error;
-	if (checked.status !== 0) throw new Error(checked.stderr.trim().slice(0, 1200) || "Invalid JavaScript");
-}
-
-function updatedSource(before, args) {
-	if (Object.hasOwn(args, "source")) return args.source;
-	const { find, replace } = args;
-	if (typeof find !== "string" || !find || typeof replace !== "string") throw new Error("Supply a non-empty find string and a replace string.");
-	const at = before.indexOf(find);
-	if (at < 0 || before.indexOf(find, at + 1) !== -1) throw new Error("Expected one exact match. Read the source and include more context.");
-	return before.slice(0, at) + replace + before.slice(at + find.length);
-}
-
-export function commitScene(file, args) {
+export async function commitScene(file, args, validate = checkSyntax) {
 	const before = readScene(file);
 	const stale = () => new Error("Stale scene revision. Read the source again before applying this change.");
 	if (args.revision !== before.revision) throw stale();
-	const source = updatedSource(before.source, args);
-	validate(source);
+	const source = args.source ?? replaceSource(before.source, args.edits ?? [args]);
+	if (typeof source !== "string" || !source.trim()) throw new Error("Expected non-empty JavaScript source.");
+	checkSize(Buffer.byteLength(source));
+	await validate(source);
 	if (source === before.source) return { revision: before.revision, changed: false };
 
 	const lock = file + ".cozyclay-lock", temp = file + "." + randomUUID() + ".tmp";
@@ -89,7 +73,7 @@ export default function build({ THREE: T }) {
 		id: "main", title: "Scene", scene, camera, frames: 240, fps: 24,
 		editor: { position: [3, 2, 5], target: [0, 0.5, 0] },
 		cuts: [{ name: "Orbit", start: 0, keys: [0, 60, 120, 180, 239] }],
-		frame(f) {
+		cameraFrame(f) {
 			const a = f / 239;
 			camera.position.set(4 * Math.sin(a), 1.5, 4 * Math.cos(a));
 			camera.lookAt(0, 0.5, 0);

@@ -1,7 +1,7 @@
 {
   "name": "cozyclay",
   "version": "3.3.7",
-  "description": "Block a scene in the browser, pose cast, author cameras and cuts, then drive CozyClay over MCP from a coding agent.",
+  "description": "Edit one local Three.js scene over MCP, preview changes in CozyClay and review camera cuts.",
   "author": {
     "name": "HaD0Yun",
     "url": "https://github.com/HaD0Yun"

@@ -1,7 +1,7 @@
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
 import { ASSET_IMAGE_TYPES } from "../scene-assets.js";
-import { sceneObjectNameDisplayKo, sceneRendererLabelKo } from "../app-stage.jsx";
+import { sceneObjectNameDisplayKo, sceneRendererLabelKo } from "../stage-labels-ko.js";
 
 export default function PropsPanel({
 	selectedHierarchyId, inspectorDrop, cutoutInputRef, meshInputRef, importCutout,

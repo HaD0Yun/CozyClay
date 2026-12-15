@@ -1,6 +1,7 @@
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { flipRows } from "../offscreen-export.js";
 import { thumbnailSize } from "./filmstrip.js";
+import { shotInspector } from "./shot-inspection.js";
 
 function describe(view) {
 	return {
@@ -16,21 +17,43 @@ function describe(view) {
 	};
 }
 
-function capture(view, frame = playbackFrame()) {
+function capture(view, { frame = playbackFrame(), frames, inspect, action }) {
 	if (!view.source) throw new Error("Select the source scene in the editor first.");
-	if (!Number.isInteger(frame) || frame < 0 || frame >= view.tlFrameCount) throw new Error("Frame outside the timeline.");
+	if (!view.source.mounted) throw new Error("The new scene has not mounted yet.");
+	const samples = frames ?? [frame];
+	if (!Array.isArray(samples) || !samples.length || samples.length > 8 ||
+		samples.some(f => !Number.isInteger(f) || f < 0 || f >= view.tlFrameCount)) throw new Error("Select 1–8 frames inside the timeline.");
+	if ((inspect || action === "measure") && (!Array.isArray(inspect) || !inspect.length || inspect.length > 8 ||
+		inspect.some(key => typeof key !== "string" || !key || key.length > 256))) throw new Error("Select 1–8 root names or IDs.");
 	if (view.recState !== "idle") throw new Error("Wait for the current export to finish.");
 	const preview = view.shotPreview, size = thumbnailSize(preview.aspect, 576);
+	const columns = Math.ceil(Math.sqrt(samples.length));
+	// Align each picture to its own JPEG blocks. Otherwise the next tile
+	// changes the encoding of the previous one at aspect ratios like 16:9.
+	const stepX = Math.ceil((size.width + 4) / 16) * 16, stepY = Math.ceil((size.height + 4) / 16) * 16;
+	const width = (columns - 1) * stepX + size.width, height = Math.floor((samples.length - 1) / columns) * stepY + size.height;
 	const target = preview.open(size);
 	if (!target) throw new Error("Shot camera is not ready.");
 	try {
-		const pixels = preview.draw(frame, target);
-		const canvas = Object.assign(document.createElement("canvas"), size);
-		const ctx = canvas.getContext("2d");
-		const image = ctx.createImageData(size.width, size.height);
-		flipRows(pixels, image.data, size.width, size.height);
-		ctx.putImageData(image, 0, 0);
-		return { frame, ...size, image: canvas.toDataURL("image/jpeg", 0.9).split(",")[1] };
+		const measurements = [];
+		const inspectShot = inspect && shotInspector(view, inspect);
+		const measureOnly = action === "measure";
+		const canvas = measureOnly ? null : Object.assign(document.createElement("canvas"), { width, height });
+		const ctx = canvas?.getContext("2d");
+		const image = ctx?.createImageData(size.width, size.height);
+		preview.sampleFrames(samples, target, (f, i) => {
+			const sample = inspectShot && ((scene, camera) => {
+				measurements.push({ frame: f, ...inspectShot(scene, camera) });
+			});
+			const pixels = target.render({ measureOnly, inspect: sample });
+			if (measureOnly) return;
+			flipRows(pixels, image.data, size.width, size.height);
+			ctx.putImageData(image, i % columns * stepX, Math.floor(i / columns) * stepY);
+		});
+		if (measureOnly) return { measurements };
+		const layout = frames ? { frames, columns, stepX, stepY, tileWidth: size.width, tileHeight: size.height } : { frame };
+		if (inspect) layout.measurements = measurements;
+		return { ...layout, width, height, image: canvas.toDataURL("image/jpeg", 0.9).split(",")[1] };
 	} finally { target.dispose(); }
 }
 
@@ -52,7 +75,8 @@ export function livePreview(initial, refresh, session) {
 		});
 		return work;
 	}
-	async function answer({ action, revision, frame }) {
+	async function answer(message) {
+		const { action, revision, frames } = message;
 		try {
 			const error = await update(revision);
 			if (revision !== current) throw new Error("Scene changed while sampling. Retry.");
@@ -60,7 +84,18 @@ export function livePreview(initial, refresh, session) {
 			const view = session()?.view;
 			if (!view) throw new Error("Editor not ready.");
 			if (!view.source) return { revision, active: false, error: "Select the source scene in the editor first." };
-			return { revision, ...(action === "capture" ? capture(view, frame) : describe(view)) };
+			if (action === "capture" || action === "measure") return { revision, ...capture(view, message) };
+			const status = { revision, ...describe(view) };
+			if (frames) {
+				try {
+					const { image, ...sheet } = capture(view, message);
+					return { ...status, sheet, image };
+				} catch (error) {
+					// A failed review must not roll back successfully loaded code.
+					status.captureError = error.message;
+				}
+			}
+			return status;
 		} catch (error) { return { revision, error: error.message }; }
 	}
 	async function messageReceived({ data }) {
@@ -68,8 +103,20 @@ export function livePreview(initial, refresh, session) {
 		if (message.error) { session()?.notify(message.error); return; }
 		if (!message.id) { update(message.revision); return; }
 		const result = await answer(message);
-		await fetch("./reply", { method: "POST", headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ id: message.id, result }) }).catch(() => {});
+		// An interrupted POST can leave the editor waiting for a result it
+		// already sampled. Resend only those bytes. The server consumes an ID
+		// once, so a lost acknowledgement cannot cause another edit or draw.
+		const body = JSON.stringify({ id: message.id, result });
+		for (let attempt = 0; attempt < 2; attempt++) {
+			try {
+				const ack = await fetch("./reply", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+				await ack.text();
+				return;
+			} catch {
+				if (attempt) return;
+				await pause();
+			}
+		}
 	}
 	function connect() {
 		const events = new EventSource("./events");

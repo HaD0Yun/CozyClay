@@ -1,4 +1,3 @@
-import { SCENE_NODE } from "./scene-node/mode.js";
 import AddSceneEntries from "./shell/AddSceneEntries.jsx"; import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ko } from "./locale.js";
@@ -169,7 +168,7 @@ function indexParents(nodes, parent = null, parents = new Map()) {
 /** Fixed-position menu at the pointer: the object-row actions
  * (Rename / Duplicate / Delete / Frame) or the create catalogue, matching
  * Unity's Hierarchy right-click menu (docs/unity-reference.md §9.7).
- * Closes on Escape, on any outside mousedown, and after a pick. */
+ * Closes on Escape, on any outside pointer press, and after a pick. */
 function findHierarchyNode(nodes, id) {
 	for (const node of nodes ?? []) {
 		if (node.id === id) return node;
@@ -304,9 +303,6 @@ function TreeRow({
 	// The scene root row hands its name to the pill in `rowExtra`; printing it
 	// twice on one row is the duplication this panel just removed.
 	showLabel = true,
-	// An agent receipt named this row as something it just changed; the row
-	// says so for a beat without becoming the selection.
-	touched = false,
 	// A row that owns children still does not always earn a fold caret: the
 	// scene ROOT would fold the whole scene away, which no workflow needs
 	// (docs/studio-ui-ia.md R6).
@@ -468,7 +464,7 @@ function TreeRow({
 				// In-place rename, Unity-style: Enter commits, Escape reverts,
 				// blur commits (docs/unity-reference.md §9.7). A div, not the
 				// row button — an input inside a button is invalid HTML.
-				<div className={"hierarchy-row" + (touched ? " agent-touched" : "")}>
+				<div className="hierarchy-row">
 					<OutlinerChip type={outlinerType.key} />
 					<input
 						ref={inputRef}
@@ -493,7 +489,7 @@ function TreeRow({
 			) : (
 				<button
 					type="button" data-kind={node.kind}
-					className={"hierarchy-row" + (showLabel ? "" : " icon-only") + (touched ? " agent-touched" : "")}
+					className={"hierarchy-row" + (showLabel ? "" : " icon-only")}
 					aria-label={showLabel ? undefined : label}
 					onClick={() => onSelect(node.id)}
 					onDoubleClick={onRenameStart ?? undefined}
@@ -549,9 +545,6 @@ export default function HierarchyPanel({
 	onToggleHidden,
 	propsDrop = null,
 	reparent = null,
-	// Hierarchy ids an agent receipt just changed. The host owns how long they
-	// stay lit; the panel only draws them and brings the first one into view.
-	touchedIds = [],
 	scenes,
 	activeSceneId,
 	onSceneSelect,
@@ -560,7 +553,7 @@ export default function HierarchyPanel({
 	onSceneRename,
 	onSceneDelete,
 }) {
-	const [expanded, setExpanded] = useState(() => new Set(["shot", ...(SCENE_NODE ? ["props"] : []), ...(ikRowId ? [ikRowId] : [])]));
+	const [expanded, setExpanded] = useState(() => new Set(["shot", "props", ...(ikRowId ? [ikRowId] : [])]));
 	const [search, setSearch] = useState("");
 	const [contextMenu, setContextMenu] = useState(null);
 	// Row currently in in-place rename. The panel owns it: F2/Return and the
@@ -670,17 +663,6 @@ export default function HierarchyPanel({
 		lastTreeSelectRef.current = id;
 		onSelect(id);
 	};
-
-	const touched = useMemo(() => new Set(touchedIds), [touchedIds]);
-	// A highlight nobody can see is not a receipt: the first row an agent edit
-	// touched is brought into view, exactly like a selection made outside the
-	// tree. Scrolling a hidden tree would do nothing, so it waits for the tab.
-	useEffect(() => {
-		const first = touchedIds[0];
-		const tree = treeRef.current;
-		if (!first || !tree || tree.offsetParent === null) return;
-		tree.querySelector(`[data-node-id="${CSS.escape(first)}"]`)?.scrollIntoView({ block: "nearest" });
-	}, [touchedIds]);
 
 	const openRowMenu = (event, id) => {
 		event.preventDefault();
@@ -813,7 +795,6 @@ export default function HierarchyPanel({
 					onToggle={toggle}
 					badge={badgeFor(node.id)}
 					status={statusFor(node.id)}
-					touched={touched.has(node.id)}
 					editing={editing}
 					onRenameCommit={(name) => commitRename(node.id, name)}
 					onRenameCancel={cancelRename}

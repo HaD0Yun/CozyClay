@@ -7,7 +7,6 @@ import { FiMapPin } from "react-icons/fi";
 import { useStudioShell } from "../shell/studio-shell-context.js";
 import { ko } from "../locale.js";
 import { clampNoteRange } from "../timeline-notes.js";
-import { SCENE_NODE } from "../scene-node/mode.js";
 import "./timeline-notes.css";
 
 const pct = (frame, count) => `${(count > 1 ? frame / (count - 1) : 0) * 100}%`;
@@ -16,7 +15,7 @@ export function NotePinButton() {
 	const shell = useStudioShell();
 	return (
 		<button type="button" className="tl-btn tl-note-pin-add" data-testid="timeline-note-add" disabled={!shell?.activeChar}
-			aria-label={ko("Pin a note at the playhead", "재생 헤드에 노트 꽂기")} title={SCENE_NODE ? ko("Pin a note at the playhead (N)", "재생 헤드에 노트 꽂기 (N)", "在播放头添加标记 (N)") : ko("Pin a note for the agent at the playhead (N)", "재생 헤드에 에이전트용 노트 꽂기 (N)")}
+			aria-label={ko("Pin a note at the playhead", "재생 헤드에 노트 꽂기")} title={ko("Pin a note at the playhead (N)", "재생 헤드에 노트 꽂기 (N)", "在播放头添加标记 (N)")}
 			onClick={() => shell.noteActions.dropNoteAtPlayhead(shell)}>
 			<FiMapPin size={11} aria-hidden="true" />
 		</button>

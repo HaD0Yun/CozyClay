@@ -12,7 +12,7 @@ mkdirSync(out, { recursive: true });
 const stage = mkdtempSync(join(out, "pack-"));
 const { version, license, engines, repository } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 try {
-	for (const part of ["bin/scene", "dist/scene-node", "LICENSE", "LICENSES", "LICENSING.md", "THIRD_PARTY_NOTICES.md"]) {
+	for (const part of ["bin/scene", "bin/host-secret.mjs", "dist/scene-node", "LICENSE", "LICENSES", "LICENSING.md", "THIRD_PARTY_NOTICES.md"]) {
 		cpSync(join(root, part), join(stage, part), { recursive: true });
 	}
 	cpSync(join(root, "scene/README.md"), join(stage, "README.md"));

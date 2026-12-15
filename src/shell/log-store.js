@@ -1,4 +1,4 @@
-// Session log for the bottom dock's Log tab: toasts, generation jobs and
+// Session log for the bottom dock's Log tab: toasts and
 // export status, newest last. It is session-only (never persisted) and keeps
 // a bounded tail so a long session cannot grow it without limit.
 //

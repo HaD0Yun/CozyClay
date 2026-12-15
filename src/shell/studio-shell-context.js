@@ -10,7 +10,7 @@ import { playbackFrame, usePlaybackSnapshot } from "../motion/playback-frame-sto
 // - saveStatus, all exporters, exportStatus.cancel/retry, setToast and
 //   subscribeToasts (the Content Log can tee notifications without replacing UI);
 // - generation, blocks/refine, takes/recipe and preserve strength;
-// - agentOpen/toggleAgent, preferencesOpen/setPreferencesOpen;
+// - preferencesOpen/setPreferencesOpen;
 // - liveHubStatus, flySpeed/setFlySpeed (the navigation multiplier, not metres per second);
 // - castStyle ("rig" | "capsule" | "hybrid"), which orders Add > Character;
 // - hostProject ({ token(), save() }): the host app's token of the open project

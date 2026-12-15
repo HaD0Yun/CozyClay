@@ -1,10 +1,10 @@
 import { ko } from "../locale.js";
 import { startExportAttempt } from "../export-attempt.js";
-import { track, trackFeature, trackActivation, shouldAskUseCase, exportFailureCode } from "../analytics.js";
+import { track, trackFeature, trackActivation, exportFailureCode } from "../analytics.js";
 
 export function createExportJobs(inputs) {
-	const { recRef, setExportStatus, embedMode, sceneObjects, retryExportRef, setRecState, captureRef, shotCamRef,
-		playgroundMode, setUseCaseAskOpen, setToast } = inputs;
+	const { recRef, setExportStatus, sceneObjects, retryExportRef, setRecState, captureRef, shotCamRef,
+		setToast } = inputs;
 	function exportRecovery(code) {
 		switch (code) {
 			case "unsupported_codec": return ko("MP4 encoding is unavailable. Use a current browser with H.264 WebCodecs support (such as Chrome or Edge), enable hardware acceleration, then retry.", "MP4 인코딩을 사용할 수 없어요. H.264 WebCodecs를 지원하는 최신 Chrome·Edge 등에서 하드웨어 가속을 켠 뒤 다시 시도하세요.");
@@ -39,7 +39,7 @@ export function createExportJobs(inputs) {
 			if (request.external) throw new Error(ko("An export is already running", "이미 내보내기 중입니다"));
 			return null;
 		}
-		const job = { request, controller: new AbortController(), capture: null, cancellable: false, attempt: request.external ? null : startExportAttempt({ export_kind: request.kind, format: request.format, surface: embedMode ? "embed" : "studio", objects: sceneObjects.length, request }) };
+		const job = { request, controller: new AbortController(), capture: null, cancellable: false, attempt: request.external ? null : startExportAttempt({ export_kind: request.kind, format: request.format, surface: "studio", objects: sceneObjects.length, request }) };
 		recRef.current = job;
 		retryExportRef.current = request;
 		setRecState("recording");
@@ -59,17 +59,10 @@ export function createExportJobs(inputs) {
 			if (!request.external) {
 				if (request.kind === "video") { track("export:video_succeeded", { format: "mp4" }); trackFeature("export_video"); }
 				if (request.kind === "depth_video") trackFeature("export_depth_video");
-				if (request.kind === "keyframe_pack" || request.kind === "ai_reference") trackFeature(`export_${request.kind}`);
+				if (request.kind === "keyframe_pack") trackFeature(`export_${request.kind}`);
 				if (request.kind === "frame") {
 					track("export:blocking_frame_succeeded", { format: "png" });
 					trackFeature("export_frame"); trackActivation("export");
-				}
-				// A real deliverable is the moment the use-case question is worth
-				// asking; never in embeds, and only while telemetry is on.
-				try {
-					if (setUseCaseAskOpen && !embedMode && !playgroundMode && ["video", "frame", "depth_video"].includes(request.kind) && shouldAskUseCase()) setUseCaseAskOpen(true);
-				} catch {
-					// The optional question can never turn a finished export into a failure.
 				}
 			}
 			return output;

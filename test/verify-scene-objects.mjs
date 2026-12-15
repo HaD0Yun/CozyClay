@@ -652,11 +652,6 @@ expect(
 	"the catalogue cannot create a mesh",
 	createSceneObject("mesh", []) === null && createSceneObject(MESH_KIND, []) === null,
 );
-const meshAppSource = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-expect(
-	"auto-color does not skip a mesh that keeps its file materials",
-	!/MESH_KIND && !object\.clay/.test(meshAppSource),
-);
 expect(
 	"no catalogue entry is a mesh, and the mesh kind is \"mesh\"",
 	!OBJECT_LIBRARY.some((entry) => entry.kind === MESH_KIND) && MESH_KIND === "mesh",
@@ -774,25 +769,8 @@ expect(
 // It sat on screen forever because nothing ever cleared it: only pressing Undo
 // or a later restore did. An undo offer has a window, and when the window
 // closes the toast has to go with it.
-const appSource = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/use-asset-shelf.js", import.meta.url), "utf8");
-
-expect(
-	"the object delete-undo offer expires on its own",
-	appSource.includes("OBJECT_DELETE_UNDO_MS") && appSource.includes("setObjectDeleteUndo(null)"),
-);
-expect(
-	"the expiry is a timer effect keyed to the pending deletion",
-	appSource.includes("}, [objectDeleteUndo]);"),
-);
-expect(
-	"the offer is withdrawn the moment a newer edit invalidates it",
-	appSource.includes("store.depths().past !== objectDeleteUndo.pastDepth"),
-);
-expect(
-	"the image delete-undo offer expires the same way",
-	appSource.includes("ASSET_DELETE_UNDO_MS"),
-);
+const shelfSource = readFileSync(new URL("../src/use-asset-shelf.js", import.meta.url), "utf8");
+expect("asset undo expires", /setTimeout\(.*setAssetUndoOffered\(false\).*ASSET_DELETE_UNDO_MS/.test(shelfSource));
 
 if (failures) process.exit(1);
 console.log("all scene object checks PASS");

@@ -116,7 +116,7 @@ export function fingerTip(finger, out = new THREE.Vector3()) {
  * already bent keeps its shape: each joint moves the same fraction of the way to straight (less curl) or to its maximum
  * (more), so reading the curl and setting it back moves nothing, and 0 and 1 stay straight and fully bent.
  */
-export function solveFingerCurl(finger, amount) {
+function solveFingerCurl(finger, amount) {
 	const t = Math.min(1, Math.max(0, amount)), now = fingerCurl(finger);
 	const share = (i) => Math.max(0, jointAngle(finger, i)) / (finger.limits[i][1] * DEG);
 	const shares = finger.bones.map((_, i) => (t <= now ? share(i) * (now > 1e-6 ? t / now : 0) : share(i) + (1 - share(i)) * ((t - now) / (1 - now))));
@@ -136,7 +136,7 @@ export function fingerCurl(finger) {
 }
 
 /** Fingertip IK: cyclic coordinate descent over the three hinges toward `target`, inside each joint's limits. */
-export function solveFingerReach(finger, target, iterations = 20) {
+function solveFingerReach(finger, target, iterations = 20) {
 	const joint = new THREE.Vector3(), tip = new THREE.Vector3(), axis = new THREE.Vector3(), toTip = new THREE.Vector3(), toTarget = new THREE.Vector3();
 	for (let pass = 0; pass < iterations; pass += 1) {
 		for (let i = 2; i >= 0; i -= 1) {

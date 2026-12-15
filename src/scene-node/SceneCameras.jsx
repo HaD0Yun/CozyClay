@@ -2,7 +2,8 @@ import { shotAtFrame } from "../cuts.js";
 import { updateShotMetrics } from "../stage-gizmo.js";
 import { objectSize } from "../scene-objects.js";
 import { PerspectiveCamera, OrthographicCamera } from "@react-three/drei";
-import { ShotRig, MoveRig, FollowCamRig, EditorCamSeed, CameraGlide, ShotLookApplier, ShotCameraGhost } from "../app-stage.jsx";
+import { ShotRig, MoveRig, FollowCamRig, EditorCamSeed, CameraGlide, ShotLookApplier } from "../stage-canvas-rigs.jsx";
+import { ShotCameraGhost } from "../stage-editor-gizmos.jsx";
 import { RailRecordingRig } from "../use-rail-recording.jsx";
 import { FlyControls } from "../controls.jsx";
 export function SceneCameras({ view }) {

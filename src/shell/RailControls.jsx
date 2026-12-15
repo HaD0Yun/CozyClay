@@ -1,5 +1,5 @@
 import { railViewAt } from "../camera-rail-head.js";
-import { CameraRailScenePreview, CraneHandles } from "../app-stage.jsx";
+import { CameraRailScenePreview, CraneHandles } from "../stage-editor-gizmos.jsx";
 import { CraneTurnRings } from "../crane-turn-rings.jsx";
 
 export function RailControls(props) {

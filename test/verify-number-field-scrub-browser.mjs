@@ -94,8 +94,7 @@ await evaluate("localStorage.removeItem('cozyclay.scene.v1'); localStorage.remov
 await evaluate("localStorage.setItem('cozyclay.locale', 'en')");
 await send("Page.reload");
 for (let i = 0; i < 100 && !(await evaluateSafely("!!document.querySelector('canvas')")); i++) await sleep(200);
-for (let i = 0; i < 50 && !(await evaluateSafely("!!window.__sceneHistory && document.querySelectorAll('.hierarchy-row').length > 0")); i++) await sleep(200);
-await sleep(1200);
+if (!await waitFor("window.__cozyclay?.editorCam && document.querySelectorAll('.hierarchy-row').length")) throw new Error("scene editor did not start");
 
 /* ------------------------------------------------------ a cube to scrub ---- */
 
@@ -110,7 +109,7 @@ await evaluate("[...document.querySelectorAll('.v2-outliner .hierarchy-context-m
 await waitFor("[...document.querySelectorAll('.inspector-pane .vec3-row')].some(r => r.querySelector('.vec3-label').textContent === 'Scale')");
 await sleep(400);
 
-/** The Inspector's Scale X field: its input rect, value and history depth. */
+/** The Inspector's Scale X field: its input rect, value and focus. */
 const scaleField = () =>
 	evaluate(`(() => {
 		const row = [...document.querySelectorAll('.inspector-pane .vec3-row')].filter(r => !r.closest('.subject-box'))
@@ -125,7 +124,6 @@ const scaleField = () =>
 			y: box.top + box.height / 2,
 			cursor: getComputedStyle(input).cursor,
 			focused: document.activeElement === input,
-			past: window.__sceneHistory().past,
 		};
 	})()`);
 
@@ -149,15 +147,13 @@ expect("dragging the number changes the value", Math.abs(dragged.value - start.v
 expect("dragging right raises it", dragged.value > start.value, JSON.stringify(dragged));
 // Half of the 220 px sweep over Scale's 4-unit span: +2 from 1.
 expect("the rate is fixed-travel, not pixels * step", Math.abs(dragged.value - (start.value + (DRAG_PX / 220) * 4)) < 0.1, JSON.stringify(dragged));
-expect("the whole drag is exactly one undo entry", dragged.past === start.past + 1, JSON.stringify({ before: start.past, after: dragged.past }));
 expect("a drag does not leave the field in text-editing mode", dragged.focused === false, JSON.stringify(dragged));
 
-const undoable = await evaluate("window.__sceneHistory().past");
 await send("Input.dispatchKeyEvent", { type: "keyDown", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: process.platform === "darwin" ? 4 : 2 });
 await send("Input.dispatchKeyEvent", { type: "keyUp", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: process.platform === "darwin" ? 4 : 2 });
 await sleep(300);
 const undone = await scaleField();
-expect("one undo restores the pre-drag value", Math.abs(undone.value - start.value) < 1e-6, JSON.stringify({ start: start.value, undone: undone.value, past: undoable }));
+expect("one undo restores the pre-drag value", Math.abs(undone.value - start.value) < 1e-6, JSON.stringify({ start: start.value, undone: undone.value }));
 
 /* ------------------------------------------------- a click is still a click - */
 
@@ -168,18 +164,22 @@ await sleep(250);
 const clicked = await scaleField();
 expect("a plain click focuses the number for typing", clicked.focused === true, JSON.stringify(clicked));
 expect("a plain click leaves the value alone", clicked.value === beforeClick.value, JSON.stringify({ before: beforeClick.value, after: clicked.value }));
-expect("a plain click writes no history entry", clicked.past === beforeClick.past, JSON.stringify({ before: beforeClick.past, after: clicked.past }));
 expect("a focused field shows a text caret", clicked.cursor === "text", JSON.stringify(clicked));
 
 /* --------------------------------------------------------------- artifacts - */
 
+await evaluate("document.activeElement.blur()");
+for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: process.platform === "darwin" ? 12 : 10 });
+await sleep(300);
+expect("a click without dragging preserves the redo stack", Math.abs((await scaleField()).value - dragged.value) < 1e-6);
+
 const artifact = {
 	suite: "number-field-scrub",
 	issue: 87,
-	start: { value: start.value, cursor: start.cursor, past: start.past },
-	drag: { dx: DRAG_PX, value: dragged.value, past: dragged.past, focused: dragged.focused },
+	start: { value: start.value, cursor: start.cursor },
+	drag: { dx: DRAG_PX, value: dragged.value, focused: dragged.focused },
 	undo: { value: undone.value },
-	click: { value: clicked.value, focused: clicked.focused, cursor: clicked.cursor, past: clicked.past },
+	click: { value: clicked.value, focused: clicked.focused, cursor: clicked.cursor },
 	pageErrors,
 	failures,
 };

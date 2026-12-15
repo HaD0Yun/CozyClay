@@ -85,22 +85,10 @@ function addMarkers(tips, sk) {
  * Rig sk's size over the X Bot's for body part `part` (landmarks.scale, rigs/adapt-measure.js: foot, hand, arm, hips,
  * girth), for the body sizes the compiler and QA hold in metres; 1 on the X/Y Bot, which carry none (x 1 is exact).
  */
-export const rigScale = (sk, part) => sk?.landmarks?.scale?.[part] ?? 1;
-
-/** [back, up] of the heel point from the ankle at bind (m): landmarks.sole.heel on an adapted rig, else the X/Y Bot's. */
-export const soleHeel = sk => sk.landmarks?.sole?.heel ?? [0.045, 0.005];
 
 /** Rest pose as a mutable world-space state { P, R }. */
 export function restState(sk) {
 	return { P: sk.restWorldPos.map(p => p.slice()), R: sk.restWorldRot.map(r => r.map(row => row.slice())) };
-}
-
-/** Rigidly rotate bone `b`'s subtree by world rotation R about world point `pivot`. */
-export function rotateSubtree(sk, s, b, pivot, R) {
-	for (const j of sk.subtree[b]) {
-		s.P[j] = add(pivot, apply(R, sub(s.P[j], pivot)));
-		s.R[j] = mul(R, s.R[j]);
-	}
 }
 
 /** World state -> per-bone LOCAL quaternions [x,y,z,w] plus the hips local position (m). */
@@ -125,4 +113,3 @@ export function fk(sk, quats, hips) {
 }
 
 /** Point fixed to a bone, given in that bone's own frame (e.g. a landmark). */
-export const bonePoint = (s, b, local) => add(s.P[b], apply(s.R[b], local));

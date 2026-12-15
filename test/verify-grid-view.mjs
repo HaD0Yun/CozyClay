@@ -52,7 +52,7 @@ assert.ok(floor.includes("light ? GRID_COLORS_LIGHT : GRID_COLORS") && floor.inc
 assert.ok(floor.includes("useEffect(() => () => material.dispose(), [material])"), "theme switches dispose the previous grid material");
 
 // --- App wiring pins -------------------------------------------------------
-const app = ["../src/App.jsx", "../src/shell/ViewportToolbar.jsx"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
+const app = ["../src/scene-node/SceneViewport.jsx", "../src/scene-node/use-controls.js", "../src/shell/ViewportToolbar.jsx"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
 assert.ok(
 	app.includes('{gridView ? <GridFloor layer={GIZMO_LAYER} light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} /> : floor && <Room light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} />}'),
 	"the grid replaces the deck on the export-stripped gizmo layer and shares its theme, sky and HDR overrides included",
@@ -72,7 +72,7 @@ assert.equal(gridFloor.props.layer, 1, "the grid stays on the excluded gizmo lay
 const look = readFileSync(new URL("../src/stage-lighting.js", import.meta.url), "utf8");
 assert.ok(app.includes("<StageAtmosphere lighting={lighting} keyLight={keyLight} theme={uiTheme} grid={gridView} />")
 	&& look.includes("const sky = themed ? stageBackground(theme) : l.sky;"), "the stage follows the UI theme with the grid on or off");
-assert.ok(app.includes("writeStoredGridView(globalThis.localStorage, gridView)"), "the preference persists per browser");
+assert.ok(app.includes("writeStoredGridView(preferences, gridView)"), "the preference persists per browser");
 assert.ok(app.includes('ko("Reference grid", "기준 그리드")'), "the View menu offers a bilingual toggle");
 assert.ok(
 	app.includes('className={"view-menu-item grid-view-switch" + (gridView ? " active" : "")}'),

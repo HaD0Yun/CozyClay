@@ -1,8 +1,7 @@
 import { useRef, useState, useEffect } from "react";
 import { WORKSPACE_LAYOUT_KEY } from "../stage-startup-defaults.js";
-import { SCENE_NODE } from "../scene-node/mode.js";
 
-export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, runStudioAction, playgroundMode = false }) {
+export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, runStudioAction }) {
 	const stageRef = useRef();
 	const mainPaneRef = useRef();
 	const insetPaneRef = useRef();
@@ -25,7 +24,6 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 		// The landing-page playground runs a fixed, throwaway layout: whatever a
 		// visitor drags in the iframe must never overwrite the layout they use in
 		// the real studio (same origin, same key).
-		if (playgroundMode) return;
 		// Quota-guarded like persistScenes: a full disk used to throw out of
 		// this effect and blank the studio mid-resize (issue #63).
 		try {
@@ -33,7 +31,7 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 		} catch (err) {
 			console.warn("[cozyclay] workspace layout not saved:", err?.name ?? err);
 		}
-	}, [playgroundMode, workspaceLayout]);
+	}, [workspaceLayout]);
 
 	// The Top-View's wheel zoom and pan live with the board (plan-navigation.js).
 	// The wheel's zoom is kept here with the workspace layout; a framing the
@@ -49,7 +47,6 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 		"--shell-outliner-height": workspaceLayout.shellOutlinerHeight && `${workspaceLayout.shellOutlinerHeight}px`,
 		"--shell-dock-height": workspaceLayout.shellDockHeight && `${workspaceLayout.shellDockHeight}px`,
 		"--shell-left-width": workspaceLayout.shellLeftWidth && `${workspaceLayout.shellLeftWidth}px`,
-		"--shell-agent-height": workspaceLayout.shellAgentHeight && `${workspaceLayout.shellAgentHeight}px`,
 		"--shell-camera-width": workspaceLayout.shellCameraWidth && `${workspaceLayout.shellCameraWidth}px`,
 		"--shot-aspect": shotOutput.aspect,
 		"--hierarchy-width": `${workspaceLayout.hierarchyWidth}px`,
@@ -71,8 +68,6 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 		const hierarchyHeight = shell.querySelector(".hierarchy-left").getBoundingClientRect().height;
 		const mainHeight = shell.querySelector(".workspace").getBoundingClientRect().height;
 		const dockHeight = shell.querySelector(".bottom-window").getBoundingClientRect().height;
-		const agentHeight = SCENE_NODE ? 0 : shell.querySelector(".studio-agent-inspector")?.getBoundingClientRect().height ?? 0;
-		const rightHeight = shell.querySelector(".studio-right-column").getBoundingClientRect().height;
 		const cameraWidth = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--shell-camera-width")) || 340;
 		const onMove = (ev) => {
 			const dx = ev.clientX - startX;
@@ -80,9 +75,6 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 			setWorkspaceLayout((current) => {
 				if (kind === "left") {
 					return { ...current, shellLeftWidth: Math.max(150, Math.min(window.innerWidth * 0.3, leftWidth + dx)) };
-				}
-				if (!SCENE_NODE && kind === "agent") {
-					return { ...current, shellAgentHeight: Math.max(160, Math.min(rightHeight - 200, agentHeight - dy)) };
 				}
 				if (kind === "camera") {
 					return { ...current, shellCameraWidth: Math.max(240, Math.min(560, cameraWidth - dx)) };

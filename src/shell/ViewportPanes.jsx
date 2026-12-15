@@ -1,5 +1,5 @@
 import { guideGeometry } from "../shot-guides.js";
-import { slateLineKo } from "../app-stage.jsx";
+import { slateLineKo } from "../stage-labels-ko.js";
 import { ko } from "../locale.js";
 import { planZoomLabel } from "../plan-navigation.js";
 
@@ -35,7 +35,7 @@ function ShotGuideOverlay({ mode, aspect, className = "" }) {
 export function ViewportPanes(props) {
 	const { mainPaneRef, subjectVisible, playMode, lookThroughShot, shot, insetPaneRef, ikMode, workspaceLayout,
 		shotOutput, insetPos, beginInsetDrag, insetToggledAtRef, runStudioAction, planZoomShown, beginInsetResize,
-		shotPreviewRef, guideMode, enterShotLook, embedMode, exitPreview } = props;
+		shotPreviewRef, guideMode, enterShotLook, exitPreview } = props;
 	return <>
 		<div ref={mainPaneRef} className="vp-pane vp-main">
 			<div className={"caption" + (subjectVisible ? "" : " off")} hidden={playMode || !lookThroughShot}>
@@ -119,7 +119,7 @@ export function ViewportPanes(props) {
 		{/* The player's only visible affordance: without it Esc would be
 		    the sole way back, and the embed has no way back at all — the
 		    Workflow node's preview is meant to stay in the shot view. */}
-		{lookThroughShot && !ikMode && !embedMode && (
+		{lookThroughShot && !ikMode && (
 			<button
 				type="button"
 				className="vp-inset-tag vp-look-through-exit"

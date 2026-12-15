@@ -104,12 +104,6 @@ export const PICK_CORNER_R = 0.13;
 // Path authoring intersects presses with the set floor, exactly where a
 // dropped pin will live.
 export const GROUND = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-/** Where the gizmo stands: on the pose a take draws the object at (`held.pose`, held-object-edit.jsx), else at the authored centre. */
-export function gizmoOrigin(object, held, out) {
-	return held?.pose ? out.fromArray(held.pose.centre) : out.set(object.x, gizmoHeight(object), object.z);
-}
-
-/** The rotation the handles take: the drawn object's own axes while a held-object drag edits it in rotate mode, else none (world axes). */
-export function gizmoTurn(held, mode) {
-	return mode === "rotate" && held?.editable ? held.pose.quat : null;
+export function gizmoOrigin(object, out) {
+	return out.set(object.x, gizmoHeight(object), object.z);
 }

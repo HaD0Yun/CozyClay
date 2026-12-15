@@ -200,10 +200,6 @@ function normalizeStageLayers(stage) {
 	};
 }
 
-export function createCharacterLayer() {
-	return { waypoints: [] };
-}
-
 /** Retime one animation layer from the 20 fps authoring clock onto the 24 fps
  * production clock. Frame numbers only: positions and headings are untouched.
  * The mapping is strictly increasing, so ascending order survives it. */
@@ -279,7 +275,7 @@ export function createSceneStage(stage = null) {
 		environment: typeof source.environment === "string" ? source.environment : DEFAULT_SCENE_STAGE.environment,
 		style: typeof source.style === "string" ? source.style : DEFAULT_SCENE_STAGE.style,
 		hasEnvSheet: source.hasEnvSheet === true,
-		shotAspect: ["16:9", "2.39:1", "9:16", "1:1", "4:3", "12:7", "fal 480P"].includes(source.shotAspect)
+		shotAspect: elementByPath("stage.camera").enum.includes(source.shotAspect)
 			? source.shotAspect
 			: DEFAULT_SCENE_STAGE.shotAspect,
 		// A label recording which named framing the shot camera was placed by.

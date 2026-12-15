@@ -6,7 +6,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ko } from "./locale.js";
 import { ContentTile, grabProps } from "./content-tile.jsx";
-import { SearchEmpty } from "./search-friction.js";
 import { deleteSculptCard, exportSculptCard, importSculptCardFiles, refreshSculptShelf, sculptShelfCards, subscribeSculptShelf } from "./sculpt-shelf.js";
 import { SCULPT_FILE_SUFFIX } from "./sculpt-shelf-file.js";
 
@@ -59,11 +58,7 @@ export default function SculptShelf({ query, selectedKey, onSelect, onAssetGrab,
 				</>}
 				{note && <span className="sculpt-shelf-note" role="status" data-testid="sculpt-shelf-note">{note}</span>}
 			</div>
-			{cards !== null && !cards.length
-				? <p className="content-empty">{ko("No sculpts on the shelf yet. Press Save to shelf in Sculpt mode (5), or import a .cozysculpt.json.", "선반에 조형물이 아직 없어요. 조형 모드(5)에서 선반에 저장을 누르거나 .cozysculpt.json을 가져오세요.")}</p>
-				: query && !visible.length
-					? <SearchEmpty surface="assets" query={query}><p className="content-empty">{ko("Nothing matches this search.", "검색 결과가 없어요.")}</p></SearchEmpty>
-					: <div className="content-grid" role="list">{tiles}</div>}
+			<div className="content-grid" role="list">{tiles}</div>
 		</div>
 	);
 }

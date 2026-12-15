@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { ko } from "../locale.js";
-import { SCENE_NODE } from "../scene-node/mode.js";
 import { Vector3Row } from "../ui.jsx";
 import { createCameraBlock } from "../camera-block.js";
 import { characterName } from "../character-name.js";
@@ -83,14 +82,10 @@ export function CameraFollowControls({ shot, characters, sceneObjects, shown, ru
 			{/* with the head turned to no one, the line under the switch below says what the camera does */}
 			{followText && <p className="inspector-hint v2-details-hint" data-testid="camera-follow-hint">{followText}</p>}
 			{rail && <>
-				{SCENE_NODE ? <label className="check details-toggle-row" title={headText}>
+				{<label className="check details-toggle-row" title={headText}>
 					<span>{originalAim ? ko("Original aim", "원래 시선", "原始朝向") : ko("Turn to subject", "대상 바라보기", "朝向对象")}</span>
 					<input type="checkbox" data-testid="camera-head-follow" checked={follows} onChange={toggleHead} />
-				</label> : <button type="button" className="btn full camera-head-follow" aria-pressed={follows} data-testid="camera-head-follow" title={headText}
-					onClick={toggleHead}>
-					{originalAim ? follows ? ko("Original aim", "원래 시선", "原始朝向") : ko("Fixed angle", "고정 각도", "固定角度")
-						: follows ? ko("Turn to subject: On", "대상 바라보기: 켜짐", "朝向对象：开") : ko("Turn to subject: Off", "대상 바라보기: 꺼짐", "朝向对象：关")}
-				</button>}
+				</label>}
 				{/* Y pans and X tilts, as in the Transform's Rotation row */}
 				<div data-testid="camera-head-angle">
 					<Vector3Row label={follows ? ko("Offset °", "오프셋 °", "偏移 °") : ko("Angle °", "각도 °", "角度 °")} fields={[

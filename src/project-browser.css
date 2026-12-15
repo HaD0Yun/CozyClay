@@ -15,8 +15,7 @@
 }
 
 .v2-start-screen *,
-.v2-project-name-dialog-backdrop *,
-.v2-first-success-guide * {
+.v2-project-name-dialog-backdrop * {
 	box-sizing: border-box;
 }
 
@@ -24,14 +23,12 @@
 .v2-start-screen input,
 .v2-start-screen select,
 .v2-project-name-dialog-backdrop button,
-.v2-project-name-dialog-backdrop input,
-.v2-first-success-guide button {
+.v2-project-name-dialog-backdrop input {
 	font: inherit;
 }
 
 .v2-start-screen button,
-.v2-project-name-dialog-backdrop button,
-.v2-first-success-guide button {
+.v2-project-name-dialog-backdrop button {
 	cursor: pointer;
 }
 
@@ -39,8 +36,7 @@
 .v2-start-screen input:focus-visible,
 .v2-start-screen select:focus-visible,
 .v2-project-name-dialog-backdrop button:focus-visible,
-.v2-project-name-dialog-backdrop input:focus-visible,
-.v2-first-success-guide button:focus-visible {
+.v2-project-name-dialog-backdrop input:focus-visible {
 	outline: var(--start-focus-width, 2px) solid var(--select, #e8a33d);
 	outline-offset: var(--start-focus-offset, 2px);
 }
@@ -555,294 +551,6 @@
 
 /* ---------------------------------------------------------- name dialog --- */
 
-.v2-project-name-dialog-backdrop {
-	position: fixed;
-	inset: var(--start-inset, 0);
-	z-index: var(--start-dialog-z-index, 260);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	background: var(--overlay, rgba(12,12,13,.78));
-}
-
-.v2-project-name-dialog-backdrop .v2-project-name-dialog {
-	width: var(--name-dialog-width, 360px);
-	max-width: var(--name-dialog-max-width, 88vw);
-	display: flex;
-	flex-direction: column;
-	gap: var(--sp-2, 12px);
-	padding: var(--sp-3, 16px);
-	background: var(--surface-panel, #151517);
-	border: var(--start-border-width, 1px) solid var(--row-divider, #1d1d20);
-	border-radius: var(--r-2, 6px);
-	box-shadow: 0 var(--name-dialog-shadow-y, 20px) var(--name-dialog-shadow-blur, 70px) var(--overlay, rgba(12,12,13,.78));
-	color: var(--text-1, #e4e4e7);
-}
-
-.v2-project-name-dialog-backdrop .v2-project-name-dialog > strong {
-	font-size: var(--name-dialog-title-size, 15px);
-	font-weight: 600;
-}
-
-.v2-project-name-dialog-backdrop .v2-project-name-dialog label {
-	display: flex;
-	flex-direction: column;
-	gap: var(--start-field-gap, 6px);
-	color: var(--text-3, #636369);
-	font-size: var(--start-field-label-size, 11px);
-}
-
-.v2-project-name-dialog-backdrop .v2-project-name-dialog input {
-	width: var(--start-field-width, 100%);
-	height: var(--h-control, 28px);
-	padding: 0 var(--start-field-pad-x, 10px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--field-deep, #0c0c0d);
-	color: var(--text-1, #e4e4e7);
-}
-
-.v2-project-name-dialog-backdrop .v2-project-name-dialog-actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: var(--sp-1, 8px);
-	padding-top: var(--sp-1, 8px);
-}
-
-.v2-project-name-dialog-backdrop .v2-dialog-secondary,
-.v2-project-name-dialog-backdrop .v2-dialog-primary {
-	height: var(--h-control, 28px);
-	min-height: var(--h-control, 28px);
-	padding: 0 var(--start-action-pad-x, 16px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-}
-
-.v2-project-name-dialog-backdrop .v2-dialog-secondary {
-	background: var(--transparent, transparent);
-	color: var(--text-2, #9b9ba1);
-}
-
-.v2-project-name-dialog-backdrop .v2-dialog-primary {
-	background: var(--primary, #7258a0);
-	color: var(--text-selected, #fff);
-}
-
-/* ------------------------------------------------------- first-success --- */
-
-/* The card sits in the viewport's bottom-left corner, just above the Content
-   dock, so the Outliner and Inspector column on the right stays uncovered.
-   The offsets follow the shell grid in shell/shell.css: a 44px top bar, the
-   dock row (--shell-dock-height), a 24px status bar, and 1px gaps; the
-   viewport's own 32px toolbar caps the height from above. */
-.v2-first-success-guide {
-	/* Centred on the window so a first-time user cannot miss it; it never
-	   blocks the studio around it, so the Add button stays clickable. */
-	position: fixed;
-	left: 50%;
-	top: 50%;
-	right: auto;
-	bottom: auto;
-	transform: translate(-50%, -50%);
-	z-index: var(--guide-z-index, 70);
-	width: min(var(--guide-width, 380px), calc(100vw - 2 * var(--sp-3, 16px)));
-	max-height: calc(100vh - 2 * var(--sp-3, 16px));
-	overflow-y: auto;
-	display: flex;
-	flex-direction: column;
-	padding: var(--sp-3, 16px);
-	background: var(--surface-panel, #151517);
-	border: var(--start-border-width, 1px) solid var(--primary, #7258a0);
-	border-radius: var(--r-2, 6px);
-	box-shadow: 0 var(--guide-shadow-y, 18px) var(--guide-shadow-blur, 58px) var(--overlay, rgba(12,12,13,.78));
-	color: var(--text-1, #e4e4e7);
-	animation: none;
-}
-
-.v2-first-success-guide .v2-first-success-guide-head {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: var(--sp-2, 12px);
-}
-
-.v2-first-success-guide .v2-first-success-guide-head > div {
-	display: flex;
-	flex-direction: column;
-	gap: var(--start-guide-head-gap, 4px);
-}
-
-.v2-first-success-guide .v2-first-success-guide-kicker {
-	align-self: flex-start;
-	padding: 2px 8px;
-	border-radius: 9px;
-	background: color-mix(in srgb, var(--primary, #7258a0) 16%, transparent);
-	color: var(--camera, #a78bfa);
-	font-size: var(--guide-step-size, 10px);
-	font-style: normal;
-	font-weight: 600;
-	letter-spacing: .08em;
-	text-transform: uppercase;
-}
-
-.v2-first-success-guide .v2-first-success-guide-head strong {
-	font-size: var(--guide-title-size, 15px);
-	font-weight: 600;
-}
-
-.v2-first-success-guide .v2-first-success-guide-head span {
-	color: var(--camera, #a78bfa);
-	font-size: var(--guide-step-size, 10px);
-	font-weight: 500;
-}
-
-.v2-first-success-guide .v2-first-success-guide-close {
-	width: var(--h-control, 28px);
-	height: var(--h-control, 28px);
-	padding: 0;
-	border: 0;
-	background: var(--transparent, transparent);
-	color: var(--text-2, #9b9ba1);
-	font-size: var(--guide-close-size, 18px);
-	line-height: 1;
-}
-
-.v2-first-success-guide .v2-first-success-guide-close:hover {
-	color: var(--text-1, #e4e4e7);
-}
-
-.v2-first-success-guide .v2-first-success-guide-intro {
-	margin: var(--sp-2, 12px) 0 var(--sp-1, 8px);
-	color: var(--text-2, #9b9ba1);
-	font-size: var(--guide-copy-size, 11.5px);
-	line-height: 1.45;
-}
-
-.v2-first-success-guide .v2-first-success-guide-steps {
-	display: flex;
-	flex-direction: column;
-	gap: var(--guide-step-gap, 4px);
-	margin: 0 0 var(--sp-2, 12px);
-	padding: 0;
-	list-style: none;
-}
-
-.v2-first-success-guide .v2-first-success-guide-steps li {
-	display: flex;
-	align-items: flex-start;
-	gap: var(--sp-1, 8px);
-	padding: var(--sp-1, 8px);
-	border: var(--start-border-width, 1px) solid var(--transparent, transparent);
-	border-radius: var(--r-1, 4px);
-	color: var(--text-2, #9b9ba1);
-	font-size: var(--guide-copy-size, 11.5px);
-	line-height: 1.35;
-}
-
-.v2-first-success-guide .v2-first-success-guide-steps li.current {
-	background: var(--select-tint, rgba(232,163,61,.14));
-	border-color: var(--select, #e8a33d);
-	color: var(--text-1, #e4e4e7);
-}
-
-.v2-first-success-guide .v2-first-success-guide-steps li.done {
-	color: var(--text-1, #e4e4e7);
-	opacity: var(--guide-done-opacity, .72);
-}
-
-.v2-first-success-guide .v2-first-success-guide-steps li strong,
-.v2-first-success-guide .v2-first-success-guide-steps li span {
-	display: block;
-}
-
-.v2-first-success-guide .v2-first-success-guide-steps li span {
-	margin-top: var(--guide-hint-margin, 3px);
-	color: var(--text-2, #9b9ba1);
-	font-size: var(--guide-hint-size, 10.5px);
-}
-
-.v2-first-success-guide .v2-first-success-guide-step-mark {
-	width: var(--guide-mark-size, 18px);
-	height: var(--guide-mark-size, 18px);
-	flex: 0 0 var(--guide-mark-size, 18px);
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	margin-top: var(--guide-mark-offset, 1px);
-	border: var(--start-border-width, 1px) solid var(--text-off, #4f4f55);
-	border-radius: 50%;
-	font-size: var(--guide-mark-text-size, 10px);
-	font-weight: 600;
-}
-
-.v2-first-success-guide .v2-first-success-guide-steps li.current .v2-first-success-guide-step-mark {
-	border-color: var(--select, #e8a33d);
-	color: var(--select, #e8a33d);
-}
-
-.v2-first-success-guide .v2-first-success-guide-steps li.done .v2-first-success-guide-step-mark {
-	border-color: var(--ok, #4fbf7a);
-	color: var(--ok, #4fbf7a);
-}
-
-.v2-first-success-guide .v2-first-success-guide-next {
-	width: var(--guide-action-width, 100%);
-	height: var(--h-control, 28px);
-	min-height: var(--h-control, 28px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--primary, #7258a0);
-	color: var(--text-selected, #fff);
-	font-weight: 500;
-}
-
-.v2-first-success-guide .v2-first-success-guide-next:hover {
-	background: var(--camera, #a78bfa);
-	color: var(--on-select, #1a1204);
-}
-
-.v2-first-success-guide .v2-first-success-guide-skip {
-	width: var(--guide-action-width, 100%);
-	margin-top: var(--sp-1, 8px);
-	padding: var(--guide-skip-pad, 3px);
-	border: 0;
-	background: var(--transparent, transparent);
-	color: var(--text-2, #9b9ba1);
-	font-size: var(--guide-skip-size, 10px);
-}
-
-.v2-first-success-guide .v2-first-success-guide-skip:hover {
-	color: var(--text-1, #e4e4e7);
-}
-
-.v2-first-success-guide .v2-first-success-guide-complete {
-	display: flex;
-	align-items: center;
-	flex-direction: column;
-	gap: var(--sp-1, 8px);
-	padding-top: var(--sp-3, 16px);
-	text-align: center;
-}
-
-.v2-first-success-guide .v2-first-success-guide-check {
-	width: var(--guide-check-size, 38px);
-	height: var(--guide-check-size, 38px);
-	display: grid;
-	place-items: center;
-	border-radius: 50%;
-	background: var(--select-tint, rgba(232,163,61,.14));
-	color: var(--ok, #4fbf7a);
-	font-size: var(--guide-check-text-size, 22px);
-	font-weight: 600;
-}
-
-.v2-first-success-guide .v2-first-success-guide-complete p {
-	margin: 0 0 var(--sp-1, 8px);
-	color: var(--text-2, #9b9ba1);
-	font-size: var(--guide-copy-size, 11.5px);
-	line-height: 1.5;
-}
-
 .v2-start-screen .v2-start-preview .v2-start-create {
 	background: var(--primary, #7258a0);
 	color: var(--text-selected, #fff);
@@ -926,11 +634,6 @@
 		flex-basis: auto;
 	}
 
-	.v2-first-success-guide {
-		right: auto;
-		bottom: auto;
-		width: min(var(--guide-width, 380px), calc(100vw - var(--guide-mobile-width-edge, 20px)));
-	}
 }
 
 /* ---------------------------------------------------------- recent work --- */

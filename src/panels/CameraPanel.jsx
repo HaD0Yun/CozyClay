@@ -1,11 +1,8 @@
-import { SCENE_NODE } from "../scene-node/mode.js";
 import RailFocus from "../scene-node/RailFocus.jsx";
 import { RecordingTools } from "../scene-node/CameraTools.jsx";
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
 import { Field } from "../ui.jsx";
-import { VIDEO_MODEL_PRESETS } from "../model-presets.js";
-import { useBus } from "../app-context.js";
 import { useStudioPlaybackFrame, useStudioShell } from "../shell/studio-shell-context.js";
 import { focusDistance } from "../camera-optics.js";
 import { bodyScale } from "../lowvis/studio/figure.js";
@@ -13,7 +10,6 @@ import CameraTransformPanel from "./CameraTransformPanel.jsx";
 import { CameraFollowControls, RailAimFeelControls } from "./CameraRailControls.jsx";
 
 export default function CameraPanel({ isCameraSelection, shot: sceneShot, moveSequence, cameraKeys, activeShot }) {
-	const { run } = useBus();
 	const { startCameraPerformance, stopCameraPerformance, cameraPerformanceRecording, characters, sceneObjects, shotsDomain, runStudioAction, cameraReadoutAt } = useStudioShell();
 	const frame = useStudioPlaybackFrame();
 	const readout = cameraReadoutAt(frame);
@@ -37,19 +33,12 @@ export default function CameraPanel({ isCameraSelection, shot: sceneShot, moveSe
 						<span title={ko("nearest prime on the cropped filmback", "크롭된 필름백 기준 가장 가까운 단렌즈")}><small>{ko("Lens", "렌즈")}</small> {shot.focalMm} mm</span>
 						<span title={ko("angle relative to the subject's eyes", "피사체 눈높이 기준 각도")}><small>{ko("Angle", "각도")}</small> {shot.elevationDeg.toFixed(0)}°</span>
 						</div>
-						{!SCENE_NODE && <h3 className="move-head v2-details-subsection-title">{ko("Move keys", "움직임 키")}</h3>}
-						{SCENE_NODE && <RailFocus shot={activeShot} />}
-						{moveSequence && !(SCENE_NODE && rail) ? (
-							<div className="move-slate v2-details-value-box" title={SCENE_NODE ? moveSequence.displaySlate : ko("derived from the keyframings, not chosen from a list", "목록에서 고른 값이 아니라 키프레임에서 계산된 움직임입니다")}>
-								{SCENE_NODE ? ko(`${cameraKeys.length} camera keys`, `카메라 키 ${cameraKeys.length}개`, `${cameraKeys.length} 个摄像机关键帧`) : moveSequence.displaySlate} · {moveSequence.spanS}{ko("s", "초")}
+						{<RailFocus shot={activeShot} />}
+						{moveSequence && !(rail) ? (
+							<div className="move-slate v2-details-value-box" title={moveSequence.displaySlate}>
+								{ko(`${cameraKeys.length} camera keys`, `카메라 키 ${cameraKeys.length}개`, `${cameraKeys.length} 个摄像机关键帧`)} · {moveSequence.spanS}{ko("s", "초")}
 							</div>
-						) : SCENE_NODE ? null : (
-							<p className="inspector-hint v2-details-hint">
-								{cameraKeys.length === 1
-									? ko(`Locked-off hold from frame ${cameraKeys[0].frame}. Click the empty lower strip of a Shot block to add a move.`, `${cameraKeys[0].frame}프레임부터 고정 카메라입니다. 샷 블록 아래 빈 줄을 클릭하면 움직임을 추가합니다.`, `从第 ${cameraKeys[0].frame} 帧起为固定机位。点击镜头块下方的空白条即可添加运动。`)
-									: ko("Click a Shot block's lower strip to key the current framing at that frame.", "샷 블록 아래 빈 줄을 클릭하면 해당 프레임에 현재 프레이밍을 저장합니다.")}
-							</p>
-						)}
+						) : null}
 
 						<h3 className="move-head v2-details-subsection-title">{ko("Follow cam", "팔로우 카메라")}</h3>
 						<p className="camera-editor-pointer">
@@ -59,7 +48,6 @@ export default function CameraPanel({ isCameraSelection, shot: sceneShot, moveSe
 						</p>
 						{activeShot && <CameraFollowControls shot={activeShot} characters={characters} sceneObjects={sceneObjects} shown={readout.camera} runStudioAction={runStudioAction} />}
 
-						{!SCENE_NODE && <h3 className="move-head v2-details-subsection-title">{ko("Camera performance", "퍼포먼스")}</h3>}
 						<RecordingTools settings={rail && <RailAimFeelControls disabled={cameraPerformanceRecording} />}>
 							<button type="button" className="btn full" data-testid="camera-performance-record" disabled={!activeShot}
 								aria-pressed={cameraPerformanceRecording}
@@ -93,26 +81,6 @@ export default function CameraPanel({ isCameraSelection, shot: sceneShot, moveSe
 						</Field>
 						{focusMeters !== null && <p className="inspector-hint" data-testid="focus-distance">{ko(`Focus distance ${focusMeters.toFixed(2)} m · included in review burn-in`, `초점 거리 ${focusMeters.toFixed(2)} m · 리뷰 번인에 포함`)}</p>}
 
-						{!SCENE_NODE && <>
-							<h3 className="move-head v2-details-subsection-title">{ko("Target model", "타깃 모델")}</h3>
-							<p className="inspector-hint v2-details-hint">
-								{ko("The timeline flags this shot when the cut runs past the model's clip length or leaves its delivery ratios. Nothing is re-timed or re-cropped.", "컷 길이나 화면 비율이 모델 한계를 벗어나면 타임라인이 표시해줘요. 자동으로 재조정하지는 않습니다.")}
-							</p>
-							<Field label={ko("Cut for", "맞출 모델")}>
-								<select
-									data-shot-target-model
-									aria-label={ko("Target video model", "타깃 영상 모델")}
-									disabled={!activeShot}
-									value={activeShot?.targetModel ?? ""}
-									onChange={(event) => run('shot.set', { id: activeShot.id, set: { targetModel: event.target.value || null } })}
-								>
-									<option value="">{ko("None", "없음")}</option>
-									{VIDEO_MODEL_PRESETS.map((entry) => (
-										<option key={entry.id} value={entry.id}>{entry.name}</option>
-									))}
-								</select>
-							</Field>
-						</>}
 					</Foldout>
 	</>);
 }

@@ -5,5 +5,3 @@
    view. The timeline's pose-correction tools are hidden only in Scene and
    Camera, so they stay visible here. */
 .app[data-workflow-mode="pose"] .vp-inset { display: none !important; }
-
-

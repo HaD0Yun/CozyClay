@@ -1,7 +1,7 @@
 // Pose mode's keying (the Sequencer key bar, src/shell/PoseKeyBar.jsx), for the motion owner (domains/motion.js): the rig as it
 // plays at a frame, K over the whole body with where the character stands, and the placement track (motion/placement-keys.js).
 import * as THREE from "three";
-import { REST_BONES } from "../../app-stage.jsx";
+import { REST_BONES } from "../../stage-startup-defaults.js";
 import { createIkState, ikBakeKeyframe, ikEvaluate, resolveIkRig } from "../../motion/ik.js";
 import { playTakeFrame as applyTakeFrame } from "../../character-playback.js";
 import { DEFAULT_POSE, restoreBindPositions, applyPose, applyHipsOffset } from "../../poses.js";

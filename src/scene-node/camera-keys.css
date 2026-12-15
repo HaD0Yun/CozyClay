@@ -1,17 +1,17 @@
 /* The ruler and body rows stay still as editing tools appear. When the
    user expands individual joints, scroll to reach the extra rows. */
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-body:has(> .tl-surface:not(.prop-subject)) {
+.app[data-shell="glass"] .v2-sequencer .tl-body:has(> .tl-surface:not(.prop-subject)) {
 	min-height: 0;
 	overflow-y: auto;
 }
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-surface:not(.prop-subject) {
+.app[data-shell="glass"] .v2-sequencer .tl-surface:not(.prop-subject) {
 	--tl-track-row-height: 24px;
 	--tl-track-group-height: max(66px, 100cqh - var(--tl-ruler-height) - 2 * var(--tl-track-row-height));
 	--tl-surface-height: calc(var(--tl-ruler-height) + 2 * var(--tl-track-row-height) + var(--tl-track-group-height));
 }
 
 /* With no body work to show, the shots get the whole track area. */
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-dock[data-camera-only] .v2-sequencer .tl-surface:not(.prop-subject):not(#_):not(#_) {
+.app[data-shell="glass"] .v2-dock[data-camera-only] .v2-sequencer .tl-surface:not(.prop-subject):not(#_):not(#_) {
 	--tl-track-group-height: max(66px, 100cqh - var(--tl-ruler-height));
 	--tl-surface-height: calc(var(--tl-ruler-height) + var(--tl-track-group-height));
 	grid-template-rows: var(--tl-ruler-height) var(--tl-track-group-height);
@@ -47,7 +47,7 @@
 	grid-template-rows: var(--cut-head) var(--cut-motion);
 }
 .v2-sequencer .tl-track.shots .tl-track-subrow { height: 100%; }
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-track.shots .tl-track-add {
+.app[data-shell="glass"] .v2-sequencer .tl-track.shots .tl-track-add {
 	top: calc(var(--tl-clip-inset) + var(--cut-title) / 2);
 	transform: translateY(-50%);
 }
@@ -138,7 +138,7 @@
 .v2-sequencer .tl-marker.cam:active { cursor: grabbing; }
 
 /* Keep scrolled keys behind the fixed track names when zooming in. */
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-surface[data-zoomed] :is(.tl-ruler-label, .tl-track-label) {
+.app[data-shell="glass"] .v2-sequencer .tl-surface[data-zoomed] :is(.tl-ruler-label, .tl-track-label) {
 	z-index: 11;
 	background: var(--glass-text-panel-flat);
 }

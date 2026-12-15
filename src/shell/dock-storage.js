@@ -13,3 +13,6 @@ export function writeStored(key, value) {
 		console.warn(`[cozyclay] could not store ${key}`, error);
 	}
 }
+
+// Even accessing window.localStorage may throw in a sandboxed parent.
+export const preferences = { getItem: readStored, setItem: writeStored };

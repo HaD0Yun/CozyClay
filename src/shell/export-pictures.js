@@ -9,10 +9,10 @@ import { buildShotPrompt } from "../shot-prompt.js";
 import { composeStoryboard } from "../storyboard.js";
 
 export function createPictureExports(inputs) {
-	const { embedMode, sceneObjects, setToast, captureRef, shotCamRef, shotOutput, bufferToPng, captureShotFramePng,
+	const { sceneObjects, setToast, captureRef, shotCamRef, shotOutput, bufferToPng, captureShotFramePng,
 		shots, packMetaForShot, tlFps, loadImage } = inputs;
 	async function exportRenderPasses() {
-		const attempt = startExportAttempt({ export_kind: "render_pass", format: "png", surface: embedMode ? "embed" : "studio", objects: sceneObjects.length });
+		const attempt = startExportAttempt({ export_kind: "render_pass", format: "png", surface: "studio", objects: sceneObjects.length });
 		let handedOff = 0;
 		try {
 			const dataUrls = renderPassDataUrls();
@@ -48,7 +48,7 @@ export function createPictureExports(inputs) {
 
 	/** Contact sheet of the whole cut: one thumbnail and prompt per shot. */
 	async function exportStoryboard() {
-		const attempt = startExportAttempt({ export_kind: "storyboard", format: "png", surface: embedMode ? "embed" : "studio", objects: sceneObjects.length });
+		const attempt = startExportAttempt({ export_kind: "storyboard", format: "png", surface: "studio", objects: sceneObjects.length });
 		try {
 			if (!shots.length) throw new Error(ko("Add at least one Shot before exporting a storyboard", "스토리보드를 내보내려면 샷을 하나 이상 추가하세요"));
 			setToast(ko("Composing the storyboard…", "스토리보드 구성 중…"));

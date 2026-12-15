@@ -3,12 +3,12 @@ import { ownSize } from "../../motion3/rigs/posted.js";
 import { normalizeTakeEdit } from "../../motion3/take-edit.js";
 import { normalizeBaked } from "../../motion3/take-baked.js";
 
-export const TAKE_SCHEMA = "cozyclay.take.v3";
+const TAKE_SCHEMA = "cozyclay.take.v3";
 const SPEC_SCHEMA = "cozyclay.motion-spec.v1";
-export const plain = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const plain = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const finite3 = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 /** { scale } of a source whose compiled take was made for another size than its rig's own, else {}. */
-export const sizeOf = ({ scale, spec }) => (!spec?.raw && Number.isFinite(scale) && !ownSize(scale) ? { scale } : {});
+const sizeOf = ({ scale, spec }) => (!spec?.raw && Number.isFinite(scale) && !ownSize(scale) ? { scale } : {});
 
 /** A saved source (with the Studio take id it carried), checked and owned by the caller; null when it is not one. */
 export function normalizeTakeSource(value) {
@@ -24,6 +24,3 @@ export function normalizeTakeSource(value) {
 		...(normalizeTakeEdit(value.edit, value.spec.frames) ? { edit: normalizeTakeEdit(value.edit, value.spec.frames) } : {}),
 		...(normalizeBaked(value.baked) ? { baked: normalizeBaked(value.baked) } : {}) }); // hand fixes merged into the take (take-baked.js)
 }
-
-/** What a scene saves for a motion layer's take descriptor: its source, take id and timing edit (take-edit.js), or null. */
-export const savedTakeSource = descriptor => descriptor?.source ? { ...descriptor.source, takeId: descriptor.studioTakeId, ...(descriptor.edit ? { edit: descriptor.edit } : {}), ...(descriptor.baked ? { baked: descriptor.baked } : {}) } : null;

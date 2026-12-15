@@ -59,7 +59,7 @@ export function normalizeLighting(value) {
 // around the stage centre; a low y is a low sun. Tuned by eye on the clay
 // figure through the shot camera, so treat them as starting points to tweak.
 const recipe = (lighting, keyLight) => Object.freeze({ lighting: Object.freeze({ ...DEFAULT_LIGHTING, ...lighting }), keyLight: Object.freeze(keyLight) });
-export const LIGHTING_RECIPES = Object.freeze({
+const LIGHTING_RECIPES = Object.freeze({
 	studio: recipe({}, { ...DEFAULT_KEY_LIGHT }),
 	day: recipe({ sky: "#bcd2e8", skyTop: "#4f86c6", ambient: 1.15, hemiSky: "#c4dcff", hemiGround: "#6b6253", fill: 0.7, fog: 0.12, shadowSoftness: 0.15, envLight: 1, ao: 0.8 },
 		{ x: 5, y: 14, z: 7, intensity: 2.1, color: "#fff3df" }),
@@ -76,11 +76,6 @@ export const LIGHTING_RECIPES = Object.freeze({
 	stage: recipe({ sky: "#000000", ambient: 0, hemiSky: "#000000", hemiGround: "#000000", fill: 0, fog: 0.91, shadowSoftness: 0.2, ao: 0.6 },
 		{ x: 1.5, y: 9, z: 3, intensity: 2.6, color: "#fff0d8" }),
 });
-
-/** What stage.applyLighting { keep } may hold back from the recipe. "lighting.hdr"
- * keeps the HDR environment with its rotation, intensity and backdrop switch. */
-export const LIGHTING_KEEP_PATHS = Object.freeze(["keyLight.position", "keyLight.intensity", "keyLight.color",
-	...["sky", "skyTop", "ambient", "hemiSky", "hemiGround", "fill", "fog", "exposure", "shadowSoftness", "envLight", "ao", "hdr"].map((key) => `lighting.${key}`)]);
 
 /** The stage's { lighting, keyLight } after one recipe: every field written
  * from it except the `keep` paths, which stay as they are. Studio also resets

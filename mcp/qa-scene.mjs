@@ -31,10 +31,7 @@ async function call(name, args = {}) {
 	assert.ok(!result.isError, result.content[0].text);
 	return { ...JSON.parse(result.content[0].text), jpeg: result.content[1]?.data };
 }
-async function waitFor(condition) {
-	await b.arm(condition);
-	await b.settled();
-}
+const { waitFor } = b;
 const ready = "window.__cozyclay?.editorCam && document.querySelector('.shot-filmstrip canvas[data-frame]')";
 // A red marker sits above the horizon. Both transports read the same WebGL
 // target, so comparing their bytes alone does not detect an inverted image.
@@ -56,14 +53,17 @@ async function upright(jpeg) {
 	})()`);
 	assert.ok(marker.top > 100 && marker.top > marker.bottom * 2, "Red marker must be above the horizon " + JSON.stringify(marker));
 }
-const key = async () => {
+const key = async (key = "k", code = "KeyK") => {
 	for (const type of ["keyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", {
-		type, key: "k", code: "KeyK", windowsVirtualKeyCode: 75,
+		type, key, code, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0),
 	});
 };
 try {
 	await client.connect(new StdioClientTransport({ command: node, args: [command, "scene", "mcp", ...options] }));
 	assert.equal((await call("status")).connected, false);
+	const pending = await call("write", { source: initial.source, revision: initial.revision, frames: [0] });
+	assert.equal(pending.preview.connected, false);
+	assert.match(pending.preview.captureError, /Open/);
 	await b.navigate(url);
 	await waitFor(ready);
 	const first = await cli("status");
@@ -75,34 +75,89 @@ try {
 	const before = await call("capture", { frame: 84 });
 	assert.ok(before.jpeg && Buffer.from(before.jpeg, "base64").length > 800);
 	assert.equal((await cli("status")).frame, first.frame, "capture is non-destructive");
-	await b.click("[data-mode=pose]");
+	await b.click("[data-testid=viewport-add]");
+	await b.change("document.querySelector('[data-testid=timeline-note-add]')", () => b.click("[data-add=character]"));
+	await key("2", "Digit2");
 	await waitFor("window.__cozyclay?.ikChains?.has('leftHand')");
 	await b.evaluate("document.activeElement?.blur()");
 	await key();
 	assert.equal((await call("status")).characters[0].poseKeys, 1);
 	const previous = await call("read");
-	const edit = await call("edit", { revision: previous.revision, find: "0x242629", replace: "0x992211" });
+	const edit = await call("edit", { revision: previous.revision, frames: [0, 84, 120, 239], inspect: ["Cube"],
+		edits: [{ find: "0x242629", replace: "0x992211" }, { find: "shape.position.y = 0.5", replace: "shape.position.y = 0.75" }] });
 	assert.equal(edit.preview?.error, undefined);
 	assert.equal(edit.preview?.revision, edit.revision);
+	assert.ok(edit.jpeg, edit.preview.captureError);
+	const sheet = edit.preview.sheet;
+	assert.equal(sheet.columns, 2);
+	assert.deepEqual(sheet.measurements.map(m => m.frame), [0, 84, 120, 239]);
+	assert.deepEqual(sheet.measurements[0].objects[0].center, [0, 0.75, 0]);
+	assert.equal(sheet.measurements[0].objects[0].centerInFrame, true);
+	assert.notDeepEqual(sheet.measurements[0].camera.position, sheet.measurements[1].camera.position);
+	assert.equal(edit.preview.frame, first.frame, "sheet keeps the playhead");
+	// Drop the next reply before it reaches the listener. A replay must
+	// carry the same query ID and measurements even as the editor advances.
+	await b.evaluate(`(() => {
+		const send = window.fetch;
+		let lost;
+		window.fetch = function(url, opts) {
+			if (url === "./reply") {
+				if (!lost) { lost = opts.body; return Promise.reject(new TypeError("interrupted")); }
+				window.__sameReply = lost === opts.body;
+				window.fetch = send;
+			}
+			return send.apply(this, arguments);
+		};
+	})()`);
+	const probe = await call("status", { frames: sheet.frames, inspect: ["Cube"] });
+	assert.equal(await b.evaluate("window.__sameReply"), true);
+	assert.equal(probe.jpeg, undefined);
+	assert.deepEqual(probe.measurements, sheet.measurements, "geometry-only projection matches rendered shots");
+	assert.deepEqual((await cli("status", ["--inspect", "Cube", "--frames", "0,84,120,239"])).measurements, probe.measurements);
+	assert.equal((await call("status", { inspect: ["absent"] })).measurements[0].objects[0].state, "missing");
+	const sheetFile = join(temp, "sheet.jpg");
+	const plate = await cli("capture", ["--frames", "0,84,120,239", "--inspect", "three-Cube", "--out", sheetFile]);
+	assert.deepEqual(plate.measurements, sheet.measurements);
+	assert.deepEqual(readFileSync(sheetFile), Buffer.from(edit.jpeg, "base64"));
 	const after = await call("capture", { frame: 84 });
 	assert.notEqual(after.jpeg, before.jpeg);
 	const jpg = join(temp, "check.jpg");
 	assert.equal((await cli("capture", ["--frame", "84", "--out", jpg])).frame, 84);
 	assert.deepEqual(readFileSync(jpg), Buffer.from(after.jpeg, "base64"));
-	const replacement = previous.source.replace('scene.add(shape,', 'const copy = shape.clone(); copy.name = "Moon"; copy.position.set(1.2, 1.45, 0); copy.material = new T.MeshBasicMaterial({ color: 0xff0000 }); scene.add(copy, shape,')
-		.replace("frames: 240", "frames: 144").replace("Orbit", "Camera move");
-	const written = await call("write", { revision: edit.revision, source: replacement });
+	const replacement = previous.source.replace('scene.add(shape,', `
+		const copy = shape.clone(); copy.name = "Moon"; copy.position.set(1.2, 1.45, 0);
+		copy.material = new T.MeshBasicMaterial({ color: 0xff0000 });
+		const core = shape.clone(); core.name = "core"; core.position.set(.2, 0, 0); core.scale.setScalar(.1);
+		copy.add(core); scene.add(copy, shape,`)
+		.replace("frames: 240", "frames: 144").replace("Orbit", "Camera move")
+		.replace("cameraFrame(f)", "frame(f) { copy.position.x = 1.2 + f / 240; }, cameraFrame(f)");
+	const written = await call("write", { revision: edit.revision, source: replacement, frames: [144] });
+	assert.match(written.preview.captureError, /inside the timeline/);
+	assert.equal(written.jpeg, undefined);
+	assert.equal(written.revision, (await call("read")).revision, "failed capture keeps a valid edit");
 	assert.equal(written.preview?.error, undefined);
 	assert.equal(written.preview.frames, 144);
 	assert.equal(written.preview.cuts[0].name, "Camera move");
 	assert.ok(written.preview.objects.some(row => row.name === "Moon"));
 	assert.deepEqual(written.preview.characters, edit.preview.characters);
+	const motion = await call("status", { inspect: ["Moon"], frames: [120, 0, 60] });
+	assert.deepEqual(motion.measurements.map(row => row.objects[0].center[0]), [1.7, 1.2, 1.45], "measure at requested time, not pivot");
+	const detail = await call("status", { inspect: ["Moon/core", "three-Moon/0", "Moon/1"], frames: [60] });
+	const [part, indexed, missing] = detail.measurements[0].objects;
+	assert.deepEqual(part.center, [1.65, 1.45, 0]);
+	assert.deepEqual(part.center, indexed.center);
+	assert.deepEqual(indexed.size, [.1, .1, .1]);
+	assert.equal(missing.state, "missing");
+	assert.equal((await call("status")).frame, first.frame);
+	const invalid = await client.callTool({ name: "scene_status", arguments: { inspect: ["Moon"], frames: [0, 144] } });
+	assert.ok(invalid.isError);
+	assert.match(invalid.content[0].text, /inside the timeline/);
 	await upright((await call("capture", { frame: 0 })).jpeg);
 	await waitFor("document.body.innerText.includes('Moon')");
 	assert.equal(await b.evaluate("performance.timeOrigin"), marker, "no document reload");
 	assert.equal(await b.evaluate("document.querySelector('.app').dataset.workflowMode"), "pose");
 	const broken = await client.callTool({ name: "scene_write",
-		arguments: { revision: written.revision, source: 'export default () => {throw new Error("broken scene")}' } });
+		arguments: { revision: written.revision, frames: [0], source: 'export default () => {throw new Error("broken scene")}' } });
 	assert.ok(broken.isError);
 	assert.match(broken.content[0].text, /broken scene/);
 	assert.equal(readFileSync(file, "utf8"), replacement);
@@ -142,7 +197,7 @@ try {
 	const updated = await call("edit", { revision: restored.revision, find: "0xced2d8", replace: "0x4fc59d" });
 	assert.equal(updated.preview?.active, true, updated.preview?.error);
 	assert.deepEqual(await b.evaluate(shot), raised);
-	console.log("PASS CLI + MCP live preview, capture, in-place source edits, errors, file watcher, closed-tab edits, IK keys and a hand-edited rail");
+	console.log("PASS CLI + MCP batches, contact sheets, animated world bounds, recovery, file watcher, closed-tab edits, IK keys and a hand-edited rail");
 } finally {
 	b.close();
 	server.close();

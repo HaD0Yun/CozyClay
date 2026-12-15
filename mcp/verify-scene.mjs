@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +7,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { readScene } from "../bin/scene/file.mjs";
+import { commitScene, readScene } from "../bin/scene/file.mjs";
+import { readExcerpt } from "../bin/scene/changes.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const temp = mkdtempSync(join(tmpdir(), "cozyclay scene-"));
@@ -28,8 +30,29 @@ async function rejected(name, args, pattern) {
 	assert.equal(readFileSync(file, "utf8"), before, "rejected write leaves the selected file intact");
 }
 
+async function checkHostedPreview() {
+	const hostFile = join(temp, "secret");
+	const secret = randomUUID();
+	writeFileSync(hostFile, secret, { mode: 0o600 });
+	const hosted = new Client({ name: "desktop-test", version: "1" });
+	try {
+		await hosted.connect(new StdioClientTransport({
+			command: process.execPath, args: [main, "mcp", "--serve", "--port", "0", "--file", file],
+			env: { COZYCLAY_HOST_SECRET_FILE: hostFile }, cwd: temp, stderr: "pipe",
+		}));
+		const status = parse(await hosted.callTool({ name: "scene_status", arguments: {} }));
+		assert.equal(status.serving, true);
+		assert.equal(status.connected, false);
+		assert.equal(JSON.stringify(status).includes(secret), false);
+		assert.equal((await fetch(status.url)).status, 403);
+		assert.equal((await fetch(status.url, { headers: { "x-cozyclay-host": secret } })).status, 200);
+		assert.throws(() => readFileSync(hostFile), /ENOENT/);
+	} finally { await hosted.close(); }
+}
+
 try {
 	const { revision } = command("init");
+	await checkHostedPreview();
 	assert.throws(() => command("init"), /EEXIST|exists/i);
 	const initial = command("read");
 	assert.equal(revision, initial.revision);
@@ -42,12 +65,45 @@ try {
 	const list = (await client.listTools()).tools;
 	assert.deepEqual(list.map(t => t.name), ["scene_read", "scene_edit", "scene_write", "scene_status", "scene_capture"]);
 	assert.deepEqual(parse(await call("read")), initial);
+	const excerpt = parse(await call("read", { find: "Cube", context: 0 }));
+	assert.deepEqual(excerpt, command("read", ["--find", "Cube", "--context", "0"]));
+	assert.equal(excerpt.revision, revision);
+	assert.equal(excerpt.truncated, false);
+	assert.deepEqual(excerpt.matches, [{ line: initial.source.split("\n").findIndex(s => s.includes("Cube")) + 1,
+		source: '\tshape.name = "Cube";\n' }]);
+	assert.deepEqual(parse(await call("read", { find: "unmatched" })).matches, []);
+	const crlf = { source: "first\r\nsecond\r\nthird\r\nfourth\r\n", revision };
+	assert.deepEqual(readExcerpt(crlf, "second\r\nthird\r\n", 0).matches, [{ line: 2, source: "second\r\nthird\r\n" }]);
+	const huge = readExcerpt({ source: "0".repeat(100000) + "target", revision }, "target");
+	assert.equal(huge.truncated, true);
+	assert.ok(huge.matches[0].source.endsWith("target") && huge.matches[0].source.length <= 16384);
+	await rejected("read", { context: 1 }, /requires find/);
+	await rejected("read", { find: "Cube", context: 41 }, /Invalid argument/);
 	await rejected("read", { file: "outside.js" }, /Unknown argument/);
 	await rejected("write", { revision, source: "export default () => {" }, /SyntaxError/);
 	await rejected("edit", { revision, find: "scene", replace: "duplicate" }, /one exact match/);
 	await rejected("edit", { revision, find: "not present", replace: "missing" }, /one exact match/);
 	await rejected("edit", { revision, find: "Cube", replace: "target", path: "other.js" }, /Unknown argument/);
 	await rejected("capture", { frame: -1 }, /Invalid argument/);
+	await rejected("status", { frames: [0] }, /Supply inspect/);
+	await rejected("status", { frames: [0], inspect: [""] }, /Invalid argument/);
+	await rejected("capture", { frame: 0, frames: [0] }, /either frame/);
+	await rejected("capture", { frames: Array(9).fill(0) }, /Invalid argument/);
+	await rejected("capture", { frames: [1.5] }, /Invalid argument/);
+	const edits = [{ find: "Orbit", replace: "Cube" }, { find: "Cube", replace: "Moon $&" }];
+	await rejected("edit", { revision, edits, find: "Cube" }, /either/);
+	await rejected("edit", { revision, edits, inspect: ["Cube"] }, /Supply frames/);
+	await rejected("edit", { revision, edits: [edits[0], { find: "Orbit", replace: "extra", path: "other" }] }, /Unknown argument/);
+	await rejected("edit", { revision, edits: [] }, /Invalid argument/);
+	await rejected("edit", { revision, edits: [...edits, { find: "missing", replace: "" }] }, /Edit 3/);
+	await rejected("edit", { revision, edits: [...edits, { find: '"Cube"', replace: "" }] }, /overlaps/);
+	await rejected("edit", { revision, edits: [...edits, { find: "new T.Scene()", replace: "{" }] }, /SyntaxError/);
+	const batch = parse(await call("edit", { revision, edits, frames: [0] }));
+	assert.equal(batch.changed, true);
+	assert.ok(batch.preview.captureError || batch.preview.error, "disconnected review must be explicit");
+	assert.equal(command("read").source, initial.source.replace("Cube", () => "Moon $&").replace("Orbit", "Cube"));
+	await rejected("edit", { revision, edits }, /Stale/);
+	assert.equal(parse(await call("write", { revision: batch.revision, source: initial.source })).revision, revision);
 	const edited = parse(await call("edit", { revision, find: "Cube", replace: "Animated $& 수박" }));
 	assert.equal(edited.changed, true);
 	assert.equal(readScene(file).revision, edited.revision);
@@ -63,7 +119,11 @@ try {
 	const final = command("edit", ["--revision", before.revision, "--port", "1"], JSON.stringify({ find: "Cube", replace: "New" }));
 	assert.equal(final.revision, parse(await call("read")).revision);
 	assert.match(command("read").source, /hand edit/);
-	console.log("PASS isolated Three.js scene CLI and MCP share one revision, reject invalid or stale edits");
+	const manual = readScene(file).source + "// concurrent save\n";
+	await assert.rejects(commitScene(file, { revision: final.revision, edits: [{ find: "New", replace: "Other" }] },
+		async () => writeFileSync(file, manual)), /Stale/);
+	assert.equal(readScene(file).source, manual);
+	console.log("PASS isolated Three.js scene CLI and MCP share excerpts and atomic batches, reject invalid or stale edits");
 } finally {
 	await client.close();
 	rmSync(temp, { force: true, recursive: true });

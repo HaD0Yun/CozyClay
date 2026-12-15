@@ -81,10 +81,6 @@ export function rememberHdrMap(id, map) {
 }
 
 /** The ready map for an id ({ texture, horizon, brightest, width, height }), or null while it loads or when it cannot. */
-export function readyHdrMap(id) {
-	const entry = snapshot(id);
-	return entry?.texture ? entry : null;
-}
 
 /** React: the ready map for `id`, loading it when needed; re-renders when it lands. */
 export function useHdrMap(id) {

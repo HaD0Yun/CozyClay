@@ -7,7 +7,7 @@ import { decodeMotionKeys, encodeMotionKeys } from "../domains/motion/motion-int
 import { placementOf } from "../motion/placement-keys.js";
 import { useFingerEdit } from "../finger-handles.jsx";
 import { readPoseFadeOpacity, writePoseFadeOpacity } from "../pose-fade.js";
-import { hierarchyIdForIkFocus } from "../app-stage.jsx";
+import { hierarchyIdForIkFocus } from "../stage-labels-ko.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { Vector3 } from "three";
 import { bodyScale } from "../lowvis/studio/figure.js";

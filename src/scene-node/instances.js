@@ -69,5 +69,7 @@ export function createInstances(bindings) {
 	function sync() {
 		for (const entry of mounted.values()) entry.sync?.();
 	}
-	return { bindingFor, instance, duplicateFields, bounds, sync };
+	// Paths start at the authored root, below the editor's pivot offset.
+	const rootFor = id => mounted.get(id)?.content.children[0];
+	return { bindingFor, instance, duplicateFields, bounds, sync, rootFor };
 }

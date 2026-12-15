@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useStudioShell } from "./studio-shell-context.js";
-import SourceOffer from "../source-offer.jsx"; import AiReferenceMenuItem from "./AiReferenceMenuItem.jsx";
+import SourceOffer from "../source-offer.jsx";
 import ExportMoreItems from "./ExportMoreItems.jsx"; import ExportAspectChoice from "./ExportAspectChoice.jsx";
-import { SCENE_NODE } from "../scene-node/mode.js";
-import { ko } from "../locale.js"; import { WORKFLOW_ENTRY_ENABLED } from "../workflow-entry.js";
-import { noteShortcutsOpened } from "../shortcut-friction.js";
+import { ko } from "../locale.js";
+import { track } from "../analytics.js";
+import { admit } from "../analytics-friction.js";
 import { appVersion } from "../app-version.js";
 import { useExportMenuTelemetry } from "../export-menu-telemetry.js";
 
@@ -168,7 +168,6 @@ function Shortcut({ keys }) {
 const MENUS = [
 	{ id: "file", label: () => ko("File", "파일") },
 	{ id: "edit", label: () => ko("Edit", "편집") },
-	...(SCENE_NODE ? [] : [{ id: "window", label: () => ko("Window", "창") }]),
 	{ id: "help", label: () => ko("Help", "도움말") },
 ];
 
@@ -176,10 +175,10 @@ export default function MenuBar({ preferences }) {
 	const shell = useStudioShell();
 	const {
 		runStudioAction, projectSaveState, recState, exportMenuTriggerRef, exportMenuOpen,
-		exportShotIdRef, setExportMenuOpen, shots, exportKeyframePacks, exportAiReference, hasCameraKeys, motion,
-		exportRenderPasses, exportDepthVideo, exportStoryboard, downloadOtioCutList,
-		castDomain, preferencesOpen, setPreferencesOpen, agentOpen, toggleAgent,
-		setToast, embedMode, setProjectStartupOpen, setProjectBrowserOpen,
+		exportShotIdRef, setExportMenuOpen, shots, exportKeyframePacks, hasCameraKeys, motion,
+		exportRenderPasses, exportDepthVideo, exportReferenceVideo, exportStoryboard, downloadOtioCutList,
+		castDomain, preferencesOpen, setPreferencesOpen,
+		setToast, setProjectStartupOpen, setProjectBrowserOpen,
 	} = shell;
 	const [open, setOpen] = useState(null);
 	// The Export menu opened with Alt (Option) held also lists its other formats (ExportMoreItems.jsx).
@@ -231,7 +230,6 @@ export default function MenuBar({ preferences }) {
 	const keys = useRef(null);
 	keys.current = { runStudioAction, projectSaveState, recording, packReason, exportKeyframePacks, setToast };
 	useEffect(() => {
-		if (embedMode) return undefined;
 		const onKeyDown = (event) => {
 			if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
 			const current = keys.current;
@@ -247,7 +245,7 @@ export default function MenuBar({ preferences }) {
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [embedMode]);
+	}, []);
 
 	const move = (step) => {
 		const at = MENUS.findIndex((menu) => menu.id === open);
@@ -326,7 +324,7 @@ export default function MenuBar({ preferences }) {
 						ref={exportMenuTriggerRef}
 						aria-haspopup="menu"
 						aria-expanded={exportMenuOpen}
-						title={SCENE_NODE ? ko("Export video or depth · Alt for more formats", "영상·뎁스 내보내기 · Alt로 다른 형식 보기", "导出视频或深度 · 按 Alt 查看更多格式") : ko("Exports: video, depth, AI video reference — hold Alt (Option) for every format", "내보내기: 영상·뎁스·AI 영상 레퍼런스 — Alt(Option)를 누르면 모든 형식")}
+						title={ko("Hold Alt for more formats", "Alt를 누르면 다른 형식도 표시합니다", "按住 Alt 查看更多格式")}
 						onClick={(event) => {
 							exportShotIdRef.current = null;
 							setExportEvery(event.altKey);
@@ -338,9 +336,6 @@ export default function MenuBar({ preferences }) {
 					</button>
 					{exportMenuOpen && (
 						<ExportFlyout anchorRef={exportMenuTriggerRef} autoFocus={flyoutFocus} onAutoFocused={focusedFlyout}>
-							<>
-							{/* Three exports: the previs itself, its depth, and the reference for an AI video model. The other
-							    formats follow them when the menu was opened with Alt (Option) held. */}
 							{(shots.length > 0 || hasCameraKeys || motion) && (
 								<button
 									type="button"
@@ -349,10 +344,7 @@ export default function MenuBar({ preferences }) {
 									data-testid="export-video" data-fid="export_video"
 									disabled={recording}
 									title={ko("Render the whole timeline to one MP4 — every shot back to back, camera and motion, no editor chrome", "타임라인 전체를 MP4 하나로 — 모든 샷을 이어서, 카메라·모션만, 편집 UI 제외")}
-									onClick={() => {
-										closeMenus(false);
-										void runStudioAction("export.shotVideo", { scope: "timeline" });
-									}}
+									onClick={() => { closeMenus(false); void runStudioAction("export.shotVideo", { scope: "timeline" }); }}
 								>
 									<span className="menubar-item-label">{ko("Video (mp4)", "영상 (mp4)")}</span>
 								</button>
@@ -364,30 +356,28 @@ export default function MenuBar({ preferences }) {
 								data-testid="export-depth-video" data-fid="export_depth_video"
 								disabled={!shots.length || recording}
 								data-disabled-reason={shots.length ? undefined : "no-shots"}
-								title={ko("Depth pass of the whole shot as an mp4 for video-model conditioning", "샷 전체의 뎁스 패스를 mp4로 — 영상 모델 컨디셔닝용")}
-								onClick={() => {
-									const shotId = exportShotIdRef.current;
-									closeMenus(false);
-									void exportDepthVideo(shotId);
-								}}
+								title={ko("Export the whole timeline as one depth MP4", "타임라인 전체를 뎁스 영상 하나로 내보내기", "将整个时间线导出为一个深度 MP4 视频")}
+								onClick={() => { closeMenus(false); void exportDepthVideo(); }}
 							>
 								<span className="menubar-item-label">{ko("Depth (mp4)", "뎁스 (mp4)")}</span>
 							</button>
-							{!SCENE_NODE && shots.length > 0 && <AiReferenceMenuItem disabled={recording} onClick={() => { closeMenus(false); void exportAiReference(); }} />}
+							<button type="button" role="menuitem" className="menubar-item export-reference"
+								data-testid="export-ai-reference" data-fid="export_ai_reference"
+								disabled={!shots.length || recording} data-disabled-reason={shots.length ? undefined : "no-shots"}
+								title={ko("Each cut repeats one mosaic frame and three blurred frames at 1280 px wide", "컷마다 모자이크 1프레임과 블러 3프레임을 반복합니다. 가로 1280픽셀로 저장합니다.", "每个镜头循环显示一帧马赛克和三帧模糊画面，宽 1280 像素")}
+								onClick={() => { closeMenus(false); void exportReferenceVideo(); }}
+							>
+								<span className="menubar-item-label">{ko("Blur + mosaic (mp4)", "블러·모자이크 (mp4)", "模糊与马赛克 (mp4)")}</span>
+							</button>
 							<ExportAspectChoice disabled={recording} />
 							{exportEvery && <ExportMoreItems shots={shots} recording={recording} packReason={packReason} shotIdRef={exportShotIdRef} shortcut={<Shortcut keys={`${MOD}E`} />}
 								close={() => closeMenus(false)} select={item} runStudioAction={runStudioAction} exportKeyframePacks={exportKeyframePacks}
 								exportRenderPasses={exportRenderPasses} exportStoryboard={exportStoryboard} downloadOtioCutList={downloadOtioCutList} />}
-							{/* The hint names what the three items need, so it is also true under the Alt list, where the
-							    depth and normal passes export without a shot. */}
 							{!shots.length && (
 								<p className="export-menu-hint">
-									{hasCameraKeys || motion
-										? ko("Add a shot to export depth or an AI video reference", "뎁스나 AI 영상 레퍼런스를 내보내려면 샷을 추가하세요")
-										: ko("Add a shot to export video, depth or an AI video reference", "영상·뎁스·AI 영상 레퍼런스를 내보내려면 샷을 추가하세요")}
+									{ko("Add a shot to enable all video formats", "샷을 추가하면 모든 영상 형식을 쓸 수 있어요", "添加镜头后可使用所有视频格式")}
 								</p>
 							)}
-							</>
 						</ExportFlyout>
 					)}
 				</div>
@@ -409,21 +399,9 @@ export default function MenuBar({ preferences }) {
 				</button>
 			</>
 		),
-		window: (
-			<>
-				<button type="button" role="menuitemcheckbox" aria-checked={agentOpen} className="menubar-item" data-testid="menu-agent" onClick={item(toggleAgent)}>
-					<span className="menubar-item-label">{ko("Agent", "에이전트")}</span>
-					<Shortcut keys={`${MOD}B`} />
-				</button>
-				{WORKFLOW_ENTRY_ENABLED && <><hr className="menubar-separator" />
-				<a role="menuitem" className="menubar-item workflow-topbar-link" href="/workflow/" aria-label={ko("Open Workflow", "워크플로 열기")}>
-					<span className="menubar-item-label">{ko("Workflow", "워크플로우")}</span>
-				</a></>}
-			</>
-		),
 		help: (
 			<>
-				<button type="button" role="menuitem" className="menubar-item" onClick={item(() => { setDialog("shortcuts"); noteShortcutsOpened(); })}>
+				<button type="button" role="menuitem" className="menubar-item" onClick={item(() => { setDialog("shortcuts"); if (admit("help:shortcuts_opened", 3)) track("help:shortcuts_opened"); })}>
 					<span className="menubar-item-label">{ko("Keyboard shortcuts", "단축키")}</span></button>
 				<button type="button" role="menuitem" className="menubar-item" onClick={item(() => setDialog("about"))}>
 					<span className="menubar-item-label">{ko("About Cozy Clay", "Cozy Clay 정보")}</span>
@@ -493,7 +471,7 @@ export default function MenuBar({ preferences }) {
 }
 
 const SHORTCUTS = [
-	SCENE_NODE ? ["1 2 3", () => ko("Stage / Pose / Camera", "배치 / 포즈 / 카메라", "布景 / 姿势 / 摄像机")] : ["1 2 3 4", () => ko("Stage / Pose / Camera / Motion mode", "배치 / 포즈 / 카메라 / 모션 모드")],
+	["1 2 3", () => ko("Stage / Pose / Camera", "배치 / 포즈 / 카메라", "布景 / 姿势 / 摄像机")],
 	["W E R", () => ko("Pick the tool of the current mode", "현재 모드의 도구 선택")],
 	["F", () => ko("Frame the selection", "선택 항목으로 화면 맞춤")],
 	["Space", () => ko("Play / pause", "재생 / 일시정지")],
@@ -503,7 +481,6 @@ const SHORTCUTS = [
 	[`${MOD}S`, () => ko("Save", "저장")],
 	[`${MOD}E`, () => ko("Export keyframe pack", "키프레임 팩 내보내기")],
 	[`${MOD}D`, () => ko("Duplicate object", "오브젝트 복제")],
-	...(SCENE_NODE ? [] : [[`${MOD}B`, () => ko("Agent", "에이전트")]]),
 	["Delete", () => ko("Delete the selection", "선택 항목 삭제")],
 ];
 

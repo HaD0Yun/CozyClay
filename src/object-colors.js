@@ -30,8 +30,6 @@ export const OBJECT_COLORS = [
  * row: enough to keep a scene's custom tints reachable, short enough that the
  * popover never turns into a second, unruly palette. */
 const RECENT_OBJECT_COLORS_MAX = 6;
-/** Session memory of hand-mixed tints; versioned like every other key here. */
-const RECENT_OBJECT_COLORS_KEY = "cozyclay.objectColors.recent";
 
 const HEX_SHORT = /^#?([0-9a-f]{3})$/i;
 const HEX_LONG = /^#?([0-9a-f]{6})$/i;
@@ -75,24 +73,4 @@ export function rememberObjectColor(list, hex) {
 	const capped = next.slice(0, RECENT_OBJECT_COLORS_MAX);
 	const unchanged = Array.isArray(list) && capped.length === list.length && capped.every((entry, index) => entry === list[index]);
 	return unchanged ? list : capped;
-}
-
-/** Recent colours as last left by this browser; storage can be unavailable
- * (private mode), and a corrupt body must not take the inspector down with
- * it — either way the palette simply starts without a memory. */
-export function readStoredObjectColors(storage) {
-	try {
-		const parsed = JSON.parse(storage?.getItem(RECENT_OBJECT_COLORS_KEY) ?? "[]");
-		return rememberObjectColor(Array.isArray(parsed) ? parsed : [], null);
-	} catch {
-		return [];
-	}
-}
-
-export function writeStoredObjectColors(storage, list) {
-	try {
-		storage?.setItem(RECENT_OBJECT_COLORS_KEY, JSON.stringify(list));
-	} catch {
-		// Storage can be unavailable (private mode); the colours simply stop persisting.
-	}
 }

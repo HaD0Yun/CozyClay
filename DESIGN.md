@@ -173,12 +173,13 @@ Removed in 3.0.
 ### G7 — export and save
 
 The File menu contains New, Open…, Save `⌘S`, Save As…, then Export ▸ with
-Video (mp4), Depth (mp4) and AI video reference (zip). Opened with Alt (Option)
-held, Export also lists Keyframe pack (zip) `⌘E`, Video — this shot only (mp4),
-Depth + normal passes, Storyboard (PNG, the shot grid) and OTIO cut list; the
-AI video reference, the one-shot video and the cut list are listed only when a
-shot exists. Existing ids stay on the moved
-controls: `topbar-save`, `topbar-export`, `export-keyframe-pack`,
+Video (mp4), Depth (mp4) and Blur + mosaic (mp4). Depth and Blur + mosaic
+require a shot. The editor saves the whole reference locally as `reference.mp4`
+at 1280 pixels wide. Each cut restarts a cycle of one mosaic frame and three
+blurred frames. Holding Alt (Option) while opening Export also shows Keyframe
+pack (zip) `⌘E`, Video — this shot only (mp4), Depth + normal passes,
+Storyboard (PNG, the shot grid) and OTIO cut list. The controls keep their ids
+`topbar-save`, `topbar-export`, `export-keyframe-pack`,
 `export-video`, `export-otio`, `export-menu-trigger`. Save state remains
 `data-testid="project-save-status"` in the 24 px status bar (`Autosaved 2 min
 ago` / `Unsaved changes`); export progress, retry and cancel use

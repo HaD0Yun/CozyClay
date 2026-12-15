@@ -40,7 +40,7 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
       run(fn) { check(); running++; try { return fn(); } finally { running--; } },
       touch(domain) { check(); requireOwner(domain); },
       update(domain, update) { return session.run(() => write(domain, update)); },
-      // A point inside the open transaction (a script's start in an agent turn): rollback(mark)
+      // A point inside the open transaction. rollback(mark)
       // restores it and the transaction stays open; rollback() restores where it began.
       mark() { check(); return slices; },
       rollback(mark = before) { check(); publish(mark); },
@@ -61,7 +61,7 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
     active = session;
     return session;
   }
-  function recordAction(domain, fn, targetId = null, nested = false) {
+  function recordAction(domain, fn, nested = false) {
     if (nested && active) {
       active.touch(domain);
       const result = active.run(fn);

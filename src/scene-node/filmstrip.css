@@ -1,5 +1,5 @@
 /* Only the shot under the pointer responds to hover. */
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-lane.shots:hover {
+.app[data-shell="glass"] .v2-sequencer .tl-lane.shots:hover {
 	background: var(--glass-text-panel-flat);
 }
 .app[data-shell="glass"] .v2-sequencer .tl-lane.shots .tl-shot-block {

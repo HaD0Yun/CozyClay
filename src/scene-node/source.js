@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createInstances } from "./instances.js";
+import { sourceResources } from "./source-resources.js";
 import { sourceLabels } from "./source-labels.js";
 import { editorAspect } from "./editor-aspect.js";
 import { captureFraming } from "../camera-move.js";
@@ -33,10 +34,16 @@ function cameraKey(camera, frame) {
 	}) };
 }
 
-export function createSource(factory, locale = "en") {
+export function createSource(factory, locale = "en", pool = new Map()) {
+	const resources = sourceResources(pool);
+	try { return buildSource(factory, locale, resources); }
+	catch (error) { resources.dispose(); throw error; }
+}
+
+function buildSource(factory, locale, resources) {
 	const renderer = {};
 	const labels = sourceLabels(locale);
-	const source = factory({ THREE, renderer, label: labels.label });
+	const source = factory({ THREE, renderer, label: labels.label, geometry: resources.geometry });
 	const { scene, camera, title = "Scene", fps = TIMELINE_FPS, frames = fps * 10 } = source;
 	if (!scene?.isScene || !Number.isFinite(fps) || fps <= 0 || !Number.isFinite(frames) || frames <= 0) {
 		throw new TypeError("A scene needs a THREE.Scene and a positive frame count and frame rate");
@@ -46,12 +53,22 @@ export function createSource(factory, locale = "en") {
 	const poster = THREE.MathUtils.clamp(Math.round((source.poster || 0) * scale), 0, frameCount - 1);
 	const toFrame = (frame) => Math.round(frame * scale);
 	const cuts = source.cuts?.length ? source.cuts : [{ name: title, start: 0 }];
-	let lastFrame;
-	function seek(frame) {
+	let lastFrame, disposed = false;
+	function seek(frame, cameraOnly = false) {
 		if (lastFrame === frame) return;
+		// A failed frame may have partially mutated the scene. Its caller must
+		// be able to seek back to the previously displayed time.
+		lastFrame = undefined;
 		const f = Math.max(0, Math.min(frames - 1, frame / scale));
 		const cut = Math.max(0, cuts.findLastIndex(entry => f >= entry.start));
+		// An independent camera curve can be sampled without animating every
+		// mesh and particle. A camera-only sample never warms the frame cache.
+		if (cameraOnly && source.cameraFrame) {
+			source.cameraFrame(f, cut);
+			return;
+		}
 		source.frame?.(f, f, cut);
+		source.cameraFrame?.(f, cut);
 		instances.sync();
 		lastFrame = frame;
 	}
@@ -85,7 +102,7 @@ export function createSource(factory, locale = "en") {
 			for (let i = 1; i < 8; i++) inside.push(start + Math.round((end - start) * i / 8));
 		}
 		const keys = [start, ...new Set(inside), end].map(frame => {
-			seek(frame);
+			seek(frame, true);
 			return cameraKey(camera, frame);
 		});
 		const still = probe && keys.every(key => sameData(key.framing, keys[0].framing));
@@ -109,17 +126,9 @@ export function createSource(factory, locale = "en") {
 	return {
 		title, scene, sceneId, editor, renderer, instances, poster, seek, createDocument,
 		dispose() {
-			const resources = new Set();
-			function collect(node) {
-				if (node.geometry) resources.add(node.geometry);
-				for (const material of [node.material].flat().filter(Boolean)) {
-					resources.add(material);
-					for (const uniform of Object.values(material)) if (uniform?.isTexture) resources.add(uniform);
-				}
-			}
-			scene.traverse(collect);
-			for (const root of bindings.values()) root.content.traverse(collect);
-			for (const resource of resources) resource.dispose?.();
+			if (disposed) return;
+			disposed = true;
+			resources.dispose(scene, bindings);
 			source.dispose?.();
 		},
 		// Only upgrade untouched source moves in older projects. Never replace a

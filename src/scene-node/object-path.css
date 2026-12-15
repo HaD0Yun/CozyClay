@@ -20,7 +20,7 @@
 .v2-sequencer .tl-head .scene-path-action + .tl-sequencer-actions { margin-left: 0; }
 
 /* Leave space for the speed curve at the smallest dock height. */
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-body:has(> .prop-subject) {
+.app[data-shell="glass"] .v2-sequencer .tl-body:has(> .prop-subject) {
 	min-height: 0;
 	overflow-y: auto;
 }
@@ -31,29 +31,29 @@
 .v2-sequencer .tl-surface.prop-subject .objmo .sg-body { margin-bottom: 2px; }
 
 /* The optional editor can scroll its tool rows independently of time. */
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .tl-surface.prop-subject .objmo-tools {
+.app[data-shell="glass"] .v2-sequencer .tl-surface.prop-subject .objmo-tools {
 	overflow-x: auto;
 	scrollbar-width: thin;
 }
 .v2-sequencer .tl-surface.prop-subject .tl-subject-kind { display: none; }
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .objmo-tools > .tl-camera-tool:has(.scene-tool-icon) {
+.app[data-shell="glass"] .v2-sequencer .objmo-tools > .tl-camera-tool:has(.scene-tool-icon) {
 	display: inline-grid;
 	place-items: center;
 	width: 32px;
 	padding: 0;
 	color: var(--text-2);
 }
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .objmo-tools > .tl-camera-tool.active:has(.scene-tool-icon) {
+.app[data-shell="glass"] .v2-sequencer .objmo-tools > .tl-camera-tool.active:has(.scene-tool-icon) {
 	color: var(--seg-on-text);
 }
 
 /* The first two rows are controls, not time data. */
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .prop-subject .tl-playhead {
+.app[data-shell="glass"] .v2-sequencer .prop-subject .tl-playhead {
 	top: calc(var(--tl-ruler-height) + 2 * var(--tl-prop-row-height) + 28px);
 }
 
 /* The path editor replaces the cut strip while editing an object's route. */
-.app[data-shell="glass"]:not([data-embed-mode]) .v2-sequencer .prop-subject {
+.app[data-shell="glass"] .v2-sequencer .prop-subject {
 	& :is(.tl-camera-tool, .objmo-speed, .objmo-lean .number-field) {
 		border-radius: var(--r-1);
 	}

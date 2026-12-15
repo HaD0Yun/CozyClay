@@ -267,36 +267,5 @@ expect(
 		!panelSource.includes('className="hierarchy-toolbar"'),
 );
 
-// The studio source spans App.jsx and app-stage.jsx (module-level extraction); pin against both.
-import { readStudioSource } from "./bus/verify-domain-modules.mjs";
-const appSource = readStudioSource()
-	+ await readFile(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
-	+ await readFile(new URL("../src/stage-labels-ko.js", import.meta.url), "utf8");
-for (const [nodeId, focusId] of [["rig.head", "head"], ["rig.chest", "chest"], ["rig.leftShoulder", "leftShoulder"], ["rig.rightShoulder", "rightShoulder"]]) {
-	expect(`${nodeId} routes to its exact IK control`, appSource.includes(`"${nodeId}": "${focusId}"`));
-}
-expect(
-	"every IK shutdown clears mode and stale control focus",
-	appSource.includes("function leaveIkMode()") &&
-		appSource.includes("setIkMode(false);\n\t\tsetIkFocus(null);") &&
-		(appSource.match(/leaveIkMode\(\);/g) ?? []).length === 2, // playback start (npz takes) and the line-edit toggle are retired
-);
-// Leaving Pose mode by the Stage tab or a mode key is not a Cancel: a correction still in preview is applied
-// before IK mode ends (it used to be dropped, so the pose the user just made vanished).
-expect(
-	"leaving Pose mode applies a correction still in preview",
-	/if \(!applyPendingIkEdit\(\)\) appContext\.notify\([^\n]*\n\t\tleaveIkMode\(\);/.test(appSource),
-);
-for (const prop of ["scenes={scenes}", "activeSceneId={activeSceneId}", "onSceneSelect={selectSceneDocument}", "onSceneCreate={createSceneDocumentFromUi}", "onSceneDuplicate={duplicateSceneDocumentFromUi}", "onSceneRename={renameSceneDocumentFromUi}", "onSceneDelete={deleteSceneDocumentFromUi}"]) {
-	expect(`App wires ${prop.split("=")[0]}`, appSource.includes(prop));
-}
-// The project row keeps the name and the dirty dot; opening a project is the
-// Project menu's "Open Project…", not a second button in the hierarchy column.
-expect("the hierarchy column has no duplicate Projects… button", !appSource.includes('ko("Projects…", "프로젝트…")'));
-expect("the Project menu still opens the project browser", appSource.includes('ko("Open Project…", "프로젝트 열기…")'));
-expect("App seals shots inside the active Scene", appSource.includes("shotDocument: appContext.shared.shotDocumentRef.current"));
-expect("App persists the unified Scene document", appSource.includes("serializeSceneDocument({"));
-expect("Scene switch snapshots outgoing work first", appSource.indexOf("const savedScenes = snapshotActiveScene();", appSource.indexOf("function selectSceneDocument")) < appSource.indexOf("openScene(target, savedScenes);", appSource.indexOf("function selectSceneDocument")));
-
 if (failures) process.exit(1);
 console.log("all hierarchy checks PASS");

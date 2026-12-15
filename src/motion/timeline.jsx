@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { frameFromClientX, groupKeyRuns, KEY_RUN_MIN, rangePinBandGeometry, shotBlockGeometry } from "./timeline-coordinates.js";
+import { frameFromClientX, groupKeyRuns, KEY_RUN_MIN, shotBlockGeometry } from "./timeline-coordinates.js";
 import { createPlaybackClock } from "./playback-clock.js";
 import { startPlaybackRun } from "../playback-telemetry.js";
 
@@ -14,33 +14,21 @@ import { checkShotAgainstPreset, presetById } from "../model-presets.js";
 import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "./pose-key-door.js"; import { railShownPitchDeg } from "../camera-rail-head.js"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
 import { ShotFilmstrip, useFilmstrip } from "../scene-node/ShotFilmstrip.jsx";
 import { frameReadout, shotStripStyle, useCameraMarkers } from "../scene-node/camera-keys.js";
-import { SCENE_NODE } from "../scene-node/mode.js";
 import ToolLabel from "../scene-node/ToolLabel.jsx";
 import { CurveSwitch, ShotOptions } from "../scene-node/CameraTools.jsx";
 import ShotActions from "./ShotActions.jsx";
 import "./timeline.css";
-const emptyParts = { rows: 0, hidden: new Set() };
 
 /**
- * Viser-style animation timeline — the live motion workspace.
- *
- * Frame, playback, waypoints and the motion badge are owned by App: this
- * component is controlled and reports every interaction through callbacks,
- * so the scene (character rig, root path) can react to playhead moves.
- * The 2D Root lane authors temporal keyframes directly: left-clicking an empty
- * track cell creates/selects a numbered waypoint, then Top-View owns its
- * spatial position through direct marker dragging.
- * The unified Shot lane authors shot-camera keyframings directly: left-clicking
- * a block's lower strip keys the CURRENT camera framing there, dots jump
- * the playhead on click, drag to re-time, right-click to remove. Playback
- * and PlayView ride the keys segment by segment.
+ * A cut contains the keys for its own camera. A key can be selected,
+ * dragged in time or removed. The body track appears for manual pose edits.
  */
 
 const DEFAULT_FRAME_COUNT = 360; // 15 s @ 24 fps, the production clock the app timeline runs on
 const DEFAULT_FPS = 24;
 // Trackpad/wheel zoom over the FRAME ruler: the gesture changes only the
 // horizontal visual scale of the time surface — never frameCount, fps,
-// duration, waypoints or the generation request.
+// or shot duration.
 const ZOOM_MIN = 1 / 3; // show up to 3× more frames than the 1× viewport
 const ZOOM_DEFAULT = 1;
 const ZOOM_MAX = 8;
@@ -51,20 +39,13 @@ const ZOOM_STEP = 0.25; // one wheel notch = one zoom step
 const WHEEL_STEP_PX = 50;
 const MAX_WHEEL_STEPS = 3;
 
-const TRACKS = ["Full-Body", "2D Root", "Shots"];
-const TRACK_LABELS_KO = {
-	
-	"Full-Body": ko("Body", "바디"),
-	"2D Root": ko("Root path", "루트 경로"),
-	Shots: ko("Camera Cuts", "카메라 컷"),
-};
-
 /** IK keys live on the Full-Body lane: one marker per keyed frame, holding
  * a sparse set of the limbs the user has moved (never every joint). */
 const IK_LANE = "Full-Body";
 const SHOTS_LANE = "Shots";
+const TRACKS = [IK_LANE, SHOTS_LANE];
 // Ruler labels and lane gridlines share one 10-frame cadence, so authored
-// elements (camera key dots, root pins) always land on visible
+// elements (camera and IK keys) always land on visible
 // lines. Label density adapts to zoom in 10-based steps.
 const GRID_STEP_FRAMES = 10;
 const LABEL_STEPS = [10, 20, 50, 100, 200, 500, 1000];
@@ -808,7 +789,6 @@ function ObjectTravelTrack({ object, frame, frameCount, fps, pathDraw, onPathDra
 
 function CameraBlockEditor({
 	shot, actions,
-	blocked,
 	previewing,
 	railDraw,
 	railLength, fps = 24,
@@ -820,7 +800,6 @@ function CameraBlockEditor({
 	onRailDrawToggle,
 	onRailDelete,
 	onCranePointDelete,
-	onWaypointToggle,
 }) {
 	if (!shot) return null;
 	const mode = cameraBlockMode(shot);
@@ -843,188 +822,153 @@ function CameraBlockEditor({
 				<span className="tl-subject-kind">{ko("CAMERA", "카메라")}</span>
 				{shot.name}
 			</strong>
-			{blocked ? (
-				<span className="tl-camera-blocked">
-					{ko("Turn Waypoint off to edit or preview this camera.", "카메라를 편집하거나 미리 보려면 Waypoint를 꺼주세요.")}
-					<button type="button" className="tl-camera-tool" onClick={() => onWaypointToggle?.()}>
-						{ko("Turn Waypoint off", "Waypoint 끄기")}
-					</button>
-				</span>
-			) : (
+			<button type="button" className={"tl-camera-tool" + (previewing ? " active" : "")} onClick={() => onPreview?.()}
+				title={`${previewLabel} · ${shot.name}`}>
+				<ToolLabel icon={previewing ? "stop" : "preview"}>{previewLabel}</ToolLabel>
+			</button>
+			<button type="button" data-testid={"sequencer-draw-rail"} className={"tl-camera-tool tl-rail-draw" + (railDraw ? " active" : "")}
+				aria-pressed={railDraw} title={drawLabel} onClick={() => onRailDrawToggle?.()}>
+				<ToolLabel icon={railDraw ? "cancel" : "path"}>{drawLabel}</ToolLabel>
+			</button>
+
+			{curve && curve.mode === "speed" && (curve.canCut || curve.canReset) && (
 				<>
-					<button type="button" className={"tl-camera-tool" + (previewing ? " active" : "")} onClick={() => onPreview?.()}
-						title={`${previewLabel} · ${shot.name}`}>
-						<ToolLabel icon={previewing ? "stop" : "preview"}>{previewLabel}</ToolLabel>
-					</button>
-					<button type="button" data-testid={SCENE_NODE ? "sequencer-draw-rail" : undefined} className={"tl-camera-tool tl-rail-draw" + (railDraw ? " active" : "")}
-						aria-pressed={railDraw} title={drawLabel} onClick={() => onRailDrawToggle?.()}>
-						<ToolLabel icon={railDraw ? "cancel" : "path"}>{drawLabel}</ToolLabel>
-					</button>
-
-					{!SCENE_NODE && curve && <CurveSwitch {...curve} />}
-					{curve && curve.mode === "speed" && (curve.canCut || curve.canReset) && (
-						<>
-							{curve.canCut && <button
-								type="button"
-								className="tl-camera-tool"
-								title={ko("Pin the instant at the playhead: the spot being passed then never moves again", "재생 위치의 순간을 고정합니다 — 그때 지나는 자리는 다시 움직이지 않습니다")}
-								onClick={() => curve.onCut?.()}
-							>
-								<ToolLabel icon="pin">{ko("Cut", "컷")}</ToolLabel>
-							</button>}
-							{curve.canReset && <button
-								type="button"
-								className="tl-camera-tool danger"
-								title={ko("Back to constant speed — clears the curve and every cut", "등속으로 되돌립니다 — 곡선과 컷을 모두 지웁니다")}
-								onClick={() => curve.onReset?.()}
-							>
-								<ToolLabel icon="reset">{ko("Reset curve", "곡선 초기화")}</ToolLabel>
-							</button>}
-						</>
-					)}
-
-					<label title={ko("Read automatically from the camera position", "현재 카메라 위치에서 자동으로 읽습니다")}>
-						<span>{ko("Distance", "거리")}</span>
-						<output className="tl-camera-metric">{metric(follow.distance, 2)}</output>
-						<small>m</small>
-					</label>
-					{speed != null && (
-						<label title={ko(`The rail is ridden in the shot's time, or its rail range's: its length over that time, ${metric(speed)} m/s on average. Shorten the shot or the range, or lengthen the rail, to ride it faster.`, `레일은 샷 시간(레일 구간이 있으면 그 시간) 동안 달려요. 길이를 그 시간으로 나눈 평균 ${metric(speed)} m/s입니다. 더 빠르게 하려면 샷이나 구간을 줄이거나 레일을 늘리세요.`, `轨道在镜头时长（设置了轨道区间时为区间时长）内走完：长度除以该时长，平均 ${metric(speed)} m/s。缩短镜头或区间，或加长轨道，即可更快。`)}>
-							<span>{ko("Speed", "속도")}</span>
-							<output className="tl-camera-metric" data-testid="camera-rail-speed">{metric(speed)}</output>
-							<small>m/s</small>
-						</label>
-					)}
-					{!(mode === "rail" && crane) && (
-						<label title={ko("Read automatically from the camera position", "현재 카메라 위치에서 자동으로 읽습니다")}>
-							<span>{ko("Height", "높이")}</span>
-							<output className="tl-camera-metric">{metric(follow.height, 2)}</output>
-							<small>m</small>
-						</label>
-					)}
-					<label title={ko("Read automatically from the camera tilt", "현재 카메라 틸트에서 자동으로 읽습니다")}>
-						<span>{ko("Pitch", "피치")}</span>
-						<output className="tl-camera-metric">{signedValue(mode === "rail" ? railShownPitchDeg(shot.camera, follow.pitchOffsetDeg) : follow.pitchOffsetDeg)}</output>
-						<small>°</small>
-					</label>
-					{mode === "rail" && crane && (!SCENE_NODE || (curve?.mode === "height" && crane.points[craneSelectedIndex])) && (() => {
-						const points = crane.points;
-						const index = craneSelectedIndex != null && craneSelectedIndex >= 0 && craneSelectedIndex < points.length ? craneSelectedIndex : points.length - 1;
-						const patchPointHeight = (height) => {
-							const next = points.map((point, i) => (i === index ? { ...point, height } : point));
-							patchCamera({ craneHeight: { points: next } });
-						};
-						return (
-							<>
-								<label className="tl-point-height" title={ko("Click a rail point to adjust its height. Double-click the curve to add a point.", "레일의 점을 클릭해 높이를 조절하세요. 곡선을 두 번 클릭하면 점이 추가됩니다.")}>
-									{SCENE_NODE ? <ToolLabel icon="height">{ko("Point height", "점 높이")}</ToolLabel> : <span>{ko("Point height", "점 높이")}</span>}
-									<input type="number" min="0.1" max="12" step="0.1" value={SCENE_NODE ? Number(metric(points[index].height, 3)) : points[index].height} onChange={(event) => patchPointHeight(numberValue(event))} />
-									<small>m</small>
-								</label>
-								<output className="tl-camera-count" title={ko("Crane points on this rail — click the Shot block's key strip to add one", "이 레일의 크레인 점 개수 — 샷 블록 키 줄을 클릭해 추가")}>{points.length}{ko(" pts", "점")}</output>
-								{/* Only while a removable point is actually held: a button that
-								    is greyed out nine times in ten is just furniture. */}
-								{curve?.mode === "height" && craneSelectedIndex != null && craneSelectedIndex > 0 && craneSelectedIndex < points.length - 1 && (
-									<button
-										type="button"
-										className="tl-camera-tool danger tl-remove-point"
-										title={ko("Remove the selected interior crane point", "선택한 중간 크레인 점을 삭제합니다")}
-										onClick={() => onCranePointDelete?.()}
-									>
-										<ToolLabel icon="minus">{ko("Remove point", "점 삭제")}</ToolLabel>
-									</button>
-								)}
-							</>
-						);
-					})()}
-					<ShotOptions key={SCENE_NODE ? shot.id : undefined} className="tl-camera-advanced" actions={actions}>
-						{/* Rig behaviour you set once per shot and forget: it belongs where
-						    the other set-once numbers already live, not in the row you
-						    reach across every time you shape a curve. */}
-						{railLength != null && (
-							<button
-								type="button"
-								className="tl-camera-tool danger"
-								title={shot.camera?.keyedRail ? ko("Restore the original camera keys", "원래 카메라 키 복원", "恢复原摄像机关键帧") : ko("Delete this Shot's rail geometry and return to Follow", "이 샷의 레일 경로를 삭제하고 팔로우로 돌아갑니다")}
-								onClick={(event) => {
-									if (SCENE_NODE) event.currentTarget.closest("[popover]")?.hidePopover();
-									onRailDelete?.();
-								}}
-							>
-								{SCENE_NODE && shot.camera?.keyedRail ? ko("Restore camera keys", "카메라 키 복원", "恢复摄像机关键帧") : ko("Delete rail", "레일 삭제")}
-							</button>
-						)}
-						<button
-							type="button"
-							className={"tl-camera-tool" + (mode === "follow" ? " active" : "")}
-							aria-pressed={mode === "follow"}
-							title={ko("Keep the camera at the captured distance from the subject", "카메라와 피사체 사이의 현재 거리를 유지합니다")}
-							onClick={() => patchCamera({ mode: mode === "follow" ? "keys" : "follow" })}
-						>
-							{mode === "follow" ? ko("Follow On", "팔로우 켜짐") : ko("Follow Off", "팔로우 꺼짐")}
-						</button>
-						<button
-							type="button"
-							className={"tl-camera-head" + (follow.railStartMode === "head" ? " active" : "")}
-							aria-pressed={follow.railStartMode === "head"}
-							title={ko("Choose whether the dolly starts at the rail head or the nearest useful point", "돌리가 레일 시작점 또는 가까운 지점에서 출발하도록 정합니다")}
-							onClick={() => patchFollow({ railStartMode: follow.railStartMode === "head" ? "nearest" : "head" })}
-						>
-							{follow.railStartMode === "head" ? ko("Head start", "시작점 출발") : ko("Nearest", "가까운 지점")}
-						</button>
-						<label title={ko("Set how softly the rig catches up", "카메라가 얼마나 부드럽게 따라붙는지 정합니다")}>
-							<span>{ko("Damping", "댐핑")}</span>
-							<input type="number" min="0.1" max="3" step="0.05" value={follow.response} onChange={(event) => patchFollow({ response: numberValue(event) })} />
-							<small>s</small>
-						</label>
-						<label title={ko("Aim ahead of subject travel", "피사체 진행 방향을 미리 조준합니다")}>
-							<span>{ko("Look-ahead", "조준 선행")}</span>
-							<input type="number" min="0" max="1" step="0.05" value={follow.lead} onChange={(event) => patchFollow({ lead: numberValue(event) })} />
-							<small>s</small>
-						</label>
-					</ShotOptions>
-					<span className="tl-camera-slate">
-						{mode === "rail" ? `${ko("Dolly on rail", "레일 돌리")}${railLength == null ? "" : ` · ${railLength.toFixed(1)} m`}` : ko("Camera preview", "카메라 미리보기")}
-					</span>
+					{curve.canCut && <button
+						type="button"
+						className="tl-camera-tool"
+						title={ko("Pin the instant at the playhead: the spot being passed then never moves again", "재생 위치의 순간을 고정합니다 — 그때 지나는 자리는 다시 움직이지 않습니다")}
+						onClick={() => curve.onCut?.()}
+					>
+						<ToolLabel icon="pin">{ko("Cut", "컷")}</ToolLabel>
+					</button>}
+					{curve.canReset && <button
+						type="button"
+						className="tl-camera-tool danger"
+						title={ko("Back to constant speed — clears the curve and every cut", "등속으로 되돌립니다 — 곡선과 컷을 모두 지웁니다")}
+						onClick={() => curve.onReset?.()}
+					>
+						<ToolLabel icon="reset">{ko("Reset curve", "곡선 초기화")}</ToolLabel>
+					</button>}
 				</>
 			)}
+
+			<label title={ko("Read automatically from the camera position", "현재 카메라 위치에서 자동으로 읽습니다")}>
+				<span>{ko("Distance", "거리")}</span>
+				<output className="tl-camera-metric">{metric(follow.distance, 2)}</output>
+				<small>m</small>
+			</label>
+			{speed != null && (
+				<label title={ko(`The rail is ridden in the shot's time, or its rail range's: its length over that time, ${metric(speed)} m/s on average. Shorten the shot or the range, or lengthen the rail, to ride it faster.`, `레일은 샷 시간(레일 구간이 있으면 그 시간) 동안 달려요. 길이를 그 시간으로 나눈 평균 ${metric(speed)} m/s입니다. 더 빠르게 하려면 샷이나 구간을 줄이거나 레일을 늘리세요.`, `轨道在镜头时长（设置了轨道区间时为区间时长）内走完：长度除以该时长，平均 ${metric(speed)} m/s。缩短镜头或区间，或加长轨道，即可更快。`)}>
+					<span>{ko("Speed", "속도")}</span>
+					<output className="tl-camera-metric" data-testid="camera-rail-speed">{metric(speed)}</output>
+					<small>m/s</small>
+				</label>
+			)}
+			{!(mode === "rail" && crane) && (
+				<label title={ko("Read automatically from the camera position", "현재 카메라 위치에서 자동으로 읽습니다")}>
+					<span>{ko("Height", "높이")}</span>
+					<output className="tl-camera-metric">{metric(follow.height, 2)}</output>
+					<small>m</small>
+				</label>
+			)}
+			<label title={ko("Read automatically from the camera tilt", "현재 카메라 틸트에서 자동으로 읽습니다")}>
+				<span>{ko("Pitch", "피치")}</span>
+				<output className="tl-camera-metric">{signedValue(mode === "rail" ? railShownPitchDeg(shot.camera, follow.pitchOffsetDeg) : follow.pitchOffsetDeg)}</output>
+				<small>°</small>
+			</label>
+			{mode === "rail" && crane && ((curve?.mode === "height" && crane.points[craneSelectedIndex])) && (() => {
+				const points = crane.points;
+				const index = craneSelectedIndex != null && craneSelectedIndex >= 0 && craneSelectedIndex < points.length ? craneSelectedIndex : points.length - 1;
+				const patchPointHeight = (height) => {
+					const next = points.map((point, i) => (i === index ? { ...point, height } : point));
+					patchCamera({ craneHeight: { points: next } });
+				};
+				return (
+					<>
+						<label className="tl-point-height" title={ko("Click a rail point to adjust its height. Double-click the curve to add a point.", "레일의 점을 클릭해 높이를 조절하세요. 곡선을 두 번 클릭하면 점이 추가됩니다.")}>
+							{<ToolLabel icon="height">{ko("Point height", "점 높이")}</ToolLabel>}
+							<input type="number" min="0.1" max="12" step="0.1" value={Number(metric(points[index].height, 3))} onChange={(event) => patchPointHeight(numberValue(event))} />
+							<small>m</small>
+						</label>
+						<output className="tl-camera-count" title={ko("Crane points on this rail — click the Shot block's key strip to add one", "이 레일의 크레인 점 개수 — 샷 블록 키 줄을 클릭해 추가")}>{points.length}{ko(" pts", "점")}</output>
+						{/* Only while a removable point is actually held: a button that
+						    is greyed out nine times in ten is just furniture. */}
+						{curve?.mode === "height" && craneSelectedIndex != null && craneSelectedIndex > 0 && craneSelectedIndex < points.length - 1 && (
+							<button
+								type="button"
+								className="tl-camera-tool danger tl-remove-point"
+								title={ko("Remove the selected interior crane point", "선택한 중간 크레인 점을 삭제합니다")}
+								onClick={() => onCranePointDelete?.()}
+							>
+								<ToolLabel icon="minus">{ko("Remove point", "점 삭제")}</ToolLabel>
+							</button>
+						)}
+					</>
+				);
+			})()}
+			<ShotOptions key={shot.id} className="tl-camera-advanced" actions={actions}>
+				{/* Rig behaviour you set once per shot and forget: it belongs where
+				    the other set-once numbers already live, not in the row you
+				    reach across every time you shape a curve. */}
+				{railLength != null && (
+					<button
+						type="button"
+						className="tl-camera-tool danger"
+						title={shot.camera?.keyedRail ? ko("Restore the original camera keys", "원래 카메라 키 복원", "恢复原摄像机关键帧") : ko("Delete this Shot's rail geometry and return to Follow", "이 샷의 레일 경로를 삭제하고 팔로우로 돌아갑니다")}
+						onClick={(event) => {
+							event.currentTarget.closest("[popover]")?.hidePopover();
+							onRailDelete?.();
+						}}
+					>
+						{shot.camera?.keyedRail ? ko("Restore camera keys", "카메라 키 복원", "恢复摄像机关键帧") : ko("Delete rail", "레일 삭제")}
+					</button>
+				)}
+				<button
+					type="button"
+					className={"tl-camera-tool" + (mode === "follow" ? " active" : "")}
+					aria-pressed={mode === "follow"}
+					title={ko("Keep the camera at the captured distance from the subject", "카메라와 피사체 사이의 현재 거리를 유지합니다")}
+					onClick={() => patchCamera({ mode: mode === "follow" ? "keys" : "follow" })}
+				>
+					{mode === "follow" ? ko("Follow On", "팔로우 켜짐") : ko("Follow Off", "팔로우 꺼짐")}
+				</button>
+				<button
+					type="button"
+					className={"tl-camera-head" + (follow.railStartMode === "head" ? " active" : "")}
+					aria-pressed={follow.railStartMode === "head"}
+					title={ko("Choose whether the dolly starts at the rail head or the nearest useful point", "돌리가 레일 시작점 또는 가까운 지점에서 출발하도록 정합니다")}
+					onClick={() => patchFollow({ railStartMode: follow.railStartMode === "head" ? "nearest" : "head" })}
+				>
+					{follow.railStartMode === "head" ? ko("Head start", "시작점 출발") : ko("Nearest", "가까운 지점")}
+				</button>
+				<label title={ko("Set how softly the rig catches up", "카메라가 얼마나 부드럽게 따라붙는지 정합니다")}>
+					<span>{ko("Damping", "댐핑")}</span>
+					<input type="number" min="0.1" max="3" step="0.05" value={follow.response} onChange={(event) => patchFollow({ response: numberValue(event) })} />
+					<small>s</small>
+				</label>
+				<label title={ko("Aim ahead of subject travel", "피사체 진행 방향을 미리 조준합니다")}>
+					<span>{ko("Look-ahead", "조준 선행")}</span>
+					<input type="number" min="0" max="1" step="0.05" value={follow.lead} onChange={(event) => patchFollow({ lead: numberValue(event) })} />
+					<small>s</small>
+				</label>
+			</ShotOptions>
+			<span className="tl-camera-slate">
+				{mode === "rail" ? `${ko("Dolly on rail", "레일 돌리")}${railLength == null ? "" : ` · ${railLength.toFixed(1)} m`}` : ko("Camera preview", "카메라 미리보기")}
+			</span>
 		</section>
 	);
 }
 
 export default function Timeline({
-	ikParts = emptyParts, FixIslandBands, IkPartLabels, IkPartsToggle,
-	takeTools: { FixTools, PhysicsToggle, TakeSegmentClips, TakeSegmentTools } = {},
 	frame,
 	frameCount = DEFAULT_FRAME_COUNT,
 	fps = DEFAULT_FPS,
 	playbackSpeed = 1,
 	playing,
-	// Which cast member's animation layer these tracks edit ("S2", …).
-	trackOwner = null,
-	// Read-only previews of the OTHER cast members' layers: their root pins
-	// render dimmed with an owner chip, so the whole cast's schedule is
-	// visible while only the active layer is editable.
-	ghostLayers = [], // [{ owner, waypointFrames: [] }]
-	waypointMode,
-	// Which department the studio is in ("scene" | "camera" | "motion"). The
-	// camera-cut tools (Cut, Draw rail, + Track) belong to Scene and Camera.
-	// The Root path (Waypoint) toggle stays in every mode: blocking uses it to
-	// stage where a subject walks.
 	workflowMode = "motion",
-	waypoints = [],
-	pathSpeed = null, // { min, max, warn } in m/s, shown on the 2D Root label
-		badge,
-	pendingWaypointFrame = null,
 	ikMode = false,
-	ikDisabled = false, // a loaded motion owns the rig
-	// The ACTIVE cast member's loaded take, drawn as a passive strip on the
-	// Full-Body lane. Frames are already on the timeline's 24 fps clock.
-	motion = null, // { frames, label, segments, cut, speed, remove, trim, reset } (take-segments.jsx timelineTake) | null
+	ikDisabled = false,
 	ikFrames = [], // sorted full-body key frames
-	rangePins = [], // active character's inclusive pin ranges
-	selectedPinId = null,
-	pendingPinRange = null,
 	footSnap = true, // feet stay planted while the body moves
 	bodyContact = true, // body markers stay above the floor
 	shots = [],
@@ -1039,16 +983,9 @@ export default function Timeline({
 	onAdvance,
 	onStep,
 	onPlayToggle,
-	onWaypointToggle,
-	onMarkerSelect,
-	onMarkerRemove,
-	onRootKeyframeAdd,
-	
-	onClearMotion,
 	onIkKeyframeAdd,
 	onIkKeyframeRemove,
 	onIkKeyframeMove,
-	onPinSelect,
 	onFootSnapToggle,
 	onBodyContactToggle,
 	onCameraMoveSelect,
@@ -1103,7 +1040,6 @@ export default function Timeline({
 	
 	const [renamingShotId, setRenamingShotId] = useState(null);
 	const [movingShotId, setMovingShotId] = useState(null);
-	const [localCameraBlock, setLocalCameraBlock] = useState(null);
 	const rulerRef = useRef(null);
 	const bodyRef = useRef(null);
 	const scrubbing = useRef(false);
@@ -1117,7 +1053,7 @@ export default function Timeline({
 	// The window key/interval handlers register once; the latest callbacks
 	// are read through a ref so they never go stale mid-playback.
 	const handlers = useRef({});
-	handlers.current = { onScrub, onAdvance, onStep, onPlayToggle, onWaypointToggle, onMarkerSelect, onMarkerRemove, onRootKeyframeAdd, onIkKeyframeAdd, onIkKeyframeRemove, onIkKeyframeMove, onPinSelect, onFootSnapToggle, onBodyContactToggle, onCameraMoveSelect, onCameraKeyframeAdd, onCameraKeyframeMove, onCameraKeyframeRemove, onCameraBlockSelect, onCameraBlockChange, onCameraPreview, onCameraRailDrawToggle, onCameraRailDelete, onObjectPathDrawToggle, onObjectPathChange, onObjectPathClear, onObjectTimingGestureStart, onObjectTimingGestureEnd, onObjectMarkAdd, onObjectMarkLean, onObjectMarkScrubStart, onObjectMarkScrubEnd, onShotSelect, onShotBoundaryMove, onShotRename, onShotRemove, onShotDuplicate, onShotCut, onShotSplit, onShotMove, onEditGestureStart };
+	handlers.current = { onScrub, onAdvance, onStep, onPlayToggle, onIkKeyframeAdd, onIkKeyframeRemove, onIkKeyframeMove, onFootSnapToggle, onBodyContactToggle, onCameraMoveSelect, onCameraKeyframeAdd, onCameraKeyframeMove, onCameraKeyframeRemove, onCameraBlockSelect, onCameraBlockChange, onCameraPreview, onCameraRailDrawToggle, onCameraRailDelete, onObjectPathDrawToggle, onObjectPathChange, onObjectPathClear, onObjectTimingGestureStart, onObjectTimingGestureEnd, onObjectMarkAdd, onObjectMarkLean, onObjectMarkScrubStart, onObjectMarkScrubEnd, onShotSelect, onShotBoundaryMove, onShotRename, onShotRemove, onShotDuplicate, onShotCut, onShotSplit, onShotMove, onEditGestureStart };
 
 	// Trackpad/wheel zoom over the FRAME ruler lane only. React registers
 	// onWheel as passive, so a synthetic onWheel could never preventDefault —
@@ -1181,13 +1117,6 @@ export default function Timeline({
 		pendingScrollRef.current = null;
 	}, [zoom]);
 
-	function resetZoom() {
-		if (renderedRef.current === ZOOM_DEFAULT && zoomRef.current === ZOOM_DEFAULT) return;
-		zoomRef.current = ZOOM_DEFAULT;
-		setZoom(ZOOM_DEFAULT);
-		pendingScrollRef.current = 0; // at 1× the surface fits exactly: no scroll
-	}
-
 	// Rendering can delay timers. Advance by elapsed presentation time rather
 	// than one frame per callback, otherwise a 24fps take becomes slow motion.
 	useEffect(() => {
@@ -1206,7 +1135,7 @@ export default function Timeline({
 		return () => { window.clearInterval(id); run.end(); };
 	}, [playing, fps, playbackSpeed]);
 
-	// Space toggles playback, j/k step the playhead, p toggles waypoint mode —
+	// Space toggles playback, j/k step the playhead
 	// but only when focus is outside interactive native controls: a focused
 	// input/select owns its keys, and Space on a focused button would trigger
 	// the button's native activation on top of the global toggle. Focus on
@@ -1222,11 +1151,8 @@ export default function Timeline({
 					el.tagName === "BUTTON" ||
 					el.isContentEditable);
 			if (interactive) return;
-			// Physical key codes, not characters — Hangul IME turns j/k/p into
-			// ㅓ/ㅔ/ㅔ and the shortcuts would go dead (same fix as FlyControls).
-			// Space and P are toggles — ignore OS key-repeat so a held key
-			// cannot flap playback or waypoint mode; j/k keep stepping.
-			if (e.repeat && (e.code === "Space" || e.code === "KeyP")) return;
+			// Keep physical keys working with an IME and while stepping repeatedly.
+			if (e.repeat && e.code === "Space") return;
 			const h = handlers.current;
 			if (e.code === "Space") {
 				e.preventDefault();
@@ -1235,8 +1161,6 @@ export default function Timeline({
 				h.onStep?.(1);
 			} else if (e.code === "KeyK") {
 				h.onStep?.(-1);
-			} else if (e.code === "KeyP") {
-				h.onWaypointToggle?.();
 			}
 		}
 		window.addEventListener("keydown", onKey);
@@ -1263,19 +1187,9 @@ export default function Timeline({
 		for (let f = 0; f < displayFrameCount; f += GRID_STEP_FRAMES) out.push(f);
 		return out;
 	}, [displayFrameCount]);
-	// Chips clamp into the surface; markers use framePct directly. One scale
-	// for everything — the old /count chip scale drifted off the gridlines.
-	const clipPct = (value) => Math.max(0, Math.min(1, framePct(value, displayFrameCount)));
-	const waypointFrames = waypoints.map((waypoint) => waypoint.frame);
-	// A baked correction keys EVERY frame of its span, so
-	// the raw list draws a wall of diamonds. Collapse consecutive frames into
-	// runs first; only runs shorter than KEY_RUN_MIN stay diamonds.
-	const ikRuns = useMemo(() => groupKeyRuns(ikParts.hidden.size ? ikFrames.filter((f) => !ikParts.hidden.has(f)) : ikFrames), [ikFrames, ikParts.hidden]); // ikParts: keys by body part (TimelineFixIslands.jsx); a frame of rest keys only draws no summary dot
-	const pinBands = useMemo(() => rangePins.map((pin) => ({
-		pin,
-		geometry: rangePinBandGeometry(pin, frameCount, displayFrameCount),
-	})).filter((entry) => entry.geometry), [displayFrameCount, frameCount, rangePins]);
-		const camDragRef = useRef(null);
+	// Group adjacent IK keys so dense sequences remain legible.
+	const ikRuns = useMemo(() => groupKeyRuns(ikFrames), [ikFrames]);
+	const camDragRef = useRef(null);
 	const ikDragRef = useRef(null);
 	const camSuppressClickRef = useRef(false);
 	const shotBoundaryRef = useRef(null);
@@ -1410,7 +1324,7 @@ export default function Timeline({
 		e.currentTarget.releasePointerCapture?.(e.pointerId);
 	}
 
-	function beginShotMove(e, shot, index) {
+	function beginShotMove(e, shot) {
 		if (e.button !== 0 || e.target.closest("button, input")) return;
 		const lane = e.currentTarget.closest(".tl-lane");
 		const rect = lane?.getBoundingClientRect();
@@ -1448,7 +1362,6 @@ export default function Timeline({
 		if (shotSuppressClickRef.current) return;
 		const shot = shots[index];
 		if (!shot) return;
-		if (!SCENE_NODE) setLocalCameraBlock(index);
 		handlers.current.onCameraBlockSelect?.(shot.id);
 		handlers.current.onShotSelect?.(shot.id);
 		if (!handlers.current.onShotSelect) handlers.current.onScrub?.(shot.startFrame);
@@ -1536,7 +1449,7 @@ export default function Timeline({
 	}
 
 	// Rail handles, the shot preview and shot settings all edit the shot under the playhead.
-	const localCameraBlockIdx = SCENE_NODE ? (cameraSelected && workflowMode === "camera" ? activeShotIdx : -1) : localCameraBlock;
+	const localCameraBlockIdx = (cameraSelected && workflowMode === "camera" ? activeShotIdx : -1);
 	const cameraBlockIdx = selectedCameraBlockIdx === undefined ? (localCameraBlockIdx === -1 ? null : localCameraBlockIdx) : selectedCameraBlockIdx;
 	const selectedCameraShot = cameraBlockIdx == null ? null : shots[cameraBlockIdx] ?? null;
 	// The dolly's speed curve edits as a DRAFT and commits once on release:
@@ -1555,7 +1468,7 @@ export default function Timeline({
 	const [dollyDraft, setDollyDraft] = useState(null); // { shotId, timing }
 	const dollyDraftRef = useRef(null);
 	// One curve mode for the lane. Each shot supplies its own time range.
-	const [cameraCurve, setCameraCurve] = useState(SCENE_NODE ? "height" : "speed");
+	const [cameraCurve, setCameraCurve] = useState("height");
 	useEffect(() => {
 		setDollyDraft(null);
 		dollyDraftRef.current = null;
@@ -1600,15 +1513,13 @@ export default function Timeline({
 		}
 		: null;
 	// Motion and Pose own the character layer; the camera-cut tools stay out of them.
-	const motionTools = !SCENE_NODE && workflowMode === "motion";
 	const tracks = cameraOnly ? [SHOTS_LANE] : TRACKS;
-	const hasCurve = SCENE_NODE && shots.some(shot => cameraBlockMode(shot) === "rail" && shot.camera?.railFollow?.mode !== "off"
+	const hasCurve = shots.some(shot => cameraBlockMode(shot) === "rail" && shot.camera?.railFollow?.mode !== "off"
 		&& shot.endFrame - shot.startFrame + 1 >= RAIL_FOLLOW_MIN_FRAMES && railLengthByShot.has(shot.id));
 	const cameraEditor = expanded && selectedCameraShot && cameraSelected && (
 		<CameraBlockEditor
 			shot={selectedCameraShot}
-			actions={SCENE_NODE && <ShotActions shot={selectedCameraShot} shots={shots} frameCount={frameCount} handlers={handlers} />}
-			blocked={waypointMode}
+			actions={<ShotActions shot={selectedCameraShot} shots={shots} frameCount={frameCount} handlers={handlers} />}
 			previewing={playing}
 			railDraw={railDraw}
 			railLength={cameraRailLength} fps={fps}
@@ -1619,7 +1530,6 @@ export default function Timeline({
 			onRailDrawToggle={() => handlers.current.onCameraRailDrawToggle?.()}
 			onRailDelete={() => handlers.current.onCameraRailDelete?.()}
 			onCranePointDelete={onCranePointDelete}
-			onWaypointToggle={() => handlers.current.onWaypointToggle?.()}
 		/>
 	);
 	const activeShotForCut = shots[activeShotIdx] ?? null;
@@ -1663,9 +1573,9 @@ export default function Timeline({
 							</span>{allowNotes && <NotePinButton />}
 						</div>
 						{pathControl}
-						{SCENE_NODE && cameraEditor}
+						{cameraEditor}
 						<div className="tl-sequencer-actions" role="group" aria-label={ko("Sequencer actions", "시퀀서 작업")}>
-							{motionTools || workflowMode === "pose" || ikMode || (SCENE_NODE && pathObject) ? null : (<>
+							{workflowMode === "pose" || ikMode || (pathObject) ? null : (<>
 								{shots.length > 0 && <button
 									type="button"
 									className="tl-seq-action cut"
@@ -1675,18 +1585,6 @@ export default function Timeline({
 									onClick={() => activeShotForCut && handlers.current.onShotSplit?.(activeShotForCut.id)}
 								>
 									<ToolLabel icon="cut">{ko("Cut", "컷")}</ToolLabel>
-								</button>}
-								{!SCENE_NODE && cameraBlockIdx != null && <button
-									type="button"
-									className="tl-seq-action rail"
-									data-testid="sequencer-draw-rail"
-									// The rail belongs to a shot: with none selected the toggle used to
-									// do nothing at all, so say why instead.
-									disabled={cameraBlockIdx == null}
-									title={cameraBlockIdx == null ? ko("Add or select a shot first — the rail belongs to a shot", "먼저 샷을 추가하거나 선택하세요 — 레일은 샷에 속합니다") : ko("Draw or redraw the selected camera rail", "선택한 카메라 레일을 그리거나 다시 그립니다")}
-									onClick={() => handlers.current.onCameraRailDrawToggle?.()}
-								>
-									{ko("Draw rail", "레일 그리기")}
 								</button>}
 								{!shotCutDisabled && <button
 									type="button"
@@ -1699,27 +1597,6 @@ export default function Timeline({
 									<ToolLabel icon="track">{ko("+ Track", "+ 트랙")}</ToolLabel>
 								</button>}
 							</>) }
-						</div>
-						<div className="tl-head-group tl-view-tools" role="group" aria-label={ko("Timeline view tools", "타임라인 보기 도구")}>
-							<button
-								type="button"
-								className={"tl-btn zoom" + (zoom !== ZOOM_DEFAULT ? " on" : "")}
-								aria-label={ko("Timeline zoom", "타임라인 확대 비율")}
-								title={ko("Two-finger up/down over FRAME ruler to zoom — click to reset to 1×", "프레임 눈금 위에서 두 손가락으로 위아래 스크롤해 확대/축소 · 클릭하면 1×로 초기화")}
-								onClick={resetZoom}
-							>
-								{zoom.toFixed(2)}×
-							</button>
-							<button
-								type="button"
-								className={"tl-btn wp" + (waypointMode ? " on" : "")}
-								aria-pressed={waypointMode}
-								aria-label={ko("Root path mode", "루트 경로 모드")}
-								title={ko("Enable or disable root path constraints (P)", "루트 경로 제약 켜기/끄기 (P)")}
-								onClick={() => handlers.current.onWaypointToggle?.()}
-							>
-								{waypointMode ? ko("Waypoint on", "웨이포인트 켬", "路径点：开") : ko("Waypoint off", "웨이포인트 끔", "路径点：关")}
-							</button>
 						</div>
 						<div className="tl-head-group tl-pose-tools" role="group" aria-label={ko("Pose correction tools", "포즈 보정 도구")}>
 							{/* No rig, no pose editing: the group says why instead of
@@ -1754,30 +1631,6 @@ export default function Timeline({
 								</>)}
 							</>)}
 						</div>
-						{onClearMotion && (
-							<div className="tl-head-group tl-motion-tools" role="group" aria-label={ko("Motion controls", "모션 컨트롤")}>
-								{TakeSegmentTools && motion?.segments && motionTools && <TakeSegmentTools motion={motion} frame={frame} />}{PhysicsToggle && motionTools && <PhysicsToggle />}
-								<button
-									type="button"
-									className="tl-btn clear"
-									aria-label={ko("Clear loaded motion", "불러온 모션 지우기")}
-									title={ko("Clear the compiled take, then restore the blocking pose", "컴파일된 테이크를 지우고 블로킹 포즈로 되돌리기")}
-									onClick={onClearMotion}
-								>
-									✕ {ko("Clear motion", "모션 지우기")}
-								</button>
-							</div>
-						)}
-						{waypointMode && (
-							<span className={"tl-wp-hint" + (waypointFrames.length < 2 || pathSpeed?.warn ? " warn" : "")}>
-								{waypointFrames.length < 2
-									? ko("Click the set floor in the Shot view to drop waypoints", "샷 뷰에서 세트 바닥을 클릭해 웨이포인트를 찍으세요", "在镜头视图中点击场景地面以放置路径点")
-									: ko(`${waypointFrames.length} root waypoints${pathSpeed ? ` · ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s${pathSpeed.warn ? " (outside the natural 0.5–3 m/s locomotion band)" : ""}` : ""} · click the set floor to add more`,
-										`루트 웨이포인트 ${waypointFrames.length}개${pathSpeed ? ` · ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s${pathSpeed.warn ? " (자연스러운 이동 범위 0.5–3 m/s 밖)" : ""}` : ""} · 세트 바닥을 클릭해 더 추가`,
-										`${waypointFrames.length} 个根路径点${pathSpeed ? ` · ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s${pathSpeed.warn ? "（超出自然移动范围 0.5–3 m/s）" : ""}` : ""} · 点击场景地面继续添加`)}
-							</span>
-						)}
-						{badge && <span className={"tl-badge " + badge.kind}>{badge.label}</span>}
 						<button
 							type="button"
 							className="tl-toggle"
@@ -1789,10 +1642,9 @@ export default function Timeline({
 							▾
 						</button>
 					</div>
-					{!SCENE_NODE && cameraEditor}
 
 					<div className="tl-body" ref={bodyRef}>
-						<div className={"tl-surface" + (!shots.length ? " empty-shots" : "") + (pathObject ? " prop-subject" : "")} data-zoomed={surfaceZoom > 1 || undefined} data-ik-parts={(!cameraOnly && ikParts.rows) || undefined} style={{ "--tl-zoom": surfaceZoom, "--tl-ik-parts": ikParts.rows }}>
+						<div className={"tl-surface" + (!shots.length ? " empty-shots" : "") + (pathObject ? " prop-subject" : "")} data-zoomed={surfaceZoom > 1 || undefined} style={{ "--tl-zoom": surfaceZoom }}>
 						<div className="tl-ruler">
 								<span className="tl-ruler-label">{ko("Frame", "프레임", "帧")}</span>
 							<div
@@ -1852,38 +1704,23 @@ export default function Timeline({
 									{name === IK_LANE ? (
 										<span className="tl-track-label-stack">
 											<span className="tl-track-subrow"><span className="tl-track-chip body" data-lane-label="Body">{ko("Body", "바디")}</span></span>
-											<span className="tl-track-subrow indent">{IkPartsToggle && <IkPartsToggle ikParts={ikParts} />}<span className="tl-track-chip ik" data-lane-label="IK keys">{ko("IK keys", "IK 키")}</span>{FixTools && ikMode && <FixTools />}</span>{IkPartLabels && <IkPartLabels ikParts={ikParts} />}
-										</span>
-									) : name === SHOTS_LANE ? (
-										<span className="tl-track-label-stack">
-											<span className="tl-track-subrow">{cutsControl || <span className="tl-track-chip camera" data-lane-label="Camera Cuts">{ko("Camera Cuts", "카메라 컷")}</span>}</span>
-											{!SCENE_NODE && <span className="tl-track-subrow indent"><span className="tl-track-chip rail" data-lane-label="Rail">{ko("Rail", "레일")}</span></span>}
-											<span className="tl-track-subrow indent">
-												{hasCurve ? <CurveSwitch mode={cameraCurve} onModeChange={setCameraCurve} hasCrane={shots.some(s => s.camera?.craneHeight)} />
-													: <span className="tl-track-chip crane" data-lane-label="Crane">{SCENE_NODE ? ko("Keys", "키", "关键帧") : ko("Crane", "크레인")}</span>}
-											</span>
+											<span className="tl-track-subrow indent"><span className="tl-track-chip ik" data-lane-label="IK keys">{ko("IK keys", "IK 키")}</span></span>
 										</span>
 									) : (
-										<span className="tl-track-subrow"><span className="tl-track-chip root" data-lane-label={TRACK_LABELS_KO[name]}>{TRACK_LABELS_KO[name]}</span></span>
+										<span className="tl-track-label-stack">
+											<span className="tl-track-subrow">{cutsControl || <span className="tl-track-chip camera" data-lane-label="Camera Cuts">{ko("Camera Cuts", "카메라 컷")}</span>}</span>
+											<span className="tl-track-subrow indent">
+												{hasCurve ? <CurveSwitch mode={cameraCurve} onModeChange={setCameraCurve} hasCrane={shots.some(s => s.camera?.craneHeight)} />
+													: <span className="tl-track-chip crane" data-lane-label="Crane">{ko("Keys", "키", "关键帧")}</span>}
+											</span>
+										</span>
 									)}
-									{trackOwner && name === "2D Root" && <em className="tl-track-owner">{trackOwner}</em>}
-									{name === "2D Root" && pathSpeed && (
-										<em
-											className={"tl-path-speed" + (pathSpeed.warn ? " warn" : "")}
-											title={ko(`Leg speeds ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s — natural gait is 0.8–1.2 m/s`, `구간 속도 ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s — 자연스러운 걸음은 0.8–1.2 m/s`, `各段速度 ${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s — 自然步态为 0.8–1.2 m/s`)}
-										>
-											{pathSpeed.min === pathSpeed.max
-												? `${pathSpeed.min.toFixed(1)} m/s`
-												: `${pathSpeed.min.toFixed(1)}–${pathSpeed.max.toFixed(1)} m/s`}
-										</em>
-									)}
-									
 									{name === SHOTS_LANE && (
 										<button
 											type="button"
 											className="tl-track-add cut" data-fid="shot_add"
 											disabled={shotCutDisabled} data-disabled-reason={shotCutDisabled ? ko("Shots are added outside Pose and path drawing", "샷은 포즈나 경로 그리기 밖에서 추가해요", "请在姿势和路径绘制之外添加镜头") : undefined}
-											title={SCENE_NODE ? ko("Add camera shot", "카메라 샷 추가", "添加相机镜头") : ko("Add a 2 second shot without changing existing shots", "기존 샷을 바꾸지 않고 2초 샷 추가")}
+											title={ko("Add camera shot", "카메라 샷 추가", "添加相机镜头")}
 											onClick={() => handlers.current.onShotCut?.()}
 										>
 											{ko("+ Add shot", "+ 샷 추가")}
@@ -1901,20 +1738,13 @@ export default function Timeline({
 									)}
 									</span>
 								<div
-									className={"tl-lane" + (name === "2D Root" ? " root" : "") + (name === SHOTS_LANE ? " shots" : "")}
-									onPointerDown={
-										name === "2D Root"
-											? (e) => {
-												if (e.button !== 0 || e.target !== e.currentTarget) return;
-												handlers.current.onRootKeyframeAdd?.(rootFrameFromEvent(e));
-											}
-											: name === IK_LANE ? (e) => ikLanePress(e, rootFrameFromEvent(e)) : undefined
-									}
+									className={name === SHOTS_LANE ? "tl-lane shots" : "tl-lane"}
+									onPointerDown={name === IK_LANE ? (e) => ikLanePress(e, rootFrameFromEvent(e)) : undefined}
 								>
 									{gridFrames.map((f) => (
 										<i key={f} className="tl-grid" style={{ "--tl-f": framePct(f, displayFrameCount) }} aria-hidden="true" />
 									))}
-									{name === IK_LANE && <NotePins displayFrameCount={displayFrameCount} />}{FixIslandBands && name === IK_LANE && <FixIslandBands displayFrameCount={displayFrameCount} ikParts={ikParts} onJump={(f) => handlers.current.onScrub?.(f)} />}
+									{name === IK_LANE && <NotePins displayFrameCount={displayFrameCount} />}
 									{name === SHOTS_LANE && shots.length === 0 && (
 										<div className="tl-shot-empty">
 											<span>{ko("No shots yet — use + Add shot in the lane header to create one.", "아직 샷이 없습니다 — 레인 헤더의 + 샷 추가로 만들어 보세요.")}</span>
@@ -1927,7 +1757,6 @@ export default function Timeline({
 										const follow = cameraBlockFollow(shot);
 										const keyCount = shot.cameraKeys?.length ?? 0;
 										const lastFrame = shot.endFrame;
-										const stateLabel = mode === "keys" && keyCount === 0 ? "FREE" : "LOCKED";
 										const modeLabel = mode === "rail" ? "RAIL" : mode === "follow" ? "FOLLOW" : `KEYS ${keyCount}`;
 										const detailLabel = mode === "rail"
 											? `${follow.railStartMode === "head" ? "HEAD" : "NEAREST"} · ${(railSpeed(shot, railLengthByShot.get(shot.id), fps) ?? 0).toFixed(1)} m/s · PITCH ${signedDegrees(railShownPitchDeg(shot.camera, follow.pitchOffsetDeg))}${shot.camera?.head?.follow === false ? " · FIXED" : ""}`
@@ -1956,9 +1785,9 @@ export default function Timeline({
 											<div
 												key={shot.id}
 												className={"tl-shot-block" + (index === cameraBlockIdx ? " selected" : "") + (index === activeShotIdx ? " active" : "") + (movingShotId === shot.id ? " moving" : "") + (!railOff && railRange && railLengthByShot.has(shot.id) ? " has-dolly" : "")}
-												style={SCENE_NODE ? shotStripStyle(geometry, displayFrameCount) : { "--tl-f-start": geometry.startPct, "--tl-f-end": geometry.endPct }}
-												title={SCENE_NODE ? `${shot.name} · ${shot.startFrame}–${lastFrame} · ${modeLabel}${detailLabel ? ` · ${detailLabel}` : ""}` : ko(`${shot.name} · frames ${shot.startFrame}–${lastFrame} — drag to reorder, trim cuts at either edge, click the empty lower strip to add a camera key`, `${shot.name} · 프레임 ${shot.startFrame}–${lastFrame} — 드래그로 순서 변경, 양쪽 끝으로 컷 조절, 아래 빈 줄을 클릭해 카메라 키 추가`, `${shot.name} · 帧 ${shot.startFrame}–${lastFrame} — 拖动以重新排序，拖动两侧边缘修剪剪辑点，点击下方空白条添加摄像机关键帧`)}
-												onPointerDown={(e) => beginShotMove(e, shot, index)}
+												style={shotStripStyle(geometry, displayFrameCount)}
+												title={`${shot.name} · ${shot.startFrame}–${lastFrame} · ${modeLabel}${detailLabel ? ` · ${detailLabel}` : ""}`}
+												onPointerDown={(e) => beginShotMove(e, shot)}
 												onPointerMove={moveShot}
 												onPointerUp={endShotMove}
 												onPointerCancel={endShotMove}
@@ -1974,7 +1803,6 @@ export default function Timeline({
 														onPointerUp={endShotBoundaryDrag}
 														onPointerCancel={endShotBoundaryDrag}
 													>
-														{!SCENE_NODE && "⋮"}
 													</button>
 												<button
 													type="button"
@@ -1985,7 +1813,6 @@ export default function Timeline({
 													onPointerUp={endShotBoundaryDrag}
 													onPointerCancel={endShotBoundaryDrag}
 												>
-													{!SCENE_NODE && "⋮"}
 												</button>
 												{filmstrip && <ShotFilmstrip shot={shot} queue={filmstrip} aspect={shotPreview.aspect} />}
 												<ShotTitle shot={shot} index={index} duration={durationS.toFixed(1)} mode={mode} renaming={renamingShotId === shot.id}
@@ -1999,12 +1826,6 @@ export default function Timeline({
 														⚠ {targetPreset.name}
 													</span>
 												)}
-												{!SCENE_NODE && <ShotActions shot={shot} frame={frame} handlers={handlers} />}
-												{!SCENE_NODE && <span className="tl-shot-camera-summary">
-													<span className="tl-camera-block-state">{stateLabel}</span>
-													<b>{modeLabel}</b>
-													{detailLabel && <small>{detailLabel}</small>}
-												</span>}
 										{/* Stop graph gestures before they reach the shot's trim and reorder handlers. */}
 										{!railOff && railRange && railLengthByShot.has(shot.id) && (
 											<div
@@ -2067,43 +1888,6 @@ export default function Timeline({
 											</div>
 										);
 									})}
-									{name === IK_LANE && pinBands.map(({ pin, geometry }) => {
-						return (
-							<button
-								key={`pin:${pin.id}`}
-								type="button"
-								className={`tl-pin-band${selectedPinId === pin.id ? " selected" : ""}`}
-								style={{
-									"--tl-f-start": geometry.startPct,
-									"--tl-f-end": geometry.endPct,
-									"--tl-pin-ramp-start": geometry.rampStartPct,
-									"--tl-pin-ramp-end": geometry.rampEndPct,
-									"--tl-pin-color": "var(--select, #e8a33d)",
-								}}
-								title={ko(`${pin.track} pin · frames ${pin.startFrame}–${pin.endFrame}`, `${pin.track} 핀 · 프레임 ${pin.startFrame}–${pin.endFrame}`, `${pin.track} 固定 · 帧 ${pin.startFrame}–${pin.endFrame}`)}
-								onPointerDown={(event) => {
-									if (event.button !== 0) return;
-									event.stopPropagation();
-									handlers.current.onPinSelect?.(pin.id);
-								}}
-							>
-								<i className="tl-pin-band-ramp start" aria-hidden="true" />
-								<i className="tl-pin-band-core" aria-hidden="true" />
-								<i className="tl-pin-band-ramp end" aria-hidden="true" />
-							</button>
-						);
-					})}
-					{name === IK_LANE && pendingPinRange && (() => {
-						const geometry = rangePinBandGeometry(pendingPinRange, frameCount, displayFrameCount);
-						if (!geometry) return null;
-						return <span
-							className="tl-pin-pending"
-							style={{ "--tl-f-start": geometry.startPct, "--tl-f-end": geometry.endPct }}
-								aria-label={ko(`Pending pin range ${geometry.startFrame}–${geometry.endFrame}`, `대기 중인 핀 범위 ${geometry.startFrame}–${geometry.endFrame}`, `待定固定范围 ${geometry.startFrame}–${geometry.endFrame}`)}
-						/>;
-					})()}
-					{TakeSegmentClips && name === IK_LANE && motion?.segments && <TakeSegmentClips motion={motion} frame={frame} frameCount={frameCount} displayFrameCount={displayFrameCount} clipPct={clipPct} tools={motionTools} />}
-
 									{name === IK_LANE &&
 										ikRuns.flatMap((run) => (run.length < KEY_RUN_MIN
 											// One or two keys still read as keys — draw them as before.
@@ -2157,36 +1941,6 @@ export default function Timeline({
 													)}
 												</span>
 											)]))}
-									{name === "2D Root" && ghostLayers.map((layer) => layer.waypointFrames.map((f) => (
-										<span
-											key={`${layer.owner}:${f}`}
-											className="tl-marker wp ghost"
-											style={{ "--tl-f": framePct(f, displayFrameCount) }}
-											title={`${layer.owner} · frame ${f}`}
-										/>
-									)))}
-									{name === "2D Root" &&
-										[...waypoints.map((waypoint) => waypoint.frame), ...(pendingWaypointFrame == null || waypoints.some((waypoint) => waypoint.frame === pendingWaypointFrame) ? [] : [pendingWaypointFrame])].map((f) => (
-											<span
-												key={f}
-												className={"tl-marker wp" + (f === pendingWaypointFrame ? " pending" : "")}
-												style={{ "--tl-f": framePct(f, displayFrameCount) }}
-												title={ko(`Root waypoint at frame ${f} — click to select, right-click to remove; drag marker ${waypointFrames.indexOf(f) + 1} in Top-View to move`, `${f}프레임 루트 웨이포인트 — 클릭해 선택, 우클릭으로 삭제 · 탑 뷰에서 ${waypointFrames.indexOf(f) + 1}번 마커를 끌어 이동`, `第 ${f} 帧的根路径点 — 点击选择，右键删除；在顶视图中拖动 ${waypointFrames.indexOf(f) + 1} 号标记以移动`)}
-												onPointerDown={(e) => {
-													// Select only on the primary button — a right click
-													// must reach contextmenu so it removes without scrubbing.
-													if (e.button !== 0) return;
-													e.stopPropagation();
-													waypoints.find((waypoint) => waypoint.frame === f) ? handlers.current.onMarkerSelect?.(waypoints.find((waypoint) => waypoint.frame === f).id) : handlers.current.onRootKeyframeAdd?.(f);
-												}}
-												onContextMenu={(e) => {
-													e.preventDefault();
-													e.stopPropagation();
-													const waypoint = waypoints.find((entry) => entry.frame === f);
-											if (waypoint) handlers.current.onMarkerRemove?.(waypoint.id);
-												}}
-											/>
-										))}
 									{name === SHOTS_LANE && shots.flatMap((shot, index) => cameraMarkers[index].map(({ key, style, grouped }) => (
 										<span
 											key={`${shot.id}:${key.id ?? key.frame}`}
@@ -2215,14 +1969,6 @@ export default function Timeline({
 				</>
 			) : (
 				<div className="tl-collapsed">
-					{badge && <span className={"tl-badge " + badge.kind}>{badge.label}</span>}
-					{waypointMode && (
-						<span className={"tl-wp-hint" + (waypointFrames.length < 2 ? " warn" : "")}>
-							{waypointFrames.length < 2
-								? ko("Click the set floor in the Shot view to add waypoints", "샷 뷰에서 세트 바닥을 클릭해 웨이포인트를 추가하세요", "在镜头视图中点击场景地面以添加路径点")
-								: ko(`${waypointFrames.length} root waypoints · click the set floor to add more`, `루트 웨이포인트 ${waypointFrames.length}개 · 세트 바닥을 클릭해 더 추가`, `${waypointFrames.length} 个根路径点 · 点击场景地面继续添加`)}
-						</span>
-					)}
 					<button
 						type="button"
 						className="tl-toggle"

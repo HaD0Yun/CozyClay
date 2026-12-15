@@ -21,7 +21,7 @@ import { applyPlanView } from "./plan-navigation.js";
 /** the plan pucks/wedge: overlay geometry only the top-down camera may see */
 export const PLAN_LAYER = 2;
 /** the ceiling: it would fill the entire top-down view, so hide it from the plan */
-export const SHOT_LAYER = 3;
+const SHOT_LAYER = 3;
 /** IK handles/gizmo: only the poser camera (the IK working view) sees them,
  * never the frozen shot camera in the inset or the plan. */
 export const POSER_LAYER = 4;
@@ -33,9 +33,9 @@ export const SHOT_ASPECT = 16 / 9;
 /** Letterbox bars are chrome, so they wear the editor's background (--bg in
  * styles.css) rather than the scene's sky. Kept in sync by eye: a mismatch
  * here reads as a seam around the frame, not as a wrong colour. */
-export const LETTERBOX = new THREE.Color("#1e1e1e");
+const LETTERBOX = new THREE.Color("#1e1e1e");
 // The light theme's bars take the light panel tone, not a black slab.
-export const LETTERBOX_LIGHT = new THREE.Color("#dcdde1");
+const LETTERBOX_LIGHT = new THREE.Color("#dcdde1");
 
 const EDGE_VERTEX = `
 	varying vec2 vUv;
@@ -108,7 +108,7 @@ const EDGE_FRAGMENT = `
 	}
 `;
 
-export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCamRef, planCamRef, poserCamRef, editorCamRef, ikMode = false, playMode = false, lookThrough = false, insetCollapsed = false, planZoom = 1, shotAspect = SHOT_ASPECT, shotOptics = null, editorLook = false }) {
+export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCamRef, planCamRef, poserCamRef, editorCamRef, ikMode = false, playMode = false, lookThrough = false, insetCollapsed = false, planZoom = 1, shotAspect = SHOT_ASPECT, shotOptics = null, editorLook = false, shotSurround }) {
 	const { xray } = useViewportTools();
 	const invalidate = useThree((state) => state.invalidate);
 	const lastPoserPose = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), valid: false });
@@ -457,7 +457,6 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 				// separate camera-placement screen the framing lives on.
 				drawEditorPane(poserCam, mainRect, null, !navigatingCamera);
 				if (!navigatingCamera || redrawFrozenPanes) drawVisibleInset(shotCam, insetRect, fitAspect(insetRect, shotAspect), !navigatingCamera);
-				drawPreviewCard();
 			} else if (editorCam && !lookThrough) {
 				// Split-camera editing: the main pane is the EDITOR camera — free
 				// navigation that never touches the recording. The shot camera only
@@ -468,25 +467,21 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 				// edge/ink pass until the gesture ends; the plan inset stays frozen.
 				drawEditorPane(editorCam, mainRect, null, !navigatingCamera);
 				if (!navigatingCamera || redrawFrozenPanes) drawVisibleInset(planCam, planPane, null, false);
-				drawPreviewCard();
 			} else {
-				// The shot camera in the main pane, with the editing chrome. Look-through
-				// (the PiP expand) lands here so the operator
-				// can fly the recording lens with the same bindings as the free camera;
-				// the QA hook `window.__cozyclay.setLookThrough` draws this same path.
-				// Look-through is the recording lens: it keeps the authored stage.
-				// The pane is the open stage less the rails (shell.css), so the
-				// canvas around it is bars too: clear it, or the last full-canvas
-				// draw stays there and reads as picture the export does not have.
+				// Look-through lets the operator fly the recording lens with the editor controls.
+				// The standalone editor paints the surrounding set in the same pass.
+				// Other shells clear the area outside the fitted shot to the bar colour.
 				if (lookThrough) {
 					gl.setScissorTest(false);
 					gl.setClearColor(letterbox, 1);
 					gl.clear(true, true, false);
 				}
-				draw(shotCam, shotPane, fitAspect(shotPane, shotAspect), !navigatingCamera);
+				if (lookThrough && shotSurround?.ref.current) {
+					shotSurround.draw(shotSurround.ref.current, draw, shotCam, shotPane, rectOf, !navigatingCamera);
+				} else draw(shotCam, shotPane, fitAspect(shotPane, shotAspect), !navigatingCamera);
 				if (!navigatingCamera || redrawFrozenPanes) drawVisibleInset(planCam, planPane, null, false);
-				drawPreviewCard();
 			}
+			if (!playMode) drawPreviewCard();
 			if (redrawFrozenPanes) pixelState.needsFrozenRedraw = false;
 		} finally {
 			for (const mark of marks) mark.visible = true;

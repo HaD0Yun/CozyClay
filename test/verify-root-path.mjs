@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import "./lowvis/block-figure.mjs"; // the rig's own body: scale 1 of the block figure (figure.js: the launch names the look)
 import assert from "node:assert/strict";
 import { placementAt, resolveCharacterPlacement, sampleRootPath } from "../src/root-path.js";
+import { bodyScale } from "../src/lowvis/studio/figure.js";
 import { characterGizmoView } from "../src/stage-gizmo.js";
 
 const character = {
@@ -61,14 +61,15 @@ console.log("PASS root path interpolation, heading, hold, null, and placement pr
 // The selected character's gizmo (stage-gizmo.js): with a take it stands at the take's body (the hips across the
 // floor, turned with the character) at the playhead, and `offset` maps a drag back to the character's own place.
 const walker = { id: "walker", model: "x-bot-tpose", x: 1, z: 2, rot: 90, scale: 1 };
+const unit = bodyScale(walker);
 const hips = new Float32Array(3 * 3); hips.set([0, 1, 0, 0, 1, 1.5, 0.5, 1, 3]); // frame 0 at the start, then 1.5 m and 3 m ahead
 const take = { frames: 3, hips };
 const view = frame => characterGizmoView({ selected: true, characters: [walker], activeCharacterId: "walker", activeCharacter: walker, motion: take, shots: [], activeId: "walker", frame });
 const nearAll = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
 assert.ok(nearAll(view(0).position, [1, 0, 2]), "frame 0: the gizmo is at the take's start");
-assert.ok(nearAll(view(1).position, [2.5, 0, 2]), `frame 1: 1.5 m ahead, turned 90 degrees to +X (${view(1).position})`);
-assert.ok(nearAll(view(2).position, [4, 0, 1.5]), `frame 2: at the body, not at the start (${view(2).position})`);
-assert.ok(nearAll(view(2).offset, [3, -0.5]), "the offset is the body's distance from the character's place");
+assert.ok(nearAll(view(1).position, [1 + 1.5 * unit, 0, 2]), `frame 1: 1.5 m ahead, turned 90 degrees to +X (${view(1).position})`);
+assert.ok(nearAll(view(2).position, [1 + 3 * unit, 0, 2 - 0.5 * unit]), `frame 2: at the body, not at the start (${view(2).position})`);
+assert.ok(nearAll(view(2).offset, [3 * unit, -0.5 * unit]), "the offset is the body's distance from the character's place");
 const dragged = { x: view(2).position[0] + 0.25, z: view(2).position[2] };
 assert.ok(nearAll([dragged.x - view(2).offset[0], dragged.z - view(2).offset[1]], [1.25, 2]), "a 0.25 m drag moves the character (the whole take) by 0.25 m");
 const still = { ...walker, id: "still" };

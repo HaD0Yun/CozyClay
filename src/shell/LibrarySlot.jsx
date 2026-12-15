@@ -4,24 +4,6 @@ import { ko } from "../locale.js";
 import AssetPane from "../asset-pane.jsx";
 import { dropAssetAt } from "../asset-drop.js";
 
-const CONTENT_COLLAPSED_KEY = "cozyclay.dock.content-collapsed.v1";
-
-function readContentCollapsed() {
-	try {
-		return globalThis.localStorage?.getItem(CONTENT_COLLAPSED_KEY) === "1";
-	} catch {
-		return false;
-	}
-}
-
-function writeContentCollapsed(value) {
-	try {
-		globalThis.localStorage?.setItem(CONTENT_COLLAPSED_KEY, value ? "1" : "0");
-	} catch (error) {
-		console.warn(`[cozyclay] could not store ${CONTENT_COLLAPSED_KEY}`, error);
-	}
-}
-
 // #570: the object library (Content | Log) is the dock's Assets tab. It stays
 // mounted while the Animation tab is up, hidden.
 export default function LibrarySlot({ active = true }) {
@@ -32,14 +14,13 @@ export default function LibrarySlot({ active = true }) {
 		projectManifest, shots, selectTimelineShot,
 		spawnCharacter, addSceneObject, runStudioAction, setSelectedHierarchyId, store, setToast,
 	} = useStudioShell();
-	const [collapsed, setCollapsed] = useState(readContentCollapsed);
-	const [shelfShown, setShelfShown] = useState(false);
+	const [tab, setTab] = useState("content");
 
 	// App scans imported assets only while they are on screen.
 	useEffect(() => {
-		const visible = active && shelfShown;
+		const visible = active && tab === "content";
 		setBottomTab(visible ? "assets" : "timeline");
-	}, [active, shelfShown, setBottomTab]);
+	}, [active, tab, setBottomTab]);
 
 	// Double-click in Content: the same payloads the drag carries, placed at
 	// the origin through the same drop table (asset-drop.js).
@@ -51,7 +32,7 @@ export default function LibrarySlot({ active = true }) {
 	});
 
 	return (
-		<section className="assets-pane studio-library" aria-label={ko("Library", "라이브러리")} data-content-collapsed={collapsed || undefined} hidden={!active}>
+		<section className="assets-pane studio-library" aria-label={ko("Library", "라이브러리")} hidden={!active}>
 			<AssetPane
 				onAssetGrab={beginAssetDrag}
 				onAssetPlace={placeAssetAtOrigin}
@@ -70,12 +51,8 @@ export default function LibrarySlot({ active = true }) {
 				resourceManifest={projectManifest}
 				shots={shots}
 				onShotOpen={selectTimelineShot}
-				collapsed={collapsed}
-				onCollapsedChange={(next) => {
-					setCollapsed(next);
-					writeContentCollapsed(next);
-				}}
-				onShelfVisibleChange={setShelfShown}
+				tab={tab}
+				onTabChange={setTab}
 			/>
 		</section>
 	);

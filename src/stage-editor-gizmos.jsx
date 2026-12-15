@@ -3,7 +3,6 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Line } from "@react-three/drei"; import { Text } from "./scene-node/viewport-label.jsx";
 import * as THREE from "three";
 import { GIZMO_LAYER } from "./dualview.jsx";
-import { SCENE_NODE } from "./scene-node/mode.js";
 import { RailGuide, RailPoint, RailStroke } from "./scene-node/rail-guide.jsx";
 import { craneHeightAt, prepareRailBend, railPoint } from "./camera-follow.js";
 import { floorDragStart } from "./rail-dot-drag.js"; import { railTurnAt } from "./camera-rail-head.js";
@@ -840,7 +839,6 @@ export function ObjectPathHandles({ path, selectedIndex, enabled, mode = "move",
 					}
 				}
 				if (span.length < 2) return null;
-				return <Line points={span} color="#ffb454" lineWidth={4} transparent opacity={0.9} />;
 			})()}
 		</group>
 	);
@@ -1125,12 +1123,7 @@ export function CraneHandles({ rail, crane, controlPoints, selectedIndex, enable
 				const base = railPoint(rail, point.t * rail.length);
 				return (
 					<group key={`${index}:${crane.points.length}`} position={[base.x, point.height, base.z]}>
-						{SCENE_NODE ? <RailPoint selected={index === selectedIndex} /> : (
-							<mesh userData={{ craneIndex: index }} renderOrder={998}>
-								<sphereGeometry args={[0.085, 16, 12]} />
-								<meshBasicMaterial color={index === selectedIndex ? "#ffb454" : "#a78bfa"} depthTest={false} transparent opacity={0.95} />
-							</mesh>
-						)}
+						{<RailPoint selected={index === selectedIndex} />}
 						{/* the real click target: a dot is a dozen pixels from a few
 						    metres back, so an invisible halo carries the press */}
 						<mesh userData={{ craneIndex: index }}>
@@ -1158,66 +1151,8 @@ export function CraneHandles({ rail, crane, controlPoints, selectedIndex, enable
 					}
 				}
 				if (span.length < 2) return null;
-				if (SCENE_NODE) return <RailStroke points={span} active />;
-				return <Line points={span} color="#ffb454" lineWidth={4} transparent opacity={0.9} />;
+				return <RailStroke points={span} active />;
 			})()}
-		</group>
-	);
-}
-
-export function ShotPathPreview({ waypoints, start, activeWaypointId }) {
-	const rootRef = useRef(null);
-	const line = useMemo(() => {
-		if (!waypoints.length) return null;
-		const points = [{ x: start.x, z: start.z }, ...waypoints];
-		const positions = new Float32Array(points.length * 3);
-		points.forEach((point, i) => {
-			positions[i * 3] = point.x;
-			positions[i * 3 + 1] = 0.03;
-			positions[i * 3 + 2] = point.z;
-		});
-		const geometry = new THREE.BufferGeometry();
-		geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-		return geometry;
-	}, [start.x, start.z, waypoints]);
-	useEffect(() => {
-		// Every render: drei's Text meshes appear asynchronously, and each new
-		// node must land on the gizmo layer before the next capture.
-		rootRef.current?.traverse((node) => node.layers.set(GIZMO_LAYER));
-	});
-	if (!waypoints.length) return null;
-	return (
-		<group ref={rootRef}>
-			{line && (
-				<line geometry={line}>
-					<lineBasicMaterial color="#4e9fb3" transparent opacity={0.8} depthWrite={false} />
-				</line>
-			)}
-			{waypoints.map((waypoint, i) => {
-				const active = waypoint.id === activeWaypointId;
-				const color = active ? "#ffd76c" : "#4e9fb3";
-				return (
-					<group key={waypoint.id} position={[waypoint.x, 0.03, waypoint.z]}>
-						<mesh rotation={[-Math.PI / 2, 0, 0]}>
-							<ringGeometry args={[0.21, 0.25, 32]} />
-							<meshBasicMaterial color={color} depthWrite={false} />
-						</mesh>
-						<Text
-							position={[0, 0.02, 0.36]}
-							rotation={[-Math.PI / 2, 0, 0]}
-							fontSize={0.12}
-							color={color}
-							anchorX="center"
-							anchorY="middle"
-							outlineWidth={0.01}
-							outlineColor="#1c1a17"
-							outlineOpacity={0.85}
-						>
-							{String(i + 1)}
-						</Text>
-					</group>
-				);
-			})}
 		</group>
 	);
 }

@@ -58,40 +58,40 @@ const selectNode = (id) => evaluate(`${nodeRow(id)}?.querySelector('.hierarchy-r
 
 expect("app becomes ready", await waitFor("!!document.querySelector('.v2-outliner .v2-outliner-search')", 30000));
 
-// a second cast member via the Subjects panel
-await evaluate(`[...document.querySelectorAll('button')].find(b => /add second subject|\ub450 \ubc88\uc9f8 \uc778\ubb3c/i.test(b.textContent))?.click()`);
-expect("a second character joins the cast", await waitFor(`!!${nodeRow("characterB")}`, 8000));
+for (const id of ["character:char-1", "character:char-2"]) {
+	await evaluate(`document.querySelector('[data-testid=viewport-add]').click()`);
+	expect("character command opens", await waitFor("!!document.querySelector('[data-add=character]')"));
+	await evaluate(`document.querySelector('[data-add=character]').click()`);
+	expect(id + " joins the cast", await waitFor(`!!${nodeRow(id)}`, 8000));
+}
 
 // #78: Character 2 expands into its own namespaced rig subtree
-await expandNode("characterB");
-expect("Character 2 exposes its own Rig row", await waitFor(`!!${nodeRow("characterB.rig")}`, 8000));
-await expandNode("characterB.rig");
-expect("the rig opens into body groups", await waitFor(`!!${nodeRow("characterB.rig.leftArm")}`, 8000));
-await expandNode("characterB.rig.leftArm");
-expect("bones are reachable", await waitFor(`!!${nodeRow("characterB.rig.leftHand")}`, 8000));
+await expandNode("character:char-2");
+expect("Character 2 exposes its own Rig row", await waitFor(`!!${nodeRow("character:char-2.rig")}`, 8000));
+await expandNode("character:char-2.rig");
+expect("the rig opens into body groups", await waitFor(`!!${nodeRow("character:char-2.rig.leftArm")}`, 8000));
+await expandNode("character:char-2.rig.leftArm");
+expect("bones are reachable", await waitFor(`!!${nodeRow("character:char-2.rig.leftHand")}`, 8000));
 
 // #76: the ids are namespaced — character 1's tree still uses its own row
-await expandNode("characterA");
-expect("Character 1 keeps its own rig row beside character 2's", await waitFor(`!!${nodeRow("characterA.rig")}`, 8000));
+await expandNode("character:char-1");
+expect("Character 1 keeps its own rig row beside character 2's", await waitFor(`!!${nodeRow("character:char-1.rig")}`, 8000));
 expect(
 	"the two rig trees never share a node id",
 	await evaluate(`[...document.querySelectorAll('[data-node-id]')].map(n => n.dataset.nodeId).every((id, i, all) => all.indexOf(id) === i)`),
 );
 
 // selecting character 2's bone routes the inspector to that bone
-await selectNode("characterB.rig.leftHand");
+await selectNode("character:char-2.rig.leftHand");
 expect(
 	"the bone row takes the selection",
-	await waitFor(`${nodeRow("characterB.rig.leftHand")}?.classList.contains("selected")`, 8000),
+	await waitFor(`${nodeRow("character:char-2.rig.leftHand")}?.classList.contains("selected")`, 8000),
 );
 expect(
 	"the inspector heading names the bone through its token",
 	await waitFor(`/Left Hand|\uc67c\uc190/.test(document.querySelector('.inspector-heading-selection')?.textContent ?? '')`, 8000),
 );
-expect(
-	"the Rig Control foldout is live for character 2's bone",
-	await evaluate(`[...document.querySelectorAll('aside, [class*="inspector"]')].some(n => /Rig Control|\ub9ac\uadf8 \uc81c\uc5b4/.test(n.textContent))`),
-);
+expect("the selected bone exposes pose controls", await waitFor(`[...document.querySelectorAll('.foldout:not([hidden]) .foldout-title')].some(n => /^(Pose|포즈|姿势|姿态)$/.test(n.textContent))`, 8000));
 
 if (failures > 0) { console.error(`${failures} FAILURES`); process.exit(1); }
 console.log("qa-multichar-rig-browser: all checks passed");

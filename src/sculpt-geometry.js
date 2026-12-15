@@ -116,7 +116,7 @@ export function sculptPartGeometry(part) {
 /** A repeated part's copies (sculpt-repeat.js) merged into ONE geometry in the
  * part's own frame, so the part stays one mesh and one draw call. `geometry`
  * (one copy, already cut and coloured) is consumed. */
-export function repeatSculptGeometry(geometry, part) {
+function repeatSculptGeometry(geometry, part) {
 	if (!part.repeat) return geometry;
 	const copies = repeatCopies(part).map((copy) => geometry.clone().applyMatrix4(new THREE.Matrix4().fromArray(copy)));
 	const merged = mergeGeometries(copies);

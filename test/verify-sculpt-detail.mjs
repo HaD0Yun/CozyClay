@@ -8,7 +8,6 @@ import * as THREE from "three";
 import { SCULPT_LIMITS, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
 import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
 import { SCATTER_ITEMS } from "../src/sculpt-scatter-shape.js";
-import { sculptViewPolygons } from "../src/sculpt-compare.js";
 
 let failures = 0;
 async function check(name, fn) {
@@ -320,19 +319,6 @@ await check("a scatter keeps its part name, shadows, per-item colour, raycast an
 	disposeSculptGroup(group);
 	assert.ok(disposed, "the InstancedMesh's buffers are freed");
 });
-
-await check("the compare hulls a ground scatter's box and a shell scatter's ellipsoid", () => {
-	const recipe = accepted({ parts: [scatter("g", { size: [2, 0.2, 1] }), scatter("crown", { item: "leaf", spread: "shell", size: [1, 1, 1], position: [0, 1, 0] })] });
-	const polygons = sculptViewPolygons(recipe);
-	const width = (id) => {
-		const xs = polygons.filter((entry) => entry.id === id).flatMap((entry) => entry.polygon.map(([x]) => x));
-		return Math.max(...xs) - Math.min(...xs);
-	};
-	assert.ok(Math.abs(width("g") - 2) < 1e-6, `ground width ${width("g")}`);
-	assert.ok(Math.abs(width("crown") - 1) < 0.01, `shell width ${width("crown")}`);
-});
-
-/* -------------------------------------------------------------- edits ---- */
 
 await check("edits set and clear the new fields; a new shape drops scatter's keys", () => {
 	const recipe = accepted({ parts: [blob("a"), scatter("g")] });

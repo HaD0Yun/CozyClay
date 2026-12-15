@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The Assets shelf must show what the user IMPORTED and hide what the matte
 // pipeline DERIVED. This suite pins that split as pure data-in/data-out.
+import "./english.mjs";
 import { assetKind, derivedAssetIds, formatAssetBytes, sourceAssetIds } from "../src/asset-shelf.js";
 import { LOG_LIMIT, logStore } from "../src/shell/log-store.js";
 import { createElement } from "react";
@@ -142,24 +143,19 @@ logStore.push({ text: "after unsubscribe" });
 expect("unsubscribe stops notifications", notified === quiet);
 logStore.clear();
 
-// The Content pane's Characters folder casts both rigs and the capsule figure.
+// The Content pane's Characters folder offers the rig and capsule figures.
 // The pane is JSX, so vite transforms it for this one render.
 const server = await createServer({ configFile: false, logLevel: "silent", server: { middlewareMode: true, hmr: false },
 	optimizeDeps: { noDiscovery: true, include: [] }, appType: "custom" });
 let pane;
 try { pane = await server.ssrLoadModule("/src/asset-pane.jsx"); }
 finally { await server.close(); }
-const characterTiles = (query) => [...renderToStaticMarkup(createElement(pane.FolderGrid, { folder: "characters", query }))
-	.matchAll(/data-asset-key="character:([^"]+)"/g)].map((match) => match[1]);
-const listed = characterTiles("");
-expect("the Characters folder lists two tiles", listed.length === 2, listed.join(", "));
-expect("the Characters folder offers the block figure and the capsule figure", JSON.stringify(listed) === JSON.stringify(["x-bot-tpose", "proxy-figure"]), listed.join(", "));
-expect("the rig tile is labelled with the default look, Cube figure", pane.CHARACTER_ASSETS.find((asset) => asset.id === "x-bot-tpose")?.label === "Cube figure");
-expect("the capsule figure tile is labelled", pane.CHARACTER_ASSETS.find((asset) => asset.id === "proxy-figure")?.label === "Capsule figure");
-expect("the capsule tile draws an SVG silhouette, not an FBX thumbnail",
-	renderToStaticMarkup(createElement(pane.FolderGrid, { folder: "characters", query: "capsule" })).includes('data-preview="proxy-figure"'));
-expect("a name search finds the capsule figure", JSON.stringify(characterTiles("capsule")) === JSON.stringify(["proxy-figure"]), characterTiles("capsule").join(", "));
-expect("a search that matches nothing lists no tiles", characterTiles("xyz").length === 0, characterTiles("xyz").join(", "));
+const library = renderToStaticMarkup(createElement(pane.default, { imageAssetIds: [], meshAssetIds: [] }));
+const listed = [...library.matchAll(/data-asset-key="character:([^"]+)"/g)].map((match) => match[1]);
+expect("the library offers the rig and capsule figures", JSON.stringify(listed) === JSON.stringify(["x-bot-tpose", "proxy-figure"]), listed.join(", "));
+expect("both figure tiles have labels", library.includes("Cube figure") && library.includes("Capsule figure"));
+expect("the capsule tile draws its own silhouette", library.includes('data-preview="proxy-figure"'));
+expect("the library has no empty motion generator folder", !library.includes('data-folder="motions"'));
 
 if (failures) {
 	console.error(`\n${failures} failure(s)`);

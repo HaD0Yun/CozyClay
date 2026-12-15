@@ -1,8 +1,8 @@
 // The Details panel's selection header: the selected item's name and its
 // "Kind · detail" type line.
-import { SCENE_NODE } from "../scene-node/mode.js";
 import { ko } from "../locale.js";
-import { sceneObjectNameDisplayKo, HIERARCHY_INSPECTOR_TITLES, CHARACTER_MODEL_LABELS } from "../app-stage.jsx";
+import { sceneObjectNameDisplayKo, HIERARCHY_INSPECTOR_TITLES } from "../stage-labels-ko.js";
+import { CHARACTER_MODEL_LABELS } from "../character-name.js";
 import { CUTOUT_KIND, EMPTY_KIND, SCULPT_KIND } from "../scene-objects.js";
 import { TEXT_KIND } from "../text/text-record.js";
 import { LIGHT_KIND } from "../object-look.js";
@@ -17,7 +17,7 @@ export function detailsSelection({ selectedHierarchyId: id, selectedSceneObject,
 	if (!inspectorHasContent) return null;
 	if (selectedSceneObject) {
 		const { renderer, light } = selectedSceneObject;
-		if (SCENE_NODE && (selectedSceneObject.sourceRoot ?? selectedSceneObject.id)?.startsWith("three-")) return { name: selectedSceneObject.name, type: ko("3D object", "3D 오브젝트", "3D 对象") };
+		if ((selectedSceneObject.sourceRoot ?? selectedSceneObject.id)?.startsWith("three-")) return { name: selectedSceneObject.name, type: ko("3D object", "3D 오브젝트", "3D 对象") };
 		if (renderer === LIGHT_KIND) return { name: sceneObjectNameDisplayKo(selectedSceneObject.name), type: `${ko("Light", "조명")} · ${light?.type === "spot" ? ko("Spot", "스포트") : light?.type === "directional" ? ko("Directional", "방향") : ko("Point", "점")}` };
 		const kind = renderer === CUTOUT_KIND ? ko("Cutout", "컷아웃") : renderer === EMPTY_KIND ? ko("Empty", "빈 오브젝트") : renderer === SCULPT_KIND ? ko("Sculpt", "조형") : renderer === TEXT_KIND ? ko("Text", "텍스트") : ko("Mesh", "메시");
 		return { name: sceneObjectNameDisplayKo(selectedSceneObject.name), type: renderer === EMPTY_KIND ? kind : `${ko("Prop", "소품")} · ${kind}` };

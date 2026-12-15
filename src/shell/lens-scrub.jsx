@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { ko } from "../locale.js";
-import { PRESETS } from "../app-stage.jsx";
+import { PRESETS } from "../stage-startup-defaults.js";
 import { clampMm, dragMm, fovDegToMm, formatMm, lensRange, mmToFovDeg, nextPrime, previousPrime } from "./lens-scrub-math.js";
 import "./lens-scrub.css";
 

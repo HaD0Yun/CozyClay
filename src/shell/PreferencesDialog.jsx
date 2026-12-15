@@ -1,3 +1,4 @@
+import { preferences } from "./dock-storage.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ko } from "../locale.js";
@@ -25,7 +26,7 @@ export default function PreferencesDialog({ open, onClose, initialSection = "App
 	const [activeSection, setActiveSection] = useState(initialSection);
 	const [query, setQuery] = useState("");
 	const [autoColor, setAutoColor] = useState(() => loadAutoColor());
-	const [gridView, setGridView] = useState(() => readStoredGridView(globalThis.localStorage));
+	const [gridView, setGridView] = useState(() => readStoredGridView(preferences));
 
 	const filteredGroups = useMemo(() => {
 		const term = query.trim().toLocaleLowerCase();

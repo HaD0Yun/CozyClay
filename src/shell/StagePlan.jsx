@@ -4,19 +4,18 @@ import { simplifyStroke } from "../camera-follow.js";
 import { PlanBoard } from "../planview.jsx";
 
 export function StagePlan(props) {
-	const { playgroundMode, planHostRef, planCamRef, workspaceLayout, setPlanZoom, railDraw, pathDraw, waypointMode,
+	const { planHostRef, planCamRef, workspaceLayout, setPlanZoom, railDraw, pathDraw,
 		cameraSubjects, shotCamRef, look, fovDeg, characters, characterViews, moveCharacter, beginCameraFramingGesture,
-		activeChar, waypoints, activeWaypointId, setActiveWaypointId, setTlFrame, tlFrameCount, setWaypointMode,
-		moveWaypoint, settleObjects, setSelectedHierarchyId, charKeyToHierarchyId, stageSceneObjects, selectedSceneObjectId,
+		activeChar, waypoints,
+		settleObjects, setSelectedHierarchyId, charKeyToHierarchyId, stageSceneObjects, selectedSceneObjectId,
 		changeSceneObject, beginSceneTransaction, endSceneTransaction, railCurve, routeOwner, pathPointIndex,
 		setPathPointIndex, planPathTokenRef, setToast, motion, subjectTrack, keyLight, shotsDomain, pathTarget,
 		setPathDraw, commitManualCameraFraming } = props;
 	return (
 		<PlanBoard
-			minimal={playgroundMode}
 			hostRef={planHostRef}
 			planCamRef={planCamRef}
-			planZoom={workspaceLayout.planZoom} onPlanZoom={setPlanZoom} planOpen={railDraw || pathDraw || waypointMode} cast={cameraSubjects.cast}
+			planZoom={workspaceLayout.planZoom} onPlanZoom={setPlanZoom} planOpen={railDraw || pathDraw} cast={cameraSubjects.cast}
 			shotCamRef={shotCamRef}
 			look={look}
 			fovDeg={fovDeg}
@@ -26,9 +25,6 @@ export function StagePlan(props) {
 			onCameraGestureStart={beginCameraFramingGesture}
 			pathStart={activeChar}
 			waypoints={waypoints}
-			activeWaypointId={activeWaypointId}
-			onSelectWaypoint={(id) => { const waypoint = waypoints.find((entry) => entry.id === id); if (!waypoint) throw new Error(`Unknown waypoints ID: ${id}`); setActiveWaypointId(id); setTlFrame(Math.min(waypoint.frame, tlFrameCount - 1)); setWaypointMode(true); }}
-			onMoveWaypoint={moveWaypoint}
 			// Selection switch first, then the producer begins its
 			// transaction (plan §6.4): the settle here commits any
 			// previously open drag as one entry so the fresh token

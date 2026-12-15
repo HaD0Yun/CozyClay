@@ -1,25 +1,12 @@
 const CACHE_PREFIX = "cozyclay-pwa-";
-// Bump on any change to what CORE_ASSETS resolves to. The icons are cached
-// here, so a client on an older cache keeps serving the previous favicon from
-// disk no matter what the server sends.
-// v3: app shell moved from "/" to "/app/".
-// v4: icons redrawn from the CozyClay mark.
-// v5: tab icons cut to a circle so they stop reading as a sticker.
-// v6: Google-sized frog set — 192 PNG first, ico frames 48/96/192.
-// v6 also: hosted demo and ticket pages are network-only; never freeze queue state.
-// v7: force-refresh the asset cache — v6 clients were holding a stale app shell
-// (the html-flex crash-screen regression) and never re-fetching it.
-// v8: CozyClay 3 drops the shipped walk clip (motion is compiled in the studio).
-// v9: start-screen template thumbnails (public/thumbs, tools/render-start-thumbs.mjs).
-// v10: the City Block starter and its thumbnails are removed.
-// v11: the rig character model is made in the page; its two model files are gone.
-// v12: the favicon, app icons and site mark are replaced by the rendered frog at the same URLs.
-const CACHE_NAME = `${CACHE_PREFIX}v12`;
+const CACHE_NAME = CACHE_PREFIX + "scene-__SCENE_REVISION__";
 // The installable app is the studio, not the landing page.
 const APP_SHELL = "/app/";
 const CORE_ASSETS = [
 	APP_SHELL,
 	"/app/index.html",
+	"/scene/",
+	"/scene/content.js",
 	"./manifest.webmanifest",
 	"./icons/icon-192.png",
 	"./icons/icon-512.png",
@@ -27,7 +14,13 @@ const CORE_ASSETS = [
 	"./icons/apple-touch-icon.png",
 	"./favicon.ico",
 	"./fonts/inter-latin.woff2",
-	"./thumbs/blank-stage-light.webp",
+	"./fonts/ibm-plex-sans-400-latin.woff2",
+	"./fonts/ibm-plex-sans-500-latin.woff2",
+	"./fonts/ibm-plex-sans-600-latin.woff2",
+	"./fonts/instrument-serif-italic-latin.woff2",
+	"./fonts/instrument-serif-latin.woff2",
+	"./fonts/jetbrains-mono-400-latin.woff2",
+	"./fonts/jetbrains-mono-500-latin.woff2",
 	"./thumbs/blank-stage-dark.webp",
 ];
 
@@ -78,9 +71,6 @@ self.addEventListener("message", (event) => {
 self.addEventListener("fetch", (event) => {
 	const request = event.request;
 	const url = new URL(request.url);
-	// Landing-page playground presets are edited in place (a cache-first hit would pin the first version a visitor saw).
-	// Model weights have their own hash-checked cache; a copy here doubles the storage and turns a 404 into "offline".
-	if (url.pathname.startsWith("/scenes/") || url.pathname.endsWith(".onnx")) return;
 	if (request.method !== "GET") return;
 	if (url.origin !== self.location.origin) return;
 	// Media elements ask for byte ranges; answer them from the network, or slice the cached copy offline.

@@ -23,14 +23,6 @@ import "./project-browser.css";
 // starterId, so Create takes the blank path). Its preview is the blank-stage render.
 const NEW_PROJECT = Object.freeze({ id: "new-project", thumbId: "blank-stage", kind: "blank", get defaultName() { return ko("Untitled Project", "제목 없는 프로젝트"); }, get name() { return ko("New project", "새 프로젝트"); }, get description() { return ko("Start from an empty stage.", "빈 무대에서 시작합니다."); } });
 
-// App.jsx keeps the project mutation behind its named requestNewProject/newProject
-// path. The v2 chooser already has the name, so this short-lived handoff seeds
-// the existing ProjectNameDialog and lets its normal submit path commit it.
-let pendingProjectName = null;
-function stagePendingProjectName(name) {
-	pendingProjectName = name;
-}
-
 function sampleTemplate(scene) {
 	return {
 		id: `sample-${scene.id}`,
@@ -41,41 +33,6 @@ function sampleTemplate(scene) {
 	};
 }
 
-export function ProjectNameDialog({ open, initialName = "My Project", onCancel, onSubmit }) {
-	const [value, setValue] = useState(initialName);
-	useEffect(() => {
-		if (!open) return;
-		if (pendingProjectName !== null) {
-			const name = pendingProjectName;
-			pendingProjectName = null;
-			setValue(name);
-			onSubmit(name);
-			return;
-		}
-		setValue(initialName);
-	}, [open, initialName]);
-	if (!open) return null;
-	const submit = (event) => {
-		event.preventDefault();
-		const name = value.trim() || ko("Untitled Project", "제목 없는 프로젝트", "未命名项目");
-		onSubmit(name);
-	};
-	return (
-		<div className="v2-project-name-dialog-backdrop project-name-dialog-backdrop" role="presentation">
-			<form className="v2-project-name-dialog project-name-dialog" role="dialog" aria-modal="true" aria-labelledby="project-name-dialog-title" onSubmit={submit}>
-				<strong id="project-name-dialog-title">{ko("Project name", "프로젝트 이름")}</strong>
-				<label>
-					<span>{ko("Name", "이름")}</span>
-					<input autoFocus value={value} onChange={(event) => setValue(event.target.value)} aria-label={ko("Project name", "프로젝트 이름")} />
-				</label>
-				<div className="v2-project-name-dialog-actions project-name-dialog-actions">
-					<button type="button" className="v2-dialog-secondary btn ghost" onClick={onCancel}>{ko("Cancel", "취소")}</button>
-					<button type="submit" className="v2-dialog-primary btn primary">{ko("Create", "생성")}</button>
-				</div>
-			</form>
-		</div>
-	);
-}
 
 /**
  * v2 start / project screen. Recent projects still come from the browser-local
@@ -129,15 +86,6 @@ export default function ProjectBrowser({ currentName, onOpen, onOpenFile, onNew,
 		else if (currentName) void captureProjectThumb(currentName);
 	}, [startup]);
 
-	// File › New reaches this screen with unsaved work, so Create can be refused
-	// by the discard confirmation. A name left behind then must not seed a later
-	// Save's name dialog once the screen closes. The clear waits for the end of
-	// the commit: a Create that closes this screen opens the name dialog in the
-	// same commit, and its effect takes the name first.
-	useEffect(() => () => {
-		queueMicrotask(() => stagePendingProjectName(null));
-	}, []);
-
 	const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) ?? NEW_PROJECT;
 	const canCreate = name.trim().length > 0;
 	const createReason = ko("Enter a project name to create a project", "프로젝트를 만들려면 이름을 입력하세요");
@@ -187,7 +135,6 @@ export default function ProjectBrowser({ currentName, onOpen, onOpenFile, onNew,
 			onStarter?.(selectedTemplate.starterId, projectName, { castStyle: DEFAULT_CAST_STYLE });
 			return;
 		}
-		stagePendingProjectName(projectName);
 		onNew(projectName, { castStyle: DEFAULT_CAST_STYLE });
 	};
 

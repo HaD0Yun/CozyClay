@@ -1,7 +1,10 @@
-import { SHOT_ASPECT_PRESETS, loadWorkspaceLayout, RIG_HIERARCHY_FOCUS } from "../app-stage.jsx";
+import { preferences } from "../shell/dock-storage.js";
+import { SHOT_ASPECT_PRESETS, loadWorkspaceLayout } from "../stage-startup-defaults.js";
+import { RIG_HIERARCHY_FOCUS } from "../stage-labels-ko.js";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { characterRowId, parseRigNodeId, characterRowExists } from "../hierarchy-model.js";
 import { loadAutoColor } from "../auto-color.js";
+import { readSketch, saveSketch } from "./sketch.js";
 import { sceneObjectIdFromHierarchy, isEffectivelyHidden } from "../scene-objects.js";
 import { readStoredGuideMode, writeStoredGuideMode } from "../shot-guides.js";
 import { readStoredGridView, writeStoredGridView } from "../grid-view.js";
@@ -20,12 +23,14 @@ export function useControls(editor, scene, source) {
 	const [viewMenuOpen, setViewMenuOpen] = useState(false), viewMenuTriggerRef = useRef(null);
 	const [inspectorActionsOpen, setInspectorActionsOpen] = useState(false);
 	const [selectedHierarchyId, setSelectedRow] = useState(() => characterRowId(characters[0]?.id) ?? source?.selectionFor(scene) ?? "shot");
-	const [mode, setWorkflowMode] = useState("scene");
+	const [mode, setWorkflowMode] = useState(selectedHierarchyId === "camera" ? "camera" : "scene");
 	const workflowMode = !characters.length && mode === "pose" ? "scene" : mode;
 	if (mode !== workflowMode) setWorkflowMode(workflowMode);
 	const [lookThroughShot, setLookThroughShot] = useState(false);
 	const [gizmoMode, setGizmoMode] = useState("move"), [snapEnabled, setSnapEnabled] = useState(true);
 	const [autoColor, setAutoColor] = useState(loadAutoColor);
+	const [sketch, setSketch] = useState(readSketch);
+	useEffect(() => saveSketch(sketch), [sketch]);
 	const [partColoursEnabled, setPartColoursEnabled] = useState(false), [partColoursMode, setPartColoursMode] = useState("shaded");
 	const [activeId, setActiveId] = useState(null);
 	const selectedSceneObjectId = sceneObjectIdFromHierarchy(selectedHierarchyId);
@@ -38,13 +43,13 @@ export function useControls(editor, scene, source) {
 	const ikMode = workflowMode === "pose" && !!characters.length;
 	const shotCamRef = useRef(null), editorCamRef = useRef(null), poserCamRef = useRef(null);
 	const look = useRef({ yaw: 0, pitch: 0, roll: 0 }), editorLook = useRef({ yaw: 0, pitch: 0 }), poserLook = useRef({ yaw: 0, pitch: 0 });
-	const [guideMode, setGuideMode] = useState(() => readStoredGuideMode(globalThis.localStorage));
+	const [guideMode, setGuideMode] = useState(() => readStoredGuideMode(preferences));
 	useEffect(() => {
-		writeStoredGuideMode(globalThis.localStorage, guideMode);
+		writeStoredGuideMode(preferences, guideMode);
 	}, [guideMode]);
-	const [gridView, setGridView] = useState(() => readStoredGridView(globalThis.localStorage));
+	const [gridView, setGridView] = useState(() => readStoredGridView(preferences));
 	useEffect(() => {
-		writeStoredGridView(globalThis.localStorage, gridView);
+		writeStoredGridView(preferences, gridView);
 	}, [gridView]);
 	const [camGlide, setCamGlide] = useState(null);
 	const filmback = useMemo(
@@ -106,16 +111,11 @@ export function useControls(editor, scene, source) {
 	function exitPreview() { setLookThroughShot(false); }
 	function selectWorkflowMode(next) {
 		if (next === "pose") {
-			let id = characterRowId(activeChar.id);
-			if (!id || isProxyFigure(activeChar)) {
-				const rig = characters.find(entry => !isProxyFigure(entry));
-				id = rig ? characterRowId(rig.id) : characterRowId(editor.view.spawnCharacter("x-bot-tpose", characters.length, 0));
-			}
-			if (!id) return;
-			setSelectedHierarchyId(id + ".rig");
-		} else if (next === "camera") setSelectedHierarchyId("camera");
-		else setSelectedHierarchyId("shot");
-		setWorkflowMode(next);
+			const rig = activeChar.id && !isProxyFigure(activeChar) ? activeChar : characters.find(entry => !isProxyFigure(entry));
+			if (!rig) return;
+			setSelectedHierarchyId(characterRowId(rig.id) + ".rig");
+			setWorkflowMode("pose");
+		} else setSelectedHierarchyId(next === "camera" ? "camera" : "shot");
 		if (next !== "camera") exitPreview();
 	}
 	function enterShotLook() {
@@ -127,12 +127,14 @@ export function useControls(editor, scene, source) {
 		setSelectedRow(id);
 		const selected = characterIdFromHierarchyId(id);
 		if (selected) setActiveId(selected);
+		// Switch tools with the selection, without moving the viewer's camera.
+		if (id === "camera") setWorkflowMode("camera");
+		else if (!selected || !ikMode) setWorkflowMode("scene");
 	}
 	function selectHierarchy(id) {
 		editor.finish();
 		setSelectedHierarchyId(id);
-		if (id === "camera") selectWorkflowMode("camera");
-		else editor.view.setCraneSelectedIndex(null);
+		if (id !== "camera") editor.view.setCraneSelectedIndex(null);
 		const focus = RIG_HIERARCHY_FOCUS[parseRigNodeId(id)?.token];
 		if (focus && ikMode) editor.view.setIkFocus(focus);
 	}
@@ -202,7 +204,7 @@ export function useControls(editor, scene, source) {
 		frameAll, frameSelection, setAxisView, selectedHierarchyId, setSelectedHierarchyId, selectHierarchy,
 		selectedSceneObjectId, selectedSceneObject, sceneObjects, gizmoMode, setGizmoMode, snapEnabled, setSnapEnabled,
 		keyLightSelected, lightGizmoObject, aimEditorAtKeyLight, changeKeyLight, changeKeyLightFromGizmo, endGestureUndo: () => editor.finishPointer(),
-		guideMode, gridView, setGridView, autoColor, setAutoColor, partColoursChoice, partColoursEnabled, partColoursMode, viewLooksActive,
+		guideMode, gridView, setGridView, sketch, setSketch, autoColor, setAutoColor, partColoursChoice, partColoursEnabled, partColoursMode, viewLooksActive,
 		actions: {
 			"stage.setFilmback": setStage, "stage.setStyle": setStage, "stage.setEnvironment": setStage,
 			"stage.setKeyLight": ({ keyLight }) => changeKeyLight("field", keyLight),

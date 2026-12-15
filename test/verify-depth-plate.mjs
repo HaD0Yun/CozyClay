@@ -6,6 +6,7 @@
 // the 8-bit plate.
 import assert from "node:assert/strict";
 import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, depthStill, surveyedDepthPlate } from "../src/depth-plate.js";
+import { DEPTH_FLOOR, depthGrey } from "../src/render-passes.js";
 
 // a number as the 16 bits of a half float (the values here are 0 or within 2^-14 .. 1)
 function half(value) {
@@ -108,37 +109,60 @@ assert.ok(DEPTH_SOFTEN_PX > 0 && DEPTH_SOFTEN_PX < 1, "the softness is under a p
 {
 	const frame = new Uint8Array(4096 * 4);
 	for (let i = 0; i < 4096; i += 1) frame[i * 4] = i < 1024 ? 0 : i < 1030 ? 250 : i < 2560 ? 200 : 100;
-	const range = await depthRangeOverFrames(0, 1, 0.1, "linear", () => frame);
+	const camera = { near: 0.1, far: 40 };
+	const range = await depthRangeOverFrames(0, 1, camera, "linear", () => frame);
 	assert.ok(range.near > 0.1 && range.far > range.near && range.far < 40, `a range inside the stage's depth (${JSON.stringify(range)})`);
 	const without = new Uint8Array(frame); for (let i = 1024; i < 1030; i += 1) without[i * 4] = 200;
-	const same = await depthRangeOverFrames(0, 1, 0.1, "linear", () => without);
+	const same = await depthRangeOverFrames(0, 1, camera, "linear", () => without);
 	assert.ok(Math.abs(same.near - range.near) < 1e-9, "a sliver beside the lens does not move the near end");
-	assert.deepEqual(await depthRangeOverFrames(0, 0, 0.25, "linear", () => new Uint8Array(4096 * 4)), { near: 0.25, far: 40 }, "a shot of sky keeps the stage's range");
+	assert.deepEqual(await depthRangeOverFrames(0, 0, camera, "linear", () => new Uint8Array(4096 * 4)), camera, "a shot of sky keeps the camera range");
 	console.log("PASS depth plate: the 8-bit range leaves out a sliver at each end and the sky");
 }
 
 // 7. The still: a renderer with half floats gets the plate, one without gets the 8-bit pass drawn twice (range, then plate).
 {
-	const scene = { overrideMaterial: null, background: null, traverse() {} }, camera = { near: 0.1 };
+	const scene = { overrideMaterial: null, background: null, traverse() {} }, camera = { near: 0.1, far: 1450 };
 	const precise = { scene, precise: true, calls: [], render(options) { this.calls.push(options ?? null); return readBack((x) => (x < W / 2 ? 0.4 : 0.7)); } };
 	const still = depthStill(precise, camera, { width: W, height: H }, (bytes) => bytes);
 	assert.deepEqual(precise.calls, [{ precise: true }], "the plate still asks once, for the precise pass");
 	assert.ok(grey(still, 70, 40) > grey(still, 20, 40), "and is a plate");
-	// the 8-bit pass: a far wall at grey 90 and a near wall at grey 180 of the log curve over the stage's depth
+	// The fallback surveys the same near and far planes as the precise pass.
+	const wallNear = 4, wallFar = 240;
 	const ramps = [], plain = { scene, precise: false, calls: [], render(options) {
 		this.calls.push(options ?? null);
 		const { uNear, uRange, uCurve } = scene.overrideMaterial.uniforms;
 		ramps.push({ near: uNear.value, far: uRange.value, curve: uCurve.value });
-		const out = new Uint8Array(W * H * 4); for (let i = 0; i < W * H; i += 1) out[i * 4] = i % W < W / 2 ? 90 : 180; return out;
+		const out = new Uint8ClampedArray(W * H * 4);
+		for (let i = 0; i < W * H; i += 1) out[i * 4] = 255 * depthGrey(i % W < W / 2 ? wallFar : wallNear, uNear.value, uRange.value, "log");
+		return out;
 	} };
 	const flat = depthStill(plain, camera, { width: W, height: H }, (bytes) => bytes);
 	assert.deepEqual(plain.calls, [null, null], "the 8-bit still is drawn twice and never asks for half floats");
-	assert.deepEqual(ramps[0], { near: 0.1, far: 40, curve: 2 }, "first by ratio over the stage's whole depth");
-	const wallNear = 0.1 * 400 ** (1 - 180 / 255), wallFar = 0.1 * 400 ** (1 - 90 / 255);
-	assert.ok(ramps[1].curve === 2 && ramps[1].near < wallNear && ramps[1].near > wallNear / 1.2 && ramps[1].far > wallFar && ramps[1].far < wallFar * 1.2,
+	assert.deepEqual(ramps[0], { ...camera, curve: 2 }, "first by ratio over the camera's whole depth");
+	assert.ok(ramps[1].curve === 2 && ramps[1].near < wallNear && ramps[1].near > wallNear / 1.4 && ramps[1].far > wallFar && ramps[1].far < wallFar * 1.4,
 		`then by ratio over the range that holds the frame's two walls (${JSON.stringify(ramps[1])} around ${wallNear.toFixed(2)} .. ${wallFar.toFixed(2)} m)`);
 	assert.ok(flat instanceof Uint8ClampedArray && flat.length === W * H * 4 && flat[3] === 255, "and softened into an opaque plate");
+	assert.ok(grey(flat, 20, 40) >= DEPTH_FLOOR && grey(flat, 70, 40) > grey(flat, 20, 40) + 100, "the distant wall survives in the 8-bit still");
 	assert.equal(depthStill({ scene, precise: true, render: () => null }, camera, { width: W, height: H }, () => "x"), null, "no read-back, no still");
 	console.log("PASS depth plate: the still follows what the renderer can read back");
+}
+
+// Even an isolated building beyond the fitted percentiles has a silhouette.
+{
+	const near = 0.1, far = 1450;
+	const distance = d => Math.log(far / d) / Math.log(far / near);
+	const frame = readBack((x, y) => y < 10 ? 0 : x < 32 ? distance(80) : x < 64 ? distance(240) : distance(4));
+	const tower = readBack((x, y) => y < 10 ? 0 : x < 16 ? distance(1200) : x < 32 ? distance(600) : distance(4));
+	const plate = await plateOf([frame]);
+	const pixels = plate.bytes(frame), distant = plate.bytes(tower);
+	assert.equal(grey(distant, 8, 2), 0);
+	assert.ok(grey(distant, 8, 32) >= DEPTH_FLOOR, "an unsampled distant surface cannot become sky");
+	assert.ok(grey(distant, 24, 32) > grey(distant, 8, 32), "unsampled buildings keep their depth order");
+	assert.ok(grey(pixels, 80, 32) > grey(pixels, 16, 32) && grey(pixels, 16, 32) > grey(pixels, 48, 32));
+	const street = readBack((x, y) => distance(y < 4 ? (x < 48 ? 3.6 : 4.4) : x < 48 ? 45 : 300));
+	const mixed = (await plateOf([street])).bytes(street);
+	assert.ok(grey(mixed, 24, 1) > grey(mixed, 72, 1) + 20, "the small foreground subject retains depth against a large city");
+	assert.ok(grey(mixed, 24, 40) > grey(mixed, 72, 40) + 30, "building depths remain distinct too");
+	console.log("PASS depth plate keeps the skyline distinct from empty sky");
 }
 console.log("all depth plate checks PASS");

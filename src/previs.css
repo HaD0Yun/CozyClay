@@ -8,28 +8,6 @@
 	touch-action: none;
 }
 .review-overlay.active { pointer-events: auto; cursor: crosshair; }
-.viewport-measure-status {
-	position: absolute;
-	left: 50%;
-	bottom: 18px;
-	transform: translateX(-50%);
-	z-index: 14;
-	pointer-events: none;
-	padding: 5px 8px;
-	border-radius: 5px;
-	background: rgba(7, 7, 8, .86);
-	color: #ffbf47;
-	font: 600 12px/1.2 ui-monospace, monospace;
-}
-.viewport-measure-readout {
-	display: block;
-	padding: 4px 7px;
-	border-radius: 5px;
-	background: rgba(7, 7, 8, .86);
-	color: #ffbf47;
-	font: 600 12px/1.2 ui-monospace, monospace;
-	white-space: nowrap;
-}
 .review-toggle {
 	display: flex;
 	align-items: center;

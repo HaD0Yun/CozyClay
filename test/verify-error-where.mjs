@@ -3,7 +3,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { WHERE_VALUES, areaAt, areaForSource, withErrorWhere } from "../src/error-where.js";
-import { areaRuns, decodeMappings, errorAreasTable } from "../src/error-where-plugin.js";
 import { sanitizeProps } from "../src/analytics.js";
 
 // Source paths → areas.
@@ -23,15 +22,8 @@ const cases = {
 for (const [path, area] of Object.entries(cases)) assert.equal(areaForSource(path), area, path);
 for (const area of new Set(Object.values(cases))) assert.ok(WHERE_VALUES.includes(area), area);
 
-// Source map → runs → lookups. A tiny v3 map: line 1 = vendor, then motion at col 10, back to vendor at col 20; line 2 starts with agent.
-const vlq = (n) => { let v = n < 0 ? (-n << 1) | 1 : n << 1, out = ""; do { let d = v & 31; v >>>= 5; if (v) d |= 32; out += "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"[d]; } while (v); return out; };
-const seg = (...fields) => fields.map(vlq).join("");
-const map = { version: 3, sources: ["node_modules/three/x.js", "src/motion3/a.js", "src/agent-progress.js"],
-	mappings: [seg(0, 0, 0, 0) + "," + seg(10, 1, 0, 0) + "," + seg(5, 0, 0, 0) + "," + seg(5, -1, 0, 0), seg(0, 2, 0, 0) + "," + seg(30, -2, 0, 0), ""].join(";") };
-assert.deepEqual(decodeMappings(map.mappings)[0], [[0, 0], [10, 1], [15, 1], [20, 0]]);
-const entry = areaRuns(map);
 const idx = (name) => WHERE_VALUES.indexOf(name);
-assert.deepEqual(entry.lines, [[0, idx("vendor"), 10, idx("motion"), 20, idx("vendor")], [0, idx("agent"), 30, idx("vendor")]], "runs only where the area changes; trailing empty lines dropped");
+const entry = { lines: [[0, idx("vendor"), 10, idx("motion"), 20, idx("vendor")], [0, idx("agent"), 30, idx("vendor")]] };
 assert.equal(areaAt(entry, 1, 1), "vendor");
 assert.equal(areaAt(entry, 1, 11), "motion", "1-based stack column 11 = generated column 10");
 assert.equal(areaAt(entry, 1, 18), "motion");
@@ -40,27 +32,6 @@ assert.equal(areaAt(entry, 2, 5), "agent");
 assert.equal(areaAt(entry, 9, 1), "vendor", "past the last mapped line, the last area runs on");
 assert.equal(areaAt({ lines: [[], [5, idx("io")]] }, 2, 2), null, "left of the first mapping with nothing before it: no answer");
 assert.equal(areaAt(null, 1, 1), null);
-
-// The plugin: hidden maps in, a table out, no .map left in the bundle, no source path in the table.
-{
-	const plugin = errorAreasTable();
-	assert.equal(plugin.config().build.sourcemap, "hidden");
-	plugin.configResolved({ root: "/repo", build: { outDir: "dist" } });
-	const bundle = {
-		"assets/app-abc.js": { type: "chunk", code: "", map: null },
-		"assets/app-abc.js.map": { type: "asset", source: JSON.stringify({ ...map, sources: ["../../node_modules/three/x.js", "../../src/motion3/a.js", "../../src/agent-progress.js"] }) },
-		"app/index.html": { type: "asset", source: "<html>" },
-	};
-	const emitted = [];
-	plugin.generateBundle.handler.call({ emitFile: (file) => emitted.push(file) }, {}, bundle);
-	assert.equal(plugin.generateBundle.order, "post", "runs after Vite's own edits to chunk code");
-	assert.deepEqual(Object.keys(bundle).filter((name) => name.endsWith(".map")), [], "source maps are not shipped");
-	assert.equal(emitted.length, 1);
-	assert.equal(emitted[0].fileName, "assets/error-areas.json");
-	const table = JSON.parse(emitted[0].source);
-	assert.deepEqual(table.files["app-abc.js"], entry, "map sources resolve back to repo paths");
-	assert.equal(/src\/|node_modules|\.jsx?"/.test(JSON.stringify(Object.values(table.files))), false, "the table carries area indices only, keyed by chunk name");
-}
 
 // withErrorWhere: dev (source URLs), build (table), passes over vendor and core frames, other origins ignored.
 const origin = "http://127.0.0.1:5180";
@@ -90,7 +61,7 @@ assert.deepEqual(now({ get stack() { throw new Error("getter"); } }), {});
 const gated = (props) => { const { error_kind: _k, error_source: _s, ...rest } = sanitizeProps("app:error", props); return rest; };
 assert.deepEqual(gated({ error_type: "TypeError", where: "motion" }), { error_type: "TypeError", where: "motion" });
 assert.deepEqual(gated({ where: "src/posestudio.jsx" }), {}, "an open value is dropped");
-console.log("PASS app:error where: closed area from the first own frame, table from hidden maps, no maps shipped");
+console.log("PASS app:error where: closed area from the first own frame, table lookup and privacy");
 
 // Disclosure: every privacy surface names where and its closed values on the app:error row.
 for (const file of ["../docs/privacy.md", "../privacy/index.html", "../tools/dev/pages/privacy.html"]) {

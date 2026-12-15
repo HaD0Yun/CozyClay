@@ -1,12 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ko } from "../locale.js";
-import { SCENE_NODE } from "./mode.js";
 import ToolLabel from "./ToolLabel.jsx";
 
 // Changing the reading affects every rail in the lane, including those
 // outside the selected shot. It never selects a shot or moves the playhead.
 export function CurveSwitch({ mode, onModeChange, hasCrane }) {
-	const order = SCENE_NODE ? ["height", "speed"] : ["speed", "height"];
+	const order = ["height", "speed"];
 	return (
 		<span className="cam-mode-switch" role="group" aria-label={ko("Shot curve", "샷 곡선")}>
 			{order.map(axis => (
@@ -27,14 +26,10 @@ export function ShotOptions({ className, actions, children }) {
 	const id = useId();
 	const panel = useRef(null);
 	useEffect(() => {
-		if (!SCENE_NODE) return;
 		const dismiss = () => panel.current?.hidePopover();
 		window.addEventListener("resize", dismiss);
 		return () => window.removeEventListener("resize", dismiss);
 	}, []);
-	if (!SCENE_NODE) return <details className={className}>
-		<summary>{ko("Advanced", "고급")}</summary>{children}
-	</details>;
 	const name = ko("Shot settings", "샷 설정", "镜头设置");
 	function place(event) {
 		const button = event.currentTarget;
@@ -64,7 +59,7 @@ export function ShotOptions({ className, actions, children }) {
 
 export function RecordingTools({ children, settings }) {
 	const [open, setOpen] = useState(false);
-	if (!SCENE_NODE || !settings) return <>{children}{settings}</>;
+	if (!settings) return <>{children}{settings}</>;
 	const label = ko("Recording settings", "녹화 설정", "录制设置");
 	return <>
 		<div className="scene-camera-record">

@@ -1,12 +1,9 @@
-/* Studio themes (#570). tokens.css keeps the v2 base values; a theme on
-   <html data-theme> restates them in the shell layer, which outranks both the
-   token layer and the legacy :root aliases, so every region and body-level
-   popover follows the one choice. */
+/* Shared by the editor shell and body-level popovers. */
 @layer tokens, legacy, shell, regions;
 
 @layer shell {
 	:root[data-theme] {
-		/* Floating-panel geometry shared by both themes. */
+		/* Floating-panel geometry for the dark shell. */
 		--float-gap: 3px;
 		--float-radius: 10px;
 		--capsule-radius: 20px;
@@ -79,37 +76,5 @@
 		--tile-label: #9b9ba1;
 		--snap-on-fill: rgba(255,255,255,.1);
 		--frame-well: #0e0e10;
-	}
-
-	/* Dark: the Agent's own accents (send, primary buttons, the on toggles,
-	   the focus ring) are neutral too; clay orange stays with selection. */
-	:root[data-theme="dark"] .app[data-shell="glass"] .studio-agent-inspector {
-		--select: #4a4a52;
-		--select-tint: rgba(255,255,255,.08);
-		--on-select: #fff;
-	}
-
-	/* The Agent keeps its own palette (src/workflow/agent-panel.css); inside
-	   the studio shell it follows the theme instead. */
-	:root[data-theme] .app[data-shell="glass"] .studio-agent-inspector {
-		--agent-bg: transparent;
-		--agent-bg-raised: var(--surface-raised);
-		--agent-bg-sunken: var(--field);
-		--agent-bubble: var(--select-tint);
-		--agent-border: var(--row-divider);
-		--agent-border-strong: var(--divider-strong);
-		--agent-border-focus: var(--select);
-		--agent-text: var(--text-1);
-		--agent-text-muted: var(--text-2);
-		--agent-text-dim: var(--text-3);
-		--agent-accent: var(--select);
-		--agent-accent-deep: var(--select);
-		--agent-accent-edge: var(--select);
-		--agent-accent-text: var(--on-select);
-		--agent-chrome: transparent;
-		--agent-panel: var(--surface-raised);
-		--agent-hover: var(--surface-active);
-		--agent-text-soft: var(--text-row);
-		--agent-text-strong: var(--text-1);
 	}
 }

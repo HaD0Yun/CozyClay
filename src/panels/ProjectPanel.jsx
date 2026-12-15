@@ -1,4 +1,3 @@
-import { SCENE_NODE } from "../scene-node/mode.js";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ko } from "../locale.js";
@@ -8,17 +7,25 @@ import { useBus } from "../app-context.js";
 import "./details.css";
 
 export default function ProjectPanel({
-	GuestStart, projectMenuOpen, setProjectMenuOpen, projectDirty, projectName, projectStartupOpen, projectManifest,
+	projectMenuOpen, setProjectMenuOpen, projectDirty, projectName, projectStartupOpen, projectManifest,
 }) {
 	const { run } = useBus();
 	const triggerRef = useRef(null);
 	const [menuBox, setMenuBox] = useState(null);
-	usePopover(projectMenuOpen, () => setProjectMenuOpen(false));
-	// The menu is portaled and fixed under the trigger: the glass column clips
-	// and blurs its children, so an in-place menu was cut at the column edge
-	// and read the column's transparent panel fill. App.jsx closes it on an
-	// outside pointerdown via `.closest(".project-menu-wrap")`, so the portal
-	// layer carries that class (display:contents, no box of its own).
+	const menuRef = useRef(null);
+	usePopover(projectMenuOpen, () => setProjectMenuOpen(false), [triggerRef, menuRef]);
+	useLayoutEffect(() => {
+		if (!projectMenuOpen) return;
+		function dismiss(event) {
+			if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+			event.preventDefault();
+			setProjectMenuOpen(false);
+			triggerRef.current?.focus();
+		}
+		document.addEventListener("keydown", dismiss);
+		return () => document.removeEventListener("keydown", dismiss);
+	}, [projectMenuOpen, setProjectMenuOpen]);
+	// Anchor the portal below the button, outside the scrolling outliner.
 	useLayoutEffect(() => {
 		const rect = projectMenuOpen ? triggerRef.current?.getBoundingClientRect() : null;
 		setMenuBox(rect ? { left: rect.left, top: rect.bottom + 6 } : null);
@@ -26,7 +33,7 @@ export default function ProjectPanel({
 	// Hidden until the layout effect has placed it, so it never paints at the
 	// wrong spot; without a document (server render) it stays in place.
 	const menu = projectMenuOpen && (
-		<div className="project-menu-wrap v2-project-menu project-menu-layer">
+		<div ref={menuRef} className="project-menu-wrap v2-project-menu project-menu-layer">
 			<div className="project-menu" role="menu" style={menuBox ?? { visibility: "hidden" }} onClick={() => setProjectMenuOpen(false)}>
 				<button type="button" role="menuitem" onClick={() => run("project.new")}>{ko("New Project", "새 프로젝트")}</button>
 				<button type="button" role="menuitem" onClick={() => run("project.browse")}>{ko("Open Project…", "프로젝트 열기…")}</button>
@@ -50,7 +57,6 @@ export default function ProjectPanel({
 				<span className="caret">▾</span>
 			</button>
 			{menu && (globalThis.document ? createPortal(menu, globalThis.document.body) : menu)}
-			{!SCENE_NODE && GuestStart && <GuestStart />}
 		</div>
 	);
 }

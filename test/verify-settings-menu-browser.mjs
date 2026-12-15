@@ -114,9 +114,9 @@ expect("End reaches Preferences…", await waitFor(`document.activeElement === d
 await armMenu("open");
 await pressKey("Enter", "Enter", 13, "\r");
 expect("Enter on Preferences… opens Settings", (await menuSettled()) !== "timeout");
-expect("Settings offers both languages", (await evaluate(
+expect("Settings offers English, Korean and Chinese", (await evaluate(
 	`[...document.querySelectorAll('.settings-menu button[data-testid^="settings-locale"]')].map((b) => b.dataset.testid).join(",")`,
-)) === "settings-locale-en,settings-locale-ko");
+)) === "settings-locale-en,settings-locale-ko,settings-locale-zh");
 expect(
 	"the stored language is marked pressed",
 	(await evaluate("[...document.querySelectorAll('.settings-menu button[data-testid^=settings-locale]')].filter((b) => b.getAttribute('aria-pressed') === 'true').length")) === 1,

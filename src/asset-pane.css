@@ -6,8 +6,6 @@
 	   .content-browser so the legacy shelf material never leaks in. */
 	.content-browser {
 		--content-header-height: 36px;
-		--content-folder-width: 140px;
-		--content-folder-row: 26px;
 		--content-search-width: 160px;
 		--content-search-height: 24px;
 		--content-ring: 1.5px;
@@ -50,41 +48,6 @@
 		min-width: 0;
 	}
 
-	.content-browser .content-collapse {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: var(--content-search-height);
-		height: var(--content-search-height);
-		margin-right: calc(var(--sp-1, 8px) * -1);
-		padding: 0;
-		border-radius: var(--r-1, 4px);
-		color: var(--text-3, #636369);
-		cursor: pointer;
-	}
-
-	.content-browser .content-collapse:hover,
-	.content-browser .content-collapse:focus-visible {
-		background: var(--surface-raised, #1e1e21);
-		color: var(--text-1, #e4e4e7);
-		outline: none;
-	}
-
-	.content-browser .content-chevron {
-		width: var(--sp-2, 12px);
-		height: var(--sp-2, 12px);
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.5;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-		transition: transform .12s ease;
-	}
-
-	.content-browser .content-chevron[data-open] {
-		transform: rotate(90deg);
-	}
-
 	.content-browser .content-tabs {
 		flex: none;
 		display: flex;
@@ -113,25 +76,6 @@
 	.content-browser .content-tabs [role="tab"]:focus-visible {
 		outline: 1px solid var(--select, #e8a33d);
 		outline-offset: 2px;
-	}
-
-	.content-browser .content-breadcrumb {
-		flex: 0 1 auto;
-		display: flex;
-		align-items: center;
-		gap: var(--content-gap-s);
-		min-width: 0;
-		margin-left: var(--sp-1, 8px);
-		overflow: hidden;
-		color: var(--text-3, #636369);
-		font-size: var(--content-font-secondary);
-		white-space: nowrap;
-	}
-
-	.content-browser .content-breadcrumb .is-leaf {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		color: var(--text-2, #9b9ba1);
 	}
 
 	.content-browser .content-search {
@@ -165,56 +109,10 @@
 		outline-offset: -1px;
 	}
 
-	/* ---- body: 140 px folders + 6-column grid ---- */
 	.content-browser .content-body {
 		flex: 1 1 auto;
 		display: flex;
 		min-height: 0;
-	}
-
-	.content-browser .content-folders {
-		flex: none;
-		display: flex;
-		flex-direction: column;
-		width: var(--content-folder-width);
-		padding: var(--content-gap-xs) 0;
-		overflow-y: auto;
-	}
-
-	.content-browser .content-folder {
-		flex: none;
-		display: flex;
-		align-items: center;
-		height: var(--content-folder-row);
-		margin: 0 var(--content-gap-s);
-		padding: 0 var(--sp-2, 12px) 0 10px;
-		border-radius: var(--r-1, 4px);
-		color: var(--text-2, #9b9ba1);
-		font-size: var(--content-font-folder);
-		text-align: left;
-		white-space: nowrap;
-		cursor: pointer;
-	}
-
-	.content-browser .content-folder:hover {
-		color: var(--text-1, #e4e4e7);
-	}
-
-	.content-browser .content-folder:focus-visible {
-		outline: 1px solid var(--select, #e8a33d);
-		outline-offset: -1px;
-	}
-
-	.content-browser .content-folder[aria-current="true"],
-	.content-browser .content-folder[aria-pressed="true"] {
-		background: var(--surface-raised, #1e1e21);
-		color: var(--text-selected, #fff);
-	}
-
-	.content-browser .content-folder.is-utility {
-		margin-top: auto;
-		color: var(--text-3, #636369);
-		font-size: var(--content-font-secondary);
 	}
 
 	.content-browser .content-main {
@@ -340,10 +238,6 @@
 		color: var(--camera, #a78bfa);
 	}
 
-	.content-browser .content-glyph.is-motion {
-		color: var(--chip-motion, #6f93d6);
-	}
-
 	.content-browser .content-empty {
 		max-width: 420px;
 		margin: var(--sp-1, 8px) var(--content-gap-xs);
@@ -427,10 +321,6 @@
 		background: var(--text-off, #4f4f55);
 	}
 
-	.content-browser .content-log-row[data-kind="generation"] .content-log-kind::before {
-		background: var(--camera, #a78bfa);
-	}
-
 	.content-browser .content-log-row[data-kind="export"] .content-log-kind::before {
 		background: var(--ok, #4fbf7a);
 	}
@@ -443,17 +333,6 @@
 		font-size: var(--content-font-folder);
 	}
 
-	/* Collapsed: the header row is all that remains, and there is nothing
-	   left to search. */
-	.content-browser[data-collapsed] {
-		height: var(--content-header-height);
-	}
-
-	.content-browser[data-collapsed] .content-search {
-		display: none;
-	}
-
-	.content-browser .content-folders,
 	.content-browser .content-main,
 	.content-browser .content-log {
 		scrollbar-width: thin;
@@ -495,13 +374,12 @@
 	}
 
 	/* Props folder: the made cards' action row and empty line sit inside the tile grid (made-shelf-tiles.jsx), on a row of their own. */
-	.content-browser .content-grid > .sculpt-shelf-actions,
-	.content-browser .content-grid > .content-empty {
+	.content-browser .content-grid > .sculpt-shelf-actions {
 		grid-column: 1 / -1;
 		flex-basis: 100%;
 	}
 }
-/* "All" view (asset-all-grid.jsx): one scroll, a small heading per folder,
+/* Asset grid: one scroll, a small heading per folder,
    folders without tiles drop out, and the search note shows only when no
    section has a match. */
 .content-browser .content-all { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 20px; }
@@ -513,8 +391,7 @@
 .content-browser .content-all .content-tile-name:not(#_):not(#_) { font-size: var(--type-meta, 10px); }
 .content-browser .content-all-head { margin: 0 0 6px; color: var(--text-3, #8e8e96); font: 600 10px var(--sans); letter-spacing: .04em; text-transform: uppercase; }
 .content-browser .content-all-section:not(:has(.content-tile)) { display: none; }
-.content-browser .content-all:has(.content-tile) > .content-all-none,
-.content-browser .content-all-section .content-empty { display: none; }
+.content-browser .content-all:has(.content-tile) > .content-all-none { display: none; }
 .content-browser .content-storage-toggle { order: 2; margin-left: 6px; height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: none; color: var(--text-2, #a1a1aa); font: 500 11px var(--sans); cursor: pointer; }
 .content-browser .content-storage-toggle:hover, .content-browser .content-storage-toggle[aria-pressed="true"] { background: var(--chip-fill, rgba(255, 255, 255, .08)); color: var(--text-1, #e4e4e7); }
 .content-browser .content-head > .content-search { order: 1; margin-left: auto; }

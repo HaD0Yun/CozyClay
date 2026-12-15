@@ -23,7 +23,7 @@ const ZERO = vec(0, 0, 0);
  * rises ~0.45 m over ~2.8 s while it widens 7x. Fire is a small campfire
  * (~0.4 m of flame); scale size/area/life down for a lighter.
  */
-export const EFFECT_PRESETS = Object.freeze({
+const EFFECT_PRESETS = Object.freeze({
 	smoke: { rate: 60, life: 2.8, size: 0.012, grow: 6, speed: 0.05, spread: 0.1, gravity: -0.3, wind: vec(0.02, 0, 0), color: "#7d8a99", opacity: 0.42, additive: false, area: ZERO, width: 0 },
 	exhale: { rate: 120, life: 2.4, size: 0.035, grow: 8, speed: 0.9, spread: 0.35, gravity: -0.35, wind: vec(0.02, 0, 0), color: "#a3abb4", opacity: 0.3, additive: false, area: vec(0.01, 0, 0.01), width: 0 },
 	steam: { rate: 26, life: 2, size: 0.03, grow: 4, speed: 0.1, spread: 0.2, gravity: -0.45, wind: vec(0.02, 0, 0), color: "#bcc5ce", opacity: 0.2, additive: false, area: vec(0.07, 0, 0.07), width: 0 },
@@ -68,36 +68,3 @@ export function normalizeEffect(value) {
 export function effectFields(record) {
 	return record?.renderer === EFFECT_KIND ? { effect: normalizeEffect(record.effect) } : {};
 }
-
-/**
- * An `object.set` op with a NEW preset gets that preset's defaults written
- * out, so the set merges onto the preset rather than onto the old preset's
- * numbers: { preset: "fire" } on a smoke emitter becomes fire, and
- * { preset: "fire", rate: 40 } is fire at 40/s. Any other op is returned as is.
- */
-export function effectPresetSet(op, objects) {
-	const preset = op?.set?.effect?.preset;
-	if (!EFFECT_PRESET_NAMES.includes(preset)) return op;
-	const current = objects?.find?.((object) => object.id === op.id)?.effect;
-	if (current?.preset === preset) return op;
-	const defaults = structuredClone(EFFECT_PRESETS[preset]);
-	return { ...op, set: { ...op.set, effect: { ...defaults, seed: current?.seed ?? 1, ...op.set.effect } } };
-}
-
-const num = (minimum, maximum) => ({ type: "number", minimum, maximum });
-const vecSchema = ([min, max]) => ({ type: "object", properties: { x: num(min, max), y: num(min, max), z: num(min, max) }, required: [], additionalProperties: false });
-
-/** The wire shape of `object.effect` for object.set / patch_elements (every member optional). */
-export const EFFECT_VALUE_SCHEMA = Object.freeze({
-	type: "object",
-	properties: {
-		preset: { type: "string", enum: [...EFFECT_PRESET_NAMES] },
-		...Object.fromEntries(Object.entries(LIMITS).map(([key, [min, max]]) => [key, num(min, max)])),
-		...Object.fromEntries(Object.entries(VEC_LIMITS).map(([key, range]) => [key, vecSchema(range)])),
-		color: { type: "string", minLength: 1, maxLength: 32, pattern: "^#[0-9a-fA-F]{6}$" },
-		additive: { type: "boolean" },
-		seed: { type: "integer", minimum: 0, maximum: SEED_MAX },
-	},
-	required: [],
-	additionalProperties: false,
-});

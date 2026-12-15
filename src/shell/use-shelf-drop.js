@@ -1,7 +1,7 @@
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { imageFilesFromClipboard } from "../scene-assets.js";
 import { ko } from "../locale.js";
-import { useStageFilesDrop } from "../app-stage.jsx";
+import { splitDroppedFiles } from "../scene-mesh.js";
 
 export function useShelfDrop({ setToast, importCutouts, importMeshes }) {
 	const paste = useEffectEvent(importCutouts);
@@ -14,7 +14,6 @@ export function useShelfDrop({ setToast, importCutouts, importMeshes }) {
 	// the gesture is "paste into the studio", not "paste into this box".
 	useEffect(() => {
 		const onPaste = (event) => {
-			// The Agent composer takes a picture pasted anywhere on it first.
 			if (event.defaultPrevented) return;
 			const target = event.target;
 			// Never steal a paste aimed at somewhere text goes.
@@ -47,4 +46,54 @@ export function useShelfDrop({ setToast, importCutouts, importMeshes }) {
 	const inspectorDrop = useStageFilesDrop(dropCallbacks);
 	const viewportDrop = useStageFilesDrop(dropCallbacks);
 	return { propsDrop, inspectorDrop, viewportDrop };
+}
+
+/**
+ * One drop target for the inspector, the hierarchy and the viewport: pictures and model files arrive in the same
+ * gesture. A GLB must not go through a picture-only drop, or it toasts as an
+ * unsupported image even though the set can stand it up as a mesh.
+ * `onRejected` fires only when the drop carried files and none was a picture
+ * or a model; in a mixed drop the good files import and the rest are ignored.
+ */
+function useStageFilesDrop({ onImages, onMeshes, onRejected } = {}) {
+	const [over, setOver] = useState(false);
+	// enter/leave fire for every child element; a depth count keeps `over` steady
+	const depth = useRef(0);
+	const carriesFiles = (event) => Array.from(event?.dataTransfer?.types ?? []).includes("Files");
+	return {
+		over,
+		handlers: {
+			onDragEnter(event) {
+				if (!carriesFiles(event)) return;
+				event.preventDefault();
+				depth.current += 1;
+				setOver(true);
+			},
+			onDragOver(event) {
+				if (!carriesFiles(event)) return;
+				event.preventDefault();
+				event.dataTransfer.dropEffect = "copy";
+			},
+			onDragLeave() {
+				depth.current = Math.max(0, depth.current - 1);
+				if (depth.current === 0) setOver(false);
+			},
+			onDrop(event) {
+				const { images = [], meshes = [] } = splitDroppedFiles(event.dataTransfer) ?? {};
+				depth.current = 0;
+				setOver(false);
+				if (images.length === 0 && meshes.length === 0) {
+					const dropped = event.dataTransfer?.files?.length ?? 0;
+					if (dropped > 0) onRejected?.(dropped);
+					return;
+				}
+				event.preventDefault();
+				event.stopPropagation();
+				void (async () => {
+					if (images.length) await onImages?.(images);
+					if (meshes.length) await onMeshes?.(meshes);
+				})();
+			},
+		},
+	};
 }

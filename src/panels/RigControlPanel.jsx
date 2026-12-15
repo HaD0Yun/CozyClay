@@ -1,19 +1,13 @@
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
-import { HIERARCHY_INSPECTOR_TITLES } from "../app-stage.jsx";
-import { RangePinPanel } from "../range-pin-panel.jsx";
+import { HIERARCHY_INSPECTOR_TITLES } from "../stage-labels-ko.js";
 import FingerPanel from "./FingerPanel.jsx";
-import { SCENE_NODE } from "../scene-node/mode.js";
 import "./pose.css";
 
 export default function RigControlPanel({
- PoserPanel, isRigSelection, rigSelection, ikChains, ikFocus, footSnap, ikMode, poseObjectOpacity = 0.2, setPoseObjectOpacity,
- motion, tlFrame, ikEditTool, setIkEditTool, pendingIkEdit = null, applyPendingIkEdit, cancelPendingIkEdit, onResetPose, fingerPanel = null,
- rangePins = [], rangePinResiduals = new Map(), rangePinSelection = null, rangePinPartPick = null,
- rangePinPreview = null, objects = [], setRangePinSelection, setRangePinPartPick,
- previewRangePinDraft, applyRangePinDraft, deleteRangePin,
+ isRigSelection, rigSelection, ikChains, ikFocus, footSnap, ikMode, poseObjectOpacity = 0.2, setPoseObjectOpacity,
+ motion, ikEditTool, onResetPose, fingerPanel = null,
 }) {
- const activeTool = ikEditTool === "pin" ? ko("Pin", "고정") : ikEditTool === "poser" ? ko("Auto Pose", "자동 포즈", "自动姿势") : ko("IK", "IK");
  return <Foldout hidden={!isRigSelection} title={ko("Pose", "포즈")}>
   <div className="pose-details" data-testid="pose-details">
    <section className="pose-section">
@@ -37,21 +31,8 @@ export default function RigControlPanel({
     <p className="inspector-hint">{rigSelection && rigSelection.token !== "rig" ? ko(`${HIERARCHY_INSPECTOR_TITLES[rigSelection.token]} is the active control group.`, `${HIERARCHY_INSPECTOR_TITLES[rigSelection.token]}이(가) 활성 컨트롤 그룹이에요.`, `${HIERARCHY_INSPECTOR_TITLES[rigSelection.token]} 是当前控制组。`) : ko("Select a body group to pose it in the viewport.", "몸 부위 그룹을 선택하면 뷰포트에서 포즈를 잡을 수 있어요.")}</p>
    </section>
    {ikMode && <section className="pose-section" data-testid="pose-active-tool">
-    <h4>{ko("Active tool", "활성 도구")} · {activeTool}</h4>
-    {!SCENE_NODE && <div className="pose-actions">
-     {[["ik", ko("IK", "IK")], ["poser", ko("Auto Pose", "자동 포즈", "自动姿势"), "poser-tool"]].map(([tool, label, testId]) => <button key={tool} type="button" data-testid={testId} className={"btn" + (ikEditTool === tool ? " primary" : "")} aria-pressed={ikEditTool === tool} onClick={() => setIkEditTool(tool)}>{label}</button>)}
-     <button type="button" data-testid="range-pin-tool" className={"btn" + (ikEditTool === "pin" ? " primary" : "")} aria-pressed={ikEditTool === "pin"} disabled={!motion} onClick={() => { setIkEditTool("pin"); setRangePinPartPick?.(null); }}>{ko("Pin", "고정")}</button>
-    </div>}
-    {!SCENE_NODE && pendingIkEdit && <div className="pose-section" data-testid="ik-pending-edit">
-     <div className="pose-row"><span>{ko("IK preview", "IK 미리보기")}</span><b>{pendingIkEdit.startFrame}–{pendingIkEdit.endFrame}</b></div>
-     <p className="inspector-hint">{ko("The drag is previewed. Apply it to the selected motion block or cancel it.", "드래그를 미리 보고 있어요. 선택한 모션 블록에 적용하거나 취소하세요.")}</p>
-     <div className="pose-actions">
-      <button type="button" className="btn primary" data-testid="ik-apply-range" onClick={applyPendingIkEdit}>{ko("Apply range", "구간 적용")}</button>
-      <button type="button" className="btn" data-testid="ik-cancel-preview" onClick={cancelPendingIkEdit}>{ko("Cancel", "취소")}</button>
-     </div>
-    </div>}
-    {!SCENE_NODE && ikEditTool === "pin" && <RangePinPanel active motion={motion} frame={tlFrame} frameCount={motion?.frames ?? 1} fps={motion?.fps ?? 24} pins={rangePins} residuals={rangePinResiduals} objects={objects} selectedPinId={rangePinSelection} partPick={rangePinPartPick} conflictFrames={rangePinPreview?.conflictFrames ?? []} overlapError={rangePinPreview?.overlapError ?? ""} onSelectPin={(id) => { setRangePinSelection?.(id); if (id) setIkEditTool("pin"); }} onApply={applyRangePinDraft} onCancel={() => { setRangePinSelection?.(null); setIkEditTool("ik"); }} onDelete={deleteRangePin} onPreviewTarget={previewRangePinDraft} />}
-    {!SCENE_NODE && ikEditTool === "poser" ? <PoserPanel /> : ikEditTool === "ik" && <p className="inspector-hint">{ko("Grab a hand, foot, elbow or knee handle in the viewport.", "뷰포트에서 손·발·팔꿈치·무릎 핸들을 잡으세요.")}</p>}
+    <h4>{ko("Active tool", "활성 도구")} · IK</h4>
+    {(ikEditTool === "ik" && <p className="inspector-hint">{ko("Grab a hand, foot, elbow or knee handle in the viewport.", "뷰포트에서 손·발·팔꿈치·무릎 핸들을 잡으세요.")}</p>)}
    </section>}
    {ikMode && ikEditTool === "ik" && fingerPanel && <FingerPanel {...fingerPanel} />}
   </div>

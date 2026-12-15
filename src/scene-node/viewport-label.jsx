@@ -1,9 +1,7 @@
 // Floor-plan and drag labels must work without a font server. Use the OS's
 // fallback for arbitrary object names, including Hangul, in the offline node.
 import { useEffect, useMemo } from "react";
-import { Text as StudioText } from "@react-three/drei";
 import { CanvasTexture, SRGBColorSpace } from "three";
-import { SCENE_NODE } from "./mode.js";
 
 function paint(text, fill, outline, stroke, opacity) {
 	const canvas = document.createElement("canvas");
@@ -47,4 +45,4 @@ function OfflineLabel({ ref, position, rotation, fontSize, anchorY, color, child
 	);
 }
 
-export const Text = SCENE_NODE ? OfflineLabel : StudioText;
+export const Text = OfflineLabel;

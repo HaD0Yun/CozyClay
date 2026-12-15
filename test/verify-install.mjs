@@ -22,6 +22,12 @@ for (const search of ["", "?from=", "?from=site", "?from=Studio", "?studio"]) as
 assert.equal(launchCommand("mac", installSource("?from=studio")), "npx --yes cozyclay@latest --via playground");
 assert.equal(launchCommand("win", installSource("?from=studio")), "npx.cmd --yes cozyclay@latest --via playground");
 const copyButton = (copy) => ({ closest: (selector) => (selector === "button.copy[data-copy]" ? { dataset: { copy } } : null) });
+const setup = readFileSync(new URL("../studio/index.html", import.meta.url), "utf8");
+for (const [command, target] of [["config --serve", "copy_mcp"], ["init", "copy_terminal"], ["serve", "copy_terminal"]]) {
+	const copy = "npx cozyclay scene " + command;
+	assert.ok(setup.includes('data-copy="' + copy + '"'));
+	assert.equal(ctaTarget(copyButton(copy)), target);
+}
 for (const search of ["", "?from=studio"]) {
 	assert.ok(FIRST_LAUNCH_SOURCES.includes(installSource(search)), "the launcher records the source the page copies");
 	assert.equal(ctaTarget(copyButton(launchCommand("mac", installSource(search)))), "copy_npx", "either command counts as the same copy button");

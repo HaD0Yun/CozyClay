@@ -1,9 +1,9 @@
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
-import { defaultCharacterTint } from "../app-stage.jsx";
+import { defaultCharacterTint } from "../stage-startup-defaults.js";
 import SubjectBox from "./SubjectBox.jsx";
 import { useCastTransaction } from '../domains/panel-transactions.js';
-import { CHARACTER_MODEL_LABELS } from "../stage-startup-defaults.js";
+import { CHARACTER_MODEL_LABELS } from "../character-name.js";
 import { DEFAULT_POSE } from "../poses.js";
 
 // The body as one letter (Block figure, Y Bot (old)); the full name is the tooltip. A capsule figure shows its glyph only.

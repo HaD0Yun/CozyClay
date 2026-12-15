@@ -1,13 +1,4 @@
-/**
- * The launcher's own /__cozyclay/* routes, kept out of bin/cozyclay.mjs:
- * the telemetry toggle the Studio's privacy setting posts to (and a host reads), the update
- * routes behind the Studio's update chip, the clip of a motion run, which
- * lives outside the package (agent/motion-files.mjs) at the address the page
- * fetches it from (src/lowvis/studio/clip-load.js), and the host contract a
- * host app reads (bin/host-contract.mjs).
- */
-import { existsSync, readFileSync } from "node:fs";
-import { runFiles } from "./agent/motion-files.mjs";
+// Desktop contract, privacy and update endpoints on the local scene server.
 import { hostContract } from "./host-contract.mjs";
 import { markTelemetryFirstLaunch, readTelemetryState, setTelemetryEnabled } from "./telemetry-state.mjs";
 import { lookupLatest } from "./update-check.mjs";
@@ -23,7 +14,7 @@ import { createReleaseSummary } from "./update-summary.mjs";
  * telemetry config after a change; `update` names this launch's version,
  * state dir, telemetry install kind, host (bin/update-kind.mjs), package
  * root and whether update checks are on;
- * `restart` ({ getServer, closeHub, hostSecret }) is what the supervised restart closes, and the lock it keeps.
+ * `restart` ({ getServer, hostSecret }) is what the supervised restart closes, and the lock it keeps.
  */
 export function createStudioRoutes({ port, stateFile, takeRuntime, update: { currentVersion, stateDir, kind, host, enabled, pkgRoot }, restart }) {
 	const updateRoute = createUpdateRoutes({
@@ -54,12 +45,6 @@ export function createStudioRoutes({ port, stateFile, takeRuntime, update: { cur
 		? [`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)
 		: [`http://127.0.0.1:${port}`, `http://${"local" + "host"}:${port}`].includes(req.headers.origin));
 	return function handleStudioRoute(req, res, url) {
-		const run = /^\/lowvis\/clips\/pi\/([A-Za-z0-9_-]+)\.json$/.exec(url.pathname), clip = run && runFiles(run[1]).clipFile;
-		if (clip && req.method === "GET" && existsSync(clip)) {
-			res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-			res.end(readFileSync(clip));
-			return true;
-		}
 		if (url.pathname === "/__cozyclay/update" || url.pathname === "/__cozyclay/update/restart") {
 			void updateRoute(req, res);
 			return true;

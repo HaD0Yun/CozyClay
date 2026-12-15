@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { createScrubGesture } from "./ui-scrub.js";
 import { isImeComposing } from "./ime.js";
 import { usePopover } from "./popover.js";
-import { SCENE_NODE } from "./scene-node/mode.js";
 import { ko } from "./locale.js";
 
 // Custom dropdown, structurally matched to the reference (`.dropdown`,
@@ -28,7 +27,7 @@ export function Dropdown({ value, options, onChange, ariaLabel, menuClassName = 
 	const selectedIndex = options.findIndex((o) => o.value === value);
 	const selected = selectedIndex >= 0 ? options[selectedIndex] : null;
 
-	// Close on any mousedown outside the dropdown (the portaled menu is not
+	// Close on any pointer press outside the dropdown (the portaled menu is not
 	// inside rootRef, so it is checked separately) and when another shell
 	// popover opens. Effect cleanup also covers unmounting while open.
 	usePopover(open, () => setOpen(false), [rootRef, menuRef]);
@@ -481,7 +480,7 @@ export function NumberField({ label, value, step, precision = 2, scrubRange, onC
 // per axis. `fields` entries are `{ axis, value, step, precision, onChange }`.
 export function Vector3Row({ label, fields }) {
 	return (
-		<div className="vec3-row v2-details-transform-row" title={SCENE_NODE ? ko("Drag a value sideways. Hold Shift for fine adjustments.", "숫자를 좌우로 끌어 조절하고 Shift로 미세 조정하세요.", "左右拖动数值，按住 Shift 微调。") : undefined}>
+		<div className="vec3-row v2-details-transform-row" title={ko("Drag a value sideways. Hold Shift for fine adjustments.", "숫자를 좌우로 끌어 조절하고 Shift로 미세 조정하세요.", "左右拖动数值，按住 Shift 微调。")}>
 			<span className="vec3-label v2-details-transform-label">{label}</span>
 			{fields.map((field) => (
 				<NumberField

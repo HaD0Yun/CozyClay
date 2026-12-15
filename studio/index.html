@@ -437,7 +437,7 @@
             <span class="label">Why</span>
             <h2>A text prompt cannot hold a whole scene</h2>
             <p class="lead">AI video costs money per take, and one miss means paying again.</p>
-            <p class="lead"><strong>Make those decisions first, in 3D, where they are cheap to change.</strong> The video model then gets the shot as a reference video and a prompt read from the scene. It follows your blocking instead of guessing.</p>
+            <p class="lead"><strong>Make those decisions first in 3D.</strong> Set the camera, adjust timing and review the whole sequence before handing it off as a video reference.</p>
           </div>
           <ul class="asks" aria-label="What a prompt cannot say">
             <li>Where everyone stands <span>Stage</span></li>
@@ -458,7 +458,7 @@
               <div>
                 <span class="label">Step 1</span>
                 <h3>Stage</h3>
-                <p>Build the place and the cast. Tell the agent what is there, or put the blocks down yourself: buildings, props, lights and cube-figure actors.</p>
+                <p>Open a trusted Three.js scene. Select a named object in the Outliner to adjust it, or drop in a model or image.</p>
               </div>
               <figure>
                 <video src="/media/step-stage.mp4" poster="/media/step-stage-poster.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A town square at golden hour: a crane camera glides down over the fountain and the café umbrellas toward the bakery, where a courier carries a parcel and a baker waits in the doorway."></video>
@@ -469,7 +469,7 @@
               <div>
                 <span class="label">Step 2</span>
                 <h3>Move</h3>
-                <p>Say what happens, in a sentence. The agent turns it into motion, checks that feet stay planted and hands stay on what they hold, and puts it on the timeline. Props move with the actors.</p>
+                <p>Ask your external agent to animate the scene in code. Watch the preview update after each save and scrub the timeline to judge the timing.</p>
               </div>
               <figure>
                 <video src="/media/step-move.mp4" poster="/media/step-move-poster.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="From a still camera in front of the bakery, the courier walks up, climbs the three steps, hands the parcel to the baker and walks back down."></video>
@@ -491,10 +491,10 @@
               <div>
                 <span class="label">Step 4</span>
                 <h3>Export</h3>
-                <p>Hand the shot to the video model. File › Export gives the three files below; hold Alt (⌥ Option on Mac) for the keyframe pack, depth and normal stills, a storyboard sheet and an OTIO cut list.</p>
+                <p>Choose Video, Depth or Blur + mosaic in File › Export to render all the cuts together. Hold Alt (Option on Mac) to see the other available formats.</p>
               </div>
               <ul class="exports" aria-label="Export formats">
-                <li><b>AI video reference</b><span>A mosaic-and-blur reference video and a prompt with each shot's action, in one zip</span></li>
+                <li><b>Keyframes</b><span>Selected frames packaged for review</span></li>
                 <li><b>Depth</b><span>The whole timeline as a depth video, smoke and glass included</span></li>
                 <li><b>Video</b><span>The whole timeline as an mp4</span></li>
               </ul>
@@ -505,9 +505,9 @@
 
       <section id="new">
         <div class="wrap">
-          <span class="label">Reference export</span>
+          <span class="label">From the 3.3 archive</span>
           <h2>Your camera and cuts, a person's own motion</h2>
-          <p class="lead">A video model copies whatever the reference shows, stiff cube-figure poses included. The AI video reference export hides the figure and keeps the camera, the cuts and the blocking, so the model acts the scene in its own natural motion.</p>
+          <p class="lead">Choose Blur + mosaic to save a reference MP4 directly from your timeline. The example below shows how the reference preserves camera moves and cuts.</p>
           <figure class="trio">
             <video src="/media/chase-3way.mp4" poster="/media/chase-3way-poster.jpg" width="1920" height="360" muted loop playsinline preload="none" aria-label="The same 30-second night chase three times: the CozyClay previs of a motorbike and a pickup truck, its mosaic-and-blur AI video reference, and the Seedance 2.5 take made from it."></video>
             <ol>
@@ -519,18 +519,18 @@
           <ul class="news">
             <li>
               <span>Export</span>
-              <h3>AI video reference (zip)</h3>
-              <p>The reference video, a prompt.txt with each shot's camera move and cuts, and the scene as data. The agent that built the scene writes what happens in each shot and when.</p>
+              <h3>One timeline</h3>
+              <p>Review the cuts in the viewport and render the full sequence as an MP4.</p>
             </li>
             <li>
               <span>Motion</span>
-              <h3>Written by a model, built by an engine</h3>
-              <p>Describe the action. A motion writer plans it, a deterministic engine makes every frame and checks foot slide, contacts and balance. Runs follow captured runners; jumps follow gravity.</p>
+              <h3>Animation in Three.js</h3>
+              <p>The scene file controls motion. Reuse a rig or animate individual objects directly.</p>
             </li>
             <li>
               <span>Studio</span>
-              <h3>Cube figures in a toon look</h3>
-              <p>Characters are cube figures, drawn flat with black lines. The Studio opens on the stage with the agent beside it, and you bring your own ChatGPT, Claude or API key.</p>
+              <h3>Editable camera rails</h3>
+              <p>Adjust the camera path, height and timing of a generated shot in the editor.</p>
             </li>
           </ul>
           <p class="more"><a href="https://github.com/HaD0Yun/CozyClay/blob/main/CHANGELOG.md">Everything in 3.3, in the changelog →</a></p>
@@ -541,41 +541,33 @@
         <div class="wrap">
           <span class="label">Direct it with AI</span>
           <h2>Your agent builds the scene while you watch</h2>
-          <p class="lead">The same scene can be driven from three places, live in the viewport. Bring ChatGPT, Anthropic, OpenAI, Gemini, MiniMax, OpenRouter or CLIProxyAPI.</p>
+          <p class="lead">Connect a trusted local scene file to an editor, a coding agent or an MCP client. Open the printed preview URL to see changes as you work.</p>
           <div class="ways">
             <div class="way">
               <div>
-                <h3>Agent panel</h3>
-                <p>Chat beside the viewport and watch each change land. Sign in with ChatGPT or use your own key; body motion runs on the same sign-in. Every change the agent makes is one undo step.</p>
+                <h3>Scene file</h3>
+                <p>Start in a new directory. Skip this command if you already have a scene. Only open modules you trust.</p>
               </div>
-              <p class="shortcut">Open the studio, then press <kbd>Cmd/Ctrl</kbd> + <kbd>B</kbd></p>
+              <div class="code"><pre><code>npx cozyclay scene init</code></pre><button type="button" class="copy" data-copy="npx cozyclay scene init">Copy</button></div>
             </div>
             <div class="way">
               <div>
                 <h3>MCP server</h3>
-                <p>Add CozyClay to Claude Desktop, Claude Code, Cursor or any MCP client. The agent edits the scene in the studio you have open.</p>
+                <p>Run this in your scene directory. Add the printed entry to your MCP client to let it start the preview.</p>
               </div>
               <div class="code">
-                <pre><code>{
-  "mcpServers": {
-    "cozyclay": {
-      "command": "npx",
-      "args": ["-y", "cozyclay", "mcp"]
-    }
-  }
-}</code></pre>
-                <button type="button" class="copy" data-copy='{ "mcpServers": { "cozyclay": { "command": "npx", "args": ["-y", "cozyclay", "mcp"] } } }'>Copy</button>
+                <pre><code>npx cozyclay scene config --serve</code></pre>
+                <button type="button" class="copy" data-copy="npx cozyclay scene config --serve">Copy</button>
               </div>
             </div>
             <div class="way">
               <div>
                 <h3>Terminal</h3>
-                <p>Coding agents drive a running studio from the shell, JSON in and out.</p>
+                <p>To run the preview yourself, start it here. Use <code>npx cozyclay scene status</code> in another terminal to inspect it.</p>
               </div>
               <div class="code">
-                <pre><code>npx cozyclay
-cclay live status --wait</code></pre>
-                <button type="button" class="copy" data-copy="npx cozyclay&#10;cclay live status --wait">Copy</button>
+                <pre><code>npx cozyclay scene serve</code></pre>
+                <button type="button" class="copy" data-copy="npx cozyclay scene serve">Copy</button>
               </div>
             </div>
           </div>

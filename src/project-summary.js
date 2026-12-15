@@ -16,13 +16,6 @@ export function projectSummary(project) {
 	};
 }
 
-export function serializedSummary(serialized) {
-	try {
-		return projectSummary(JSON.parse(serialized));
-	} catch {
-		return null;
-	}
-}
 
 // Never prompts: a handle that is not already granted stays unread.
 export async function summarizeHandle(handle) {

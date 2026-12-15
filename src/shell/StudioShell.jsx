@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
-import { SCENE_NODE } from "../scene-node/mode.js";
-import { installClickFriction } from "../click-friction.js";
+import { hintDisabledClick } from "../friction-hint.js";
 import { useHintFixes } from "../disabled-hint-fixes.js";
 import { installWheelNumber } from "../wheel-number.js";
 import { ko } from "../locale.js";
-import { noteNavSwitch } from "../thrash-friction.js";
 import { useStudioShell } from "./studio-shell-context.js";
 import TopBar, { ProjectHead } from "./TopBar.jsx";
 import OutlinerSlot from "./OutlinerSlot.jsx";
@@ -38,25 +36,27 @@ function readDockTab() {
 }
 
 // #570 floating-glass shell: the viewport fills the window and every region
-// floats over it. Left: the Outliner. Right: Details over Agent. Bottom, from
+// floats over it. Left: the Outliner. Right: Details. Bottom, from
 // the left edge to the right column: the dock, switching between Animation
 // (the Sequencer with the shot preview at its right end) and Assets.
 export default function StudioShell({ viewport, children, ...props }) {
-	const { beginWorkspaceResize, agentOpen, toggleAgent } = useStudioShell();
+	const { beginWorkspaceResize } = useStudioShell();
 	const [dockTab, setDockTab] = useState(readDockTab);
 	// The Outliner column folds to a 44px rail (--shell-left in shell.css), and
 	// the viewport's overlays follow it because they all hang off that width.
 	const [leftCollapsed, setLeftCollapsed] = useState(readLeftCollapsed);
 	const [narrowPanel, setNarrowPanel] = useState(null);
-	// Embeds (playview, playground) keep the Sequencer-only dock.
-	const embedded = Boolean(props["data-embed-mode"]);
-	const shownTab = embedded ? "animation" : dockTab;
-	const shownPanel = agentOpen ? "details" : narrowPanel;
-	// Rage and dead clicks on the primary controls (data-fid): one capture-phase listener for the whole shell.
-	useEffect(() => SCENE_NODE ? undefined : installClickFriction(), []);
-	// ...and the fix a disabled control's hint offers beside it (#1431).
 	useHintFixes();
 	useEffect(() => installWheelNumber(), []);
+	useEffect(() => {
+		function onPointerDown(event) {
+			if (event.button !== 0) return;
+			const target = event.target.closest?.("button:disabled, [aria-disabled='true']");
+			if (target) hintDisabledClick(target, target.dataset.fid);
+		}
+		document.addEventListener("pointerdown", onPointerDown, true);
+		return () => document.removeEventListener("pointerdown", onPointerDown, true);
+	}, []);
 	function toggleLeft() {
 		setLeftCollapsed((current) => {
 			try {
@@ -68,8 +68,6 @@ export default function StudioShell({ viewport, children, ...props }) {
 		});
 	}
 	function changeDockTab(next) {
-		// A user's tab flip toward nav:thrash (thrash-friction.js).
-		if (next !== dockTab) noteNavSwitch("dock_tab");
 		setDockTab(next);
 		try {
 			globalThis.localStorage?.setItem(DOCK_TAB_KEY, next);
@@ -78,14 +76,14 @@ export default function StudioShell({ viewport, children, ...props }) {
 		}
 	}
 	return (
-		<div {...props} data-shell="glass" data-dock-tab={shownTab} data-left-collapsed={!embedded && leftCollapsed ? "" : undefined} data-narrow-panel={!embedded ? shownPanel : undefined}>
+		<div {...props} data-shell="glass" data-dock-tab={dockTab} data-left-collapsed={leftCollapsed ? "" : undefined} data-narrow-panel={narrowPanel}>
 			<TopBar preferences={<PreferencesSlot />} />
-			{!embedded && <nav className="shell-panel-tabs" aria-label={ko("Studio panels", "스튜디오 패널")}>
+			<nav className="shell-panel-tabs" aria-label={ko("Studio panels", "스튜디오 패널")}>
 				{[["outliner", ko("Outliner", "아웃라이너")], ["details", ko("Details", "세부 정보")]].map(([panel, label]) => (
-					<button key={panel} type="button" aria-expanded={shownPanel === panel} aria-controls={`shell-${panel}`}
-						onClick={() => { if (agentOpen) toggleAgent(); setNarrowPanel(shownPanel === panel ? null : panel); }}>{label}</button>
+					<button key={panel} type="button" aria-expanded={narrowPanel === panel} aria-controls={`shell-${panel}`}
+						onClick={() => { setNarrowPanel(narrowPanel === panel ? null : panel); }}>{label}</button>
 				))}
-			</nav>}
+			</nav>
 			<div className="main">
 				<div className="workspace">
 					{viewport}
@@ -131,7 +129,7 @@ export default function StudioShell({ viewport, children, ...props }) {
 						aria-label={ko("Resize frame monitor", "프레임 모니터 크기 조절")}
 						onPointerDown={(event) => beginWorkspaceResize("timeline", event)}
 					/>
-					<BottomDock tab={shownTab} onTabChange={changeDockTab} embedded={embedded} />
+					<BottomDock tab={dockTab} onTabChange={changeDockTab} />
 					<div
 						className="workspace-splitter shell-splitter shell-camera-splitter"
 						role="separator"
@@ -141,7 +139,7 @@ export default function StudioShell({ viewport, children, ...props }) {
 					/>
 				</div>
 			</div>
-			<StatusBar embedded={embedded} />
+			<StatusBar />
 			{children}
 		</div>
 	);

@@ -1,5 +1,5 @@
 // This is a trusted local Three.js scene. Stable names keep hand edits across revisions.
-export default function ocean({ THREE: T, renderer, label = en => en }) {
+export default function ocean({ THREE: T, renderer, label = en => en, geometry = (_, build) => build() }) {
 	const S = new T.Scene(),
 		C = new T.PerspectiveCamera(38, 16 / 9, 0.1, 400),
 		V = (...a) => new T.Vector3(...a),
@@ -96,10 +96,12 @@ export default function ocean({ THREE: T, renderer, label = en => en }) {
 	sun(0xff9654, 5, -6, 6, -9);
 	sun(0xffddbc, 1.65, -5, 8, 6);
 	sun(0x86dcff, 2, 7, 4, -3);
-	let U = { time: { value: 0 }, hit: { value: 0 }, rise: { value: 0 } };
-	const gl = `uniform float time,hit,rise;varying vec3 wp;
+	let U = { time: { value: 0 }, hit: { value: 0 }, rise: { value: 0 }, cozySketch: { value: false } };
+	const gl = `uniform float time,hit,rise;uniform bool cozySketch;varying vec3 wp;
 float hash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}float fb(vec2 p){return noise(p)*.55+noise(p*2.13)*.26+noise(p*4.31)*.13+noise(p*9.2)*.06;}
-vec3 sky(vec3 d){float y=max(0.,d.y);float l=distance(d,normalize(vec3(-.44,.095,-1.)));vec3 col=mix(vec3(1.25,.295,.108),vec3(.165,.095,.21),smoothstep(0.,.245,y));col=mix(col,vec3(.028,.083,.18),smoothstep(.16,.65,y));vec2 p=d.xz/(y+.035)*vec2(2.,5.);float n=fb(p+time*.028);col=mix(col,vec3(.115,.092,.18)+vec3(.86,.32,.13)*pow(1.-min(1.,y*2.),3.),smoothstep(.41,.66,n)*smoothstep(.01,.16,y));return col+vec3(1.,.46,.12)*(.057/(l+.04)+12.*(1.-smoothstep(.042,.044,l)));}`;
+vec3 sky(vec3 d){float y=max(0.,d.y);float l=distance(d,normalize(vec3(-.44,.095,-1.)));vec3 sunset=vec3(1.25,.295,.108);
+if(cozySketch)return mix(sunset,vec3(12.),1.-smoothstep(.042,.044,l));
+vec3 col=mix(sunset,vec3(.165,.095,.21),smoothstep(0.,.245,y));col=mix(col,vec3(.028,.083,.18),smoothstep(.16,.65,y));vec2 p=d.xz/(y+.035)*vec2(2.,5.);float n=fb(p+time*.028);col=mix(col,vec3(.115,.092,.18)+vec3(.86,.32,.13)*pow(1.-min(1.,y*2.),3.),smoothstep(.41,.66,n)*smoothstep(.01,.16,y));return col+vec3(1.,.46,.12)*(.057/(l+.04)+12.*(1.-smoothstep(.042,.044,l)));}`;
 	let end = `
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -115,13 +117,15 @@ vec3 sky(vec3 d){float y=max(0.,d.y);float l=distance(d,normalize(vec3(-.44,.095
 		}),
 	);
 	let waves = `float sea(vec2 p){float t=time;float d=length(p);return .22*sin(dot(p,vec2(.54,.72))+t*1.6)+.16*sin(dot(p,vec2(-.81,.41))+t*1.32)+.09*sin(p.y*1.75+p.x*.45+t*2.)+.29*(fb(p*.65+t*.42)-.5)+hit*.85*sin(d*2.4-6.*t)*exp(-d*.12);}`;
-	let water = new T.PlaneGeometry(1, 1, 460, 380),
-		ap = water.attributes.position;
-	for (let i = 0; i < ap.count; i++) {
-		let x = ap.getX(i) * 2,
-			z = ap.getY(i) * 2;
-		ap.setXYZ(i, x * (30 + 115 * x ** 4), 0, z * (24 + 126 * z ** 4));
-	}
+	const water = geometry("ocean", () => {
+		const grid = new T.PlaneGeometry(1, 1, 460, 380);
+		const ap = grid.attributes.position;
+		for (let i = 0; i < ap.count; i++) {
+			const x = ap.getX(i) * 2, z = ap.getY(i) * 2;
+			ap.setXYZ(i, x * (30 + 115 * x ** 4), 0, z * (24 + 126 * z ** 4));
+		}
+		return grid;
+	});
 	let oc = mesh(
 		S,
 		water,
@@ -133,7 +137,12 @@ vec3 sky(vec3 d){float y=max(0.,d.y);float l=distance(d,normalize(vec3(-.44,.095
 				gl +
 				waves +
 				`float h(vec2 p){return sea(p)+.045*fb(p*vec2(3,7)-time)+.009*noise(p*21.+time*2.);}
-void main(){vec2 p=wp.xz;vec3 e=normalize(cameraPosition-wp);vec2 q=vec2(.046,0.);vec3 n=normalize(vec3(h(p-q)-h(p+q),.092,h(p-q.yx)-h(p+q.yx)));vec3 d=reflect(-e,n);float fr=.045+.8*pow(1.-max(0.,dot(n,e)),4.);vec3 col=mix(vec3(.006,.038,.06)+vec3(.009,.065,.085)*(wp.y+.45),sky(d)*.52,fr*.83);float a=abs(p.x-time*.42+2.2);float wake=abs(abs(p.y)-2.-max(0.,-p.x)*.042);float fo=fb(p*2.3+time*.8);float foam=max(exp(-wake*1.6)*(1.-smoothstep(9.,14.,a)),max(hit*exp(-length(p)*.18),rise*exp(-abs(length(p-vec2(0,-5))-3.)*.7)));col=mix(col,vec3(.73,.93,1.),smoothstep(.735,1.,fo+foam*.53+max(0.,wp.y)*.23));float sh=(1.-smoothstep(9.,13.,a))*(1.-smoothstep(1.,5.,abs(p.y)));col*=1.-.6*sh;col=mix(col,vec3(.92,.34,.215),smoothstep(33.,127.,length(p)));gl_FragColor=vec4(col,1.);` +
+void main(){vec2 p=wp.xz;vec3 e=normalize(cameraPosition-wp);vec2 q=vec2(.046,0.);vec3 n=normalize(vec3(h(p-q)-h(p+q),.092,h(p-q.yx)-h(p+q.yx)));vec3 d=reflect(-e,n);float fr=.045+.8*pow(1.-max(0.,dot(n,e)),4.);vec3 deep=vec3(.006,.038,.06);vec3 col=mix(deep+vec3(.009,.065,.085)*(wp.y+.45),sky(d)*.52,fr*.83);float a=abs(p.x-time*.42+2.2);float wake=abs(abs(p.y)-2.-max(0.,-p.x)*.042);float fo=fb(p*2.3+time*.8);float foam=max(exp(-wake*1.6)*(1.-smoothstep(9.,14.,a)),max(hit*exp(-length(p)*.18),rise*exp(-abs(length(p-vec2(0,-5))-3.)*.7)));vec3 froth=vec3(.73,.93,1.);float crest=fo+foam*.53+max(0.,wp.y)*.23;col=mix(col,froth,smoothstep(.735,1.,crest));float sh=(1.-smoothstep(9.,13.,a))*(1.-smoothstep(1.,5.,abs(p.y)));col*=1.-.6*sh;col=mix(col,vec3(.92,.34,.215),smoothstep(33.,127.,length(p)));
+if(cozySketch){
+  vec3 fill=deep*(1.85+.85*smoothstep(.155,.175,wp.y));
+  col=mix(fill,froth,smoothstep(.815,.845,crest));
+}
+gl_FragColor=vec4(col,1.);` +
 				end,
 		}),
 	);
@@ -477,6 +486,7 @@ void main(){vec2 p=wp.xz;vec3 e=normalize(cameraPosition-wp);vec2 q=vec2(.046,0.
 			}
 	}
 	batch(ship);
+	const shipX = f => min(0, (f - 120) * 0.028);
 	function animate(f) {
 		for (let o of torn) o.visible = f > 120;
 		for (let [o, pos, s, j, i] of falling) {
@@ -494,7 +504,7 @@ void main(){vec2 p=wp.xz;vec3 e=normalize(cameraPosition-wp);vec2 q=vec2(.046,0.
 		U.time.value = t;
 		U.hit.value = sm(120, 128, f) * (1 - sm(146, 212, f));
 		U.rise.value = sm(36, 60, f) * (1 - sm(74, 117, f));
-		ship.position.set(min(0, (f - 120) * 0.028), 0.117 * sin((f - 120) * 0.105), 0);
+		ship.position.set(shipX(f), 0.117 * sin((f - 120) * 0.105), 0);
 		ship.rotation.z = 0.019 * sin(t * 1.8);
 		ship.rotation.x = 0.035 * sin((f - 120) * 0.12);
 		parts.forEach((p, i) => {
@@ -564,7 +574,7 @@ void main(){vec2 p=wp.xz;vec3 e=normalize(cameraPosition-wp);vec2 q=vec2(.046,0.
 		let target = V();
 		if (cut === 0) {
 			C.position.set(19 - f * 0.136, 6.6 - f * 0.05, 22 + f * 0.06);
-			target.set(ship.position.x, 2.54, 0);
+			target.set(shipX(f), 2.54, 0);
 			C.fov = 32;
 		} else if (cut === 1) {
 			C.position.set(-3 + (f - 56) * 0.055, 5.7 + (f - 56) * 0.012, 26.6 - (f - 56) * 0.026);
@@ -597,9 +607,7 @@ void main(){vec2 p=wp.xz;vec3 e=normalize(cameraPosition-wp);vec2 q=vec2(.046,0.
 		],
 		focus: [0, 4, 0],
 		span: 42,
-		frame(f, viewFrame = f, cut = 0) {
-			animate(f);
-			return camera(viewFrame, cut);
-		},
+		frame: animate,
+		cameraFrame: camera,
 	};
 }

@@ -65,6 +65,23 @@ for (const shot of shots) {
 }
 console.log("PASS moving source cuts get editable rails without changing pose, lens or roll");
 
+const animated = [];
+const separated = createSource(args => {
+	const scene = sceneFactory(args);
+	return { ...scene, poster: 52,
+		cameraFrame: (f, cut) => scene.frame(f, f, cut),
+		frame(f) { animated.push(f); },
+	};
+});
+const splitShots = shotsOf(separated.createDocument());
+assert.deepEqual(animated, [52], "rail construction only runs the full scene at the poster");
+const fastCamera = play(splitShots);
+for (let f = 0; f < 112; f++) compare(original(f), fastCamera(f));
+separated.seek(52);
+separated.seek(56);
+assert.deepEqual(animated, [52, 56], "a camera sample does not skip the first real seek");
+console.log("PASS independent camera sampling preserves every rail frame with one full pose");
+
 const still = createSource(({ THREE }) => ({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera() }));
 assert.equal(shotsOf(still.createDocument())[0].cameraKeys.length, 2, "no extra markers for a static camera");
 const railWith = xs => railFromKeys({ startFrame: 0, endFrame: 239,
@@ -140,3 +157,64 @@ for (const change of [
 	assert.deepEqual(old, snapshot);
 }
 console.log("PASS only untouched legacy moves gain rails and deletion restores editable keys");
+
+// Heavy immutable geometry can be borrowed while the old version is still
+// drawing. A throw half way through an update must only release its own hold.
+{
+	const pool = new Map();
+	let builds = 0, frees = 0;
+	function cached(key, fail = false, alternate = false) {
+		return createSource(({ THREE, geometry }) => {
+			const make = () => {
+				builds++;
+				const shape = new THREE.BoxGeometry();
+				shape.addEventListener("dispose", () => frees++);
+				return shape;
+			};
+			const builder = alternate ? () => new THREE.SphereGeometry() : make;
+			const shape = geometry(key, builder);
+			assert.equal(geometry(key, builder), shape);
+			if (fail) throw new Error("incomplete edit");
+			const scene = new THREE.Scene();
+			const mesh = new THREE.Mesh(shape);
+			mesh.name = "cached";
+			scene.add(mesh);
+			return { scene };
+		}, "en", pool);
+	}
+	const first = cached("grid:16");
+	assert.throws(() => cached("grid:16", true), /incomplete edit/);
+	const second = cached("grid:16");
+	first.dispose();
+	first.dispose();
+	assert.equal(builds, 1);
+	assert.equal(frees, 0);
+	const other = cached("grid:32");
+	const modified = cached("grid:16", false, true);
+	assert.equal(pool.size, 3, "changing the key or builder invalidates the cached value");
+	assert.equal(builds, 2);
+	second.dispose();
+	assert.equal(frees, 1);
+	other.dispose();
+	modified.dispose();
+	assert.equal(frees, 2);
+	assert.equal(pool.size, 0);
+	assert.throws(() => createSource(({ geometry }) => geometry("wrong", () => 7)), /BufferGeometry/);
+	console.log("PASS geometry reuse across updates, rollback, key changes and final disposal");
+}
+
+{
+	let position;
+	const broken = createSource(({ THREE }) => ({
+		scene: new THREE.Scene(),
+		frame(f) {
+			position = f;
+			if (f === 49) throw new Error("interrupted sample");
+		},
+	}));
+	broken.seek(22);
+	assert.throws(() => broken.seek(49), /interrupted sample/);
+	broken.seek(22);
+	assert.equal(position, 22, "a failed sample invalidates the last successful frame");
+	broken.dispose();
+}

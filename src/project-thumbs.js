@@ -68,13 +68,6 @@ function viewportBlob() {
 // The same picture as a PNG data URL, read now and stored nowhere: what the
 // Studio reports to a host app after a brief (src/host-agent-brief.js). null
 // when there is no stage to read.
-export function stageThumbDataUrl() {
-	try {
-		return typeof document === "undefined" ? null : viewportFrame()?.toDataURL("image/png") ?? null;
-	} catch {
-		return null;
-	}
-}
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 

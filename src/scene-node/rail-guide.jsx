@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { Line } from "@react-three/drei";
 import { CanvasTexture, SRGBColorSpace } from "three";
-import { SCENE_NODE } from "./mode.js";
 
 export const RAIL_INK = "#ccc";
 const EDGE = "#111";
@@ -20,12 +19,6 @@ export function RailStroke({ points, plan = false, active = false }) {
 }
 
 export function RailGuide({ floor, lifted }) {
-	if (!SCENE_NODE) return (
-		<>
-			<Line points={floor} color="#a78bfa" lineWidth={2} transparent opacity={lifted ? 0.35 : 0.8} depthWrite={false} />
-			{lifted && <Line points={lifted} color="#a78bfa" lineWidth={2.5} transparent opacity={0.9} depthWrite={false} />}
-		</>
-	);
 	return (
 		<>
 			{lifted && <Line points={floor} color={RAIL_INK} lineWidth={1} dashed dashSize={0.14} gapSize={0.12}

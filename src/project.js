@@ -31,15 +31,13 @@ export const CAST_STYLES = Object.freeze(["rig", "capsule", "hybrid"]), DEFAULT_
 export const normalizeCastStyle = (value) => (CAST_STYLES.includes(value) ? value : DEFAULT_CAST_STYLE);
 export const PROJECT_EXTENSION = ".cclayproject";
 const WORKFLOW_VERSION = 1;
-export const WORKFLOW_STORAGE_KEY = "cozyclay.workflow.v1";
 const IDB_NAME = "cozyclay.project-handle.v1";
 const IDB_STORE = "kv";
 const IDB_KEY = "lastProjectHandle";
 
 // Embedded resources are bounded: the file is JSON, so every raw byte costs
 // 4/3 on disk and the whole file has to fit in one string on the way in.
-export const PROJECT_MAX_RESOURCE_BYTES = 256 * 1024 * 1024;
-
+const PROJECT_MAX_RESOURCE_BYTES = 256 * 1024 * 1024;
 
 function plainRecord(value) {
 	if (!value || typeof value !== "object") return false;
@@ -142,28 +140,9 @@ export function normalizeWorkflowGraph(value) {
 /** Read the browser-local workflow draft used by the standalone canvas.
  * A corrupt draft reads as an empty graph unless `strict`, which rethrows the
  * parse error so a caller about to write can refuse to overwrite it. */
-export function loadWorkflowGraph(storage = globalThis.localStorage, { strict = false } = {}) {
-	try {
-		return normalizeWorkflowGraph(JSON.parse(storage?.getItem(WORKFLOW_STORAGE_KEY) || "null"));
-	} catch (error) {
-		if (strict) throw error;
-		return createWorkflowGraph();
-	}
-}
 
 /** Persist a sanitized workflow draft without allowing storage failures to
  * take down the Studio (private browsing and full quotas are both common). */
-export function storeWorkflowGraph(graph, storage = globalThis.localStorage) {
-	const normalized = normalizeWorkflowGraph(graph);
-	try {
-		storage?.setItem(WORKFLOW_STORAGE_KEY, JSON.stringify(normalized));
-	} catch {
-		// localStorage is an optional session cache; the project file remains the
-		// durable source of truth.
-	}
-	try { globalThis.dispatchEvent?.(new CustomEvent("cozyclay:workflow-change")); } catch { /* non-browser runtime */ }
-	return normalized;
-}
 
 function asArrayBuffer(bytes) {
 	if (bytes instanceof ArrayBuffer) return bytes;
@@ -482,37 +461,6 @@ async function storeProjectHandle(handle, name) {
 	}
 }
 
-export async function loadStoredProjectHandle() {
-	try {
-		const db = await openIdb();
-		const record = await new Promise((resolve, reject) => {
-			const tx = db.transaction(IDB_STORE, "readonly");
-			const request = tx.objectStore(IDB_STORE).get(IDB_KEY);
-			request.onsuccess = () => resolve(request.result ?? null);
-			request.onerror = () => reject(request.error);
-		});
-		db.close();
-		return record;
-	} catch {
-		return null;
-	}
-}
-
-export async function clearStoredProjectHandle() {
-	try {
-		const db = await openIdb();
-		await new Promise((resolve, reject) => {
-			const tx = db.transaction(IDB_STORE, "readwrite");
-			tx.objectStore(IDB_STORE).delete(IDB_KEY);
-			tx.oncomplete = resolve;
-			tx.onerror = () => reject(tx.error);
-		});
-	db.close();
-	} catch {
-		/* ignore */
-	}
-}
-
 /* --------------------- recent projects + projects folder ---------------------
  * The browser (game-engine style project picker) needs two things the File
  * System Access API cannot give for free: a HISTORY of what was opened
@@ -525,7 +473,7 @@ const RECENTS_MAX = 8;
 // tiny browser-local record keeps an in-progress project identifiable between
 // launches before the user has chosen a file location. Scene data itself is
 // already autosaved by App through its scene document store.
-export const PROJECT_SESSION_KEY = "cozyclay.project-session.v1";
+const PROJECT_SESSION_KEY = "cozyclay.project-session.v1";
 
 export function loadProjectSession(storage = globalThis.localStorage) {
 	try {

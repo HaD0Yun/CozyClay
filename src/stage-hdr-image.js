@@ -10,7 +10,7 @@ import { DataUtils } from "three";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 
 /** Widest map kept: the background's sharpness against the GPU memory of its cube and PMREM. */
-export const HDR_MAX_WIDTH = 2048;
+const HDR_MAX_WIDTH = 2048;
 const fromHalf = DataUtils.fromHalfFloat;
 const toHalf = DataUtils.toHalfFloat;
 
@@ -25,7 +25,7 @@ export function halfMapFromFloats(width, height, floats) {
  * A decoded image as a map: rows flipped bottom-up when the source runs top-down,
  * and box-filtered by the smallest whole factor that fits maxWidth.
  */
-export function fitMap({ width, height, data, topDown = false }, maxWidth = HDR_MAX_WIDTH) {
+function fitMap({ width, height, data, topDown = false }, maxWidth = HDR_MAX_WIDTH) {
 	const factor = Math.max(1, Math.ceil(width / maxWidth));
 	if (factor === 1 && !topDown) return { width, height, data };
 	const w = Math.floor(width / factor), h = Math.max(1, Math.floor(height / factor)), out = new Uint16Array(w * h * 4);
@@ -49,7 +49,7 @@ export function fitMap({ width, height, data, topDown = false }, maxWidth = HDR_
 }
 
 /** Mean linear RGB of the band within 3 degrees of the horizon. */
-export function mapHorizon({ width, height, data }) {
+function mapHorizon({ width, height, data }) {
 	const band = Math.max(1, Math.round((3 / 180) * height)), first = Math.max(0, Math.floor(height / 2) - band), last = Math.min(height, Math.ceil(height / 2) + band);
 	const sum = [0, 0, 0];
 	for (let row = first; row < last; row++) for (let i = row * width * 4; i < (row + 1) * width * 4; i += 4) for (let c = 0; c < 3; c++) sum[c] += fromHalf(data[i + c]);
@@ -61,7 +61,7 @@ export function mapHorizon({ width, height, data }) {
  * 90 = +z), rounded: the solid-angle-weighted mean direction of every texel
  * within 10% of the peak, so a flat sun disc or a softbox reads at its centre.
  */
-export function mapBrightest({ width, height, data }) {
+function mapBrightest({ width, height, data }) {
 	const luma = new Float32Array(width * height);
 	let peak = 0;
 	for (let i = 0; i < luma.length; i++) peak = Math.max(peak, (luma[i] = 0.2126 * fromHalf(data[i * 4]) + 0.7152 * fromHalf(data[i * 4 + 1]) + 0.0722 * fromHalf(data[i * 4 + 2])));
@@ -81,7 +81,7 @@ export function mapBrightest({ width, height, data }) {
 export const analyzedMap = (map) => ({ ...map, horizon: mapHorizon(map), brightest: mapBrightest(map) });
 
 /** A Radiance RGBE file (ArrayBuffer) as a fitted map. Throws on a malformed file. */
-export function decodeRadiance(buffer) {
+function decodeRadiance(buffer) {
 	const { width, height, data } = new HDRLoader().parse(buffer);
 	return analyzedMap(fitMap({ width, height, data, topDown: true }));
 }

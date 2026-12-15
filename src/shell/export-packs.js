@@ -11,7 +11,7 @@ import { buildZip } from "../zip-store.js";
 import { shotIndexAtFrame } from "../cuts.js";
 
 export function createPackExports(inputs) {
-	const { shots, setToast, embedMode, sceneObjects, scenes, activeSceneId, playbackScene, activeChar, characters,
+	const { shots, setToast, sceneObjects, scenes, activeSceneId, playbackScene, activeChar, characters,
 		motion, withExportFrame, bufferToPng, recRef, keyLight, tlFps, shotAspectKey, shotOutput, shot, fovDeg,
 		executeExportRequest, exportRequest, updateExportStatus, exportBoundary, runShotExport, tlFrame } = inputs;
 	async function downloadOtioCutList() {
@@ -19,7 +19,7 @@ export function createPackExports(inputs) {
 			setToast(ko("Add at least one Shot before exporting OTIO", "OTIO를 내보내려면 샷을 하나 이상 추가하세요"));
 			return;
 		}
-		const attempt = startExportAttempt({ export_kind: "otio", format: "otio", surface: embedMode ? "embed" : "studio", objects: sceneObjects.length });
+		const attempt = startExportAttempt({ export_kind: "otio", format: "otio", surface: "studio", objects: sceneObjects.length });
 		try {
 			const activeScene = scenes.find((entry) => entry.id === activeSceneId);
 			const exportScene = {

@@ -32,12 +32,13 @@ document.title = "CozyClay · " + ko("Scene", "장면", "场景");
 const root = createRoot(document.getElementById("root"));
 const host = document.querySelector('meta[name="cozyclay-scene"]');
 const session = createRef();
+const geometryPool = new Map();
 let current;
 async function load(revision) {
-	const url = new URL("./content.js", document.baseURI);
+	const url = new URL("/scene/content.js", document.baseURI);
 	if (revision) url.searchParams.set("revision", revision);
 	const { default: factory } = await import(/* @vite-ignore */ url.href);
-	const source = createSource(factory, LOCALE);
+	const source = createSource(factory, LOCALE, geometryPool);
 	function renderRoot(object) {
 		const binding = source.instances.bindingFor(object);
 		return binding ? <SceneRoot binding={binding} id={object.id} instances={source.instances} /> : null;
@@ -45,10 +46,25 @@ async function load(revision) {
 	try {
 		const template = source.createDocument();
 		const defaults = sourceDefaults(template.scenes[0]);
-		let mounted = false;
+		let mounted = false, resolveMount;
+		const ready = new Promise(resolve => { resolveMount = resolve; });
 		return { ...source, template, defaults, revision, Stage: SceneStage, renderRoot,
-			get mounted() { return mounted; }, markMounted: value => { mounted = value; } };
+			ready, get mounted() { return mounted; },
+			markMounted(value) { mounted = value; if (value) resolveMount(); } };
 	} catch (error) { source.dispose(); throw error; }
+}
+
+// Three.js retains a compiled program while a material still uses it. Let the
+// new scene draw once before dropping the old materials (also in a hidden tab).
+function retire(previous, editor) {
+	if (!previous) return;
+	const release = () => {
+		cancelAnimationFrame(raf);
+		clearTimeout(timer);
+		try { previous.dispose(); } catch (error) { editor?.notify(error.message); }
+	};
+	const timer = setTimeout(release, 500);
+	let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(release); });
 }
 
 async function refresh(revision, latest, pause) {
@@ -60,7 +76,7 @@ async function refresh(revision, latest, pause) {
 			(session.current && session.current.editor.view.recState !== "idle"))) await pause();
 		if (!latest()) { source.dispose(); return; }
 		const previous = current;
-		source.startup = previous?.startup ?? openSource(source, host?.dataset.scope);
+		source.startup = previous?.startup ?? openSource(source, host?.dataset.scope ?? "bundled");
 		if (previous) source.seek(playbackFrame());
 		flushSync(() => {
 			if (previous) session.current.refresh(sourceUpdate(previous.defaults, source.template.scenes[0]), source.title);
@@ -71,10 +87,14 @@ async function refresh(revision, latest, pause) {
 		if (editor) {
 			try { rememberSource(source, editor.read()); } catch (error) { editor.notify(error.message); }
 		}
-		// Fiber reconciles the canvas separately from the shell.
-		for (let i = 0; pause && i < 80 && latest() && editor?.view.source === source && !source.mounted; i++) await pause();
-		// Cleanup of the old module cannot invalidate an already mounted revision.
-		try { previous?.dispose(); } catch (error) { editor?.notify(error.message); }
+		// Fiber commits the canvas after the shell. Do not wait for another
+		// polling interval or read pixels from the preceding revision.
+		if (pause && latest() && editor?.view.source === source && !source.mounted) {
+			let timer;
+			try { await Promise.race([source.ready, new Promise(resolve => { timer = setTimeout(resolve, 4000); })]); }
+			finally { clearTimeout(timer); }
+		}
+		retire(previous, editor);
 	} catch (error) {
 		if (source !== current) source?.dispose();
 		if (!current && latest()) root.render(<p role="alert">{ko("Cannot open the scene.", "장면을 열 수 없습니다.", "无法打开场景。")} {error.message}</p>);
