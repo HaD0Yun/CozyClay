@@ -78,9 +78,29 @@ export function tube(points, radius = .03, sides = 8) {
 	const steps = Math.max(12, 5 * (points.length - 1));
 	if ((steps + 1) * (sides + 1) > 1048576) throw new RangeError("Too many tube vertices");
 	const path = new CatmullRomCurve3(), center = new Vector3(), p = new Vector3();
+	// Match the float UVs on the indexed grid. Each ring uses the same angles.
+	const circle = Array.from({ length: sides + 1 }, (_, i) => {
+		const a = 2 * Math.PI * Math.fround(i / sides);
+		return [Math.cos(a), Math.sin(a)];
+	});
+	let lastRadius, positionVersion, normalVersion;
 	function ring(nodes, profile) {
 		if (!Array.isArray(nodes) || nodes.length < 2) throw new RangeError("tube needs at least two points");
-		path.points = nodes.map(node => node?.isVector3 ? node : new Vector3().fromArray(node));
+		// Coordinates can be edited in place. Keep a snapshot, not references
+		// to the caller's vectors. A radius callback can read animated state.
+		let changed = profile !== lastRadius || typeof profile === "function" || nodes.length !== path.points.length;
+		lastRadius = undefined;
+		path.points.length = nodes.length;
+		for (let i = 0; i < nodes.length; i++) {
+			const point = path.points[i] ??= new Vector3();
+			if (nodes[i]?.isVector3) p.copy(nodes[i]);
+			else p.fromArray(nodes[i]);
+			if (!p.equals(point)) {
+				changed = true;
+				point.copy(p);
+			}
+		}
+		if (!changed) return null;
 		path.updateArcLengths();
 		if (!(path.getLength() > 0)) throw new RangeError("tube needs a nonzero path of finite [x,y,z] coordinates");
 		const { normals, binormals } = path.computeFrenetFrames(steps, false);
@@ -93,14 +113,26 @@ export function tube(points, radius = .03, sides = 8) {
 				if (!Number.isFinite(r) || r < 0) throw new RangeError("tube radius must be finite and nonnegative");
 				last = i;
 			}
-			const a = 2 * Math.PI * u;
-			return p.copy(center).addScaledVector(normals[i], r * Math.cos(a)).addScaledVector(binormals[i], r * Math.sin(a));
+			const pair = circle[Math.round(u * sides)];
+			return p.copy(center).addScaledVector(normals[i], r * pair[0]).addScaledVector(binormals[i], r * pair[1]);
 		};
 	}
 	const shape = surface(sides, steps, ring(points, radius));
 	const update = shape.update;
-	shape.update = (next = points, profile = radius) => update(ring(next, profile));
-	return shape;
+	const { position, normal } = shape.attributes;
+	function remember(profile) {
+		lastRadius = profile;
+		positionVersion = position.version;
+		normalVersion = normal.version;
+		return shape;
+	}
+	shape.update = (next = points, profile = radius) => {
+		if (position.version !== positionVersion || normal.version !== normalVersion) lastRadius = undefined;
+		const sample = ring(next, profile);
+		if (sample) update(sample);
+		return remember(profile);
+	};
+	return remember(radius);
 }
 
 // Shape-preserving cubic interpolation. The weighted harmonic mean avoids
