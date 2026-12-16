@@ -1,4 +1,5 @@
 import { useRef, useMemo } from "react";
+import { syncStage } from "./SceneStage.jsx";
 import { shotAtFrame } from "../cuts.js";
 import { sampleAt } from "../sample-at.js";
 import { applyCameraOptics } from "../camera-optics.js";
@@ -16,9 +17,11 @@ export function useCapture(view) {
 	const captureRef = useRef(null);
 	const revision = useMemo(() => ({ source, sketch, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps }), [source, sketch, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor,
 		filmback, fovDeg, tlFrameCount, tlFps]);
-	function sync(frame) {
+	function sync(frame, capture) {
 		propFrameRef.current = frame;
 		source?.seek(frame);
+		// Offscreen samples run between display frames, bypassing useFrame.
+		if (source && capture.scene) syncStage(capture.scene, source.scene);
 		syncCarriers();
 		propSyncRef.current?.();
 	}
@@ -54,7 +57,7 @@ export function useCapture(view) {
 				cam.fov = framing.fovDeg;
 			}
 			applyCameraOptics(cam, row?.optics);
-			sync(frame);
+			sync(frame, capture);
 			return draw(frame, index);
 		}
 		function restore() {
@@ -79,7 +82,7 @@ export function useCapture(view) {
 			});
 		} finally {
 			restore();
-			sync(prev);
+			sync(prev, capture);
 		}
 	}
 	function withExportFrame(frame, renderPass = null, capture = captureRef.current) {

@@ -48,7 +48,8 @@ function buildSource(factory, locale, resources) {
 	const contacts = contactShadows();
 	const draft = draftTools();
 	const source = factory({ ...draft, THREE, renderer, label: labels.label, geometry: resources.geometry,
-		material: resources.material, shadows, contactShadow: contacts.contactShadow });
+		material: resources.material, studio: (intensity, rotation) => resources.studio(draft.scene, intensity, rotation),
+		shadows, contactShadow: contacts.contactShadow });
 	const { scene = source.shot ? draft.scene : undefined, title = "Scene", fps = TIMELINE_FPS, frames = fps * 10 } = source;
 	if (!scene?.isScene || !Number.isFinite(fps) || fps <= 0 || !Number.isFinite(frames) || frames <= 0) {
 		throw new TypeError("A scene needs a THREE.Scene and a positive frame count and frame rate");
@@ -86,7 +87,7 @@ function buildSource(factory, locale, resources) {
 		if (root.userData.pick === false) root.traverse(child => { child.raycast = () => {}; });
 		if (!root.name || root.userData.locked || root.isLight || root.isCamera) continue;
 		const id = "three-" + encodeURIComponent(root.name);
-		if (bindings.has(id)) throw new Error("Duplicate Three.js root name " + root.name);
+		if (bindings.has(id)) throw new Error("Duplicate Three.js root name " + root.name + ". Name each editable root once or use group() for an unnamed background group.");
 		bindings.set(id, bindRoot(root, id));
 	}
 	const sceneId = "source-" + encodeURIComponent(source.id || "main");

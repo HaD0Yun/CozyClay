@@ -1,4 +1,10 @@
+import { DataUtils } from "three";
+import { builtinEnvironmentPixels } from "../stage-hdr-builtins.js";
+import { textureOf } from "../stage-hdr-texture.js";
 import { sceneMaterials } from "./material.js";
+
+// Cache just the procedural pixels. Each open revision owns its texture.
+let studioPixels;
 
 // One cache per open file. Geometry explicitly shared by consecutive modules
 // must survive a failed edit, a superseded import and the previous GPU frame.
@@ -12,6 +18,22 @@ export function sourceResources(pool) {
 		const surface = makeMaterial(color, options);
 		materials.add(surface);
 		return surface;
+	}
+
+	let environment;
+	function studio(scene, intensity = 1.5, rotation = 0) {
+		if (!Number.isFinite(intensity) || intensity < 0 || !Number.isFinite(rotation)) {
+			throw new RangeError("studio needs a nonnegative intensity and a rotation in radians");
+		}
+		if (!environment) {
+			const width = 512, height = 256;
+			studioPixels ??= Uint16Array.from(builtinEnvironmentPixels("builtin:studio-softbox", width, height), DataUtils.toHalfFloat);
+			environment = textureOf({ width, height, data: studioPixels.slice() });
+		}
+		scene.environment = environment;
+		scene.environmentIntensity = intensity;
+		scene.environmentRotation.set(0, rotation, 0);
+		return environment;
 	}
 
 	function geometry(key, build) {
@@ -32,6 +54,7 @@ export function sourceResources(pool) {
 
 	function dispose(scene, bindings) {
 		const resources = new Set();
+		if (environment) resources.add(environment);
 		function collectMaterial(surface) {
 			if (!surface || resources.has(surface)) return;
 			resources.add(surface);
@@ -63,5 +86,5 @@ export function sourceResources(pool) {
 		held.clear();
 		for (const resource of resources) resource.dispose?.();
 	}
-	return { geometry, material, dispose };
+	return { geometry, material, studio, dispose };
 }

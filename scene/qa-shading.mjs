@@ -40,6 +40,15 @@ function build({ THREE: T, material, shadows, contactShadow }) {
 	};
 }
 
+function highlights({ THREE: T, scene, studio, orbit, mesh }) {
+	scene.background = new T.Color(0x090909);
+	mesh(scene, new T.SphereGeometry(.72, 64, 32), new T.MeshStandardMaterial({ roughness: .22, metalness: .87 }));
+	return {
+		shot: () => orbit([0, 0, 0], 2),
+		frame(f) { studio(f === 0 ? 0 : 4.2, f === 2 ? 2 : 0); },
+	};
+}
+
 const temp = mkdtempSync(join(tmpdir(), "cozy-shading-"));
 const file = join(temp, "content.js");
 writeFileSync(file, "export default " + build.toString());
@@ -86,6 +95,22 @@ try {
 	assert.ok(right.right > 300 && right.left === 0, detail);
 	assert.equal(reset.changed, 0, detail);
 	console.log("PASS live captures show directional shadows, grain, soft edges and moving contacts with stable seeks");
+
+	// Capture across intensity changes without a single display frame between
+	// samples. A stale stage would show the same brightness at every time.
+	const light = await runTool(options, "scene_write", {
+		revision: sheet.revision, source: "export default " + highlights.toString(), frames: [0, 1, 0, 2, 1, 2, 0],
+	});
+	assert.ok(light.image, light.preview.error || light.preview.captureError);
+	const sample = { ...light.preview.sheet, image: light.image };
+	const levels = await b.evaluate("(" + tile.toString() + ")(" + JSON.stringify(sample) + ")");
+	const [on, off, rotated, again, turned, last] = levels;
+	assert.ok(on.brighter > 5000 && rotated.brighter > 5000, JSON.stringify(levels));
+	assert.deepEqual([off.changed, last.changed], [0, 0]);
+	assert.deepEqual(on, again);
+	assert.deepEqual(rotated, turned);
+	assert.notDeepEqual(on, rotated);
+	console.log("PASS animated light intensity and rotation follow out-of-order captures and repeated seeks");
 } finally {
 	b.close();
 	server.close();

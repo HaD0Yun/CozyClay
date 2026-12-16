@@ -125,3 +125,82 @@ const superseded = remember();
 prepare(original, { edits: [["speed", "rate"]] });
 assert.throws(() => prepare(original, superseded), /Expired/);
 console.log("PASS retry only failed literals in the same session and revision, rechecking the whole batch");
+
+const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-6, x + " != " + y);
+let camera, orbit, surface;
+const target = [3, -4, 7], dims = [6, 2, 5];
+const framed = createSource(api => {
+	({ orbit, surface } = api);
+	camera = new api.THREE.PerspectiveCamera(42, 16 / 9);
+	return {
+		camera, cuts: [0, 72, 168],
+		shot(f, i, u) {
+			camera.aspect = [16 / 9, 9 / 16, 1][i];
+			return orbit(target, dims, f * .03, (u - .5) * Math.PI, 30 + i, u * .6, camera.aspect);
+		},
+	};
+});
+const rails = framed.createDocument().scenes[0].shotDocument.shots;
+assert.deepEqual(rails.map(s => s.camera.mode), ["rail", "rail", "rail"]);
+for (const f of [0, 71, 72, 82, 112, 167, 168, 223, 239, 38, 112]) {
+	framed.seek(f);
+	camera.updateMatrixWorld();
+	let edge = 0;
+	for (let i = 0; i < 8; i++) {
+		const xyz = target.map((v, j) => v + dims[j] * (i & (1 << j) ? .5 : -.5));
+		const p = camera.position.clone().fromArray(xyz).project(camera);
+		assert.ok(Math.abs(p.z) < 1);
+		edge = Math.max(edge, Math.abs(p.x), Math.abs(p.y));
+	}
+	near(edge, .88);
+}
+near(orbit([0, 0, 0], 4, 0, 0, 90)[2], 2);
+near(orbit(camera.position.clone().set(2, 0, 0), 4, Math.PI / 2, 0, 90)[0], 4);
+for (const size of [0, -1, [], [0, 0, 0], [2, 3, NaN]]) assert.throws(() => orbit(target, size), /size/);
+assert.throws(() => orbit(target, 2, 0, 30), /radians/);
+framed.dispose();
+console.log("PASS rolled, top-down, portrait and wide shots retain perspective margins at the cut boundaries");
+
+const wave = surface(16, 3, (u, v) => [u, v, 0]);
+const { position, normal } = wave.attributes;
+assert.equal(position.count, 68);
+wave.computeBoundingSphere();
+wave.computeBoundingBox();
+const turn = 2 * Math.PI;
+wave.update((u, v) => [Math.sin(turn * u), v, 4 + Math.cos(turn * u)]);
+assert.equal(wave.attributes.position, position);
+near(wave.boundingBox.max.z, 5);
+near(wave.boundingSphere.center.z, 4);
+for (let i = 0; i < position.count; i += 17) {
+	for (const get of ["getX", "getY", "getZ"]) near(normal[get](i), normal[get](i + 16));
+	assert.ok(normal.getZ(i) > .98);
+}
+wave.update();
+near(wave.boundingBox.max.z, 0);
+assert.throws(() => wave.update(() => [0, Infinity, 0]), /finite/);
+assert.throws(() => surface(100000, 50000, () => []), /vertices/);
+wave.dispose();
+console.log("PASS surface reuses vertex buffers and refreshes normals, seams and cached bounds");
+
+let releases = 0;
+const lit = ({ scene, studio }) => {
+	const texture = studio();
+	texture.addEventListener("dispose", () => releases++);
+	assert.equal(studio(2, .6), texture);
+	assert.equal(scene.environment, texture);
+	assert.equal(scene.environmentIntensity, 2);
+	assert.equal(scene.environmentRotation.y, .6);
+	assert.equal(scene.background, null);
+	return { shot: () => [0, 0, 4, 0, 0, 0] };
+};
+const first = createSource(lit), next = createSource(lit);
+assert.notEqual(first.scene.environment.image.data, next.scene.environment.image.data);
+first.scene.environment = null;
+first.dispose();
+first.dispose();
+assert.equal(releases, 1);
+assert.throws(() => createSource(api => { lit(api); api.studio(-1); }), /intensity/);
+assert.equal(releases, 2);
+next.dispose();
+assert.equal(releases, 3);
+console.log("PASS revision-local softbox maps survive replacement and dispose once even when a build fails");

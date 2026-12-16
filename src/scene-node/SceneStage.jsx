@@ -7,18 +7,25 @@ export function SceneRoot({ instances, binding, id }) {
 	return <primitive object={entry.content} dispose={null} />;
 }
 
+const stageFields = ["background", "backgroundIntensity", "backgroundRotation", "backgroundBlurriness",
+	"fog", "environment", "environmentIntensity", "environmentRotation"];
+
+export function syncStage(scene, source) {
+	for (const key of stageFields) scene[key] = source[key];
+}
+
 // The Studio renders both cameras (and the recorder) against one scene.
 // Keep the renderer on that path, including during a context restoration.
 export default function SceneStage({ source, frameRef }) {
 	const readStage = useThree(state => state.get);
 	useLayoutEffect(() => {
 		const { scene, gl, invalidate } = readStage();
-		const previous = { background: scene.background, fog: scene.fog, environment: scene.environment };
+		const previous = Object.fromEntries(stageFields.map(key => [key, scene[key]]));
 		const exposure = gl.toneMappingExposure, mapping = gl.toneMapping;
-		for (const field of Object.keys(previous)) scene[field] = source.scene[field];
 		gl.toneMapping = source.renderer.toneMapping ?? mapping;
 		gl.toneMappingExposure = source.renderer.toneMappingExposure ?? exposure;
 		source.seek(frameRef.current);
+		syncStage(scene, source.scene);
 		source.markMounted(true);
 		invalidate();
 		return () => {
@@ -28,6 +35,9 @@ export default function SceneStage({ source, frameRef }) {
 			gl.toneMappingExposure = exposure;
 		};
 	}, [source, frameRef, readStage]);
-	useFrame(() => source.seek(frameRef.current));
+	useFrame(({ scene }) => {
+		source.seek(frameRef.current);
+		syncStage(scene, source.scene);
+	});
 	return <primitive object={source.scene} dispose={null} />;
 }

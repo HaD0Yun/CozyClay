@@ -1,4 +1,5 @@
 import { Group, Mesh, PerspectiveCamera, Scene } from "three";
+import { orbit, surface } from "./composition.js";
 import { ZH } from "../locale-zh.js";
 
 // These helpers only construct ordinary Three.js objects. Each revision gets
@@ -22,7 +23,7 @@ export function draftTools() {
 		parent.add(object);
 		return object;
 	}
-	return { scene, rand, group, mesh };
+	return { scene, rand, group, mesh, orbit, surface };
 }
 
 // A shot describes a view at an absolute frame. Sample only the camera
@@ -54,7 +55,7 @@ export function draftShots(source, frames, toFrame, label) {
 			throw new TypeError("shot at frame " + f + " must return [x,y,z,targetX,targetY,targetZ,fov?,roll?]");
 		}
 		const [x, y, z, tx, ty, tz, fov = defaultFov, roll = 0] = pose;
-		if (fov <= 0 || fov >= 180) throw new RangeError("Expected a vertical field of view between 0 and 180 degrees");
+		if (fov <= 0 || fov >= 180) throw new RangeError("shot at frame " + f + " in cut " + i + " needs six coordinates, then a vertical field of view in degrees between 0 and 180, then optional roll in radians");
 		camera.position.set(x, y, z);
 		camera.lookAt(tx, ty, tz);
 		if (roll) camera.rotateZ(roll);
