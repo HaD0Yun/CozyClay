@@ -40,12 +40,18 @@ function build({ THREE: T, material, shadows, contactShadow }) {
 	};
 }
 
-function highlights({ THREE: T, scene, studio, orbit, mesh }) {
+function highlights({ THREE: T, scene, studio, orbit, mesh, material, tube, track }) {
 	scene.background = new T.Color(0x090909);
-	mesh(scene, new T.SphereGeometry(.72, 64, 32), new T.MeshStandardMaterial({ roughness: .22, metalness: .87 }));
+	const finish = material(0xffe0ad, { mottle: 0x90c3ef, grain: .3, grainScale: [3, .6, 1], roughness: .22, metalness: .87 });
+	mesh(scene, new T.SphereGeometry(.72, 64, 32), finish);
+	const shape = tube([[-1, 0, 0], [-1, 1, 0]], t => .14 * (1 - t));
+	mesh(scene, shape, finish);
 	return {
 		shot: () => orbit([0, 0, 0], 2),
-		frame(f) { studio(f === 0 ? 0 : 4.2, f === 2 ? 2 : 0); },
+		frame(f) {
+			studio(track(f, [[0, 0], [1, 4.2]]), f === 2 ? 2 : 0);
+			shape.update([[-1, -.5, 0], [-.9, .5, f * .12]]);
+		},
 	};
 }
 

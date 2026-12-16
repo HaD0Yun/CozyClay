@@ -1,5 +1,5 @@
 import { Group, Mesh, PerspectiveCamera, Scene } from "three";
-import { orbit, surface } from "./composition.js";
+import { orbit, surface, track, tube } from "./composition.js";
 import { ZH } from "../locale-zh.js";
 
 // These helpers only construct ordinary Three.js objects. Each revision gets
@@ -23,7 +23,7 @@ export function draftTools() {
 		parent.add(object);
 		return object;
 	}
-	return { scene, rand, group, mesh, orbit, surface };
+	return { scene, rand, group, mesh, orbit, surface, track, tube };
 }
 
 // A shot describes a view at an absolute frame. Sample only the camera

@@ -1,5 +1,5 @@
 import {
-	Data3DTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RedFormat, RepeatWrapping,
+	Color, Data3DTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, RedFormat, RepeatWrapping, Vector3,
 } from "three";
 
 // One tile per scene, allocated only on first use. Mesh-local coordinates
@@ -26,25 +26,29 @@ class DetailMaterial extends MeshStandardMaterial {
 		super.copy(other);
 		this.grainMap = other.grainMap;
 		this.grain = other.grain;
-		this.grainScale = other.grainScale;
+		this.grainScale = other.grainScale?.clone?.() ?? other.grainScale;
+		this.mottle = other.mottle?.clone();
 		this.soft = other.soft;
 		return this;
 	}
 
 	customProgramCacheKey() {
-		return "scene-detail:" + Boolean(this.grainMap) + ":" + this.soft;
+		return "scene-detail:" + Boolean(this.grainMap) + ":" + Boolean(this.mottle) + ":" + this.soft;
 	}
 
 	onBeforeCompile(shader) {
 		if (this.grainMap) {
+			if (this.mottle) shader.uniforms.mottle = { value: this.mottle };
 			shader.uniforms.grainMap = { value: this.grainMap };
 			shader.uniforms.grain = { value: this.grain };
-			shader.uniforms.grainScale = { value: this.grainScale };
+			shader.uniforms.grainScale = { value: this.grainScale?.isVector3 ? this.grainScale : new Vector3().setScalar(this.grainScale) };
 			shader.vertexShader = "varying vec3 grainP;\n" + shader.vertexShader.replace(
 				"#include <begin_vertex>", "#include <begin_vertex>\ngrainP = position;");
 			shader.fragmentShader = `varying vec3 grainP;
 				uniform highp sampler3D grainMap;
-				uniform float grain, grainScale;
+				uniform float grain;
+				uniform vec3 grainScale;
+				${this.mottle ? "uniform vec3 mottle;" : ""}
 			` + shader.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
 				vec3 p = grainP * (grainScale / 32.);
 				float detail = grain * (dot(vec3(
@@ -53,6 +57,11 @@ class DetailMaterial extends MeshStandardMaterial {
 					texture(grainMap, p * 77.).r
 				), vec3(.42, .38, .2)) - .5);
 				diffuseColor.rgb *= 1. + detail;
+				${this.mottle ? `
+					float layer = texture(grainMap, p * 2.).r * .65 + texture(grainMap, p * 6.).r * .35;
+					float pigment = smoothstep(.23, .77, layer + .12 * detail);
+					diffuseColor.rgb = mix(diffuseColor.rgb, mottle * (1. + detail), pigment);
+				` : ""}
 			`).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 				normal = normalize(normal + .6 * vec3(dFdx(detail), dFdy(detail), 0.));
 			`);
@@ -68,17 +77,20 @@ class DetailMaterial extends MeshStandardMaterial {
 
 export function sceneMaterials() {
 	let volume;
-	return function material(color, { grain = 0, grainScale = 1, soft = false, ...options } = {}) {
-		if (!Number.isFinite(grain) || grain < 0 || grain > 1 || !Number.isFinite(grainScale) || grainScale <= 0) {
+	return function material(color, { grain = 0, grainScale = 1, mottle, soft = false, ...options } = {}) {
+		const scales = Array.isArray(grainScale) ? grainScale : [grainScale, grainScale, grainScale];
+		if (!Number.isFinite(grain) || grain < 0 || grain > 1 || scales.length !== 3 ||
+			!Array.from(scales).every(x => Number.isFinite(x) && x > 0)) {
 			throw new RangeError("material needs grain between 0 and 1 and a positive grainScale");
 		}
-		if (!grain && !soft) return new MeshStandardMaterial({ color, ...options });
+		if (!grain && !soft && mottle == null) return new MeshStandardMaterial({ color, ...options });
 		const defaults = soft ? { transparent: true, depthWrite: false } : {};
 		const result = new DetailMaterial({ color, ...defaults, ...options });
-		if (grain) {
+		if (grain || mottle != null) {
 			volume ??= noiseVolume();
 			result.grainMap = volume;
+			if (mottle != null) result.mottle = new Color(mottle);
 		}
-		return Object.assign(result, { grain, grainScale, soft: Boolean(soft) });
+		return Object.assign(result, { grain, grainScale: Array.isArray(grainScale) ? new Vector3(...scales) : grainScale, soft: Boolean(soft) });
 	};
 }

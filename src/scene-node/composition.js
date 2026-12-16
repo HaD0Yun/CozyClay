@@ -1,4 +1,4 @@
-import { Euler, Matrix4, PlaneGeometry, Vector3 } from "three";
+import { CatmullRomCurve3, Euler, Matrix4, PlaneGeometry, Vector3 } from "three";
 
 // Camera coordinates are right, up, back. Solve the two perspective bounds
 // at each corner's own depth, including the near face and camera roll.
@@ -67,4 +67,74 @@ export function surface(cols, rows, point) {
 		return shape;
 	};
 	return shape.update();
+}
+
+// Parallel transport along the centreline. Reuse the indexed surface for
+// every pose, including a changing taper, with one profile sample per ring.
+export function tube(points, radius = .03, sides = 8) {
+	if (!Array.isArray(points) || points.length < 2 || !Number.isInteger(sides) || sides < 3) {
+		throw new RangeError("tube needs at least two points and three sides");
+	}
+	const steps = Math.max(12, 5 * (points.length - 1));
+	if ((steps + 1) * (sides + 1) > 1048576) throw new RangeError("Too many tube vertices");
+	const path = new CatmullRomCurve3(), center = new Vector3(), p = new Vector3();
+	function ring(nodes, profile) {
+		if (!Array.isArray(nodes) || nodes.length < 2) throw new RangeError("tube needs at least two points");
+		path.points = nodes.map(node => node?.isVector3 ? node : new Vector3().fromArray(node));
+		path.updateArcLengths();
+		if (!(path.getLength() > 0)) throw new RangeError("tube needs a nonzero path of finite [x,y,z] coordinates");
+		const { normals, binormals } = path.computeFrenetFrames(steps, false);
+		let last = -1, r = 0;
+		return (u, v) => {
+			const i = Math.round(v * steps);
+			if (i !== last) {
+				path.getPointAt(i / steps, center);
+				r = typeof profile === "function" ? profile(i / steps) : profile;
+				if (!Number.isFinite(r) || r < 0) throw new RangeError("tube radius must be finite and nonnegative");
+				last = i;
+			}
+			const a = 2 * Math.PI * u;
+			return p.copy(center).addScaledVector(normals[i], r * Math.cos(a)).addScaledVector(binormals[i], r * Math.sin(a));
+		};
+	}
+	const shape = surface(sides, steps, ring(points, radius));
+	const update = shape.update;
+	shape.update = (next = points, profile = radius) => update(ring(next, profile));
+	return shape;
+}
+
+// Shape-preserving cubic interpolation. The weighted harmonic mean avoids
+// overshooting a contact on uneven intervals. Holds and reversals stop.
+export function track(f, keys) {
+	const invalid = () => { throw new TypeError("track(f, [[frame,value],...]) needs increasing times and matching finite scalars or vectors"); };
+	if (!Number.isFinite(f) || !Array.isArray(keys) || !keys.length) invalid();
+	const n = keys.length, vector = Array.isArray(keys[0]?.[1]);
+	const size = vector ? keys[0][1].length : 1;
+	let index = 0, previous = -Infinity;
+	for (const key of keys) {
+		if (!Array.isArray(key) || key.length !== 2 || !Number.isFinite(key[0]) || key[0] <= previous) invalid();
+		const v = key[1];
+		if (vector ? !size || !Array.isArray(v) || v.length !== size || !Array.from(v).every(Number.isFinite) : !Number.isFinite(v)) invalid();
+		if (key[0] <= f) index++;
+		previous = key[0];
+	}
+	if (index === 0 || index === n) {
+		const v = keys[index === 0 ? 0 : n - 1][1];
+		return vector ? v.slice() : v;
+	}
+	const i = index - 1, interval = j => keys[j + 1][0] - keys[j][0];
+	const dt = interval(i), u = (f - keys[i][0]) / dt, smooth = u * u * (3 - 2 * u);
+	function channel(k) {
+		const at = j => vector ? keys[j][1][k] : keys[j][1];
+		function velocity(j) {
+			if (j === 0 || j === n - 1) return 0;
+			const a = interval(j - 1), b = interval(j);
+			const left = (at(j) - at(j - 1)) / a, right = (at(j + 1) - at(j)) / b;
+			if (left * right <= 0) return 0;
+			return 3 * (a + b) / ((a + 2 * b) / left + (2 * a + b) / right);
+		}
+		return at(i) * (1 - smooth) + at(i + 1) * smooth +
+			dt * u * (1 - u) * ((1 - u) * velocity(i) - u * velocity(i + 1));
+	}
+	return vector ? Array.from({ length: size }, (_, k) => channel(k)) : channel(0);
 }

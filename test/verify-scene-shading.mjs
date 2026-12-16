@@ -129,3 +129,47 @@ source.dispose();
 source.dispose();
 for (const check of checks) check();
 console.log("PASS clean sketch and auxiliary passes, with contact buffers, shared volume and shadow map released once");
+
+const styled = createSource(({ material, THREE, mesh, scene, track, tube }) => {
+	const patina = material(0xa87342, { mottle: 0x000000, grainScale: [4, .3, 1], grain: .4 });
+	const twin = patina.clone();
+	assert.equal(twin.mottle.getHex(), 0);
+	assert.notEqual(twin.mottle, patina.mottle);
+	assert.deepEqual(twin.grainScale.toArray(), [4, .3, 1]);
+	assert.notEqual(twin.grainScale, patina.grainScale);
+	assert.equal(twin.grainMap, patina.grainMap);
+	assert.notEqual(twin.customProgramCacheKey(), stone.customProgramCacheKey());
+	twin.dispose();
+	for (const grainScale of [[0, 1, 1], [1, 2], [1, 2, Infinity]]) assert.throws(() => material(0, { grainScale }), /grainScale/);
+
+	const start = [[0, 0, 0], [0, 2, 0]];
+	const shape = tube(start, t => 1 - t, 12);
+	const buffer = shape.attributes.position, centre = new THREE.Vector3();
+	for (let i = 0; i < buffer.count; i++) {
+		centre.fromBufferAttribute(buffer, i);
+		assert.ok(Math.abs(Math.hypot(centre.x, centre.z) - (1 - centre.y / 2)) < .001);
+	}
+	shape.computeBoundingBox();
+	shape.update([new THREE.Vector3(), new THREE.Vector3(3, 0, 0)], .25);
+	assert.equal(buffer, shape.attributes.position);
+	assert.ok(Math.abs(shape.boundingBox.max.x - 3) < .001);
+	assert.ok(Math.abs(shape.boundingBox.max.y - .25) < .001);
+	assert.throws(() => tube([[0, 0, 0]], 1), /points/);
+	assert.throws(() => tube(start, -1), /radius/);
+	mesh(scene, shape, patina);
+	const keys = [[2, [0, 1]], [15, [3, 0]], [17, [3, 1]], [120, [4, 5]]];
+	for (const [frame, value] of keys) assert.deepEqual(track(frame, keys), value);
+	const end = track(155, keys);
+	end[0] = 999;
+	assert.deepEqual(track(200, keys), [4, 5]);
+	assert.deepEqual(track(-10, keys), [0, 1]);
+	assert.equal(track(16, keys)[0], 3);
+	const path = [[0, 0], [8, 10], [9, 10.5], [90, 0]];
+	for (let f = 0; f <= 90; f += .25) assert.ok(track(f, path) >= 0 && track(f, path) <= 10.5);
+	assert.throws(() => track(2, [[2, 1], [2, 3]]), /increasing/);
+	assert.throws(() => track(0, [[0, [0]], [2, [1, 0]]]), /matching/);
+	return { shot: () => [0, 1, 5, 0, 0, 0], frame: f => shape.update([[0, 0, 0], [0, track(f, path) + 1, 0]]) };
+});
+for (const f of [0, 9, 90, 1, 9, 0]) styled.seek(f);
+styled.dispose();
+console.log("PASS directional pigment, reusable tapered tubes, nonuniform key timing and exact contact holds");
