@@ -80,6 +80,12 @@ export default ({ THREE: T, scene, group, mesh, rand }) => {
 
 장면 함수의 인자에서 필요한 도구만 꺼내 씁니다.
 
+- `group(name, parent, x, y, z)`와 `mesh(parent, geometry, material, x, y, z, sx, sy, sz)`는 객체를 추가하면서 위치와 크기를 정합니다.
+  위치는 0, 크기는 1이 기본입니다. 크기 하나를 주면 모든 축에 적용합니다.
+- `span(mesh, a, b)`는 부모 좌표계의 두 점에 지오메트리의 로컬 Y축 양 끝을 맞춥니다.
+  점은 `[x,y,z]` 또는 `Vector3`입니다. 길이와 방향을 다시 계산해도 X, Z 크기와 원본 정점은 유지합니다.
+- `sky(horizon, zenith, ground)`는 장면을 만들 때 수평선과 하늘, 지면 색으로 배경을 설정합니다.
+  지면 색을 생략하면 수평선과 같은 색을 씁니다. 광원과 반사광은 따로 지정합니다.
 - `shot`에서 `return orbit([x,y,z], [w,h,d], yaw, pitch, fov, roll)`을 쓰면 중심과 월드 축 기준 전체 크기로 여덟 모서리를 화면 안에 맞춥니다.
   크기 대신 숫자를 주면 목표 지점에서 보이는 세로 길이를 지정합니다.
   카메라는 +Z축에서 출발하며 양의 방위각은 +X 쪽으로, 양의 고도각은 위로 움직입니다.

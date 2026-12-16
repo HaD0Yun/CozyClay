@@ -49,7 +49,7 @@ function buildSource(factory, locale, resources) {
 	const draft = draftTools();
 	const source = factory({ ...draft, THREE, renderer, label: labels.label, geometry: resources.geometry,
 		material: resources.material, studio: (intensity, rotation) => resources.studio(draft.scene, intensity, rotation),
-		shadows, contactShadow: contacts.contactShadow });
+		sky: (...colors) => resources.sky(draft.scene, ...colors), shadows, contactShadow: contacts.contactShadow });
 	const { scene = source.shot ? draft.scene : undefined, title = "Scene", fps = TIMELINE_FPS, frames = fps * 10 } = source;
 	if (!scene?.isScene || !Number.isFinite(fps) || fps <= 0 || !Number.isFinite(frames) || frames <= 0) {
 		throw new TypeError("A scene needs a THREE.Scene and a positive frame count and frame rate");

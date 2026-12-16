@@ -1,5 +1,5 @@
 import { Group, Mesh, PerspectiveCamera, Scene } from "three";
-import { orbit, surface, track, tube } from "./composition.js";
+import { orbit, span, surface, track, tube } from "./composition.js";
 import { ZH } from "../locale-zh.js";
 
 // These helpers only construct ordinary Three.js objects. Each revision gets
@@ -11,19 +11,21 @@ export function draftTools() {
 		seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
 		return seed / 4294967296;
 	}
-	function group(name = "", parent = scene) {
+	function group(name = "", parent = scene, x = 0, y = 0, z = 0) {
 		const object = new Group();
 		object.name = name;
-		parent.add(object);
-		return object;
-	}
-	function mesh(parent, geometry, material, x = 0, y = 0, z = 0) {
-		const object = new Mesh(geometry, material);
 		object.position.set(x, y, z);
 		parent.add(object);
 		return object;
 	}
-	return { scene, rand, group, mesh, orbit, surface, track, tube };
+	function mesh(parent, geometry, material, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx) {
+		const object = new Mesh(geometry, material);
+		object.scale.set(sx, sy, sz);
+		object.position.set(x, y, z);
+		parent.add(object);
+		return object;
+	}
+	return { scene, rand, group, mesh, orbit, span, surface, track, tube };
 }
 
 // A shot describes a view at an absolute frame. Sample only the camera

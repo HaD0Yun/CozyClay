@@ -1,4 +1,4 @@
-import { DataUtils } from "three";
+import { Color, DataUtils } from "three";
 import { builtinEnvironmentPixels } from "../stage-hdr-builtins.js";
 import { textureOf } from "../stage-hdr-texture.js";
 import { sceneMaterials } from "./material.js";
@@ -18,6 +18,25 @@ export function sourceResources(pool) {
 		const surface = makeMaterial(color, options);
 		materials.add(surface);
 		return surface;
+	}
+
+	// A latitude gradient uses the same HDR background path as native maps.
+	// It has no geometry to pick, clip, include in depth, or cast shadows.
+	let skyMap;
+	function sky(scene, horizon, zenith, ground = horizon) {
+		const width = 512, height = 256, stride = width * 4;
+		const data = new Uint16Array(stride * height);
+		const middle = new Color(horizon), top = new Color(zenith), bottom = new Color(ground);
+		const color = new Color();
+		for (let row = 0; row < height; row++) {
+			const y = Math.sin(Math.PI * ((row + .5) / height - .5)), start = row * stride;
+			color.copy(middle).lerp(y > 0 ? top : bottom, Math.sqrt(Math.abs(y)));
+			data.set([color.r, color.g, color.b, 1].map(DataUtils.toHalfFloat), start);
+			for (let n = 4; n < stride; n *= 2) data.copyWithin(start + n, start, start + n);
+		}
+		skyMap?.dispose();
+		skyMap = scene.background = textureOf({ width, height, data });
+		return skyMap;
 	}
 
 	let environment;
@@ -55,6 +74,7 @@ export function sourceResources(pool) {
 	function dispose(scene, bindings) {
 		const resources = new Set();
 		if (environment) resources.add(environment);
+		if (skyMap) resources.add(skyMap);
 		function collectMaterial(surface) {
 			if (!surface || resources.has(surface)) return;
 			resources.add(surface);
@@ -86,5 +106,5 @@ export function sourceResources(pool) {
 		held.clear();
 		for (const resource of resources) resource.dispose?.();
 	}
-	return { geometry, material, studio, dispose };
+	return { geometry, material, studio, sky, dispose };
 }

@@ -138,3 +138,27 @@ export function track(f, keys) {
 	}
 	return vector ? Array.from({ length: size }, (_, k) => channel(k)) : channel(0);
 }
+
+const from = new Vector3(), axis = new Vector3(), up = new Vector3(0, 1, 0);
+
+// A part's two contacts are often already known. Fit its local Y extent
+// to them in parent space without changing its cross-section or vertices.
+export function span(object, a, b) {
+	const geometry = object?.geometry;
+	if (!object?.isMesh || !geometry?.isBufferGeometry) throw new TypeError("span needs a mesh");
+	if (!geometry.boundingBox) geometry.computeBoundingBox();
+	const { min, max } = geometry.boundingBox;
+	const height = max.y - min.y;
+	if (!(height > 0 && Number.isFinite(height))) throw new RangeError("span needs geometry with positive Y extent");
+	if (a?.isVector3) from.copy(a);
+	else from.fromArray(a);
+	if (b?.isVector3) axis.copy(b);
+	else axis.fromArray(b);
+	const length = axis.sub(from).length();
+	if (!Number.isFinite(length)) throw new RangeError("span needs finite points in parent space");
+	object.position.copy(from).addScaledVector(axis, -min.y / height);
+	object.scale.y = length / height;
+	if (length) object.quaternion.setFromUnitVectors(up, axis.divideScalar(length));
+	else object.quaternion.identity();
+	return object;
+}

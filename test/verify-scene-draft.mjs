@@ -204,3 +204,36 @@ assert.equal(releases, 2);
 next.dispose();
 assert.equal(releases, 3);
 console.log("PASS revision-local softbox maps survive replacement and dispose once even when a build fails");
+
+let skyDisposed = 0;
+const fitted = createSource(({ THREE: T, sky, scene, span, group, mesh }) => {
+	const noon = sky(0x999999, 0x0000ff, 0xff4400);
+	assert.equal(scene.background, noon);
+	const { data, width } = noon.image;
+	assert.ok(data[0] > data[2] && data.at(-2) > data.at(-4));
+	assert.deepEqual(data.slice(0, 4), data.slice((width - 1) * 4, width * 4));
+	noon.addEventListener("dispose", () => skyDisposed++);
+	sky(0xfedcba, 0x56789a).addEventListener("dispose", () => skyDisposed++);
+	assert.equal(skyDisposed, 1);
+	const parent = group("Anchor", scene, 1, 2, 3);
+	assert.deepEqual(parent.position.toArray(), [1, 2, 3]);
+	const part = mesh(parent, new T.BoxGeometry(1, 3, 1).translate(0, .5, 0), new T.MeshBasicMaterial(), 3, 2, 1, .4, 3, .1);
+	assert.deepEqual(part.scale.toArray(), [.4, 3, .1]);
+	const a = new T.Vector3(2, 0, 0), b = new T.Vector3();
+	for (const end of [[3, 4, 8], [2, -7, 0], [2, 0, 0], [3, 4, 8]]) {
+		assert.equal(span(part, a, end), part);
+		part.updateMatrix();
+		near(new T.Vector3(0, -1, 0).applyMatrix4(part.matrix).distanceTo(a), 0);
+		near(new T.Vector3(0, 2, 0).applyMatrix4(part.matrix).distanceTo(b.fromArray(end)), 0);
+		assert.equal(part.scale.x, .4);
+		assert.equal(part.scale.z, .1);
+	}
+	assert.deepEqual(a.toArray(), [2, 0, 0]);
+	assert.throws(() => span(part, a, [NaN, 1, 2]), /finite/);
+	assert.throws(() => span(parent, a, b), /mesh/);
+	scene.background = null;
+	return { shot: () => [0, 0, 8, 0, 0, 0] };
+});
+fitted.dispose();
+assert.equal(skyDisposed, 2);
+console.log("PASS native placements preserve both contacts, sky backgrounds release on replacement and close");

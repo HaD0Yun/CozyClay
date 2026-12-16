@@ -55,6 +55,15 @@ function highlights({ THREE: T, scene, studio, orbit, mesh, material, tube, trac
 	};
 }
 
+function backdrop({ THREE: T, scene, sky, mesh, span }) {
+	sky(0x888888, 0x0033ff, 0xff3300);
+	const bar = mesh(scene, new T.BoxGeometry(), new T.MeshBasicMaterial({ color: 0xffffff }), 0, 0, 0, .12);
+	return {
+		shot: () => [0, 0, 4, 0, 0, 0, 50],
+		frame(f) { span(bar, [0, -.8, 0], [f ? -1 : 1, .8, 0]); },
+	};
+}
+
 const temp = mkdtempSync(join(tmpdir(), "cozy-shading-"));
 const file = join(temp, "content.js");
 writeFileSync(file, "export default " + build.toString());
@@ -117,6 +126,26 @@ try {
 	assert.deepEqual(rotated, turned);
 	assert.notDeepEqual(on, rotated);
 	console.log("PASS animated light intensity and rotation follow out-of-order captures and repeated seeks");
+
+	const test = await runTool(options, "scene_write", {
+		revision: light.revision, source: "export default " + backdrop.toString(), frames: [0, 1, 0, 1, 1, 0, 0],
+	});
+	assert.ok(test.image, test.preview.error || test.preview.captureError);
+	const skySheet = { ...test.preview.sheet, image: test.image };
+	const [flip, restore] = await b.evaluate("(" + tile.toString() + ")(" + JSON.stringify(skySheet) + ")");
+	assert.ok(flip.changed > 500 && restore.changed === 0, JSON.stringify(flip));
+	const gradient = ({ tileHeight, tileWidth, image }) => (async () => {
+		const img = new Image();
+		img.src = "data:image/jpeg;base64," + image;
+		await img.decode();
+		const ctx = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+		ctx.drawImage(img, 0, 0);
+		const sample = y => ctx.getImageData(tileWidth / 4, y, 1, 1).data;
+		const top = sample(tileHeight * .1), bottom = sample(tileHeight * .9);
+		return top[2] - top[0] > 25 && bottom[0] - bottom[2] > 25;
+	})();
+	assert.ok(await b.evaluate("(" + gradient.toString() + ")(" + JSON.stringify(skySheet) + ")"));
+	console.log("PASS sky follows camera latitude and native parts fit contacts on repeated seeks");
 } finally {
 	b.close();
 	server.close();
