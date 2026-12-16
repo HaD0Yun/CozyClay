@@ -40,6 +40,16 @@ function build({ THREE: T, material, shadows, contactShadow }) {
 	};
 }
 
+// The rear block's centre sorts ahead of the front one from just one
+// camera angle. Both views still see the same opaque face at the centre.
+function masonry({ THREE: T, scene, mesh, material }) {
+	const shape = new T.BoxGeometry(4, 1.5, .2);
+	mesh(scene, shape, material(0xff2222, { grain: .32, soft: .022 }), -1, 0, .25);
+	mesh(scene, shape, material(0x2222ff, { grain: .32, soft: .025 }), 1, 0, 0);
+	scene.add(new T.AmbientLight(0xffffff, 2));
+	return { shot: f => [f ? 1.7 : -1.7, 0, 5, 0, 0, .25, 42] };
+}
+
 function highlights({ THREE: T, scene, studio, orbit, mesh, material, tube, track }) {
 	scene.background = new T.Color(0x090909);
 	const finish = material(0xffe0ad, { mottle: 0x90c3ef, grain: .3, grainScale: [3, .6, 1], roughness: .22, metalness: .87 });
@@ -146,15 +156,34 @@ try {
 	})();
 	assert.ok(await b.evaluate("(" + gradient.toString() + ")(" + JSON.stringify(skySheet) + ")"));
 	console.log("PASS sky follows camera latitude and native parts fit contacts on repeated seeks");
+	const blocks = await runTool(options, "scene_write", {
+		revision: test.revision, source: "export default " + masonry.toString(), frames: [0, 1, 0],
+	});
+	assert.ok(blocks.image, blocks.preview.error || blocks.preview.captureError);
+	const faces = ({ stepX, stepY, columns, tileWidth, tileHeight, image }) => (async () => {
+		const img = new Image();
+		img.src = "data:image/jpeg;base64," + image;
+		await img.decode();
+		const ctx = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+		ctx.drawImage(img, 0, 0);
+		return [0, 1, 2].map(i => {
+			const x = i % columns * stepX + tileWidth / 2, y = Math.floor(i / columns) * stepY + tileHeight / 2;
+			const [red, , blue] = ctx.getImageData(x, y, 1, 1).data;
+			return red - blue;
+		});
+	})();
+	const centers = await b.evaluate("(" + faces.toString() + ")(" + JSON.stringify({ ...blocks.preview.sheet, image: blocks.image }) + ")");
+	assert.ok(centers.every(value => value > 80), JSON.stringify(centers));
+	console.log("PASS overlapping solid blocks keep the front face across both sort orders");
 	// Runtime errors point into the rejected source, never the restored file.
 	const rejected = "export default ({ THREE: T, scene, mesh }) => {\r\n" +
 		"  const paint = new T.MeshBasicMaterial(); const shape = new T.BoxGeometry();\r\n" +
 		"  mesh(scene, paint, shape);\r\n}";
-	await assert.rejects(runTool(options, "scene_write", { revision: test.revision, source: rejected }),
+	await assert.rejects(runTool(options, "scene_write", { revision: blocks.revision, source: rejected }),
 		error => /Geometry and material are reversed/.test(error.message) &&
 			/Scene 3:3 near .*mesh\(scene, paint, shape\)/.test(error.message) && !error.message.includes("http://"));
 	const restored = await runTool(options, "scene_read");
-	assert.equal(restored.revision, test.revision);
+	assert.equal(restored.revision, blocks.revision);
 	const capture = await runTool(options, "scene_write", {
 		revision: restored.revision, frames: [0, 91],
 		source: "export default () => ({ shot:()=>[0,0,4,0,0,0],\n frame(f){ if(f===91) throw Error('at contact') } })",
