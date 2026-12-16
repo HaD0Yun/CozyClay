@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { initScene, readScene } from "./file.mjs";
-import { runTool } from "./tools.mjs";
+import { draft, runTool, shading } from "./tools.mjs";
 import { takeHostSecret } from "../host-secret.mjs";
 
 const usage = `cclay-scene <command> [--file scene/content.js] [--port 5196]
@@ -21,6 +21,8 @@ const usage = `cclay-scene <command> [--file scene/content.js] [--port 5196]
   config [--serve]        print MCP client settings for this file and port
   mcp [--serve]           stdio tools for this single trusted file
 
+${draft}
+${shading}
 A saved module executes in the preview. Only connect agents you trust.`;
 
 async function input() {

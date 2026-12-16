@@ -16,12 +16,14 @@ const spec = (name, description, properties = {}, required = Object.keys(propert
 	name: "scene_" + name, description, inputSchema: { type: "object", properties, required, additionalProperties: false },
 	annotations: { readOnlyHint: !["edit", "write"].includes(name), openWorldHint: false },
 });
+export const shading = "Optional build helpers: material(color,{grain,grainScale,soft,...opts}) for grain or soft dust, contactShadow(parent,rx,rz,opacity) for batched ground shadows, shadows(sun,casters,receivers) for directional shadows.";
+export const draft = "Keep the first pass compact. Reuse parts with loops and name tuning constants for short unique edits. Short form: export default ({THREE:T,scene,group,mesh,rand})=>{...;return {cuts:[0,...],frame(f){...},shot(f,i,u){return [x,y,z,tx,ty,tz,fov,roll]}}}. Default 240 frames at 24 fps. Cut starts in frames, i zero-based, u 0..1 in cut. Compute shot independently of frame. Vertical fov degrees (default 40), optional roll radians. Automatic editable rails. group(name,parent=scene), mesh(parent,geometry,material,x=0,y=0,z=0) add and return native objects. Seeded rand() at build time.";
 export const tools = [
 	spec("read", "Read the module and revision. Supply a literal find to return matching excerpts with context lines (default 2).",
 		{ find, context: { type: "integer", minimum: 0, maximum: 40 } }, []),
 	spec("edit", "Apply find and replace, or an edits array, in one save. Each match must be unique and disjoint in the original. Runs in connected previews. Returns status and optionally shots.",
 		{ revision, find, replace: text, edits, frames, inspect }, ["revision"]),
-	spec("write", "Replace trusted Three.js code. Export default function build({THREE,renderer,label,geometry}) returning {id,title,scene,camera,frames,fps,cuts,frame(f),cameraFrame(f,cut)}. Optional cameraFrame samples rails independently. Optional geometry(key, factory) reuses static geometry across saves, include all inputs in key. Keep id and root names stable. Runs in previews.",
+	spec("write", "Replace trusted preview JS. " + draft + " Keep id/root names stable. Or return {id,title,scene,camera,frames,fps,cuts,frame(f),cameraFrame(f,cut)}. Optional renderer, label, geometry(key,factory). " + shading,
 		{ revision, source: find, frames, inspect }, ["revision", "source"]),
 	spec("status", "Get scene revision, objects, camera cuts and errors. With inspect, measure just those roots at frames or the playhead without rendering images. Open the URL when disconnected.", { frames, inspect }, []),
 	spec("capture", "Shot JPEG at frame or contact sheet of frames. Defaults to the playhead. Does not move the playhead.", { frame, frames, inspect }, []),

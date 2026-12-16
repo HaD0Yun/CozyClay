@@ -52,6 +52,32 @@ cclay-scene serve
 에이전트가 `scene/content.js` 한 파일을 직접 저장하면 편집기가 작업 과정을 보여 줍니다.
 배경, 피사체, 카메라처럼 눈으로 확인할 단계마다 한 번씩 저장하고, 같은 단계의 수정은 한꺼번에 적용합니다.
 
+새 장면에서는 빈 `scene`과 `group`, `mesh`를 받아 일반 Three.js 객체를 만들 수 있습니다.
+같은 장면을 다시 열어도 배치가 같도록 무작위 값은 생성 시점에 `rand()`로 한 번씩 뽑아 둡니다.
+
+```js
+export default ({ THREE: T, scene, group, mesh, rand }) => {
+  const root = group("Rotor");
+  const speed = 0.02;
+  const blade = new T.BoxGeometry(2, 0.2, 0.1);
+  const paint = new T.MeshStandardMaterial({ color: 0xf69242 });
+  for (let i = 0; i < 3; i++) mesh(root, blade, paint, 0, 0, i * 0.1).rotation.z = i * Math.PI / 3;
+  scene.add(new T.HemisphereLight(0xffffff, 0xaaaaaa, 2 + rand()));
+  return {
+    cuts: [0, 120],
+    frame(f) { root.rotation.z = speed * f; },
+    shot(f, i, u) { return [i ? 1 : 0, u, 5 - u, 0, 0, 0, 34]; }
+  };
+};
+```
+
+기본 길이는 초당 24장으로 240프레임입니다.
+`cuts`는 0부터 오름차순으로 컷의 시작 프레임을 받으며 이름을 줄 때는 `{start, name}`을 씁니다.
+`shot(f, i, u)`는 절대 프레임과 0부터 시작하는 컷 번호, 컷 안의 진행률을 받아 위치 세 값과 시선 목표 세 값을 반환합니다.
+뒤에 수직 화각(기본 40도)과 롤(기본 0라디안)을 붙일 수 있습니다.
+편집기가 레일을 만들 때 `frame`을 호출하지 않으므로 카메라는 이전 포즈에 의존하지 않고 계산합니다.
+기존 `cameraFrame`과 `shot` 중 하나를 선택합니다.
+
 기본 장면에서 상자의 높이와 색을 바꾸고 네 시점의 구도를 확인하려면 아래 명령을 실행합니다.
 
 ```sh

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { draftShots, draftTools } from "./draft.js";
 import { createInstances } from "./instances.js";
 import { sourceResources } from "./source-resources.js";
 import { contactShadows, shadows } from "./shadows.js";
@@ -45,9 +46,10 @@ function buildSource(factory, locale, resources) {
 	const renderer = {};
 	const labels = sourceLabels(locale);
 	const contacts = contactShadows();
-	const source = factory({ THREE, renderer, label: labels.label, geometry: resources.geometry,
+	const draft = draftTools();
+	const source = factory({ ...draft, THREE, renderer, label: labels.label, geometry: resources.geometry,
 		material: resources.material, shadows, contactShadow: contacts.contactShadow });
-	const { scene, camera, title = "Scene", fps = TIMELINE_FPS, frames = fps * 10 } = source;
+	const { scene = source.shot ? draft.scene : undefined, title = "Scene", fps = TIMELINE_FPS, frames = fps * 10 } = source;
 	if (!scene?.isScene || !Number.isFinite(fps) || fps <= 0 || !Number.isFinite(frames) || frames <= 0) {
 		throw new TypeError("A scene needs a THREE.Scene and a positive frame count and frame rate");
 	}
@@ -56,7 +58,9 @@ function buildSource(factory, locale, resources) {
 	const frameCount = Math.max(24, Math.min(28800, Math.round(frames * scale)));
 	const poster = THREE.MathUtils.clamp(Math.round((source.poster || 0) * scale), 0, frameCount - 1);
 	const toFrame = (frame) => Math.round(frame * scale);
-	const cuts = source.cuts?.length ? source.cuts : [{ name: title, start: 0 }];
+	const track = source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
+	const camera = track?.camera ?? source.camera;
+	const cuts = track?.cuts ?? (source.cuts?.length ? source.cuts : [{ name: title, start: 0 }]);
 	let lastFrame, disposed = false;
 	function seek(frame, cameraOnly = false) {
 		if (lastFrame === frame) return;
@@ -64,15 +68,14 @@ function buildSource(factory, locale, resources) {
 		// be able to seek back to the previously displayed time.
 		lastFrame = undefined;
 		const f = Math.max(0, Math.min(frames - 1, frame / scale));
-		const cut = Math.max(0, cuts.findLastIndex(entry => f >= entry.start));
+		const cut = Math.max(0, cuts.findLastIndex(entry => track ? frame >= entry.from : f >= entry.start));
 		// An independent camera curve can be sampled without animating every
 		// mesh and particle. A camera-only sample never warms the frame cache.
-		if (cameraOnly && source.cameraFrame) {
-			source.cameraFrame(f, cut);
-			return;
-		}
-		source.frame?.(f, f, cut);
-		source.cameraFrame?.(f, cut);
+		const sampleOnly = cameraOnly && (track || source.cameraFrame);
+		if (!sampleOnly) source.frame?.(f, f, cut);
+		if (track) track.sample(frame, f, cut);
+		else source.cameraFrame?.(f, cut);
+		if (sampleOnly) return;
 		syncShadows?.();
 		instances.sync();
 		lastFrame = frame;
@@ -100,7 +103,9 @@ function buildSource(factory, locale, resources) {
 	}
 	function sampleCut(cut, index, legacy = false) {
 		const start = toFrame(cut.start), end = toFrame(cuts[index + 1]?.start ?? frames) - 1;
-		const inside = (cut.keys ?? []).map(toFrame).filter(f => f > start && f < end);
+		const inside = track
+			? Array.from({ length: end - start - 1 }, (_, i) => start + i + 1)
+			: (cut.keys ?? []).map(toFrame).filter(f => f > start && f < end);
 		// A bare Three.js camera can move out and back between identical endpoints.
 		const probe = !legacy && !inside.length && end - start + 1 >= RAIL_FOLLOW_MIN_FRAMES;
 		if (probe) {
