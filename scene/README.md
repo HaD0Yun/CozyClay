@@ -102,6 +102,32 @@ printf '%s' '{"edits":[{"find":"shape.position.y = 0.5","replace":"shape.positio
 키나 생성 함수 코드가 달라지면 새로 만들며, 공유한 형상은 수정하거나 직접 해제하지 않습니다.
 프레임마다 정점이 바뀌는 형상은 일반적인 방식으로 만듭니다.
 
+## 질감과 그림자
+
+`build({ THREE, material, contactShadow, shadows })`에서 필요한 함수만 받습니다.
+기존 재질과 직접 만든 셰이더도 그대로 쓸 수 있습니다.
+
+```js
+const stone = material(0x817a70, { grain: 0.7, grainScale: 2, roughness: 0.9 });
+const dust = material(0xc5a287, { soft: true, opacity: 0.4 });
+const shade = contactShadow(group, 1.4, 0.6, 0.45);
+shade.position.set(x, 0.01, z);
+```
+
+`material`은 `THREE.MeshStandardMaterial`의 옵션을 받습니다.
+`grain`은 질감 강도(0~1)이며 `grainScale`을 높이면 무늬가 작아집니다.
+무늬는 물체의 로컬 좌표를 따라가며 한 장면에서 같은 질감 데이터를 공유합니다.
+`soft: true`는 가장자리가 흐려지는 반투명 재질로 먼지나 연기에 적합합니다.
+
+평평한 바닥에서는 `contactShadow(부모, 가로반경, 세로반경, 불투명도)`를 장면 생성 시 한 번 호출합니다.
+부모의 로컬 가로·깊이 평면에 놓이며 같은 부모의 그림자는 한 번에 그립니다.
+`frame`에서는 반환값의 `position`, `rotation`, `scale`, `opacity`, `visible`만 바꿉니다.
+부모가 바닥에 놓인 채 수평으로 움직이면 그림자도 따라갑니다.
+
+빛의 방향과 물체 모양을 반영하려면 물체를 모두 추가한 뒤 `shadows(sun, [actor, building], floor)`를 호출합니다.
+장면에 추가한 `THREE.DirectionalLight`와 그림자를 드리울 물체, 그림자를 받을 바닥을 넘기면 카메라에 맞춰 그림자 영역을 조정합니다.
+바닥 그림자만으로 충분한 장면에서는 이 추가 렌더링을 생략할 수 있습니다.
+
 ## 편집 내용 유지하기
 
 아웃라이너에서 물체나 카메라를 선택하면 해당 도구가 바로 나타납니다.

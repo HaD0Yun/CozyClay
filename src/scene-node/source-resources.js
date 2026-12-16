@@ -1,7 +1,18 @@
+import { sceneMaterials } from "./material.js";
+
 // One cache per open file. Geometry explicitly shared by consecutive modules
 // must survive a failed edit, a superseded import and the previous GPU frame.
 export function sourceResources(pool) {
 	const held = new Set();
+	const makeMaterial = sceneMaterials(), materials = new Set();
+
+	// A frame can swap a material off a mesh before a live edit replaces
+	// the module. That material still owns a GPU program and texture.
+	function material(color, options) {
+		const surface = makeMaterial(color, options);
+		materials.add(surface);
+		return surface;
+	}
 
 	function geometry(key, build) {
 		if (typeof key !== "string" || !key || typeof build !== "function") throw new TypeError("geometry needs a name and a factory");
@@ -21,16 +32,21 @@ export function sourceResources(pool) {
 
 	function dispose(scene, bindings) {
 		const resources = new Set();
+		function collectMaterial(surface) {
+			if (!surface || resources.has(surface)) return;
+			resources.add(surface);
+			for (const value of Object.values(surface)) if (value?.isTexture) resources.add(value);
+			for (const uniform of Object.values(surface.uniforms ?? {})) if (uniform?.value?.isTexture) resources.add(uniform.value);
+		}
 		function collect(node) {
+			if (node.isLight && node.shadow) resources.add(node.shadow);
 			if (node.isInstancedMesh) resources.add(node);
 			if (node.geometry) resources.add(node.geometry);
-			for (const material of [node.material].flat().filter(Boolean)) {
-				if (resources.has(material)) continue;
-				resources.add(material);
-				for (const value of Object.values(material)) if (value?.isTexture) resources.add(value);
-				for (const uniform of Object.values(material.uniforms ?? {})) if (uniform?.value?.isTexture) resources.add(uniform.value);
-			}
+			if (Array.isArray(node.material)) node.material.forEach(collectMaterial);
+			else collectMaterial(node.material);
 		}
+		materials.forEach(collectMaterial);
+		materials.clear();
 		if (scene) {
 			if (scene.background?.isTexture) resources.add(scene.background);
 			if (scene.environment?.isTexture) resources.add(scene.environment);
@@ -47,5 +63,5 @@ export function sourceResources(pool) {
 		held.clear();
 		for (const resource of resources) resource.dispose?.();
 	}
-	return { geometry, dispose };
+	return { geometry, material, dispose };
 }

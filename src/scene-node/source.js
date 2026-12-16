@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createInstances } from "./instances.js";
 import { sourceResources } from "./source-resources.js";
+import { contactShadows, shadows } from "./shadows.js";
 import { sourceLabels } from "./source-labels.js";
 import { editorAspect } from "./editor-aspect.js";
 import { captureFraming } from "../camera-move.js";
@@ -43,11 +44,14 @@ export function createSource(factory, locale = "en", pool = new Map()) {
 function buildSource(factory, locale, resources) {
 	const renderer = {};
 	const labels = sourceLabels(locale);
-	const source = factory({ THREE, renderer, label: labels.label, geometry: resources.geometry });
+	const contacts = contactShadows();
+	const source = factory({ THREE, renderer, label: labels.label, geometry: resources.geometry,
+		material: resources.material, shadows, contactShadow: contacts.contactShadow });
 	const { scene, camera, title = "Scene", fps = TIMELINE_FPS, frames = fps * 10 } = source;
 	if (!scene?.isScene || !Number.isFinite(fps) || fps <= 0 || !Number.isFinite(frames) || frames <= 0) {
 		throw new TypeError("A scene needs a THREE.Scene and a positive frame count and frame rate");
 	}
+	const syncShadows = contacts.finish();
 	const scale = TIMELINE_FPS / fps;
 	const frameCount = Math.max(24, Math.min(28800, Math.round(frames * scale)));
 	const poster = THREE.MathUtils.clamp(Math.round((source.poster || 0) * scale), 0, frameCount - 1);
@@ -69,6 +73,7 @@ function buildSource(factory, locale, resources) {
 		}
 		source.frame?.(f, f, cut);
 		source.cameraFrame?.(f, cut);
+		syncShadows?.();
 		instances.sync();
 		lastFrame = frame;
 	}

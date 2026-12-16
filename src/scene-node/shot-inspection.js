@@ -8,7 +8,7 @@ const vector = v => v.toArray().map(round);
 function measure(root, camera) {
 	const box = new Box3(), part = new Box3();
 	root.traverseVisible(node => {
-		if (!node.geometry || !node.layers.test(camera.layers) || node.material?.visible === false) return;
+		if (!node.geometry || node.userData.beautyOnly || !node.layers.test(camera.layers) || node.material?.visible === false) return;
 		const shape = node.isInstancedMesh || node.isSkinnedMesh ? node : node.geometry;
 		if (!shape.boundingBox || shape === node || shape.attributes.position?.version) shape.computeBoundingBox();
 		if (shape.boundingBox) box.union(part.copy(shape.boundingBox).applyMatrix4(node.matrixWorld));
