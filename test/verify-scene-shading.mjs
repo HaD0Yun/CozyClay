@@ -65,6 +65,33 @@ assert.equal(copy.grainMap, stone.grainMap);
 assert.equal(copy.grain, stone.grain);
 assert.equal(copy.customProgramCacheKey(), stone.customProgramCacheKey());
 copy.dispose();
+
+// A numeric edge hint on a solid must not switch off depth writes. The
+// draw order of overlapping stones changes as the camera passes them.
+const depth = createSource(({ scene, mesh, material, shadows }) => {
+	const wall = material(0x575763, { grain: .32, mottle: 0x41414b, soft: .025 });
+	const curb = material(0x999183, { soft: .022 });
+	const solid = material(0x999183, { soft: true, transparent: false });
+	for (const block of [wall, curb, solid]) {
+		assert.ok(!block.transparent && block.depthWrite && !block.soft);
+	}
+	const clone = wall.clone();
+	assert.equal(clone.customProgramCacheKey(), wall.customProgramCacheKey());
+	assert.ok(!clone.transparent && clone.depthWrite && !clone.soft);
+	clone.dispose();
+	const dust = material(0xffcc88, { soft: .65, transparent: true, opacity: .25 });
+	assert.ok(dust.soft && dust.transparent && !dust.depthWrite && dust.opacity === .25);
+	const overlay = material(0xaaaaaa, { grain: .2, depthWrite: false });
+	assert.equal(overlay.depthWrite, false);
+	const box = mesh(scene, new T.BoxGeometry(), wall);
+	const key = new T.DirectionalLight();
+	scene.add(key);
+	shadows(key, box);
+	assert.ok(box.castShadow);
+	return { scene, camera };
+});
+depth.dispose();
+console.log("PASS numeric edge hints preserve solid depth while transparent particles still fade");
 assert.throws(() => create(scene), /in build/);
 console.log("PASS optional shading shares grain, preserves standard material behaviour and configures directional shadows once");
 

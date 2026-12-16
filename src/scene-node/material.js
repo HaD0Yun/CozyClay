@@ -83,14 +83,19 @@ export function sceneMaterials() {
 			!Array.from(scales).every(x => Number.isFinite(x) && x > 0)) {
 			throw new RangeError("material needs grain between 0 and 1 and a positive grainScale");
 		}
-		if (!grain && !soft && mottle == null) return new MeshStandardMaterial({ color, ...options });
-		const defaults = soft ? { transparent: true, depthWrite: false } : {};
+		// Only soft: true opts a solid into alpha blending. A numeric edge
+		// hint must not disable depth writes when neighbouring blocks cross
+		// in sort order. Preserve older particles with explicit transparency.
+		const particle = options.transparent === true || (Number.isFinite(options.opacity) && options.opacity < 1);
+		const fade = options.transparent !== false && (soft === true || (particle && Number.isFinite(soft) && soft > 0));
+		if (!grain && !fade && mottle == null) return new MeshStandardMaterial({ color, ...options });
+		const defaults = fade ? { transparent: true, depthWrite: false } : {};
 		const result = new DetailMaterial({ color, ...defaults, ...options });
 		if (grain || mottle != null) {
 			volume ??= noiseVolume();
 			result.grainMap = volume;
 			if (mottle != null) result.mottle = new Color(mottle);
 		}
-		return Object.assign(result, { grain, grainScale: Array.isArray(grainScale) ? new Vector3(...scales) : grainScale, soft: Boolean(soft) });
+		return Object.assign(result, { grain, grainScale: Array.isArray(grainScale) ? new Vector3(...scales) : grainScale, soft: fade });
 	};
 }
