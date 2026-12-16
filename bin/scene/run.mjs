@@ -12,7 +12,7 @@ const usage = `cclay-scene <command> [--file scene/content.js] [--port 5196]
   init                    create a starter module, never overwrite a file
   serve                   serve this trusted module locally and watch edits
   read [--find TEXT --context 2]   read source or matching lines and revision
-  edit --revision HASH    read {"find":"...","replace":"..."} or {"edits":[...]} from stdin
+  edit --revision HASH    read {"edits":[["find","replace"],...]} or {"find":"...","replace":"..."} from stdin
   write --revision HASH   read the full replacement JavaScript from stdin
   status [--inspect NAME --frames 0,24,48]   editor state or geometry only
   capture --out shot.jpg [--frame 48 | --frames 0,24,48,72]

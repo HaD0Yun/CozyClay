@@ -28,6 +28,7 @@ async function rejected(name, args, pattern) {
 	assert.equal(error.isError, true);
 	assert.match(error.content[0].text, pattern);
 	assert.equal(readFileSync(file, "utf8"), before, "rejected write leaves the selected file intact");
+	return error.content[0].text;
 }
 
 async function checkHostedPreview() {
@@ -95,6 +96,27 @@ try {
 	await rejected("edit", { revision, edits, inspect: ["Cube"] }, /Supply frames/);
 	await rejected("edit", { revision, edits: [edits[0], { find: "Orbit", replace: "extra", path: "other" }] }, /Unknown argument/);
 	await rejected("edit", { revision, edits: [] }, /Invalid argument/);
+	await rejected("edit", { revision, edits: [["Cube"]] }, /Invalid argument/);
+	await rejected("edit", { revision, edits: [["Cube", "Box", "extra"]] }, /Invalid argument/);
+	await rejected("edit", { revision, edits: [["Cube", 4]] }, /Invalid argument/);
+	await rejected("edit", { revision, edits: [["", "Box"]] }, /non-empty/);
+	await rejected("edit", { revision, edits: [["Cube", "Box"], ["shape.position.y = 3", ""]] }, /Nearby source: .*shape.position/);
+	await rejected("edit", { revision, edits: [["new T.Scene()", "{"]] }, /SyntaxError/);
+	const short = parse(await call("edit", { revision, edits: [["Cube", "Box"], ["Orbit", "Fly"]] }));
+	assert.equal(command("read").source, initial.source.replace("Cube", "Box").replace("Orbit", "Fly"));
+	await rejected("edit", { revision, edits: [["Box", "Old"]] }, /Stale/);
+	const undo = command("edit", ["--revision", short.revision, "--port", "1"],
+		JSON.stringify({ edits: [["Box\"", "Cube\""], { find: "Fly", replace: "Orbit" }] }));
+	assert.equal(undo.revision, revision);
+	const error = await rejected("edit", { revision, edits: [["Cube", "Berry"], ["position.y = 5", ""], ["scene", ""]] }, /ONLY 2, 3/);
+	const retry = error.match(/retry:"([a-f0-9]{12})"/)[1];
+	const repairs = [["position.y = 0.5", "position.y = 1"], ["Orbit", "Zoom"]];
+	await rejected("edit", { revision, retry, edits: repairs.slice(0, 1) }, /exactly 2/);
+	await rejected("edit", { revision, retry: "invalid", edits: repairs }, /Invalid argument/);
+	const fixed = parse(await call("edit", { revision, retry, edits: repairs }));
+	assert.equal(command("read").source, initial.source.replace("Cube", "Berry").replace("position.y = 0.5", "position.y = 1").replace("Orbit", "Zoom"));
+	assert.equal(parse(await call("write", { revision: fixed.revision, source: initial.source })).revision, revision);
+	await rejected("edit", { revision, retry, edits: repairs }, /Expired/);
 	await rejected("edit", { revision, edits: [...edits, { find: "missing", replace: "" }] }, /Edit 3/);
 	await rejected("edit", { revision, edits: [...edits, { find: '"Cube"', replace: "" }] }, /overlaps/);
 	await rejected("edit", { revision, edits: [...edits, { find: "new T.Scene()", replace: "{" }] }, /SyntaxError/);

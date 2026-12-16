@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createSource } from "../src/scene-node/source.js";
+import { createEditSession, replaceSource } from "../bin/scene/changes.mjs";
 import { readSceneDocument, serializeSceneDocument } from "../src/scenes.js";
 
 const poses = [], samples = [], draws = [];
@@ -88,3 +89,39 @@ invalid({ frames: 30000 }, /28800/);
 invalid({ shot: () => [1, 2, 3, 0, 0, NaN] }, /shot at frame 0/);
 invalid({ shot: () => [1, 2, 3, 0, 0, 0, 180] }, /field of view/);
 console.log("PASS frame-rate conversion, default lens reset across cuts and invalid shot diagnostics");
+
+const js = "let speed=3, scale=2;\r\nlet name='그림';";
+assert.equal(replaceSource(js, [["speed=3", "scale=2"], { find: "scale=2", replace: "speed=3" }, ["그림", "$&"]]),
+	"let scale=2, speed=3;\r\nlet name='$&';");
+assert.throws(() => replaceSource("aaaa", [["aaa", "z"]]), /ambiguous/);
+assert.throws(() => replaceSource(js, [["speed=7", "a"], ["let ", "b"]]), /Edit 1: .*Nearby source: .*speed=3.*\nEdit 2: .*ambiguous/);
+assert.throws(() => replaceSource("x".repeat(100000) + js, Array(64).fill(["speed=4", "z"])),
+	error => error.message.length < 1250 && error.message.includes("speed=3") && !error.message.includes("Edit 4"));
+assert.throws(() => replaceSource(js, [["speed=3", "a"], ["speed", "b"]]), /overlaps/);
+assert.throws(() => replaceSource(js, [["", "a"]]), /non-empty/);
+assert.throws(() => replaceSource(js, [["speed"]]), /find, replace/);
+console.log("PASS short edits use original source, reject overlaps and bound the correction context");
+
+const prepare = createEditSession();
+const original = { revision: "rev", source: js };
+let token;
+function remember() {
+	const edits = [["speed=3", "speed=7"], ["scale=8", "scale=10"]];
+	assert.throws(() => prepare(original, { edits }), error => {
+		token = error.message.match(/retry:"([a-f0-9]{12})"/)[1];
+		return true;
+	});
+	edits[0][1] = "speed=9";
+	return { retry: token, edits: [["scale=2", "scale=5"]] };
+}
+const correction = remember();
+assert.throws(() => createEditSession()(original, correction), /Expired/);
+assert.throws(() => prepare({ ...original, revision: "other" }, correction), /Expired/);
+assert.equal(prepare(original, correction).source, js.replace("speed=3", "speed=7").replace("scale=2", "scale=5"));
+assert.throws(() => prepare(original, correction), /Expired/);
+const conflict = remember();
+assert.throws(() => prepare(original, { ...conflict, edits: [["speed", "x"]] }), /overlaps/);
+const superseded = remember();
+prepare(original, { edits: [["speed", "rate"]] });
+assert.throws(() => prepare(original, superseded), /Expired/);
+console.log("PASS retry only failed literals in the same session and revision, rechecking the whole batch");

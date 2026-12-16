@@ -82,12 +82,18 @@ export default ({ THREE: T, scene, group, mesh, rand }) => {
 
 ```sh
 cclay-scene read --find shape.position --context 3
-printf '%s' '{"edits":[{"find":"shape.position.y = 0.5","replace":"shape.position.y = 0.75"},{"find":"0xced2d8","replace":"0x993311"}]}' | cclay-scene edit --revision "$REVISION" --frames 0,80,138,228 --inspect Cube --out review.jpg
+printf '%s' '{"edits":[["shape.position.y = 0.5","shape.position.y = 0.75"],["0xced2d8","0x993311"]]}' | cclay-scene edit --revision "$REVISION" --frames 0,80,138,228 --inspect Cube --out review.jpg
 ```
 
 위의 `$REVISION`에는 첫 명령으로 읽은 `revision`을 넣습니다.
 `edit`는 원본에서 각각 한 곳에만 일치하고 서로 겹치지 않는 항목을 최대 64개까지 함께 바꿉니다.
-단일 `{"find":"Cube","replace":"Box"}`도 지원하며 `write`는 전체 모듈을 표준 입력으로 받습니다.
+일치하지 않거나 여러 곳에 일치하면 원문을 유지하고 가능한 경우 관련 코드 일부를 오류에 붙입니다.
+에이전트는 한 번에 눈에 띄는 문제 하나를 골라 여러 곳에서 쓰는 설정이나 함수를 먼저 수정합니다.
+숫자만 찾지 말고 `speed = 0.02`처럼 이름을 포함해 위치를 구분합니다.
+연결 도구가 실패 응답에 `retry` 코드를 주면 같은 연결과 같은 `revision`에서 그 코드와 틀린 항목만 순서대로 다시 보냅니다.
+편집기는 마지막으로 실패한 묶음 하나만 메모리에 보관하고, 고친 항목과 나머지를 원문에 다시 대조한 뒤 함께 저장합니다.
+코드가 없거나 연결이 바뀌면 전체 묶음을 다시 보냅니다.
+기존 `{find, replace}` 목록과 단일 `{"find":"Cube","replace":"Box"}`도 지원하며 `write`는 전체 모듈을 표준 입력으로 받습니다.
 `capture --frame 48 --out frame.jpg`로 한 장만 확인할 수도 있습니다.
 
 편집기를 연 폴더에서 `cclay-scene config`를 실행하면 실제 실행 파일과 장면의 절대 경로를 담은 `MCP` 설정이 나옵니다.

@@ -32,11 +32,12 @@ export function readScene(file) {
 		source: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
 }
 
-export async function commitScene(file, args, validate = checkSyntax) {
+export async function commitScene(file, args, validate = checkSyntax, prepare) {
 	const before = readScene(file);
 	const stale = () => new Error("Stale scene revision. Read the source again before applying this change.");
 	if (args.revision !== before.revision) throw stale();
-	const source = args.source ?? replaceSource(before.source, args.edits ?? [args]);
+	if (args.retry !== undefined && !prepare) throw new Error("Retry requires the original MCP session.");
+	const source = args.source ?? (prepare ? prepare(before, args).source : replaceSource(before.source, args.edits ?? [args]));
 	if (typeof source !== "string" || !source.trim()) throw new Error("Expected non-empty JavaScript source.");
 	checkSize(Buffer.byteLength(source));
 	await validate(source);

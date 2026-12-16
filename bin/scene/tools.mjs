@@ -4,13 +4,17 @@ import { readExcerpt } from "./changes.mjs";
 const revision = { type: "string", pattern: "^[a-f0-9]{64}$", description: "Exact revision from the previous read, status or edit." };
 const text = { type: "string" };
 const find = { ...text, minLength: 1 };
+const retry = { ...text, pattern: "^[a-f0-9]{12}$", description: "Only after a failed batch returns a retry code. Send it with just the corrected entries, in the indicated order." };
 const frame = { type: "integer", minimum: 0, maximum: 28799 };
 const inspect = { type: "array", items: { ...find, maxLength: 256 }, minItems: 1, maxItems: 8,
 	description: "Root names or editor IDs. Append /childName or /0 for a part. Get world bounds and normalized screen centers (top left 0,0) at each frame. Measures bounds, not occlusion." };
 const frames = { type: "array", items: frame, minItems: 1, maxItems: 8, description: "Optional zero-based 24 fps frames in row-major order, returned as one JPEG." };
 const edits = {
 	type: "array", minItems: 1, maxItems: 64,
-	items: { type: "object", properties: { find, replace: text }, required: ["find", "replace"], additionalProperties: false },
+	items: { anyOf: [
+		{ type: "array", items: text, minItems: 2, maxItems: 2, description: "[unique exact find, replacement]" },
+		{ type: "object", properties: { find, replace: text }, required: ["find", "replace"], additionalProperties: false },
+	] },
 };
 const spec = (name, description, properties = {}, required = Object.keys(properties)) => ({
 	name: "scene_" + name, description, inputSchema: { type: "object", properties, required, additionalProperties: false },
@@ -21,8 +25,8 @@ export const draft = "Keep the first pass compact. Reuse parts with loops and na
 export const tools = [
 	spec("read", "Read the module and revision. Supply a literal find to return matching excerpts with context lines (default 2).",
 		{ find, context: { type: "integer", minimum: 0, maximum: 40 } }, []),
-	spec("edit", "Apply find and replace, or an edits array, in one save. Each match must be unique and disjoint in the original. Runs in connected previews. Returns status and optionally shots.",
-		{ revision, find, replace: text, edits, frames, inspect }, ["revision"]),
+	spec("edit", "Focus each pass on the most visible issue. Prefer 1–5 short, high-impact edits to shared settings or functions. Use edits:[[find,replace],...] with exact, unique, disjoint literals including a name, never a bare number. If a retry code is returned, send only the corrections with that code. Also accepts {find,replace} entries or a single find and replace.",
+		{ revision, find, replace: text, edits, retry, frames, inspect }, ["revision"]),
 	spec("write", "Replace trusted preview JS. " + draft + " Keep id/root names stable. Or return {id,title,scene,camera,frames,fps,cuts,frame(f),cameraFrame(f,cut)}. Optional renderer, label, geometry(key,factory). " + shading,
 		{ revision, source: find, frames, inspect }, ["revision", "source"]),
 	spec("status", "Get scene revision, objects, camera cuts and errors. With inspect, measure just those roots at frames or the playhead without rendering images. Open the URL when disconnected.", { frames, inspect }, []),
@@ -30,6 +34,10 @@ export const tools = [
 ];
 
 function validate(field, value, key = "arguments") {
+	if (field.anyOf) {
+		const type = Array.isArray(value) ? "array" : "object";
+		field = field.anyOf.find(option => option.type === type);
+	}
 	if (field.type === "object") {
 		if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected an object: " + key);
 		for (const name of Object.keys(value)) {
@@ -98,7 +106,7 @@ export async function runTool(options, name, args = {}) {
 		if (name === "scene_edit" && (args.edits ? args.find !== undefined || args.replace !== undefined : !args.find || args.replace === undefined)) {
 			throw new Error("Supply either find and replace, or an edits array.");
 		}
-		const { previous, ...change } = await commitScene(options.file, args, options.validate);
+		const { previous, ...change } = await commitScene(options.file, args, options.validate, options.prepare);
 		let preview;
 		try { preview = await query(options, "status", args); }
 		catch (error) { return { ...change, preview: { error: error.message } }; }
