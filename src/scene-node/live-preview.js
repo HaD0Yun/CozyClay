@@ -57,6 +57,23 @@ function capture(view, { frame = playbackFrame(), frames, inspect, action }) {
 	} finally { target.dispose(); }
 }
 
+// Keep the browser stack private. The host owns the matching revision and
+// can show a small excerpt even if this update is about to be rolled back.
+function failure(error, revision) {
+	const result = { error: error?.message || String(error) || "Scene failed to load." };
+	const prefix = "/scene/content.js?revision=" + revision + ":";
+	for (const line of String(error?.stack || "").split("\n").slice(1)) {
+		const start = line.indexOf(prefix);
+		if (start < 0) continue;
+		const match = /^(\d+):(\d+)/.exec(line.slice(start + prefix.length));
+		if (match) {
+			result.sourceAt = [Number(match[1]), Number(match[2])];
+			break;
+		}
+	}
+	return result;
+}
+
 const pause = () => new Promise(resolve => setTimeout(resolve, 50));
 
 // A query may beat the file watcher. Both carry a revision, and share the
@@ -70,8 +87,9 @@ export function livePreview(initial, refresh, session) {
 		const latest = () => token === generation;
 		work = refresh(revision, latest, pause).catch(error => {
 			if (!latest()) return;
-			session()?.notify(error.message);
-			return error.message;
+			const issue = failure(error, revision);
+			session()?.notify(issue.error);
+			return issue;
 		});
 		return work;
 	}
@@ -80,7 +98,7 @@ export function livePreview(initial, refresh, session) {
 		try {
 			const error = await update(revision);
 			if (revision !== current) throw new Error("Scene changed while sampling. Retry.");
-			if (error) return { revision, error, rejected: true };
+			if (error) return { revision, ...error, rejected: true };
 			const view = session()?.view;
 			if (!view) throw new Error("Editor not ready.");
 			if (!view.source) return { revision, active: false, error: "Select the source scene in the editor first." };
@@ -92,11 +110,13 @@ export function livePreview(initial, refresh, session) {
 					return { ...status, sheet, image };
 				} catch (error) {
 					// A failed review must not roll back successfully loaded code.
-					status.captureError = error.message;
+					const issue = failure(error, revision);
+					status.captureError = issue.error;
+					if (issue.sourceAt) status.sourceAt = issue.sourceAt;
 				}
 			}
 			return status;
-		} catch (error) { return { revision, error: error.message }; }
+		} catch (error) { return { revision, ...failure(error, revision) }; }
 	}
 	async function messageReceived({ data }) {
 		const message = JSON.parse(data);

@@ -146,6 +146,22 @@ try {
 	})();
 	assert.ok(await b.evaluate("(" + gradient.toString() + ")(" + JSON.stringify(skySheet) + ")"));
 	console.log("PASS sky follows camera latitude and native parts fit contacts on repeated seeks");
+	// Runtime errors point into the rejected source, never the restored file.
+	const rejected = "export default ({ THREE: T, scene, mesh }) => {\r\n" +
+		"  const paint = new T.MeshBasicMaterial(); const shape = new T.BoxGeometry();\r\n" +
+		"  mesh(scene, paint, shape);\r\n}";
+	await assert.rejects(runTool(options, "scene_write", { revision: test.revision, source: rejected }),
+		error => /Geometry and material are reversed/.test(error.message) &&
+			/Scene 3:3 near .*mesh\(scene, paint, shape\)/.test(error.message) && !error.message.includes("http://"));
+	const restored = await runTool(options, "scene_read");
+	assert.equal(restored.revision, test.revision);
+	const capture = await runTool(options, "scene_write", {
+		revision: restored.revision, frames: [0, 91],
+		source: "export default () => ({ shot:()=>[0,0,4,0,0,0],\n frame(f){ if(f===91) throw Error('at contact') } })",
+	});
+	assert.match(capture.preview.captureError, /at contact.*Scene 2:\d+ near .*f===91/);
+	assert.equal((await runTool(options, "scene_read")).revision, capture.revision);
+	console.log("PASS diagnostics locate the rejected build and the failing capture without exposing the browser stack");
 } finally {
 	b.close();
 	server.close();

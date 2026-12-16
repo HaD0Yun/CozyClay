@@ -19,6 +19,10 @@ export function draftTools() {
 		return object;
 	}
 	function mesh(parent, geometry, material, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx) {
+		if (geometry !== undefined && !geometry?.isBufferGeometry) {
+			const swap = material?.isBufferGeometry ? " Geometry and material are reversed." : "";
+			throw new TypeError("mesh(parent, geometry, material): argument 2 must be a BufferGeometry." + swap);
+		}
 		const object = new Mesh(geometry, material);
 		object.scale.set(sx, sy, sz);
 		object.position.set(x, y, z);

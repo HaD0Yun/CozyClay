@@ -20,12 +20,12 @@ const spec = (name, description, properties = {}, required = Object.keys(propert
 	name: "scene_" + name, description, inputSchema: { type: "object", properties, required, additionalProperties: false },
 	annotations: { readOnlyHint: !["edit", "write"].includes(name), openWorldHint: false },
 });
-export const shading = "Optional: sky(horizon,zenith,ground=horizon) once at build for a gradient. studio(intensity=1.5,rotation=0) for softbox reflections. material(color,{grain,grainScale,mottle,soft,...opts}): grain 0..1, frequency scalar or [x,y,z], second color, soft dust edges. shadows(sun,casters,receivers) for directional shadows. contactShadow(parent,rx,rz,opacity) returns a transform with its own .opacity.";
-export const draft = "Direct the action first. Make every beat readable in silhouette with exact contact, delayed reaction and settling. Give surfaces distinct texture and highlights, scenes foreground and distance. Reuse detailed parts with variation. Short form: export default ({THREE:T,scene,group,mesh,rand})=>{...;return {cuts:[0,...],frame(f){...},shot(f,i,u){return [x,y,z,tx,ty,tz,fov,roll]}}}. Defaults: 240 frames, 24 fps. Cuts are start frames. Independent shot, cut i from 0, u=0..1, vertical fov degrees, roll radians. Automatic editable rails. All helpers optional, destructure what you use. group(name,parent=scene,x,y,z) and mesh(parent,geometry,material,x,y,z,sx,sy,sz) add native objects, position defaults 0, scale 1. span(mesh,a,b) fits local Y ends to two points in parent space. rand() seeded at build. track(f,[[frame,value],...]) smooth scalar or array keys, holds ends. tube(points,radiusOrFn,sides=8) for tapered curves, surface(cols,rows,(u,v)=>[x,y,z]) for smooth shapes. Reshape with geometry.update(points or fn). orbit(center,[w,h,d],yaw,pitch,fov=35,roll) returns shot fitting full bounds. Radians from +Z, pitch positive above, fov degrees.";
+export const shading = "Optional: sky(horizon,zenith,ground) gradient. studio(intensity=1.5) reflections. material(color,{mottle,grain,grainScale,soft,...opts}) second color, relief 0..1, frequency or [x,y,z], soft dust. shadows(sun,casters,receivers). contactShadow(parent,rx,rz,opacity) has .opacity.";
+export const draft = "Use full Three.js. Lead with one distinctive, finely built subject. Show each action clearly through contact and follow-through. Reuse parts for rich surroundings. Keep the script compact. export default ({THREE:T,scene,group,mesh,rand})=>{...;return {cuts:[0,...],frame(f){...},shot(f,i,u){return [x,y,z,tx,ty,tz,fov,roll]}}}. Cut start frames, i from 0, u=0..1. Sample shot independently. Fov degrees, roll radians, automatic rails. Defaults 240 frames at 24 fps. group(name,parent=scene,x,y,z), mesh(parent,geometry,material,x,y,z,sx,sy,sz), rand() seeded at build. Optional: span(mesh,a,b) fits Y ends. track(f,[[frame,value],...]) smooth scalar/vector keys. tube(points,radiusOrFn) and surface(cols,rows,(u,v)=>[x,y,z]) return geometry with update(points or fn). orbit(center,[w,h,d],yaw,pitch,fov=35) fits bounds from +Z, yaw and pitch radians.";
 export const tools = [
 	spec("read", "Read the module and revision. Supply a literal find to return matching excerpts with context lines (default 2).",
 		{ find, context: { type: "integer", minimum: 0, maximum: 40 } }, []),
-	spec("edit", "Inspect the action before and after contact. Fix the biggest visible issue per pass, then enrich the image. Use a few edits:[[find,replace],...] with unique exact disjoint literals anchored on names. If given a retry code, send it with just the corrections. Also accepts {find,replace} entries or a single find and replace.",
+	spec("edit", "Fix the weakest visible beat, then refine light and surfaces. Prefer 1–4 short edits on named controls. Send edits:[[uniqueExactText,replacement],...] with disjoint matches. On retry send only the corrections and code. Also accepts {find,replace} entries or a single find and replace.",
 		{ revision, find, replace: text, edits, retry, frames, inspect }, ["revision"]),
 	spec("write", "Replace trusted preview JS. " + draft + " Keep id/root names stable. Or return {id,title,scene,camera,frames,fps,cuts,frame(f),cameraFrame(f,cut)}. Optional renderer, label, geometry(key,factory). " + shading,
 		{ revision, source: find, frames, inspect }, ["revision", "source"]),
@@ -58,8 +58,23 @@ function validate(field, value, key = "arguments") {
 	throw new Error("Invalid argument: " + key);
 }
 
+function sceneExcerpt(source, at) {
+	if (!Array.isArray(at) || at.length !== 2 || !at.every(n => Number.isSafeInteger(n) && n > 0)) return "";
+	const [line, column] = at;
+	let row = 1;
+	// JavaScript reports 1-based UTF-16 columns. Consume CRLF as one newline.
+	for (const match of source.matchAll(/[^\r\n\u2028\u2029]*(?:\r\n|[\r\n\u2028\u2029]|$)/gu)) {
+		if (row++ !== line) continue;
+		const text = match[0].trimEnd();
+		if (column > text.length + 1) return "";
+		const part = text.slice(Math.max(0, column - 57), column + 99);
+		return " Scene " + line + ":" + column + " near " + JSON.stringify(part);
+	}
+	return "";
+}
+
 async function query({ file, port, hostSecret }, action, args) {
-	const { scope, revision } = readScene(file);
+	const { scope, revision, source } = readScene(file);
 	const base = "http://127.0.0.1:" + port + "/scene/";
 	let reply;
 	try {
@@ -77,6 +92,11 @@ async function query({ file, port, hostSecret }, action, args) {
 	if (reply.status === 403) throw new Error("Scene preview requires host authorization.");
 	const result = await reply.json();
 	if (!reply.ok) throw new Error(result.error || "Preview request failed.");
+	if (result.revision === revision && result.sourceAt) {
+		const hint = sceneExcerpt(source, result.sourceAt);
+		if (result.error) result.error += hint;
+		if (result.captureError) result.captureError += hint;
+	}
 	if (action === "capture") {
 		if (!result.connected) throw new Error("Open " + base + " before requesting a frame.");
 		if (result.error || !result.image || result.revision !== revision) throw new Error(result.error || "Preview is still updating.");
