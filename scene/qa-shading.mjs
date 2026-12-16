@@ -50,6 +50,26 @@ function masonry({ THREE: T, scene, mesh, material }) {
 	return { shot: f => [f ? 1.7 : -1.7, 0, 5, 0, 0, .25, 42] };
 }
 
+// Allocate red first so material sorting alone cannot keep it on top.
+// The red box or flat sign shares the blue wall's front plane except on
+// frames 3 and 6, where the wall must hide it even from a grazing angle.
+function relief({ THREE: T, group, mesh }) {
+	const red = new T.MeshBasicMaterial({ color: 0xfe1010 });
+	const blue = new T.MeshBasicMaterial({ color: 0x1212ff });
+	mesh(group("Wall"), new T.BoxGeometry(16, 10, 1), blue, 0, 0, -.5);
+	const details = group("Relief");
+	const badge = mesh(details, new T.BoxGeometry(6, 4, .22), red, 0, 0, -.11);
+	const sign = mesh(details, new T.PlaneGeometry(5, 4), red);
+	return {
+		shot: f => [[-4.1, 4, 0, 6, -4.5, 3, 6, 0][f % 8], 1.2 + f % 4, 5, 0, 0, 0, 35],
+		frame(f) {
+			badge.visible = f < 4;
+			sign.visible = !badge.visible;
+			details.position.z = f === 3 || f === 6 ? -.003 : 0;
+		},
+	};
+}
+
 function highlights({ THREE: T, scene, studio, orbit, mesh, material, tube, track }) {
 	scene.background = new T.Color(0x090909);
 	const finish = material(0xffe0ad, { mottle: 0x90c3ef, grain: .3, grainScale: [3, .6, 1], roughness: .22, metalness: .87 });
@@ -160,30 +180,45 @@ try {
 		revision: test.revision, source: "export default " + masonry.toString(), frames: [0, 1, 0],
 	});
 	assert.ok(blocks.image, blocks.preview.error || blocks.preview.captureError);
-	const faces = ({ stepX, stepY, columns, tileWidth, tileHeight, image }) => (async () => {
+	const faces = ({ stepX, stepY, columns, tileWidth, tileHeight, image, frames }) => (async () => {
 		const img = new Image();
 		img.src = "data:image/jpeg;base64," + image;
 		await img.decode();
 		const ctx = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
 		ctx.drawImage(img, 0, 0);
-		return [0, 1, 2].map(i => {
+		return frames.map((_, i) => {
 			const x = i % columns * stepX + tileWidth / 2, y = Math.floor(i / columns) * stepY + tileHeight / 2;
-			const [red, , blue] = ctx.getImageData(x, y, 1, 1).data;
-			return red - blue;
+			const r = Math.floor(tileHeight / 16);
+			const data = ctx.getImageData(x - r, y - r, r * 2, r * 2).data;
+			let red = 0, blue = 0;
+			for (let j = 0; j < data.length; j += 4) {
+				if (data[j] - data[j + 2] > 80) red++;
+				if (data[j + 2] - data[j] > 80) blue++;
+			}
+			return (red - blue) / (r * r * 4);
 		});
 	})();
-	const centers = await b.evaluate("(" + faces.toString() + ")(" + JSON.stringify({ ...blocks.preview.sheet, image: blocks.image }) + ")");
-	assert.ok(centers.every(value => value > 80), JSON.stringify(centers));
+	const sampleFaces = result => b.evaluate("(" + faces.toString() + ")(" + JSON.stringify({ ...result.preview.sheet, image: result.image }) + ")");
+	const centers = await sampleFaces(blocks);
+	assert.ok(centers.every(value => value > .99), JSON.stringify(centers));
 	console.log("PASS overlapping solid blocks keep the front face across both sort orders");
+	const detailFrames = [0, 1, 2, 3, 4, 5, 6, 0];
+	const reliefs = await runTool(options, "scene_write", {
+		revision: blocks.revision, source: "export default " + relief.toString(), frames: detailFrames,
+	});
+	assert.ok(reliefs.image, reliefs.preview.error || reliefs.preview.captureError);
+	const colors = await sampleFaces(reliefs);
+	assert.ok(colors.every((value, i) => [3, 6].includes(detailFrames[i]) ? value < -.99 : value > .99), JSON.stringify(colors));
+	console.log("PASS flush boxes and signs stay visible across angles and disappear behind a 3 mm gap");
 	// Runtime errors point into the rejected source, never the restored file.
 	const rejected = "export default ({ THREE: T, scene, mesh }) => {\r\n" +
 		"  const paint = new T.MeshBasicMaterial(); const shape = new T.BoxGeometry();\r\n" +
 		"  mesh(scene, paint, shape);\r\n}";
-	await assert.rejects(runTool(options, "scene_write", { revision: blocks.revision, source: rejected }),
+	await assert.rejects(runTool(options, "scene_write", { revision: reliefs.revision, source: rejected }),
 		error => /Geometry and material are reversed/.test(error.message) &&
 			/Scene 3:3 near .*mesh\(scene, paint, shape\)/.test(error.message) && !error.message.includes("http://"));
 	const restored = await runTool(options, "scene_read");
-	assert.equal(restored.revision, blocks.revision);
+	assert.equal(restored.revision, reliefs.revision);
 	const capture = await runTool(options, "scene_write", {
 		revision: restored.revision, frames: [0, 91],
 		source: "export default () => ({ shot:()=>[0,0,4,0,0,0],\n frame(f){ if(f===91) throw Error('at contact') } })",
