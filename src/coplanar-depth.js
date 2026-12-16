@@ -107,7 +107,7 @@ const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
 
 // Overlap of two rectangles lying in one plane, by separating axes in the
 // plane: the rectangles' own edge directions are the only candidates.
-function overlaps(a, b) {
+export function rectanglesOverlap(a, b) {
 	const rel = [b.c[0] - a.c[0], b.c[1] - a.c[1], b.c[2] - a.c[2]];
 	for (const axis of [a.u, a.v, b.u, b.v]) {
 		const reachA = Math.abs(dot(axis, a.u)) * a.hu + Math.abs(dot(axis, a.v)) * a.hv;
@@ -130,7 +130,7 @@ function winner(a, b) {
 		for (const fb of b.faces) {
 			if (dot(fa.n, fb.n) <= NORMAL_DOT) continue;
 			const gap = dot(fa.n, [fb.c[0] - fa.c[0], fb.c[1] - fa.c[1], fb.c[2] - fa.c[2]]);
-			if (Math.abs(gap) > DEPTH_GAP || !overlaps(fa, fb)) continue;
+			if (Math.abs(gap) > DEPTH_GAP || !rectanglesOverlap(fa, fb)) continue;
 			if (Math.abs(gap) <= PLANE_EPS) return 1;
 			const side = gap > 0 ? 1 : -1;
 			if (!best[side] || fa.n[1] > best[side].up) best[side] = { up: fa.n[1], top: Math.max(fa.c[1], fb.c[1]) };

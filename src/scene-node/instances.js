@@ -69,7 +69,14 @@ export function createInstances(bindings) {
 	function sync() {
 		for (const entry of mounted.values()) entry.sync?.();
 	}
+	function traverseVisible(visit) {
+		for (const { content } of mounted.values()) {
+			let parent = content.parent;
+			while (parent?.visible) parent = parent.parent;
+			if (!parent) content.traverseVisible(visit);
+		}
+	}
 	// Paths start at the authored root, below the editor's pivot offset.
 	const rootFor = id => mounted.get(id)?.content.children[0];
-	return { bindingFor, instance, duplicateFields, bounds, sync, rootFor };
+	return { bindingFor, instance, duplicateFields, bounds, sync, rootFor, traverseVisible };
 }

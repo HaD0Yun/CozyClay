@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import { watchSurfaceDepth } from "./surface-depth.js";
 
 export function SceneRoot({ instances, binding, id }) {
 	const entry = useMemo(() => instances.instance(binding, id), [instances, binding, id]);
@@ -26,9 +27,11 @@ export default function SceneStage({ source, frameRef }) {
 		gl.toneMappingExposure = source.renderer.toneMappingExposure ?? exposure;
 		source.seek(frameRef.current);
 		syncStage(scene, source.scene);
+		const releaseDepth = watchSurfaceDepth(scene, source);
 		source.markMounted(true);
 		invalidate();
 		return () => {
+			releaseDepth();
 			source.markMounted(false);
 			Object.assign(scene, previous);
 			gl.toneMapping = mapping;
