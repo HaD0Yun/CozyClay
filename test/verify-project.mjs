@@ -53,7 +53,7 @@ const workflow = {
 	],
 };
 const workflowDocument = createProjectDocument({ scenesDocument, workflow });
-assert.equal(workflowDocument.version, PROJECT_VERSION, "project envelope version advances with workflow persistence");
+assert.equal(workflowDocument.version, 5, "plain workflow documents stay compatible with v5 editors");
 assert.deepEqual(workflowDocument.workflow, normalizeWorkflowGraph(workflow), "project creation stores a sanitized workflow graph");
 const workflowRoundTrip = readProjectDocument(JSON.stringify(workflowDocument));
 assert.equal(workflowRoundTrip.ok, true);
@@ -100,7 +100,7 @@ const fakeAssets = [
 const assetDocument = createProjectDocument({ scenesDocument: assetScenesDocument, assets: fakeAssets });
 const embeddedAssetIds = assetDocument.resources.assets.map((asset) => asset.id).sort();
 assert.deepEqual(embeddedAssetIds, [...referencedAssetIds(assetScenesDocument.scenes)].sort(), "only the matted cutout asset closure is embedded");
-assert.equal(assetDocument.version, PROJECT_VERSION, "asset-bearing documents use the current envelope version");
+assert.equal(assetDocument.version, 5, "asset documents without a scene module stay compatible with v5 editors");
 assert.equal("assets" in assetDocument, false, "v4 documents carry images only under resources, never at the top level");
 assert.ok(assetDocument.resources.assets.every((asset) => typeof asset.bytes === "string" && !asset.bytes.startsWith("data:")), "asset bytes are bare base64");
 const parsedAssets = readProjectDocument(JSON.stringify(assetDocument));
