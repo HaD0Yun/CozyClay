@@ -45,7 +45,7 @@ async function serve(options) {
 			reply(id, {
 				protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
 				capabilities: { tools: {} }, serverInfo: { name: "cozyclay-scene", version: "1.0.0" },
-				instructions: "One trusted Three.js file. Read with find for focused edits. Send scene_edit with edits:[[find,replace],...] and frames to see the result in one call. Use scene_status with inspect and frames for geometry without images. Keep names stable. Save visible milestones separately.",
+				instructions: "One trusted Three.js file. Read with find for focused edits. Send scene_edit with edits:[[find,replace],...] and frames to see the result in one call. Use scene_status with inspect and frames for geometry without images. Keep root.userData.cozyId stable. Save visible milestones separately.",
 			});
 		} else if (method === "ping") reply(id, {});
 		else if (!initialized) fail(id, -32600, "Initialize first");

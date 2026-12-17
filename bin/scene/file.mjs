@@ -59,7 +59,7 @@ export async function commitScene(file, args, validate = checkSyntax, prepare) {
 	return { revision: digest(source), changed: true, previous: before.source };
 }
 
-const starter = `// One editable Three.js module. Keep id and root.name stable across edits.
+const starter = `// One editable Three.js module. Use a stable root.userData.cozyId for renamable objects.
 export default function build({ THREE: T }) {
 	const scene = new T.Scene();
 	scene.background = new T.Color(0x242629);

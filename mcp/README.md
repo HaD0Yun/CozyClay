@@ -12,6 +12,6 @@ After creating or selecting a scene, `cclay scene config --serve` prints the exa
 | `scene_status` | Read the active preview state, or pass `inspect` and optional `frames` for geometry measurements. |
 | `scene_capture` | Read a JPEG of the playhead, a specific `frame` or a sheet of `frames`. |
 
-Keep `id` and named root objects stable across saves. A name like `ship/bow` selects a descendant. Frame numbers use the editor timeline at 24 fps. Inspect a few frames around cut boundaries, then capture representative shots. A bounding box cannot establish whether something is occluded.
+Keep the scene ID and each root's `userData.cozyId` stable across saves. Use `group({ id, name })` for new editable groups. Give each clone its own key. A name like `ship/bow` selects a descendant. Frame numbers use the editor timeline at 24 fps. Inspect a few frames around cut boundaries, then capture representative shots. A bounding box cannot establish whether something is occluded.
 
 The [file and preview protocol](LIVE-PROTOCOL.md) explains revision conflicts and failures. The [scene reference](../scene/README.md) covers editor controls, source hooks and performance.
