@@ -765,12 +765,7 @@ expect(
 	JSON.stringify(travellingCooker.path),
 );
 
-/* --- the delete-undo toast is an offer, not a permanent banner ------------- */
-// It sat on screen forever because nothing ever cleared it: only pressing Undo
-// or a later restore did. An undo offer has a window, and when the window
-// closes the toast has to go with it.
-const shelfSource = readFileSync(new URL("../src/use-asset-shelf.js", import.meta.url), "utf8");
-expect("asset undo expires", /setTimeout\(.*setAssetUndoOffered\(false\).*ASSET_DELETE_UNDO_MS/.test(shelfSource));
+expect("presets only load from existing scenes", OBJECT_LIBRARY.every(entry => !OBJECT_MENU_ENTRIES.includes(entry)));
 
 if (failures) process.exit(1);
 console.log("all scene object checks PASS");

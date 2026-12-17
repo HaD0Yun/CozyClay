@@ -20,10 +20,8 @@ assert.equal(above.left, 1280 - 220 - 8, "and the hint stays inside the window")
 assert.equal(placeNear({ left: 0, top: 10, width: 20, height: 20, bottom: 30 }, { width: 200, height: 30 }, view).left, 8, "never off the left edge");
 
 // --- the fixes the Studio offers ---
-const bot = { id: "a", model: "x-bot-tpose" }, capsule = { id: "c", model: "proxy-figure" };
-assert.equal(hintFixFor("mode_pose", { characters: [] })?.id, "add_figure_pose", "Pose with nobody posable: add a figure, then pose");
-assert.equal(hintFixFor("mode_pose", { characters: [capsule] })?.id, "add_figure_pose", "a capsule cannot be posed: the fix is still a figure");
-assert.match(hintFixFor("tool_ik", { characters: [] })?.label, /Add a figure/);
+const bot = { id: "a", model: "x-bot-tpose" };
+for (const control of ["mode_pose", "tool_ik", "tool_pin"]) assert.equal(hintFixFor(control, { characters: [] }), null);
 assert.equal(hintFixFor("mode_pose", { characters: [bot, { id: "b", model: "x-bot-tpose" }] }), null, "two figures to choose from: no one-click fix");
 assert.equal(hintFixFor("shot_add", { workflowMode: "pose" })?.id, "stage", "Add shot in Pose: back to Stage");
 assert.equal(hintFixFor("shot_add", { workflowMode: "scene" }), null, "path drawing in Stage: the reason alone");

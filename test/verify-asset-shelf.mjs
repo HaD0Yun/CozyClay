@@ -3,10 +3,6 @@
 // pipeline DERIVED. This suite pins that split as pure data-in/data-out.
 import "./english.mjs";
 import { assetKind, derivedAssetIds, formatAssetBytes, sourceAssetIds } from "../src/asset-shelf.js";
-import { LOG_LIMIT, logStore } from "../src/shell/log-store.js";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
 
 let failures = 0;
 function expect(name, condition, detail = "") {
@@ -119,43 +115,6 @@ expect(
 	JSON.stringify(sourceAssetIds(["not-an-id", null, SOURCE], [null, {}, { objects: "x" }])) === JSON.stringify([SOURCE]),
 );
 expect("no stored ids means an empty shelf", sourceAssetIds([], scenes).length === 0 && sourceAssetIds(null, scenes).length === 0);
-
-// The Content pane's Log tab reads the session log store: an immutable array
-// plus subscribe, with keyed progress coalescing and a bounded tail.
-logStore.clear();
-let notified = 0;
-const unsubscribe = logStore.subscribe(() => { notified += 1; });
-const before = logStore.getEntries();
-logStore.push({ kind: "toast", text: "Cube added" });
-expect("a push publishes a new array to subscribers", notified === 1 && logStore.getEntries() !== before && logStore.getEntries().length === 1);
-expect("entries keep kind and text", logStore.getEntries()[0].kind === "toast" && logStore.getEntries()[0].text === "Cube added");
-expect("blank text is ignored", logStore.push({ text: "  " }) === null && logStore.getEntries().length === 1);
-logStore.push({ kind: "export", key: "export:mp4:encoding", text: "Encoding 1/10" });
-logStore.push({ kind: "export", key: "export:mp4:encoding", text: "Encoding 2/10" });
-expect("the same key as the newest entry updates it in place", logStore.getEntries().length === 2 && logStore.getEntries()[1].text === "Encoding 2/10");
-logStore.push({ kind: "export", key: "export:mp4:completed", text: "Completed" });
-expect("a new phase key adds a row", logStore.getEntries().length === 3);
-for (let i = 0; i < LOG_LIMIT + 5; i += 1) logStore.push({ text: `event ${i}` });
-expect("the log keeps a bounded tail", logStore.getEntries().length === LOG_LIMIT && logStore.getEntries().at(-1).text === `event ${LOG_LIMIT + 4}`);
-unsubscribe();
-const quiet = notified;
-logStore.push({ text: "after unsubscribe" });
-expect("unsubscribe stops notifications", notified === quiet);
-logStore.clear();
-
-// The Content pane's Characters folder offers the rig and capsule figures.
-// The pane is JSX, so vite transforms it for this one render.
-const server = await createServer({ configFile: false, logLevel: "silent", server: { middlewareMode: true, hmr: false },
-	optimizeDeps: { noDiscovery: true, include: [] }, appType: "custom" });
-let pane;
-try { pane = await server.ssrLoadModule("/src/asset-pane.jsx"); }
-finally { await server.close(); }
-const library = renderToStaticMarkup(createElement(pane.default, { imageAssetIds: [], meshAssetIds: [] }));
-const listed = [...library.matchAll(/data-asset-key="character:([^"]+)"/g)].map((match) => match[1]);
-expect("the library offers the rig and capsule figures", JSON.stringify(listed) === JSON.stringify(["x-bot-tpose", "proxy-figure"]), listed.join(", "));
-expect("both figure tiles have labels", library.includes("Cube figure") && library.includes("Capsule figure"));
-expect("the capsule tile draws its own silhouette", library.includes('data-preview="proxy-figure"'));
-expect("the library has no empty motion generator folder", !library.includes('data-folder="motions"'));
 
 if (failures) {
 	console.error(`\n${failures} failure(s)`);

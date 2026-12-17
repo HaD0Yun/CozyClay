@@ -41,7 +41,7 @@ expect("the tag strip works like a foldout header", app.includes("if (!moved && 
 expect("one fold per gesture, even on a double-click", app.includes("if (e.detail > 1) return;") && app.includes("ev.detail <= 1"));
 expect("body double-click skips tag-started gestures", app.includes("Date.now() - insetToggledAtRef.current < 450"));
 expect("workspace has a dedicated left hierarchy window", app.includes('className="panel hierarchy-left"') && !app.includes("<LibrarySlot />"));
-expect("the dock switches between Animation and Assets", app.includes('data-testid={`dock-tab-${entry.key}`}') && app.includes('<LibrarySlot active={tab === "assets"} />'));
+expect("the timeline is permanent", app.includes("<Timeline") && !app.includes("<LibrarySlot") && !app.includes("dock-tab-"));
 expect("inspector is always visible beside the scene", app.includes("inspector-sidebar") && !app.includes("rightPanelTab"));
 expect("legacy hierarchy/inspector splitter is removed", !app.includes("hierarchy-splitter"));
 expect("recording encodes with WebCodecs, explicit timestamps and a fixed frame count", offscreenExport.includes("new VideoEncoderClass") && offscreenExport.includes("timestamp: Math.round(index * frameDurationUs)") && offscreenExport.includes("chunks.length !== range.frameCount"));

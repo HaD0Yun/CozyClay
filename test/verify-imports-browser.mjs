@@ -70,37 +70,10 @@ try {
 	})`);
 	assert.ok(original.every(o => ids.includes(o.assetId)));
 	console.log("PASS viewport PNG, GLB, OBJ, FBX drop, inspector edits and asset references after reload");
-	// Search the actual dock, including the files saved by the drop above.
-	await b.change("document.querySelector('[data-testid=dock-tab-assets][aria-selected=true]')",
-		() => b.click("[data-testid=dock-tab-assets]"));
-	const keys = "[...document.querySelectorAll('[data-asset-key]')].map(el => el.dataset.assetKey)";
-	const characters = keys + ".filter(k => k.startsWith('character:'))";
-	const props = keys + ".filter(k => k.startsWith('mesh:') || k.startsWith('image:'))";
-	await b.waitFor(props + ".length === 4");
-	async function search(query, expected) {
-		await b.change(expected, () => b.evaluate(`(() => {
-			const field = document.querySelector('[data-testid=content-search]');
-			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(query)});
-			field.dispatchEvent(new Event('input', { bubbles: true }));
-		})()`));
-	}
-	assert.equal(await b.evaluate("!!document.querySelector('.content-all [data-folder=motions]')"), false);
-	assert.ok(await b.evaluate("!!document.querySelector('.content-all [data-folder=basic] [data-asset-key]')"));
-	assert.deepEqual(await b.evaluate(characters), ["character:x-bot-tpose", "character:proxy-figure"]);
-	const label = await b.evaluate("document.querySelector('[data-asset-key=\"character:proxy-figure\"] .content-tile-name').textContent");
-	await search(label, characters + ".length === 1");
-	assert.deepEqual(await b.evaluate(characters), ["character:proxy-figure"]);
-	assert.equal(await b.evaluate("document.querySelector('.content-all-none').offsetHeight"), 0);
-	await search("xyz-no-such-asset", keys + ".length === 0");
-	assert.ok(await b.evaluate("document.querySelector('.content-all-none').offsetHeight"));
-	await search("", props + ".length === 4");
-	await search("Model-fbx", props + ".length === 1");
-	assert.deepEqual(await b.evaluate(props), ["mesh:" + last.assetId]);
-	await search("", props + ".length === 4");
-	await b.change("document.querySelectorAll('.asset-storage-row').length === 4", () => b.click("[data-testid=content-storage-toggle]"));
-	await b.change(props + ".length === 4", () => b.click("[data-testid=content-storage-toggle]"));
-	await b.change("document.querySelector('.content-body.is-log')", () => b.click("[data-testid=content-tab-log]"));
-	await b.change(props + ".length === 4", () => b.click("[data-testid=content-tab-content]"));
-	await b.click("[data-testid=dock-tab-animation]");
-	console.log("PASS asset shelf survives old collapsed state, search, storage and log tabs");
+	assert.equal(await b.evaluate("!!document.querySelector('.dock-tabs,.assets-pane,[data-asset-key]')"), false);
+	await b.click("[data-testid=viewport-add]");
+	await b.waitFor("document.querySelector('[data-add=import-character]')");
+	assert.equal(await b.evaluate("!!document.querySelector('[data-add=character],[data-add=capsule],.add-object-swatch.cube')"), false);
+	assert.ok(await b.evaluate("document.querySelector('.bottom-timeline').offsetHeight > 0"));
+	console.log("PASS timeline and file imports without preset tiles");
 } finally { b.close(); }

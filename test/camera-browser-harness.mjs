@@ -5,7 +5,7 @@
 // never replaces camera controls, rendering, persistence or pointer lock.
 import assert from "node:assert/strict";
 
-import { SCENES_STORAGE_KEY } from "../src/scenes.js";
+import { SCENES_STORAGE_KEY, createCharacterEntry, NEW_CHARACTER_MODEL } from "../src/scenes.js";
 
 // A file supplied by an external editor has its own storage namespace.
 export const savedScene = `(() => {
@@ -13,6 +13,21 @@ export const savedScene = `(() => {
 	const key = (scope ? 'cozyclay.' + scope + '.' : '') + '${SCENES_STORAGE_KEY}';
 	return JSON.parse(localStorage.getItem(key))?.scenes[0];
 })()`;
+
+// Reopen a legacy cast in the isolated QA profile without a preset menu.
+export async function restoreCast(browser, count = 1) {
+	const cast = Array.from({ length: count }, (_, i) => createCharacterEntry({ model: NEW_CHARACTER_MODEL, x: i }, i));
+	const url = await browser.evaluate(`(() => {
+		const scope = document.querySelector('meta[name="cozyclay-scene"]')?.dataset.scope;
+		const key = (scope ? 'cozyclay.' + scope + '.' : '') + '${SCENES_STORAGE_KEY}';
+		const doc = JSON.parse(localStorage.getItem(key));
+		doc.scenes[0].stage.characters = ${JSON.stringify(cast)};
+		localStorage.setItem(key, JSON.stringify(doc));
+		return location.href;
+	})()`);
+	await browser.navigate(url);
+	await browser.waitFor(`document.querySelector('[data-node-id="character:char-1"]')`);
+}
 
 export async function cameraBrowser() {
 	const port = Number(process.env.CDP_PORT || 9222);

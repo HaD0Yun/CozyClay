@@ -9,8 +9,7 @@ import {
 	CAST_STYLES, DEFAULT_CAST_STYLE, normalizeCastStyle, createProjectDocument, readProjectDocument,
 	animationCopyOfStoryboard, storeProjectSession, loadProjectSession,
 } from "../src/project.js";
-import { createSceneDocument, PROXY_FIGURE_MODEL } from "../src/scenes.js";
-import { addCharacterEntries } from "../src/shell/add-character-entries.js";
+import { createSceneDocument } from "../src/scenes.js";
 
 const memoryStorage = () => {
 	const values = new Map();
@@ -44,13 +43,4 @@ test("the session record keeps castStyle", () => {
 	assert.deepEqual(({ ...loadProjectSession(storage), updatedAt: 0 }), { name: "Boards", castStyle: "capsule", updatedAt: 0 });
 	assert.equal(storeProjectSession("Clips", undefined, storage), true);
 	assert.equal(loadProjectSession(storage).castStyle, "hybrid", "a call without a style stores the default style");
-});
-
-test("Add > Character always offers the rig figure (in the default cube look) and Capsule figure; the cast style picks the first", () => {
-	const order = style => addCharacterEntries(style).map(entry => entry.model);
-	assert.deepEqual(order("rig"), ["x-bot-tpose", PROXY_FIGURE_MODEL]);
-	assert.deepEqual(order("hybrid"), ["x-bot-tpose", PROXY_FIGURE_MODEL]);
-	assert.deepEqual(order("capsule"), [PROXY_FIGURE_MODEL, "x-bot-tpose"]);
-	assert.deepEqual(addCharacterEntries("rig").map(entry => entry.add), ["character", "capsule"], "the rig figure entry keeps data-add=character");
-	assert.equal(addCharacterEntries("rig")[0].label(), "Cube figure", "a launch that names no look draws the cube figure");
 });

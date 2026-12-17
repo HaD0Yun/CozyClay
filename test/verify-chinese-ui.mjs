@@ -44,7 +44,6 @@ const pairs = scanned.flatMap((path) => {
 // Guard against an empty or partial scan without requiring retired screens
 // to keep contributing strings. Every pair below still needs a translation.
 for (const [path, label] of [
-	["src/asset-pane.jsx", "Manage storage"],
 	["src/panels/ProjectPanel.jsx", "Recent work"],
 	["src/shell/MenuBar.jsx", "Open…"],
 	["src/shell/preference-pages.jsx", "Language"],

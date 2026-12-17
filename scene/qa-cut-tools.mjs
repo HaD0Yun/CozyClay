@@ -1,6 +1,6 @@
 // QA_URL=http://127.0.0.1:5196/scene/ QA_FIRST_OPEN=1 node tools/qa-browser.mjs -- node scene/qa-cut-tools.mjs
 import assert from "node:assert/strict";
-import { cameraBrowser } from "../test/camera-browser-harness.mjs";
+import { restoreCast, cameraBrowser } from "../test/camera-browser-harness.mjs";
 
 const b = await cameraBrowser();
 const { afterPaint } = b;
@@ -21,7 +21,7 @@ const click = async selector => {
 };
 const unreachable = () => b.evaluate(`(() => {
 	const tools = [
-		'.dock-tabs button', '.tl-transport button', '.tl-sequencer-actions button',
+		'.tl-transport button', '.tl-sequencer-actions button',
 		'.tl-camera-editor > button', '.tl-point-height input', '.cam-mode-switch button',
 		'.scene-shot-settings button', '.scene-shot-settings input',
 	];
@@ -89,8 +89,8 @@ try {
 	await resize(601, 850);
 	assert.deepEqual(await unreachable(), []);
 	await resize(1280, 810);
-	await click("[data-testid=viewport-add]");
-	await click("[data-add=character]");
+	await restoreCast(b);
+	await b.click('[data-node-id="character:char-1"] .hierarchy-row');
 	await b.waitFor("document.querySelector('[data-testid=timeline-note-add]')");
 	await click(".tl-shot-block.active .tl-crane-knob:nth-of-type(2)");
 	for (const [width, height] of [[1776, 1236], [1280, 810], [1024, 790], [960, 810], [601, 850], [390, 840], [320, 770]]) {

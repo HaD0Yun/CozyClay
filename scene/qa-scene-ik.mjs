@@ -1,7 +1,7 @@
 // QA_URL=http://127.0.0.1:5196/scene/ QA_FIRST_OPEN=1 node tools/qa-browser.mjs -- node scene/qa-scene-ik.mjs
 // Drag the projected wrist through the actual viewport controls.
 import assert from "node:assert/strict";
-import { cameraBrowser, savedScene } from "../test/camera-browser-harness.mjs";
+import { restoreCast, cameraBrowser, savedScene } from "../test/camera-browser-harness.mjs";
 
 const b = await cameraBrowser();
 const ready = "window.__cozyclay?.editorCam && document.querySelector('.shot-filmstrip canvas[data-frame]')";
@@ -37,8 +37,8 @@ try {
 	await key("1");
 	await key("2");
 	assert.equal(await b.evaluate("document.querySelector('.app').dataset.workflowMode"), "scene", "a shortcut never creates a character");
-	await b.click("[data-testid=viewport-add]");
-	await b.change("document.querySelector('[data-testid=timeline-note-add]')", () => b.click("[data-add=character]"));
+	await restoreCast(b);
+	await b.click('[data-node-id="character:char-1"] .hierarchy-row');
 	await poseMode();
 	assert.equal(await b.evaluate(`document.querySelectorAll('[data-mode=motion], [data-mode=sculpt], [data-fid=pose_fill], [data-testid=poser-tool], .agent-panel').length`), 0);
 	const before = await hand(), frame = await b.evaluate("window.__cozyclay.tlFrame");

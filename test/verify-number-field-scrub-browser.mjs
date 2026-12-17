@@ -96,7 +96,7 @@ await send("Page.reload");
 for (let i = 0; i < 100 && !(await evaluateSafely("!!document.querySelector('canvas')")); i++) await sleep(200);
 if (!await waitFor("window.__cozyclay?.editorCam && document.querySelectorAll('.hierarchy-row').length")) throw new Error("scene editor did not start");
 
-/* ------------------------------------------------------ a cube to scrub ---- */
+/* ------------------------------------------------------ an empty transform to scrub ---- */
 
 await evaluate(`(() => {
 	const row = document.querySelector('.v2-outliner [data-node-id="light"]');
@@ -105,7 +105,7 @@ await evaluate(`(() => {
 	return true;
 })()`);
 await waitFor("document.querySelectorAll('.v2-outliner .hierarchy-context-menu .add-object-item').length > 0");
-await evaluate("[...document.querySelectorAll('.v2-outliner .hierarchy-context-menu .add-object-item')].find(b => b.textContent.startsWith('Cube')).click()");
+await evaluate("[...document.querySelectorAll('.v2-outliner .hierarchy-context-menu .add-object-item')].find(b => b.textContent.startsWith('Empty')).click()");
 await waitFor("[...document.querySelectorAll('.inspector-pane .vec3-row')].some(r => r.querySelector('.vec3-label').textContent === 'Scale')");
 await sleep(400);
 

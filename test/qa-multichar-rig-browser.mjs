@@ -4,6 +4,7 @@
 // routes the inspector (and the active character) to character 2, and the
 // rig ids never collide with character 1's. Driven over CDP through the QA
 // browser wrapper. Evidence script; not part of the manifest.
+import { cameraBrowser, restoreCast } from "./camera-browser-harness.mjs";
 const port = Number(process.env.CDP_PORT || 9222);
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
 const page = targets.find((target) => target.type === "page" && target.webSocketDebuggerUrl);
@@ -58,12 +59,10 @@ const selectNode = (id) => evaluate(`${nodeRow(id)}?.querySelector('.hierarchy-r
 
 expect("app becomes ready", await waitFor("!!document.querySelector('.v2-outliner .v2-outliner-search')", 30000));
 
-for (const id of ["character:char-1", "character:char-2"]) {
-	await evaluate(`document.querySelector('[data-testid=viewport-add]').click()`);
-	expect("character command opens", await waitFor("!!document.querySelector('[data-add=character]')"));
-	await evaluate(`document.querySelector('[data-add=character]').click()`);
-	expect(id + " joins the cast", await waitFor(`!!${nodeRow(id)}`, 8000));
-}
+const fixture = await cameraBrowser();
+await restoreCast(fixture, 2);
+fixture.close();
+expect("both characters restored", await waitFor(`!!${nodeRow("character:char-2")}`, 8000));
 
 // #78: Character 2 expands into its own namespaced rig subtree
 await expandNode("character:char-2");

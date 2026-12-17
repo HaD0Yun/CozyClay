@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { cameraBrowser } from "../test/camera-browser-harness.mjs";
+import { restoreCast, cameraBrowser } from "../test/camera-browser-harness.mjs";
 import { serveScene } from "../bin/scene/serve.mjs";
 import { initScene } from "../bin/scene/file.mjs";
 
@@ -71,12 +71,15 @@ try {
 	assert.equal(first.revision, initial.revision);
 	assert.equal(first.objects[0].name, "Cube");
 	assert.equal(first.cuts[0].rail, true);
-	const marker = await b.evaluate("performance.timeOrigin");
+	const firstLoad = await b.evaluate("performance.timeOrigin");
 	const before = await call("capture", { frame: 84 });
 	assert.ok(before.jpeg && Buffer.from(before.jpeg, "base64").length > 800);
 	assert.equal((await cli("status")).frame, first.frame, "capture is non-destructive");
-	await b.click("[data-testid=viewport-add]");
-	await b.change("document.querySelector('[data-testid=timeline-note-add]')", () => b.click("[data-add=character]"));
+	assert.equal(await b.evaluate("performance.timeOrigin"), firstLoad);
+	await restoreCast(b);
+	await waitFor(ready);
+	const marker = await b.evaluate("performance.timeOrigin");
+	await b.click('[data-node-id="character:char-1"] .hierarchy-row');
 	await key("2", "Digit2");
 	await waitFor("window.__cozyclay?.ikChains?.has('leftHand')");
 	await b.evaluate("document.activeElement?.blur()");
