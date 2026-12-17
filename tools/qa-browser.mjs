@@ -21,6 +21,8 @@ if (!command) {
 
 const chromeCandidates = [
 	process.env.CHROME_PATH,
+	...(process.platform === "win32" ? [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA]
+		.filter(Boolean).map(root => join(root, "Google", "Chrome", "Application", "chrome.exe")) : []),
 	"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 	"/usr/bin/google-chrome",
 	"/usr/bin/chromium",
