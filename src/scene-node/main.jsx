@@ -22,6 +22,7 @@ import { livePreview } from "./live-preview.js";
 import { sourceDefaults, sourceUpdate } from "./source-update.js";
 import { openSource, rememberSource, savedIdentities } from "./source-session.js";
 import { createSource } from "./source.js";
+import { sourceDigest } from "../project-source.js";
 import SceneStage, { SceneRoot } from "./SceneStage.jsx";
 
 installDomMutationGuard();
@@ -35,11 +36,39 @@ const scope = host?.dataset.scope ?? "bundled";
 const session = createRef();
 const geometryPool = new Map();
 let current;
+async function moduleFromText(code) {
+	const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+	try { return (await import(/* @vite-ignore */ url)).default; }
+	finally { URL.revokeObjectURL(url); }
+}
+
+async function readCode(url) {
+	const response = await fetch(url);
+	if (!response.ok) throw new Error("Cannot read scene module (" + response.status + ")");
+	return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await response.arrayBuffer());
+}
+
 async function load(revision) {
 	const url = new URL("/scene/content.js", document.baseURI);
 	if (revision) url.searchParams.set("revision", revision);
-	const { default: factory } = await import(/* @vite-ignore */ url.href);
-	const source = createSource(factory, LOCALE, geometryPool, current?.identities ?? savedIdentities(scope));
+	// The local host enforces revision on both requests. Keep a real source
+	// URL in agent error stacks. Static hosts have no revision protocol.
+	const [code, module] = await Promise.all([readCode(url), revision && import(/* @vite-ignore */ url.href)]);
+	const sha256 = await sourceDigest(code);
+	if (revision && revision !== sha256) throw new Error("Scene changed during load.");
+	const factory = module ? module.default : await moduleFromText(code);
+	const prior = current?.identities ?? savedIdentities(scope);
+	return bind(factory, { code, sha256 }, prior, revision);
+}
+
+async function restore(saved) {
+	return bind(await moduleFromText(saved.code), saved, saved, saved.sha256, true);
+}
+
+function bind(factory, { code, sha256 }, prior, revision, detached = false) {
+	const source = createSource(factory, LOCALE, detached ? new Map() : geometryPool, prior);
+	const roots = source.identities.roots.map(({ name, id }) => ({ name, id }));
+	const program = { code, sha256, id: source.sceneId, roots };
 	function renderRoot(object) {
 		const binding = source.instances.bindingFor(object);
 		return binding ? <SceneRoot binding={binding} id={object.id} instances={source.instances} /> : null;
@@ -49,7 +78,7 @@ async function load(revision) {
 		const defaults = sourceDefaults(template.scenes[0]);
 		let mounted = false, resolveMount;
 		const ready = new Promise(resolve => { resolveMount = resolve; });
-		return { ...source, template, defaults, revision, Stage: SceneStage, renderRoot,
+		return { ...source, template, defaults, revision, program, detached, restore, retire, Stage: SceneStage, renderRoot,
 			ready, get mounted() { return mounted; },
 			markMounted(value) { mounted = value; if (value) resolveMount(); } };
 	} catch (error) { source.dispose(); throw error; }
@@ -85,7 +114,7 @@ async function refresh(revision, latest, pause) {
 		});
 		current = source;
 		const editor = session.current?.editor;
-		if (editor) {
+		if (editor && !session.current.embedded) {
 			try { rememberSource(source, editor.read()); } catch (error) { editor.notify(error.message); }
 		}
 		// Fiber commits the canvas after the shell. Do not wait for another

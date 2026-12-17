@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 import { SCENES_STORAGE_KEY, createSceneDocument, serializeSceneDocument } from "../scenes.js";
 import { readProjectFile, rememberRecentProject, requestHandlePermission, storeProjectSession } from "../project.js";
 import { decodeProject, saveProject } from "./project-files.js";
+import { resolveProjectSource } from "./portable-source.js";
 import { restoreProjectAssets } from "../project-assets.js";
 import { resourceManifest } from "../project-resources.js";
 import { subscribeHostProjectOpen } from "../host-project-files.js";
@@ -30,16 +31,18 @@ function useLocalCopy(editor, blocked, storage) {
 	}, [editor, blocked, storage]);
 }
 
-function session(document, project, handle = null) {
+function session(document, project, handle = null, embedded = null) {
 	const editor = createSession(document);
-	return { editor, project, handle, baseline: editor.read(), key: crypto.randomUUID() };
+	return { editor, project, handle, embedded, baseline: editor.read(), key: crypto.randomUUID() };
 }
 
-export function useProject(source) {
-	const { startup } = source;
+export function useProject(live) {
+	const { startup } = live;
 	const { storage } = startup;
-	const [loaded, setLoaded] = useState(() => session(startup.document, { name: source.title, castStyle: "rig", ...startup.session }));
-	const { editor, project, handle, baseline, key } = loaded;
+	const [loaded, setLoaded] = useState(() => session(startup.document, { name: live.title, castStyle: "rig", ...startup.session }));
+	const { editor, project, handle, baseline, key, embedded } = loaded;
+	const source = embedded ?? live;
+	const blocked = startup.saveBlocked || !!embedded;
 	const { slices: { project: document } } = useSyncExternalStore(editor.store.subscribe, editor.store.getSnapshot);
 	const [projectMenuOpen, setProjectMenuOpen] = useState(false);
 	const [projectBrowserOpen, setProjectBrowserOpen] = useState(false);
@@ -47,36 +50,41 @@ export function useProject(source) {
 	const [projectSaveState, setState] = useState("saved");
 	const [projectManifest, setManifest] = useState(null);
 	const busy = useRef(false);
-	useLocalCopy(editor, startup.saveBlocked, storage);
+	useLocalCopy(editor, blocked, storage);
+	useEffect(() => () => embedded?.retire(embedded, editor), [embedded, editor]);
 	const projectDirty = baseline !== document;
 	function close() {
 		setProjectMenuOpen(false);
 		setProjectBrowserOpen(false);
 		setProjectStartupOpen(false);
 	}
-	function install(next, doc, target) {
-		if (busy.current) return;
-		if (editor.read() !== baseline && !window.confirm(ko("Discard unsaved changes?", "저장하지 않은 변경 사항을 버릴까요?", "放弃未保存的更改？"))) return;
+	function canReplace() {
+		return editor.read() === baseline || window.confirm(ko("Discard unsaved changes?", "저장하지 않은 변경 사항을 버릴까요?", "放弃未保存的更改？"));
+	}
+	function install(next, doc, target, pinned = null) {
+		const replacement = session(doc, next, target, pinned);
 		close();
 		editor.finish();
 		if (next.workspaceLayout) {
 			try { localStorage.setItem(WORKSPACE_LAYOUT_KEY, JSON.stringify(next.workspaceLayout)); }
 			catch { /* The session can still open with its default layout. */ }
 		}
-		storeProjectSession(next.name, { castStyle: next.castStyle }, storage);
+		if (!pinned) storeProjectSession(next.name, { castStyle: next.castStyle }, storage);
 		setPlaybackFrame(0);
 		setState("saved");
 		setManifest(resourceManifest({ ...next, scenesDocument: doc }));
-		setLoaded(session(doc, next, target));
-		return true;
+		setLoaded(replacement);
 	}
 	// Write the replacement only after the previous editor flushed its pending copy.
 	useEffect(() => {
-		if (startup.saveBlocked || !project.scenesDocument) return;
+		if (blocked || !project.scenesDocument) return;
 		try { storage.setItem(SCENES_STORAGE_KEY, serializeSceneDocument(editor.read())); }
 		catch (error) { editor.notify(error.message); }
-	}, [editor, startup.saveBlocked, project.scenesDocument, storage]);
+	}, [editor, blocked, project.scenesDocument, storage]);
 	async function open(entry) {
+		if (busy.current) return;
+		busy.current = true;
+		let candidate;
 		try {
 			let selected;
 			if (entry) {
@@ -85,13 +93,21 @@ export function useProject(source) {
 			} else selected = await pickProjectToOpen();
 			if (selected.blocked) throw new Error(ko("Select the file again.", "파일을 다시 선택하세요.", "请重新选择文件。"));
 			if (!selected.file) return;
-			const { project: next, document: doc, handle: target } = decodeProject(selected);
-			source.restoreRails(doc);
+			const opened = decodeProject(selected);
+			if (!canReplace()) return;
+			candidate = await resolveProjectSource(opened, live, live.restore);
+			const { project: next, document: doc, handle: target } = opened;
+			candidate.restoreRails(doc);
 			await restoreProjectAssets({ ...next, scenesDocument: doc });
-			if (!install(next, doc, target)) return;
+			install(next, doc, target, candidate === live ? null : candidate);
+			candidate = null;
 			if (!target && selected.handle) editor.notify(ko("This is a copy: the original file is unchanged.", "복사본을 열었어요. 원본 파일은 그대로예요.", "已打开副本，原始文件保持不变。"));
 			if (target) await rememberRecentProject(target, next.name, projectSummary(next));
 		} catch (error) { if (error.name !== "AbortError") editor.notify(error.message); }
+		finally {
+			busy.current = false;
+			if (candidate && candidate !== live) candidate.dispose();
+		}
 	}
 	const openFromHost = useEffectEvent(open);
 	useEffect(() => subscribeHostProjectOpen(handle => openFromHost(handle)), []);
@@ -102,8 +118,8 @@ export function useProject(source) {
 		try {
 			editor.finish();
 			const snapshot = editor.read(), layout = editor.view.workspaceLayout;
-			const { name, target } = await saveProject(project, snapshot, layout, asCopy ? null : handle, setManifest);
-			storeProjectSession(name, { castStyle: project.castStyle }, storage);
+			const { name, target } = await saveProject(project, snapshot, layout, asCopy ? null : handle, setManifest, source.program);
+			if (!embedded) storeProjectSession(name, { castStyle: project.castStyle }, storage);
 			setLoaded({ ...loaded, baseline: snapshot, handle: target, project: { ...project, name } });
 			setState("saved");
 		} catch (error) {
@@ -119,19 +135,21 @@ export function useProject(source) {
 		"project.save": () => save(false), "project.saveAs": () => save(true),
 	};
 	function refresh(update, title) {
+		if (embedded) return;
 		editor.store.rebase("project", update);
 		const rename = !handle && project.name === source.title;
 		if (rename) storeProjectSession(title, { castStyle: project.castStyle }, storage);
 		setLoaded({ ...loaded, baseline: projectDirty || handle ? baseline : editor.read(),
 			project: rename ? { ...project, name: title } : project });
 	}
-	return { editor, key, document, actions, refresh, busy,
+	return { editor, key, document, actions, refresh, busy, embedded, source,
 		fields: { projectName: project.name, castStyle: project.castStyle, projectDirty, projectMenuOpen, setProjectMenuOpen,
 			projectSaveState, projectStartupOpen, setProjectStartupOpen, setProjectBrowserOpen, projectManifest,
 			saveStatus: { state: projectSaveState, text, dirty: projectDirty, name: project.name } },
 		dialog: (projectBrowserOpen || projectStartupOpen) && <ProjectBrowser startup={projectStartupOpen} currentName={project.name}
 			onOpen={entry => open(entry.handle)} onOpenFile={() => open()} onClose={close}
 			onNew={(name, options) => {
+				if (busy.current || !canReplace()) return;
 				const scenesDocument = createSceneDocument();
 				install({ name, ...options, scenesDocument }, scenesDocument, null);
 			}} />,

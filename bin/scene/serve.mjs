@@ -10,7 +10,7 @@ const dist = fileURLToPath(new URL("../../dist/scene-node/", import.meta.url));
 const types = { ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
 	".woff2": "font/woff2", ".txt": "text/plain", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".png": "image/png", ".webp": "image/webp" };
 const HOST = "127.0.0.1";
-const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'none'; object-src 'none'";
+const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'none'; object-src 'none'";
 
 // Vite and the installed launcher must serve the exact bytes whose hash the
 // editor requested. A rename between the HTML and module requests yields 409.

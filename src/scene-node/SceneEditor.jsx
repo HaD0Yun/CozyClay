@@ -25,12 +25,12 @@ import "../previs.css";
 import "../shell/mode.css";
 
 const empty = [];
-export default function SceneEditor({ source, ref }) {
-	const files = useProject(source);
+export default function SceneEditor({ source: live, ref }) {
+	const files = useProject(live);
 	useImperativeHandle(ref, () => files, [files]);
-	const { editor, document: project } = files;
+	const { editor, document: project, source } = files;
 	const scene = activeScene(project.scenes, project.activeSceneId);
-	const [toast, setToast] = useState(source.startup.toast);
+	const [toast, setToast] = useState(live.startup.toast);
 	useEffect(() => editor.subscribeToasts(event => setToast(event.uiMessage)), [editor]);
 	const activeSource = source.applies(scene.id, scene.objects) ? source : null;
 	return <Workspace key={files.key + scene.id} editor={editor} project={project} scene={scene} source={activeSource} files={files}>

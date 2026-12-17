@@ -101,7 +101,7 @@ export function livePreview(initial, refresh, session) {
 			if (error) return { revision, ...error, rejected: true };
 			const view = session()?.view;
 			if (!view) throw new Error("Editor not ready.");
-			if (!view.source) return { revision, active: false, error: "Select the source scene in the editor first." };
+			if (!view.source || view.source.detached) return { revision, active: false, error: "Select the source scene in the editor first." };
 			if (action === "capture" || action === "measure") return { revision, ...capture(view, message) };
 			const status = { revision, ...describe(view) };
 			if (frames) {

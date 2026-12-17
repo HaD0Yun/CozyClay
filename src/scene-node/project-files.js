@@ -7,6 +7,7 @@ import { projectSummary } from "../project-summary.js";
 import { openAssetDb, getAsset, referencedAssetIds } from "../scene-assets.js";
 import { createShotAuthoringDocument, readShotAuthoringDocument } from "../shot-authoring.js";
 import { ko } from "../locale.js";
+import { programFor } from "./portable-source.js";
 
 // A repaired or storyboard project opens as a copy. Its next save must ask
 // for a destination instead of overwriting the author's original file.
@@ -49,9 +50,10 @@ async function collect(project, scenesDocument, workspaceLayout) {
 
 // The snapshot is fixed before the native dialog opens. Subsequent edits
 // remain dirty even if the user keeps the picker open for a long time.
-export async function saveProject(project, snapshot, layout, handle, setManifest) {
+export async function saveProject(project, snapshot, layout, handle, setManifest, program = project.sceneSource) {
+	const sceneSource = programFor(snapshot, program);
 	const target = handle ?? (hasFileSystemAccess() ? await pickProjectFileForSave(project.name) : null);
-	const input = await collect(project, snapshot, layout);
+	const input = await collect({ ...project, sceneSource }, snapshot, layout);
 	const manifest = resourceManifest(input);
 	setManifest(manifest);
 	if (manifest.missing.length) throw new Error(ko("Missing project assets", "프로젝트에 누락된 에셋이 있어요", "项目资源缺失"));
