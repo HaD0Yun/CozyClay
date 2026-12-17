@@ -20,7 +20,7 @@ import { installLine2RaycastGuard } from "../line2-raycast-guard.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { livePreview } from "./live-preview.js";
 import { sourceDefaults, sourceUpdate } from "./source-update.js";
-import { openSource, rememberSource } from "./source-session.js";
+import { openSource, rememberSource, savedIdentities } from "./source-session.js";
 import { createSource } from "./source.js";
 import SceneStage, { SceneRoot } from "./SceneStage.jsx";
 
@@ -31,6 +31,7 @@ document.title = "CozyClay · " + ko("Scene", "장면", "场景");
 
 const root = createRoot(document.getElementById("root"));
 const host = document.querySelector('meta[name="cozyclay-scene"]');
+const scope = host?.dataset.scope ?? "bundled";
 const session = createRef();
 const geometryPool = new Map();
 let current;
@@ -38,7 +39,7 @@ async function load(revision) {
 	const url = new URL("/scene/content.js", document.baseURI);
 	if (revision) url.searchParams.set("revision", revision);
 	const { default: factory } = await import(/* @vite-ignore */ url.href);
-	const source = createSource(factory, LOCALE, geometryPool);
+	const source = createSource(factory, LOCALE, geometryPool, current?.identities ?? savedIdentities(scope));
 	function renderRoot(object) {
 		const binding = source.instances.bindingFor(object);
 		return binding ? <SceneRoot binding={binding} id={object.id} instances={source.instances} /> : null;
@@ -76,7 +77,7 @@ async function refresh(revision, latest, pause) {
 			(session.current && session.current.editor.view.recState !== "idle"))) await pause();
 		if (!latest()) { source.dispose(); return; }
 		const previous = current;
-		source.startup = previous?.startup ?? openSource(source, host?.dataset.scope ?? "bundled");
+		source.startup = previous?.startup ?? openSource(source, scope);
 		if (previous) source.seek(playbackFrame());
 		flushSync(() => {
 			if (previous) session.current.refresh(sourceUpdate(previous.defaults, source.template.scenes[0]), source.title);

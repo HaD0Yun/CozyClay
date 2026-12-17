@@ -49,11 +49,18 @@ function loadSaved(storage) {
 	}
 }
 
+// Resolve root IDs before constructing the replacement scene, including
+// changes written by an external editor while this tab was closed.
+export function savedIdentities(scope) {
+	try { return JSON.parse(storageFor(scope).getItem(key))?.identities; }
+	catch { return null; }
+}
+
 export function rememberSource(source, doc) {
 	const { storage, saveBlocked } = source.startup;
 	if (saveBlocked || !doc.scenes.some(row => row.id === source.sceneId)) return;
 	storage.setItem(SCENES_STORAGE_KEY, serializeSceneDocument(doc));
-	storage.setItem(key, JSON.stringify({ revision: source.revision, defaults: source.defaults }));
+	storage.setItem(key, JSON.stringify({ revision: source.revision, defaults: source.defaults, identities: source.identities }));
 }
 
 export function openSource(source, scope) {

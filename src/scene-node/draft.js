@@ -13,7 +13,11 @@ export function draftTools() {
 	}
 	function group(name = "", parent = scene, x = 0, y = 0, z = 0) {
 		const object = new Group();
-		object.name = name;
+		if (name && typeof name === "object") {
+			if (typeof name.id !== "string" || !name.id.trim()) throw new TypeError("group({ id, name }) needs a stable string id");
+			object.userData.cozyId = name.id;
+			object.name = name.name ?? name.id;
+		} else object.name = name;
 		object.position.set(x, y, z);
 		parent.add(object);
 		return object;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { draftShots, draftTools } from "./draft.js";
 import { createInstances } from "./instances.js";
+import { rootIdentities } from "./root-identity.js";
 import { sourceResources } from "./source-resources.js";
 import { contactShadows, shadows } from "./shadows.js";
 import { sourceLabels } from "./source-labels.js";
@@ -36,13 +37,13 @@ function cameraKey(camera, frame) {
 	}) };
 }
 
-export function createSource(factory, locale = "en", pool = new Map()) {
+export function createSource(factory, locale = "en", pool = new Map(), previous) {
 	const resources = sourceResources(pool);
-	try { return buildSource(factory, locale, resources); }
+	try { return buildSource(factory, locale, resources, previous); }
 	catch (error) { resources.dispose(); throw error; }
 }
 
-function buildSource(factory, locale, resources) {
+function buildSource(factory, locale, resources, previous) {
 	const renderer = {};
 	const labels = sourceLabels(locale);
 	const contacts = contactShadows();
@@ -81,16 +82,15 @@ function buildSource(factory, locale, resources) {
 		instances.sync();
 		lastFrame = frame;
 	}
-	const bindings = new Map();
-	const instances = createInstances(bindings);
-	for (const root of [...scene.children]) {
-		if (root.userData.pick === false) root.traverse(child => { child.raycast = () => {}; });
-		if (!root.name || root.userData.locked || root.isLight || root.isCamera) continue;
-		const id = "three-" + encodeURIComponent(root.name);
-		if (bindings.has(id)) throw new Error("Duplicate Three.js root name " + root.name + ". Name each editable root once or use group() for an unnamed background group.");
-		bindings.set(id, bindRoot(root, id));
-	}
 	const sceneId = "source-" + encodeURIComponent(source.id || "main");
+	const roots = scene.children.filter(root => {
+		if (root.userData.pick === false) root.traverse(child => { child.raycast = () => {}; });
+		if (!root.name && root.userData.cozyId != null) root.name = root.userData.cozyId;
+		return root.name && !root.userData.locked && !root.isLight && !root.isCamera;
+	});
+	const identities = rootIdentities(sceneId, roots, previous);
+	const bindings = new Map(identities.roots.map(({ id }, i) => [id, bindRoot(roots[i], id)]));
+	const instances = createInstances(bindings);
 	function editor(camera, pane) {
 		if (!source.editor) return null;
 		const position = new THREE.Vector3(...source.editor.position), target = new THREE.Vector3(...source.editor.target);
@@ -135,7 +135,7 @@ function buildSource(factory, locale, resources) {
 		return document;
 	}
 	return {
-		title, scene, sceneId, editor, renderer, instances, poster, seek, createDocument,
+		title, scene, sceneId, identities, editor, renderer, instances, poster, seek, createDocument,
 		dispose() {
 			if (disposed) return;
 			disposed = true;
@@ -174,6 +174,8 @@ function buildSource(factory, locale, resources) {
 			const first = objects.find(object => instances.bindingFor(object) && !object.hidden);
 			return first && sceneObjectHierarchyId(first.id);
 		},
-		applies(id, objects) { return id === sceneId || objects.some(object => instances.bindingFor(object)); },
+		applies(id, objects) {
+			return id === sceneId || (!id?.startsWith("source-") && objects.some(object => instances.bindingFor(object)));
+		},
 	};
 }
