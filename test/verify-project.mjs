@@ -305,9 +305,8 @@ import { requestHandlePermission } from "../src/project.js";
 }
 
 const appSource = readFileSync(new URL("../src/scene-node/use-project.jsx", import.meta.url), "utf8");
-const browserSource = readFileSync(new URL("../src/project-browser.jsx", import.meta.url), "utf8");
-assert.match(appSource, /requestHandlePermission/, "opening a stored handle re-authorizes it inside the click gesture (#51)");
-assert.match(browserSource, /requestHandlePermission/, "the projects folder offers one-click re-authorization (#51)");
+assert.match(appSource, /await requestHandlePermission\(entry\)/, "opening a stored handle re-authorizes it inside the click gesture (#51)");
+assert.match(appSource, /"project\.open": \(\{ handle \}\) => open\(handle\)/, "recent files use the same checked open path as native file picks");
 
 assert.match(appSource, /projectDirty/, "unsaved changes surface as a dirty marker");
 assert.ok(PROJECT_EXTENSION.length > 1, "project files carry an extension");

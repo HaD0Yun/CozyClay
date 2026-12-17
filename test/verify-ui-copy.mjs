@@ -51,20 +51,18 @@ for (const path of ["src/panels/EnvironmentPanel.jsx", "src/panels/PosePanel.jsx
 	has(text, /모든 프레이밍 캡처에 함께 실려/, `${path} keeps the framing capture hint`);
 }
 
-// The sample-motion warning says what the English says: applying a pose clears the motion.
-const poseStudio = read("src/posestudio.jsx");
-lacks(poseStudio, /눈앞에/, "the sample-motion warning adds 'right before your eyes'");
-has(poseStudio, /"A sample motion is moving the character — applying a pose clears it and returns to the blocking pose\.", "현재 샘플 모션이 인물을 움직이고 있어요\. 포즈를 적용하면 샘플 모션이 지워지고 블로킹 포즈로 돌아가요\."\)/);
+// The pose confirmation names the motion that was cleared.
+has(read("src/panels/PosePanel.jsx"), /ko\("Cleared the current motion and applied the pose", "현재 모션을 지우고 포즈를 적용했어요"\)/);
 
 // Viewport toolbar: Off is 끔.
 const toolbar = read("src/shell/ViewportToolbar.jsx");
 lacks(toolbar, /끕/, "the part-colour Off option reads 끕");
 has(toolbar, /\{ value: "off", label: ko\("Off", "끔"\) \}/);
 
-// The new-project default name follows the locale, read late through a getter.
-const browser = read("src/project-browser.jsx");
-lacks(browser, /defaultName: "Untitled Project"/, "the new-project default name is English only");
-has(browser, /get defaultName\(\) \{ return ko\("Untitled Project", "제목 없는 프로젝트"\); \}/);
+// Both the standalone New action and an empty host pane use the localized name.
+const sourceSession = read("src/scene-node/source-session.js");
+has(sourceSession, /ko\("Untitled Project", "제목 없는 프로젝트", "未命名项目"\)/);
+has(read("src/scene-node/use-project.jsx"), /const name = untitledProject\(\)/);
 
 // Tree rows for the third and later cast members are translated by pattern.
 const hierarchy = read("src/hierarchy-panel.jsx");
@@ -82,7 +80,7 @@ for (const { line, args } of templates) {
 has(keyBar, /throw new Error\(ko\("The character rig is not loaded\.", "인물 리그가 로드되지 않았어요\.", "角色的骨骼尚未加载。"\)\)/, "the missing-rig error reaches the status line in English");
 
 // The fallback project name follows the locale like the new-project default.
-lacks(browser, /value\.trim\(\) \|\| "My Project"/, "the name dialog falls back to an English-only project name");
+
 const scenesDomain = read("src/scene-node/use-project.jsx");
 lacks(scenesDomain, /"My Project"/, "the save and new-project dialogs fall back to an English-only project name");
 

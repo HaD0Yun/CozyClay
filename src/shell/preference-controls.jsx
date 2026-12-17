@@ -1,17 +1,6 @@
 import { ko, LOCALE, setLocale } from "../locale.js";
 import { WORLD_SCALE, setWorldScale } from "../world-scale.js";
 
-const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "") ? "⌘" : "Ctrl ";
-
-const HOTKEYS = [
-	["Move", "W", "이동"],
-	["Rotate", "E", "회전"],
-	["Scale", "R", "크기 조절"],
-	["Frame selection", "F", "선택 프레임"],
-	["Duplicate", `${MOD}D`, "복제"],
-	["Drop to floor", "End", "바닥에 놓기"],
-];
-
 export function PreferenceRow({ title, description, children, testid, full = false }) {
 	return (
 		<div className={"v2-preferences__row" + (full ? " v2-preferences__row--full" : "")} data-testid={testid}>
@@ -94,19 +83,6 @@ export function WorldScaleControls() {
 				>
 					{option.label}
 				</button>
-			))}
-		</div>
-	);
-}
-
-export function ReadonlyHotkeys() {
-	return (
-		<div className="v2-preferences__hotkeys" data-testid="preferences-hotkeys">
-			{HOTKEYS.map(([english, key, korean]) => (
-				<div className="v2-preferences__hotkey" key={english}>
-					<span>{ko(english, korean)}</span>
-					<kbd>{key}</kbd>
-				</div>
 			))}
 		</div>
 	);

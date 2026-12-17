@@ -106,7 +106,7 @@ export function SceneCameras({ view }) {
 			speed={flySpeed}
 			onSpeedChange={setFlySpeed}
 		/>
-		<EditorCamSeed key={source?.sceneId} camRef={editorCamRef} lookRef={editorLook} subject={activeChar} seed={source?.editor} paneRef={mainPaneRef} />
+		<EditorCamSeed key={source?.sceneId} camRef={editorCamRef} lookRef={editorLook} subject={activeChar} seed={view.editorSeed} paneRef={mainPaneRef} />
 		<CameraGlide glide={camGlide} camRef={editorCamRef} lookRef={editorLook} onDone={() => { setCamGlide(null); window.dispatchEvent(new Event("cozyclay:editor-framed")); }} />
 		<ShotLookApplier camRef={shotCamRef} look={look} />
 		<ShotCameraGhost

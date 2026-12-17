@@ -4,11 +4,11 @@ import MenuBar from "./MenuBar.jsx";
 import { SaveState } from "./StatusBar.jsx";
 import "./topbar.css";
 
-export default function TopBar({ preferences }) {
+export default function TopBar() {
 	const { recState } = useStudioShell();
 	return (
 		<header className="topbar v2-topbar" data-rec-state={recState}>
-			<MenuBar preferences={preferences} />
+			<MenuBar />
 			<div className="topbar-spacer" />
 		</header>
 	);
@@ -17,20 +17,10 @@ export default function TopBar({ preferences }) {
 // #570: the project heads the left column — its name opens the project menu,
 // the line under it is the save state.
 export function ProjectHead() {
-	const {
-		projectMenuOpen, setProjectMenuOpen, projectDirty, projectName, projectStartupOpen,
-		projectManifest, saveStatus,
-	} = useStudioShell();
+	const { saveStatus } = useStudioShell();
 	return (
 		<div className="topbar-project studio-project-head">
-			<ProjectPanel
-				projectMenuOpen={projectMenuOpen}
-				setProjectMenuOpen={setProjectMenuOpen}
-				projectDirty={projectDirty}
-				projectName={projectName}
-				projectStartupOpen={projectStartupOpen}
-				projectManifest={projectManifest}
-			/>
+			<ProjectPanel />
 			<SaveState status={saveStatus} />
 		</div>
 	);

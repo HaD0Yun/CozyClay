@@ -168,28 +168,6 @@ select {
 	animation-play-state: paused;
 }
 
-.topbar-action {
-	min-height: 28px;
-	padding: 3px 10px;
-	border: 1px solid var(--line2);
-	border-radius: 5px;
-	background: var(--card2);
-	color: var(--fg);
-	font-size: 12px;
-	font-weight: 650;
-	cursor: pointer;
-}
-
-.topbar-action:hover:not(:disabled) {
-	border-color: var(--accent);
-	background: var(--hover);
-}
-
-.topbar-action:disabled {
-	opacity: .55;
-	cursor: not-allowed;
-}
-
 .project-save-status {
 	min-width: 74px;
 	color: var(--muted2);
@@ -235,95 +213,12 @@ select {
 	border-color: var(--accent);
 }
 
-.project-menu-trigger .caret {
-	color: var(--muted2);
-	font-size: 10px;
-}
-
 .project-dirty-dot {
 	width: 8px;
 	height: 8px;
 	border-radius: 50%;
 	background: #f5b453;
 	flex: none;
-}
-
-.project-menu {
-	position: absolute;
-	top: calc(100% + 6px);
-	left: 0;
-	z-index: 60;
-	display: flex;
-	flex-direction: column;
-	min-width: 200px;
-	padding: 4px;
-	background: var(--panel);
-	border: 1px solid var(--line2);
-	border-radius: 10px;
-	box-shadow: 0 8px 30px rgba(0, 0, 0, .5);
-}
-
-.project-menu button {
-	text-align: left;
-	padding: 8px 10px;
-	border: none;
-	border-radius: 7px;
-	background: none;
-	color: var(--fg);
-	font-size: 12px;
-	cursor: pointer;
-}
-
-.project-menu button:hover {
-	background: var(--hover);
-}
-
-/* Project browser modal */
-.project-browser-backdrop {
-	position: fixed;
-	inset: 0;
-	z-index: 200;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	background: rgba(0, 0, 0, .55);
-}
-
-/* The chooser File > New opens is intentionally non-blocking around the studio: the
- * author can inspect the scene while deciding, and the topbar remains usable
- * for browser automation and keyboard users. The dialog itself remains fully
- * interactive. */
-.project-browser-backdrop.startup {
-	pointer-events: none;
-	background: linear-gradient(180deg, rgba(10, 12, 16, .78), rgba(10, 12, 16, .38));
-}
-
-.project-browser {
-	width: min(560px, 92vw);
-	max-height: 80vh;
-	display: flex;
-	flex-direction: column;
-	gap: 14px;
-	padding: 16px;
-	background: var(--panel);
-	border: 1px solid var(--line2);
-	border-radius: 14px;
-	box-shadow: 0 16px 60px rgba(0, 0, 0, .6);
-	overflow-y: auto;
-}
-
-.project-browser.startup {
-	pointer-events: auto;
-	width: min(620px, 92vw);
-	box-shadow: 0 22px 80px rgba(0, 0, 0, .7);
-}
-
-/* ------------------------------------------------ first success guide ----- */
-
-.project-browser section {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
 }
 
 .auto-color-hex {
@@ -694,176 +589,7 @@ select {
 	color: #ffc9cb;
 }
 
-/* ------------------------------------------------------- pose studio ----- */
-
-.pose-studio {
-	position: absolute;
-	top: 14px;
-	right: 14px;
-	bottom: 14px;
-	width: 344px;
-	z-index: 12;
-	display: flex;
-	flex-direction: column;
-	gap: 11px;
-	padding: 16px;
-	background: #16161adb;
-	border: 1px solid var(--line2);
-	border-radius: 18px;
-	box-shadow: var(--shadow-lg);
-	backdrop-filter: blur(16px) saturate(1.2);
-	-webkit-backdrop-filter: blur(16px) saturate(1.2);
-	font-family: var(--sans);
-	animation: studioIn .34s var(--spring) both;
-}
-.pose-studio.closing {
-	animation: studioOut .2s var(--ease) both;
-}
-
-/* Compact pass: tighter chrome so more of the panel is pose tiles. Scoped
-   to the studio so global buttons elsewhere keep their rhythm. */
-.pose-studio {
-	gap: 8px;
-	padding: 10px;
-}
-
-.pose-studio .studio-head span {
-	font-size: 13px;
-	font-weight: 650;
-}
-
-.pose-studio .studio-actions {
-	flex-direction: row;
-	gap: 6px;
-}
-
-.pose-studio .studio-actions .btn {
-	flex: 1;
-	width: auto;
-	height: 28px;
-	padding: 0 8px;
-	font-size: 11px;
-	font-weight: 600;
-}
-
-.pose-studio .studio-hint {
-	font-size: 10px;
-	margin: 0;
-	line-height: 1.35;
-}
-
-.pose-studio .studio-filters {
-	flex-wrap: nowrap;
-	overflow-x: auto;
-	gap: 4px;
-	scrollbar-width: none;
-}
-
-.pose-studio .studio-filters::-webkit-scrollbar {
-	display: none;
-}
-
-.pose-studio .studio-filters .btn {
-	flex: 0 0 auto;
-	width: auto;
-	min-width: 0;
-	height: 24px;
-	padding: 0 10px;
-	font-size: 10px;
-}
-
-.pose-studio .pose-grid {
-	gap: 6px;
-}
-
-/* Docked variant: the panel lives in-flow at the bottom of the inspector
-   sidebar instead of floating over the shot pane. */
-.pose-studio.docked {
-	position: relative;
-	top: auto;
-	right: auto;
-	bottom: auto;
-	left: auto;
-	width: auto;
-	flex: none;
-	height: min(52vh, 560px);
-	z-index: 1;
-	margin: 8px 10px 10px;
-	border-radius: 10px;
-	box-shadow: none;
-}
-.pose-studio:before {
-	content: "";
-	position: absolute;
-	left: 0;
-	right: 0;
-	top: 0;
-	height: 2px;
-	border-radius: 18px 18px 0 0;
-	background: linear-gradient(90deg, #2b3cf5, #4d7bff 50%, #79c9ff);
-	background-size: 200% 100%;
-	animation: stripeShift 6s linear infinite;
-	opacity: .9;
-}
-
-.studio-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-}
-.studio-head span {
-	font-family: var(--display);
-	font-weight: 720;
-	font-size: 18px;
-	letter-spacing: -.025em;
-	color: var(--fg);
-}
-.studio-head .x {
-	background: none;
-	border: none;
-	color: var(--muted);
-	font-size: 17px;
-	cursor: pointer;
-	padding: 3px 8px;
-	border-radius: 8px;
-	transition: color var(--fast), background var(--fast);
-}
-.studio-head .x:hover {
-	color: var(--fg);
-	background: var(--card2);
-}
-
-.studio-hint {
-	font-size: 11.5px;
-	color: var(--muted);
-	margin: -2px 0 0;
-	line-height: 1.45;
-}
-.studio-hint.error {
-	color: var(--warn, #ff9c6e);
-}
-
-.studio-actions {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
-.studio-actions .btn.full {
-	margin-top: 0;
-}
-
-.studio-filters {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-.studio-filters .btn {
-	flex: 1 1 calc(33.333% - 4px);
-	min-width: 0;
-	padding: 6px 7px;
-	font-size: 10px;
-}
+/* ------------------------------------------------------- pose tiles ----- */
 
 .pose-grid {
 	flex: 1;
@@ -3565,14 +3291,6 @@ input[type=range]::-moz-range-thumb {
 		aspect-ratio: auto;
 		max-height: none;
 	}
-	.pose-studio {
-		top: 15%;
-		right: 8px;
-		left: 8px;
-		bottom: 8px;
-		width: auto;
-		height: auto;
-	}
 	.pose-grid {
 		grid-template-columns: 1fr 1fr 1fr;
 		grid-auto-rows: min-content;
@@ -3681,28 +3399,6 @@ input[type=range]::-moz-range-thumb {
 	to {
 		opacity: 1;
 		transform: translateY(0) scale(1);
-	}
-}
-
-@keyframes studioIn {
-	0% {
-		opacity: 0;
-		transform: translate(26px) scale(.96);
-	}
-	to {
-		opacity: 1;
-		transform: translate(0) scale(1);
-	}
-}
-
-@keyframes studioOut {
-	0% {
-		opacity: 1;
-		transform: translate(0) scale(1);
-	}
-	to {
-		opacity: 0;
-		transform: translate(26px) scale(.96);
 	}
 }
 
@@ -4440,8 +4136,7 @@ input[type=range]::-moz-range-thumb {
 	letter-spacing: .105em;
 }
 
-.inspector-hint,
-.studio-hint {
+.inspector-hint {
 	font-size: 10.5px;
 	line-height: 1.55;
 	letter-spacing: 0;
@@ -4540,21 +4235,6 @@ input[type=range]::-moz-range-thumb {
 	font-size: 10.5px;
 	font-weight: 720;
 	letter-spacing: -.02em;
-}
-
-.pose-studio {
-	background: rgba(255, 250, 241, .96);
-	border-color: rgba(var(--lg-ink-rgb, 255,255,255), .24);
-	border-radius: 8px;
-	box-shadow: var(--shadow-lg);
-	backdrop-filter: blur(12px);
-	-webkit-backdrop-filter: blur(12px);
-}
-
-.pose-studio:before {
-	background: #3a7cbf;
-	border-radius: 8px 8px 0 0;
-	animation: none;
 }
 
 @media (min-width: 1041px) {
@@ -5593,20 +5273,6 @@ input[type=range]::-moz-range-thumb {
 	box-shadow: 0 4px 12px rgba(0, 0, 0, .5);
 }
 
-/* pose studio: flat docked window */
-.pose-studio {
-	background: rgba(44, 44, 44, .97);
-	border: 1px solid var(--lg-1a1a1a, #1a1a1a);
-	border-radius: 2px;
-	box-shadow: 0 8px 30px rgba(0, 0, 0, .6);
-	backdrop-filter: none;
-	-webkit-backdrop-filter: none;
-}
-
-.pose-studio:before {
-	display: none;
-}
-
 /* hierarchy rows: Unity density (19px) */
 .hierarchy-row-wrap {
 	height: 22px;
@@ -5959,28 +5625,11 @@ input[type=range] {
 	font-size: 9px;
 }
 
-/* The studio's one Export menu (#165, moved to the topbar in #193). It reuses
-   the project menu's popover so the studio has a single dropdown language;
-   the trigger is a plain .topbar-action. The panel stays fixed to the viewport
-   and anchored to the trigger in JS, hanging from the right because the topbar
-   actions are right-aligned. */
 .export-menu-wrap {
 	position: relative;
 	flex: none;
 	display: flex;
 	align-items: center;
-}
-
-.export-menu-wrap .topbar-action {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	white-space: nowrap;
-}
-
-.export-menu-wrap .topbar-action .caret {
-	color: var(--muted2);
-	font-size: 10px;
 }
 
 .export-menu {
@@ -6116,16 +5765,6 @@ input[type=range] {
 	font-weight: 700;
 }
 
-/* Settings menu (#193): app preferences — language, analytics — under one
-   labelled topbar trigger. Same popover as the project menu, anchored to its
-   own wrap because the topbar does not clip its overflow. */
-.settings-menu-wrap {
-	position: relative;
-	flex: none;
-	display: flex;
-	align-items: center;
-}
-
 /* Keep the live workspace identity on one topbar line. It may shrink to the
    space left beside the project actions, while title carries the full handle. */
 
@@ -6140,51 +5779,6 @@ input[type=range] {
 	align-self: stretch;
 	display: flex;
 	align-items: center;
-}
-
-.settings-menu-trigger {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	white-space: nowrap;
-}
-
-.settings-menu-trigger .caret {
-	color: var(--muted2);
-	font-size: 10px;
-}
-
-.settings-menu {
-	top: calc(100% + 6px);
-	left: auto;
-	right: 0;
-	min-width: 210px;
-	z-index: 80;
-}
-
-.settings-menu h4 {
-	margin: 6px 10px 2px;
-	color: var(--muted2);
-	font-size: 10px;
-	font-weight: 650;
-	letter-spacing: .06em;
-	text-transform: uppercase;
-}
-
-.settings-menu button {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 12px;
-}
-
-.settings-menu button .mark {
-	color: var(--muted2);
-	font-size: 10px;
-}
-
-.settings-menu button[aria-pressed="true"] .mark {
-	color: var(--cyan);
 }
 
 .view-menu-trigger {
@@ -7123,7 +6717,7 @@ input[type=range] {
 .inspector-heading,
 .inspector-hint,
 .foldout-head,
-.settings-menu {
+.v2-preferences__dialog {
 	word-break: keep-all;
 	overflow-wrap: anywhere;
 }

@@ -14,9 +14,8 @@
 //   onOpen(listener)       -> unsubscribe (optional)    the host asks the Studio to open { token, name };
 //                                                       a request made before a listener exists waits for one
 // `name` is the file name with its extension. `token` is opaque to the Studio:
-// it is kept as the project's handle (the last-project record and the recent
-// list in IndexedDB) and handed back to read and write, so it must keep naming
-// the same file across launches. Any script in the page can call the bridge,
+// the editor keeps it as the open project's handle and hands it back to
+// read and write. The host owns its recent files. Any script can call the bridge,
 // so the host accepts only tokens it issued and never reads one as a path.
 
 const METHODS = ["pickForOpen", "pickForSave", "read", "write"];

@@ -22,7 +22,6 @@ function stored() {
 export const LOCALE = (stored() ?? "ko");
 export const isKo = LOCALE === "ko";
 export const isZh = LOCALE === "zh";
-export const localeChosen = stored() !== null;
 
 /** The label for the active locale: Korean text, the Chinese override or dictionary entry, or the English default. */
 export function ko(en, koText, zhText) {

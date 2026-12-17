@@ -872,44 +872,54 @@
 	background: var(--select, #e8a33d);
 }
 
-/* The menu is portaled to <body> (ProjectPanel.jsx); the layer that carries
-   the wrap classes there has no box of its own. Surface and layer are the
-   shared popover tokens (themes.css). */
-.v2-project-menu.project-menu-layer {
-	display: contents;
+.project-title,
+.project-recent-row .menubar-item span {
+	overflow: hidden;
+	min-width: 0;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 
-.v2-project-menu.v2-project-menu .project-menu {
-	position: fixed;
-	z-index: var(--z-popover, 90);
-	box-sizing: border-box;
-	min-width: var(--details-menu-width, 200px);
-	padding: var(--details-gap, 4px);
-	border: var(--details-border-width, 1px) solid var(--popover-border, var(--row-divider, #1d1d20));
-	border-radius: var(--popover-radius, 6px);
-	background: var(--popover-surface, var(--surface-raised, #1e1e21));
-	-webkit-backdrop-filter: var(--popover-blur, none);
-	backdrop-filter: var(--popover-blur, none);
-	box-shadow: var(--popover-shadow, 0 8px 24px rgba(0, 0, 0, .45));
-}
-
-.v2-project-menu.v2-project-menu .project-menu button {
-	box-sizing: border-box;
+.project-title { max-width: 100%; }
+.project-menu-trigger svg { flex: none; color: var(--text-2); }
+.project-menu-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.studio-project-head .project-name-input {
 	width: 100%;
-	height: var(--h-control, 28px);
-	padding: 0 var(--sp-1, 8px);
-	border-radius: var(--r-1, 4px);
-	color: var(--text-2, #9b9ba1);
-	font-size: var(--details-ui-size, 12px);
-	line-height: var(--h-control, 28px);
+	min-width: 0;
+	box-sizing: border-box;
+	padding: 4px 6px;
+	background: var(--field-fill);
+	color: var(--text-1);
+	border: 1px solid var(--text-3);
+	border-radius: var(--r-1);
+	font: inherit;
 }
 
-.v2-project-menu.v2-project-menu .project-menu button:hover,
-.v2-project-menu.v2-project-menu .project-menu button:focus-visible {
-	background: var(--surface-raised, #1e1e21);
-	color: var(--text-1, #e4e4e7);
-	outline: none;
+.menubar-menu.project-menu {
+	width: min(224px, 100vw - 16px);
+	min-width: 0;
 }
+
+.project-recent {
+	margin-top: 4px;
+	border-top: 1px solid var(--popover-border);
+}
+
+.project-recent-label {
+	padding: 8px 8px 4px;
+	color: var(--text-2);
+	font-size: var(--secondary-size);
+}
+
+.project-recent-row { display: flex; align-items: center; }
+.project-recent-row .menubar-item { min-width: 0; }
+.project-recent-row .project-forget {
+	flex: 0 0 var(--h-control, 28px);
+	justify-content: center;
+	color: var(--text-2);
+	font-size: 15px;
+}
+.project-recent-row:not(:hover, :focus-within) .project-forget { opacity: 0; }
 
 /* Details panel head (2a, #552): the same 36 px strip as the Outliner head,
    no rule under it. With the agent open it becomes a Details | Agent tab strip

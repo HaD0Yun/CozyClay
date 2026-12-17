@@ -9,7 +9,7 @@ import OutlinerSlot from "./OutlinerSlot.jsx";
 import DetailsSlot from "./DetailsSlot.jsx";
 import BottomDock from "./BottomDock.jsx";
 import StatusBar from "./StatusBar.jsx";
-import PreferencesSlot from "./PreferencesSlot.jsx";
+import PreferencesDialog from "./PreferencesDialog.jsx";
 import "./shell.css";
 import "./glass.css";
 import "./glass-regions.css";
@@ -40,7 +40,7 @@ function readDockTab() {
 // the left edge to the right column: the dock, switching between Animation
 // (the Sequencer with the shot preview at its right end) and Assets.
 export default function StudioShell({ viewport, children, ...props }) {
-	const { beginWorkspaceResize } = useStudioShell();
+	const { beginWorkspaceResize, preferencesOpen, setPreferencesOpen } = useStudioShell();
 	const [dockTab, setDockTab] = useState(readDockTab);
 	// The Outliner column folds to a 44px rail (--shell-left in shell.css), and
 	// the viewport's overlays follow it because they all hang off that width.
@@ -77,7 +77,8 @@ export default function StudioShell({ viewport, children, ...props }) {
 	}
 	return (
 		<div {...props} data-shell="glass" data-dock-tab={dockTab} data-left-collapsed={leftCollapsed ? "" : undefined} data-narrow-panel={narrowPanel}>
-			<TopBar preferences={<PreferencesSlot />} />
+			<TopBar />
+			{preferencesOpen && <PreferencesDialog onClose={() => setPreferencesOpen(false)} />}
 			<nav className="shell-panel-tabs" aria-label={ko("Studio panels", "스튜디오 패널")}>
 				{[["outliner", ko("Outliner", "아웃라이너")], ["details", ko("Details", "세부 정보")]].map(([panel, label]) => (
 					<button key={panel} type="button" aria-expanded={narrowPanel === panel} aria-controls={`shell-${panel}`}

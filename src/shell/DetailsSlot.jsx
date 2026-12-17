@@ -14,7 +14,6 @@ import EnvironmentPanel from "../panels/EnvironmentPanel.jsx";
 import PropsPanel from "../panels/PropsPanel.jsx";
 import ObjectTransformPanel from "../panels/ObjectTransformPanel.jsx";
 import ObjectLookPanel from "../panels/ObjectLookPanel.jsx";
-import { PoseStudioPanel } from "../posestudio.jsx";
 import { posePanelControls } from "./pose-controls.js";
 import "../panels/details.css";
 
@@ -27,7 +26,7 @@ export default function DetailsSlot() {
 		shot: sceneShot, moveSequence, cameraKeys, activeShot, cameraReadoutAt,
 		isCharacterSelection, characters, openStudio,
 		posing, workflowMode, activeChar, activeCharIndex,
-		selectablePoses, ikMode, ikApplyPoseAsKey, motion, setStudioPick,
+		selectablePoses, ikMode, ikApplyPoseAsKey, motion,
 		appContext, activeRig,
 		isRigSelection, ikChains, ikFocus, footSnap, poseObjectOpacity, setPoseObjectOpacity,
 		ikEditTool,
@@ -40,8 +39,6 @@ export default function DetailsSlot() {
 		matteTolerance, setMatteTolerance, matteBrush, setMatteBrush, matteShrink,
 		setMatteShrink, matteFeather, setMatteFeather, matteBusy,
 		autoColor, recentObjectColors, rememberSceneObjectColor, objectColorDraft, setObjectColorDraft,
-		posingIndex, posingChar,
-		studioPick, posingClosing, closeStudio, castDomain, setToast,
 	} = useStudioShell(), shot = cameraReadoutAt(useStudioPlaybackFrame()).shot ?? sceneShot;
 	const selection = detailsSelection({ selectedHierarchyId, selectedSceneObject, rigSelection, characters, shot, inspectorHasContent });
 	const { resetPose, fingerPanel } = posePanelControls(useStudioShell());
@@ -157,7 +154,6 @@ export default function DetailsSlot() {
 			ikMode={ikMode}
 			ikApplyPoseAsKey={ikApplyPoseAsKey}
 			motion={motion}
-			setStudioPick={setStudioPick}
 			setToast={appContext.notify}
 			activeRig={activeRig}
 		/>
@@ -229,40 +225,6 @@ export default function DetailsSlot() {
 		<ObjectLookPanel />
 			</div>
 			</section>
-			{/* Pose Studio docks under the inspector instead of floating over
-			    the shot: the viewport keeps the posed character unobstructed. */}
-			{posing && (
-				<PoseStudioPanel
-					docked
-					subject={posingIndex >= 0 ? posingIndex + 1 : 1}
-					model={posingChar?.model ?? activeChar.model}
-					poses={selectablePoses}
-					selectedId={studioPick}
-					closing={posingClosing}
-					motionActive={Boolean(motion)}
-					ikCorrection={ikMode && Boolean(motion) && posingChar?.id === activeChar.id}
-					onSelect={setStudioPick}
-					onApply={(selectedPoseId) => {
-						const pose = selectablePoses.find((p) => p.id === selectedPoseId);
-						if (pose) {
-							// IK mode over a take, on the active character: key the
-							// pose as a correction instead of erasing the motion.
-							if (ikMode && posingChar?.id === activeChar.id && ikApplyPoseAsKey(pose)) {
-								closeStudio();
-								return;
-							}
-							const hadMotion = Boolean(motion);
-							if (posingChar) castDomain.run('character.setPose', { characterId: posingChar.id, pose: pose.id, clearMotion: hadMotion });
-							closeStudio();
-							setToast(hadMotion ? ko("Cleared the current motion and applied the pose", "현재 모션을 지우고 포즈를 적용했어요") : ko("Pose applied", "포즈를 적용했어요"));
-						} else {
-							setToast(ko("Couldn't find the selected pose — pick again", "선택한 포즈를 찾지 못했어요. 다시 골라 주세요"));
-						}
-					}}
-					onReset={() => { if (posingChar) resetPose(posingChar.id); }}
-					onClose={closeStudio}
-				/>
-			)}
 		</aside>
 	);
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createSceneDocument, LEGACY_SCENE_STORAGE_KEY, SCENES_STORAGE_KEY, SCENES_VERSION, serializeSceneDocument } from "../src/scenes.js";
 import { loadProjectSession, storeProjectSession } from "../src/project.js";
 import { openSource, rememberSource } from "../src/scene-node/source-session.js";
+import { readPaneView } from "../src/scene-node/pane-view.js";
 import { createSource } from "../src/scene-node/source.js";
 import editorScene from "./fixtures/editor-scene.mjs";
 import { setPlaybackFrame } from "../src/motion/playback-frame-store.js";
@@ -118,6 +119,7 @@ console.log("PASS scene actions, camera edits, stale gestures, live rebase, loca
 
 // A source-backed scene must not replace a previous Studio document at this origin.
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 const records = new Map();
 const storage = {
 	getItem: key => records.get(key) ?? null,
@@ -169,12 +171,33 @@ try {
 	rememberSource(preview, preview.template);
 	assert.deepEqual(records, beforeOpen);
 
+	records.clear();
+	const projectFiles = { pickForOpen() {}, pickForSave() {}, read() {}, write() {} };
+	Object.defineProperty(globalThis, "window", { configurable: true, value: { cozyclayHost: { projectFiles } } });
+	assert.equal(open("").id, preview.sceneId, "an explicit --file at the default path is still a source");
+	records.clear();
+	const firstPane = openSource(preview, "", true);
+	const blank = firstPane.document.scenes[0];
+	assert.notEqual(blank.id, preview.sceneId);
+	assert.equal(openSource(preview, "", true).document.activeSceneId, blank.id);
+	const point = { x: 1, y: 2, z: 3 };
+	const view = { sceneId: blank.id, position: point, target: { ...point, z: 0 }, lookThroughShot: true, frame: 1000 };
+	const read = value => readPaneView({ getItem: () => JSON.stringify(value) }, blank);
+	assert.deepEqual(read(view), { ...view, frame: (blank.shotDocument?.frameCount || 240) - 1 });
+	assert.equal(read({ ...view, sceneId: preview.sceneId }), null);
+	assert.equal(read({ ...view, position: { ...point, y: null } }), null);
+	assert.equal(read({ ...view, frame: -1 }), null);
+	assert.equal(readPaneView({ getItem: () => "{" }, blank), null);
+	assert.equal(readPaneView({ getItem() { throw new Error("private"); } }, blank), null);
+
 	Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new Error("denied"); } });
 	assert.equal(open("").id, preview.sceneId);
 	assert.equal(preview.startup.saveBlocked, true);
 	rememberSource(preview, preview.template);
 } finally {
 	preview.dispose();
+	if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+	else delete globalThis.window;
 	if (originalStorage) Object.defineProperty(globalThis, "localStorage", originalStorage);
 	else delete globalThis.localStorage;
 }

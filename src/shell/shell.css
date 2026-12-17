@@ -321,6 +321,4 @@
 	}
 	.app[data-dock-tab="assets"] .vp-shot-preview,
 	.app[data-dock-tab="assets"] .shell-camera-splitter { display: none; }
-
-	.preferences-slot { display: contents; }
 }

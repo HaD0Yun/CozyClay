@@ -1,8 +1,8 @@
-import { preferences } from "./dock-storage.js";
+import { useStudioShell } from "./studio-shell-context.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ko } from "../locale.js";
-import { loadAutoColor, preferenceSection, readStoredGridView } from "./preference-pages.jsx";
+import { preferenceSection } from "./preference-pages.jsx";
 import "./preferences.css";
 
 const NAV_GROUPS = [
@@ -18,15 +18,14 @@ const NAV_GROUPS = [
 ];
 const NAV_LABELS = Object.fromEntries(NAV_GROUPS.flatMap((group) => group.items.map((item) => [item.id, item.label])));
 
-export default function PreferencesDialog({ open, onClose, initialSection = "Appearance" }) {
+export default function PreferencesDialog({ onClose }) {
 	const dialogRef = useRef(null);
 	const searchRef = useRef(null);
 	const closeRef = useRef(onClose);
 	closeRef.current = onClose;
-	const [activeSection, setActiveSection] = useState(initialSection);
+	const [activeSection, setActiveSection] = useState("Appearance");
 	const [query, setQuery] = useState("");
-	const [autoColor, setAutoColor] = useState(() => loadAutoColor());
-	const [gridView, setGridView] = useState(() => readStoredGridView(preferences));
+	const { autoColor, setAutoColor, gridView, setGridView } = useStudioShell();
 
 	const filteredGroups = useMemo(() => {
 		const term = query.trim().toLocaleLowerCase();
@@ -38,9 +37,6 @@ export default function PreferencesDialog({ open, onClose, initialSection = "App
 	}, [query]);
 
 	useEffect(() => {
-		if (!open) return undefined;
-		setActiveSection(initialSection);
-		setQuery("");
 		const frame = requestAnimationFrame(() => searchRef.current?.focus());
 		const onKeyDown = (event) => {
 			if (event.key === "Escape") {
@@ -66,15 +62,14 @@ export default function PreferencesDialog({ open, onClose, initialSection = "App
 			cancelAnimationFrame(frame);
 			document.removeEventListener("keydown", onKeyDown);
 		};
-	}, [open, initialSection]);
+	}, []);
 
-	if (!open || typeof document === "undefined") return null;
 	const currentProps = { autoColor, setAutoColor, gridView, setGridView };
 
 	return createPortal(
 		<div className="v2-preferences" data-testid="preferences-dialog-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) closeRef.current?.(); }}>
 			<div
-				className="v2-preferences__dialog settings-menu"
+				className="v2-preferences__dialog"
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="v2-preferences-title"

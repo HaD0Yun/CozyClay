@@ -21,7 +21,6 @@ const CORE_ASSETS = [
 	"./fonts/instrument-serif-latin.woff2",
 	"./fonts/jetbrains-mono-400-latin.woff2",
 	"./fonts/jetbrains-mono-500-latin.woff2",
-	"./thumbs/blank-stage-dark.webp",
 ];
 
 // A precached asset must arrive whole; a broken install is better than an

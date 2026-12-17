@@ -34,13 +34,12 @@ export default function SceneEditor({ source: live, ref }) {
 	useEffect(() => editor.subscribeToasts(event => setToast(event.uiMessage)), [editor]);
 	const activeSource = source.applies(scene.id, scene.objects) ? source : null;
 	return <Workspace key={files.key + scene.id} editor={editor} project={project} scene={scene} source={activeSource} files={files}>
-		{files.dialog}
 		<Toast message={toast} onDone={() => setToast(prev => prev === toast ? "" : prev)} />
 	</Workspace>;
 }
 
 function Workspace({ editor, project, scene, source, files, children }) {
-	const controls = useControls(editor, scene, source);
+	const controls = useControls(editor, scene, source, files.resume?.sceneId === scene.id ? files.resume : null);
 	const timeline = useTimeline(editor, scene);
 	const [bottomTab, setBottomTab] = useState("animation");
 	const shared = {

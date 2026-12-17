@@ -106,7 +106,7 @@ async function refresh(revision, latest, pause) {
 			(session.current && session.current.editor.view.recState !== "idle"))) await pause();
 		if (!latest()) { source.dispose(); return; }
 		const previous = current;
-		source.startup = previous?.startup ?? openSource(source, scope);
+		source.startup = previous?.startup ?? openSource(source, scope, !host || host.hasAttribute("data-default"));
 		if (previous) source.seek(playbackFrame());
 		flushSync(() => {
 			if (previous) session.current.refresh(sourceUpdate(previous.defaults, source.template.scenes[0]), source.title);

@@ -14,7 +14,7 @@ const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; 
 
 // Vite and the installed launcher must serve the exact bytes whose hash the
 // editor requested. A rename between the HTML and module requests yields 409.
-export function scenePreview(file) {
+export function scenePreview(file, defaultScene = false) {
 	const channel = sceneChannel(file);
 	const bundled = file === resolve(dist, "scene/content.js");
 	const example = file === fileURLToPath(new URL("../../scene/content.js", import.meta.url));
@@ -23,7 +23,8 @@ export function scenePreview(file) {
 			const { revision, scope } = readScene(file);
 			const storageKey = bundled ? "bundled" : example ? "" : scope;
 			return html.replace("</head>",
-				'<meta name="cozyclay-scene" content="' + revision + '" data-scope="' + storageKey + '"></head>');
+				'<meta name="cozyclay-scene" content="' + revision + '" data-scope="' + storageKey + '"' +
+				(defaultScene ? ' data-default' : '') + '></head>');
 		},
 		handle(req, res, path) {
 			if (["/scene/events", "/scene/query", "/scene/reply"].includes(path)) {
@@ -47,12 +48,12 @@ export function scenePreview(file) {
 	};
 }
 
-export function serveScene({ port, file, hostSecret = takeHostSecret(), routes, onOpen }) {
+export function serveScene({ port, file, defaultScene, hostSecret = takeHostSecret(), routes, onOpen }) {
 	const allow = createHostGate(hostSecret);
 	const index = resolve(dist, "scene/index.html");
 	if (!statSync(index, { throwIfNoEntry: false })?.isFile()) throw new Error("Scene editor not built. Run npm run build:scene first.");
 	readScene(file);
-	const preview = scenePreview(file);
+	const preview = scenePreview(file, defaultScene);
 	const server = createServer((req, res) => {
 		const stop = status => { res.writeHead(status); res.end(); };
 		const actual = server.address().port;

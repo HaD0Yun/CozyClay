@@ -28,7 +28,7 @@ const resources = [
   "fonts/ibm-plex-sans-400-latin.woff2", "fonts/ibm-plex-sans-500-latin.woff2", "fonts/ibm-plex-sans-600-latin.woff2",
   "fonts/jetbrains-mono-400-latin.woff2", "fonts/jetbrains-mono-500-latin.woff2",
   "fonts/IBM-Plex-Sans-OFL.txt", "fonts/JetBrains-Mono-OFL.txt",
-  "icons/icon-192.png", "thumbs/blank-stage-dark.webp",
+  "icons/icon-192.png",
 ];
 
 // The Desktop node reuses the Studio shell with its own startup and trusted scene.

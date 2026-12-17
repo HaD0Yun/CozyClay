@@ -64,7 +64,6 @@ export function useSceneCast(editor, view) {
 	const [owner] = useState(() => castOwner(editor));
 	const castDomain = useMemo(() => ({ ...owner, activeId: activeChar.id }), [owner, activeChar.id]);
 	const [mounted, setMounted] = useState({});
-	const [studioPick, setStudioPick] = useState(null);
 	const characters = useMemo(() => registerCastRigs(entries).map(entry => ({
 		...entry, placementKeys: placementRows(entry.ikEdits?.keys),
 	})), [entries]);
@@ -112,7 +111,7 @@ export function useSceneCast(editor, view) {
 		activeChar: characters.find(row => row.id === activeChar.id) ?? activeChar, castDomain,
 		rigMountEpoch: view.glRecovery.epoch, attachFrameRef, attachFrameAtRef, syncCarriers, carrierRegistryRef, sceneObjectLookupRef,
 		gizmoView, characterGizmoObject: characterGizmoObject(gizmoView, activeChar), moveGizmo, moveCharacter, removeCharacter,
-		posing: false, openStudio, selectablePoses, studioPick, setStudioPick,
+		posing: false, openStudio, selectablePoses,
 		spawnCharacter: (model, x, z) => add({ character: { model: model ?? NEW_CHARACTER_MODEL, x, z } }).characterId,
 		actions: {
 			"cast.replace": ({ characters }) => editor.stage(() => ({ characters: characters.map((row, index) => createCharacterEntry(row, index)) })),

@@ -15,18 +15,18 @@ import { useWorkspace } from "../shell/use-workspace.js";
 import { characterIdFromHierarchyId } from "../hierarchy-model.js";
 import { applyLightingRecipe, createKeyLight, normalizeLighting } from "../stage-lighting.js";
 
-export function useControls(editor, scene, source) {
+export function useControls(editor, scene, source, resume) {
 	const { stage, objects: sceneObjects } = scene, { shotAspect: shotAspectKey, sensorId, characters, keyLight } = stage;
 	const shotOutput = SHOT_ASPECT_PRESETS[shotAspectKey] ?? SHOT_ASPECT_PRESETS["16:9"];
 	const [workspaceLayout, setWorkspaceLayout] = useState(loadWorkspaceLayout);
 	const workspace = useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, runStudioAction: editor.perform });
-	const [viewMenuOpen, setViewMenuOpen] = useState(false), viewMenuTriggerRef = useRef(null);
 	const [inspectorActionsOpen, setInspectorActionsOpen] = useState(false);
-	const [selectedHierarchyId, setSelectedRow] = useState(() => characterRowId(characters[0]?.id) ?? source?.selectionFor(scene) ?? "shot");
+	const [selectedHierarchyId, setSelectedRow] = useState(() => resume?.lookThroughShot ? "camera"
+		: characterRowId(characters[0]?.id) ?? source?.selectionFor(scene) ?? "shot");
 	const [mode, setWorkflowMode] = useState(selectedHierarchyId === "camera" ? "camera" : "scene");
 	const workflowMode = !characters.length && mode === "pose" ? "scene" : mode;
 	if (mode !== workflowMode) setWorkflowMode(workflowMode);
-	const [lookThroughShot, setLookThroughShot] = useState(false);
+	const [lookThroughShot, setLookThroughShot] = useState(resume?.lookThroughShot ?? false);
 	const [gizmoMode, setGizmoMode] = useState("move"), [snapEnabled, setSnapEnabled] = useState(true);
 	const [autoColor, setAutoColor] = useState(loadAutoColor);
 	const [sketch, setSketch] = useState(readSketch);
@@ -196,10 +196,11 @@ export function useControls(editor, scene, source) {
 	return {
 		...stage, ...workspace, workspaceLayout, setWorkspaceLayout, shotOutput, shotAspectKey, filmback,
 		workflowMode, setWorkflowMode, selectWorkflowMode, lookThroughShot, setLookThroughShot, enterShotLook, exitShotLook: exitPreview, exitPreview,
-		preview: false, playMode: false, uiTheme: "dark", viewMenuOpen, setViewMenuOpen, viewMenuTriggerRef,
+		preview: false, playMode: false, uiTheme: "dark",
 		inspectorActionsOpen, setInspectorActionsOpen, inspectorHasContent, isCameraSelection, isCharacterSelection, isRigSelection,
 		activeCharIndex, activeChar, rowIdForCharIndex, charKeyToHierarchyId, rigSelection, ikMode,
 		shotCamRef, editorCamRef, poserCamRef, look, editorLook, poserLook, camGlide, setCamGlide,
+		editorSeed: resume ? () => resume : source?.editor,
 		aimEditor: (position, target) => { exitPreview(); setCamGlide({ position, target }); },
 		frameAll, frameSelection, setAxisView, selectedHierarchyId, setSelectedHierarchyId, selectHierarchy,
 		selectedSceneObjectId, selectedSceneObject, sceneObjects, gizmoMode, setGizmoMode, snapEnabled, setSnapEnabled,

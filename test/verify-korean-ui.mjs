@@ -80,7 +80,6 @@ async function loadLocaleModule(storedValue, browserLanguage = "ko-KR", storageT
 const noChoice = await loadLocaleModule(null, "en-US");
 assert.equal(noChoice.LOCALE, "ko");
 assert.equal(noChoice.isKo, true);
-assert.equal(noChoice.localeChosen, false);
 assert.equal((await loadLocaleModule("ko-KR")).LOCALE, "ko");
 assert.equal((await loadLocaleModule(null, "en-US", true)).LOCALE, "ko");
 const enLocale = await loadLocaleModule("en");
@@ -102,7 +101,7 @@ for (const path of ["src/hierarchy-panel.jsx", "src/object-catalog.jsx", "src/er
 includesAll("src/shell/preference-controls.jsx", ["한국어로 전환", "한국어", "Switch to English"]);
 includesAll("src/hierarchy-panel.jsx", ["이름 바꾸기", "장면 구조", "장면 계층", "프레임 맞추기", "장면 선택", "+ 새 장면", "장면은 최소 하나 필요합니다"]);
 includesAll("src/motion/timeline.jsx", ["애니메이션 타임라인", "타임라인 펼치기"]);
-includesAll("src/posestudio.jsx", ["포즈 스튜디오", "포즈 적용"]); // "포즈 저장" went with the saved-pose library
+includesAll("src/panels/PosePanel.jsx", ["포즈를 적용했어요", "인물 이미지"]);
 // The public site keeps English document and manifest metadata.
 const manifest = JSON.parse(source("public/manifest.webmanifest"));
 assert.equal(manifest.lang, "en");

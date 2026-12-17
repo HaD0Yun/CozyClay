@@ -187,7 +187,7 @@ if (argv[0] === "scene" || argv[0] === "mcp") {
 			restart: { getServer: () => server, hostSecret },
 		});
 		server = await serveScene({
-			port: opts.port, file, hostSecret, routes,
+			port: opts.port, file, defaultScene: !opts.file, hostSecret, routes,
 			onOpen() {
 				const runtime = { ...takeRuntime(), updateStatus: updateChecksEnabled ? readUpdateStatus(version, STATE_DIR) : "unknown" };
 				void sendCliLaunch(runtime, { stateFile: STATE_FILE });

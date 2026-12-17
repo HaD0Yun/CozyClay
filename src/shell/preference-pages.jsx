@@ -1,13 +1,11 @@
-import { preferences } from "./dock-storage.js";
-import { loadAutoColor, saveAutoColor } from "../auto-color.js";
-import { readStoredGridView, writeStoredGridView } from "../grid-view.js";
+import { saveAutoColor } from "../auto-color.js";
 import { ko } from "../locale.js";
+import ReadonlyHotkeys from "./ReadonlyHotkeys.jsx";
 import ExportFolderPreference from "./ExportFolderPreference.jsx";
 import {
 	LanguageControls,
 	PreferenceRow,
 	PreferenceSection,
-	ReadonlyHotkeys,
 	ToggleControl,
 	WorldScaleControls,
 } from "./preference-controls.jsx";
@@ -35,7 +33,7 @@ export function preferenceSection(section, props) {
 			return (
 				<PreferenceSection>
 					<PreferenceRow title={ko("Reference grid", "기준 그리드")} description={ko("Use a dark reference grid instead of the clay deck.", "클레이 데크 대신 어두운 기준 그리드를 사용해요.")}>
-						<ToggleControl pressed={gridView} onChange={(value) => { setGridView(value); writeStoredGridView(preferences, value); }} label={ko("Reference grid", "기준 그리드")} testid="preferences-grid" />
+						<ToggleControl pressed={gridView} onChange={setGridView} label={ko("Reference grid", "기준 그리드")} testid="preferences-grid" />
 					</PreferenceRow>
 					<PreferenceRow
 						title={ko("World scale", "월드 크기", "世界尺寸")}
@@ -54,14 +52,11 @@ export function preferenceSection(section, props) {
 		case "Hotkeys":
 			return (
 				<PreferenceSection>
-					<p className="v2-preferences__section-note">{ko("Shortcuts are read-only here. They stay active whenever focus is outside a text field.", "단축키는 여기서 읽기 전용이에요. 텍스트 입력란 밖에서 항상 사용할 수 있어요.")}</p>
-					<ReadonlyHotkeys />
+					<p className="v2-preferences__section-note">{ko("Shortcuts are read-only.", "단축키는 변경할 수 없어요.", "快捷键不可更改。")}</p>
+					<ReadonlyHotkeys preferences />
 				</PreferenceSection>
 			);
 		default:
 			return null;
 	}
 }
-
-// Re-exported so the dialog can load a setting's initial value lazily.
-export { loadAutoColor, readStoredGridView };

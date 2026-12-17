@@ -208,7 +208,6 @@
 	}
 	.app[data-shell="glass"] .studio-project-head .project-menu-trigger:hover { background: var(--field-fill); }
 	.app[data-shell="glass"] .studio-project-head .project-dirty-dot { order: 2; width: 6px; height: 6px; background: var(--select); }
-	.app[data-shell="glass"] .studio-project-head .caret { display: none; }
 	.app[data-shell="glass"] .studio-project-head .project-save-status {
 		color: var(--label);
 		font-size: 11.5px;

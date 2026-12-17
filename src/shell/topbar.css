@@ -92,17 +92,6 @@
 		color: var(--text-1, #e4e4e7);
 	}
 
-	/* Edit › Preferences… opens the Preferences dialog (a body portal). The
-	   Settings trigger that owns it stays mounted for its state and focus
-	   contract, but it is not part of the 2a bar. */
-	.v2-topbar .menubar-preferences-host {
-		position: absolute;
-		inset: 0 auto 0 0;
-		display: flex;
-	}
-	.v2-topbar .menubar-preferences-host .settings-menu-wrap { position: static; }
-	.v2-topbar .menubar-preferences-host .settings-menu-trigger { display: none; }
-
 	/* ---------------------------------------------------- menu popovers */
 	.menubar-menu {
 		box-sizing: border-box;

@@ -615,6 +615,7 @@
 /* ------------------------------------------------------------- fix-ups */
 .app[data-shell="glass"] .studio-project-head .project-menu-wrap {
 	align-self: flex-start;
+	width: 100%;
 	margin: 0;
 }
 .app[data-shell="glass"] .studio-right-column .details-selection { flex-direction: row; }
@@ -967,7 +968,7 @@
 .app[data-shell="glass"] .v2-sequencer .objmo-dots .objmo-lean:has(input:disabled) { display: none; }
 /* Thin Outliner: 22px rows, a 24px search, a two-line project head, 12px row
    glyphs, and no type column (the glyph already says camera/light/folder). */
-.app[data-shell="glass"] .studio-project-head:not(#_) { padding: 8px 10px 6px; gap: 2px; }
+.app[data-shell="glass"] .studio-project-head:not(#_) { padding: 8px 40px 6px 10px; gap: 2px; }
 .app[data-shell="glass"] .studio-project-head .project-menu-trigger:not(#_) { height: 22px; padding: 0 6px; }
 .app[data-shell="glass"] .v2-outliner .hierarchy-heading:not(#_) { height: 22px; min-height: 22px; padding: 0 10px; }
 .app[data-shell="glass"] .v2-outliner .v2-outliner-search-wrap:not(#_) { height: 24px; margin: 0 8px 4px; }

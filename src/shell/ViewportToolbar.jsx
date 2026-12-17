@@ -26,8 +26,8 @@ export default function ViewportToolbar() {
 	const {
 		workflowMode, gizmoMode, setGizmoMode, snapEnabled,
 		setSnapEnabled, preset, applyPreset, cameraPresetId, runStudioAction, shotAspectKey, fovDeg,
-		shotsDomain, shot: sceneShot, shots, activeShot, setNonce, workspaceLayout, viewMenuTriggerRef, viewMenuOpen,
-		setViewMenuOpen, viewLooksActive, gridView, setGridView, guideMode,
+		shotsDomain, shot: sceneShot, shots, activeShot, setNonce, workspaceLayout,
+		viewLooksActive, gridView, setGridView, guideMode,
 		autoColor, setAutoColor, isCharacterSelection, partColoursChoice,
 		addSceneObject, flySpeed, setFlySpeed, frameAll, setAxisView,
 		ikEditTool, setIkEditTool,
@@ -294,22 +294,21 @@ export default function ViewportToolbar() {
 					{/* G8 "Show" = the View menu: every what-is-on-screen toggle, in
 					    every mode. Items keep the menu open: these are toggles you
 					    compare, not commands you fire. */}
-					<div className="view-menu-wrap">
+					<div className="view-menu-wrap" data-vp-menu="view">
 						<button
 							type="button"
 							className="vp-pill-segment view-menu-trigger"
 							data-testid="view-menu-trigger"
-							ref={viewMenuTriggerRef}
 							aria-haspopup="menu"
-							aria-expanded={viewMenuOpen}
+							aria-expanded={menu.open === "view"}
 							title={ko("Viewport display toggles", "뷰포트 표시 토글")}
-							onClick={() => setViewMenuOpen((open) => !open)}
+							onClick={() => menu.toggle("view")}
 						>
 							<RailIcon name="show" />
 							<span className="vp-label">{ko("Show", "표시")}</span>
 							{viewLooksActive && <span className="view-menu-dot" data-testid="view-menu-dot" aria-hidden="true" />}
 						</button>
-						{viewMenuOpen && (
+						{menu.open === "view" && (
 							<div
 								className="vp-menu view-menu"
 								role="menu"

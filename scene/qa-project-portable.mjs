@@ -13,7 +13,7 @@ const file = join(dir, "장면 01.mjs");
 const b = await cameraBrowser();
 const servers = [];
 const label = '[data-node-id="object:three-ship"] .hierarchy-row';
-const card = "[data-testid=start-open-project-card]";
+const openItem = ".project-menu [data-testid=menubar-open]";
 const ship = "window.__portableShip";
 const active = `${ship}?.parent?.parent && window.__cozyclay?.editorCam`;
 const object = `${savedScene}?.objects.find(o => o.id === "three-ship")`;
@@ -55,11 +55,9 @@ async function save() {
 	return b.evaluate("window.readSaved()");
 }
 async function open() {
-	if (!await b.evaluate(exists(card))) {
-		await click(".project-menu-trigger");
-		await click('.project-menu [role="menuitem"]:first-of-type');
-	}
-	await click(card);
+	await click(".project-menu-trigger");
+	await click(openItem);
+	await b.waitFor("!" + exists(openItem));
 }
 
 try {
@@ -100,7 +98,7 @@ try {
 	assert.equal(await b.evaluate("window.readSaved()"), text);
 	await b.evaluate("window.consent = true");
 	await open();
-	await b.sample(`Boolean(${active} && ${ship}.name === 'freighter' && !${exists(card)})`);
+	await b.sample(`Boolean(${active} && ${ship}.name === 'freighter' && !${exists(openItem)})`);
 	await b.afterPaint();
 	const mounted = await b.evaluate(`(() => {
 		const mesh = ${ship};

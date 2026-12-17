@@ -3,7 +3,6 @@ import { migrateScenesDocument, readSceneDocument } from "../scenes.js";
 import { animationCopyOfStoryboard, createProjectDocument, downloadProjectFallback, hasFileSystemAccess,
 	pickProjectFileForSave, readProjectDocument, rememberRecentProject, writeProjectFile } from "../project.js";
 import { resourceManifest } from "../project-resources.js";
-import { projectSummary } from "../project-summary.js";
 import { openAssetDb, getAsset, referencedAssetIds } from "../scene-assets.js";
 import { createShotAuthoringDocument, readShotAuthoringDocument } from "../shot-authoring.js";
 import { ko } from "../locale.js";
@@ -61,7 +60,7 @@ export async function saveProject(project, snapshot, layout, handle, setManifest
 	const serialized = JSON.stringify(createProjectDocument({ ...input, name }));
 	if (target) {
 		await writeProjectFile(target, serialized);
-		await rememberRecentProject(target, name, projectSummary(input));
+		await rememberRecentProject(target, name);
 	} else downloadProjectFallback(serialized, name);
 	return { name, target };
 }

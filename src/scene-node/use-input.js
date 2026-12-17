@@ -28,7 +28,7 @@ export function useInput(editor) {
 			settle();
 			if (event.defaultPrevented || event.isComposing || event.target?.closest?.("input, textarea, select, [contenteditable=true]")) return;
 			const view = editor.view;
-			if (view.flyingRef.current || document.querySelector("dialog[open], [role=dialog][aria-modal=true]")) return;
+			if (view.flyingRef.current || document.querySelector("dialog[open], [role=dialog][aria-modal=true], [role=menu]")) return;
 			const mod = event.ctrlKey || event.metaKey;
 			if (mod && event.code === "KeyZ") {
 				if (event.shiftKey) editor.redoScene();

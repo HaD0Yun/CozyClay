@@ -9,15 +9,13 @@ import { useBus } from '../app-context.js';
 export default function PosePanel({
 	isCharacterSelection, activeCharIndex,
 	selectablePoses, activeChar, ikMode, ikApplyPoseAsKey, motion,
-	setStudioPick, setToast,
+	setToast,
 }) {
 	const { run } = useBus();
 	return (
 <Foldout hidden={!isCharacterSelection} defaultOpen={false} title={ko("Pose", "포즈")}>
 					{/* Tiles, not a dropdown: a pose read out of a photograph has no
-					    name worth reading — it is recognisable only as a shape. This
-					    is the same grid the studio shows, applied to whichever
-					    character the hierarchy has selected. */}
+					    name worth reading — it is recognisable only as a shape. */}
 					<p className="inspector-hint v2-details-hint">
 						{ko(`The pose on Character ${activeCharIndex + 1}.`, `인물 ${activeCharIndex + 1}의 자세입니다.`, `角色 ${activeCharIndex + 1} 的姿势。`)}
 					</p>
@@ -35,7 +33,6 @@ export default function PosePanel({
 							// pick would otherwise land invisibly underneath it.
 							const hadMotion = Boolean(motion);
 							if (!run('character.setPose', { characterId: activeChar.id, pose: pose.id, clearMotion: hadMotion }).ok) return;
-							setStudioPick(pose.id);
 							setToast(hadMotion
 								? ko("Cleared the current motion and applied the pose", "현재 모션을 지우고 포즈를 적용했어요")
 								: ko("Pose applied", "포즈를 적용했어요"));

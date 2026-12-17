@@ -36,7 +36,6 @@ export const PROJECT_EXTENSION = ".cclayproject";
 const WORKFLOW_VERSION = 1;
 const IDB_NAME = "cozyclay.project-handle.v1";
 const IDB_STORE = "kv";
-const IDB_KEY = "lastProjectHandle";
 
 // Embedded resources are bounded: the file is JSON, so every raw byte costs
 // 4/3 on disk and the whole file has to fit in one string on the way in.
@@ -399,28 +398,8 @@ function openIdb() {
 	});
 }
 
-async function storeProjectHandle(handle, name) {
-	try {
-		const db = await openIdb();
-		await new Promise((resolve, reject) => {
-			const tx = db.transaction(IDB_STORE, "readwrite");
-			tx.objectStore(IDB_STORE).put({ handle, name }, IDB_KEY);
-			tx.oncomplete = resolve;
-			tx.onerror = () => reject(tx.error);
-		});
-		db.close();
-	} catch {
-		/* private mode etc.: the session just won't remember the handle */
-	}
-}
-
-/* --------------------- recent projects + projects folder ---------------------
- * The browser (game-engine style project picker) needs two things the File
- * System Access API cannot give for free: a HISTORY of what was opened
- * (stored here), and an optional directory handle it can enumerate. */
-
+// Only the standalone editor keeps a list of file handles.
 const RECENTS_KEY = "recentProjects";
-const FOLDER_KEY = "projectsDirectory";
 const RECENTS_MAX = 8;
 // The portable .cclayproject file is the durable source of truth, while this
 // tiny browser-local record keeps an in-progress project identifiable between
@@ -482,58 +461,21 @@ async function idbGet(key) {
 	}
 }
 
-/** Record a project open/save in the recents list (most recent first), with its projectSummary when known. */
-export async function rememberRecentProject(handle, name, summary = null) {
-	const list = (await idbGet(RECENTS_KEY)) ?? [];
-	const next = [
-		{ handle, name, openedAt: Date.now(), ...summary },
-		...list.filter((entry) => entry.name !== name),
-	].slice(0, RECENTS_MAX);
-	await idbSet(RECENTS_KEY, next);
-	await storeProjectHandle(handle, name);
+export async function rememberRecentProject(handle, name) {
+	if (!handle || isHostProjectFile(handle)) return;
+	const list = await loadRecentProjects();
+	await idbSet(RECENTS_KEY, [{ handle, name }, ...list.filter(entry => entry.name !== name)].slice(0, RECENTS_MAX));
 }
 
 export async function loadRecentProjects() {
-	return (await idbGet(RECENTS_KEY)) ?? [];
+	const list = await idbGet(RECENTS_KEY);
+	return Array.isArray(list) ? list.filter(entry => typeof entry?.name === "string" && entry.name &&
+		entry.handle && !isHostProjectFile(entry.handle)) : [];
 }
 
 export async function removeRecentProject(name) {
-	const list = (await idbGet(RECENTS_KEY)) ?? [];
+	const list = await loadRecentProjects();
 	await idbSet(RECENTS_KEY, list.filter((entry) => entry.name !== name));
-}
-
-/* Projects directory: optional; when set, the browser can LIST the folder. */
-
-export function hasDirectoryPicker() {
-	return typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
-}
-
-export async function pickProjectsDirectory() {
-	return window.showDirectoryPicker({ mode: "readwrite" });
-}
-
-export async function storeProjectsDirectory(handle) {
-	await idbSet(FOLDER_KEY, { handle });
-}
-
-export async function loadProjectsDirectory() {
-	const record = await idbGet(FOLDER_KEY);
-	return record?.handle ?? null;
-}
-
-/** Enumerate `.cclayproject` files in a directory handle, newest first. */
-export async function listProjectsInDirectory(dirHandle) {
-	const out = [];
-	try {
-		for await (const [name, handle] of dirHandle.entries()) {
-			if (handle.kind !== "file" || !name.endsWith(PROJECT_EXTENSION)) continue;
-			const file = await handle.getFile();
-			out.push({ name: name.slice(0, -PROJECT_EXTENSION.length), handle, lastModified: file.lastModified });
-		}
-	} catch {
-		return [];
-	}
-	return out.sort((a, b) => b.lastModified - a.lastModified);
 }
 
 /** "granted" | "prompt" | "denied" — never throws. */

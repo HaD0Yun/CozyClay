@@ -1,10 +1,5 @@
 #!/usr/bin/env node
-// Issue #193: the analytics opt-out and the language choice moved off the
-// topbar into one labelled `Settings` menu. GDPR 7(3) asks that withdrawing
-// consent be as easy as giving it, so this suite proves the opt-out is still
-// reachable from the top bar (Edit › Preferences…, #523) — including from the
-// keyboard — and that turning it off still wipes the PostHog storage the old
-// toggle wiped.
+// Edit › Preferences opens one dialog, restores focus and lists the same shortcuts as Help.
 //
 // Run: `npm run dev:ui` in one shell, then
 //   QA_URL=http://127.0.0.1:5180/app/ node tools/qa-browser.mjs -- \
@@ -44,12 +39,17 @@ const evaluate = async (expression) => {
 const waitFor = async (expression, timeoutMs = 20000) => evaluate(`new Promise((resolve) => {
 	const ready = () => Boolean(${expression});
 	if (ready()) { resolve(true); return; }
-	const observer = new MutationObserver(() => {
-		if (!ready()) return;
-		observer.disconnect(); clearTimeout(timer); resolve(true);
-	});
+	const finish = (ok) => {
+		observer.disconnect();
+		document.removeEventListener("focusin", check);
+		clearTimeout(timer);
+		resolve(ok);
+	};
+	const check = () => { if (ready()) finish(true); };
+	const observer = new MutationObserver(check);
 	observer.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
-	const timer = setTimeout(() => { observer.disconnect(); resolve(false); }, ${timeoutMs});
+	document.addEventListener("focusin", check);
+	const timer = setTimeout(() => finish(false), ${timeoutMs});
 })`).catch(() => false);
 
 let failures = 0;
@@ -75,31 +75,17 @@ const pressKey = async (key, code, keyCode, text) => {
 	await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: keyCode });
 };
 
-const TRIGGER = "[data-testid=settings-menu-trigger]";
-
-// Subscribe to the exact DOM change BEFORE acting, then await it (bounded).
-const armMenu = (state) =>
-	evaluate(`window.__settingsMenu = new Promise((resolve) => {
-		const has = () => !!document.querySelector('.v2-preferences__dialog');
-		if (has() === ${state === "open"}) { resolve('already'); return; }
-		const obs = new MutationObserver(() => {
-			if (has() === ${state === "open"}) { obs.disconnect(); clearTimeout(t); resolve(${JSON.stringify(state)}); }
-		});
-		obs.observe(document.body, { childList: true, subtree: true });
-		const t = setTimeout(() => { obs.disconnect(); resolve('timeout'); }, 4000);
-	}), true`);
-const menuSettled = () => evaluate("window.__settingsMenu");
-
-// #523 (G8): Settings opens from the top bar's Edit › Preferences…; the
-// popover's own trigger stays mounted but is not part of the 2a bar.
+const DIALOG = ".v2-preferences__dialog";
+const dialogCount = `document.querySelectorAll('${DIALOG}').length`;
 const EDIT = "[data-testid=menu-edit]";
 const PREFERENCES = "[data-testid=menu-preferences]";
-expect("the studio top bar renders the Edit menu", await waitFor(`!!document.querySelector('${EDIT}') && !!document.querySelector('${TRIGGER}')`, 30000));
+expect("the studio top bar renders the Edit menu", await waitFor(`!!document.querySelector('${EDIT}')`, 30000));
+expect("Preferences starts closed", (await evaluate(dialogCount)) === 0);
 await clickAt(await rectCentre(EDIT));
 expect("Edit offers the Preferences item", await waitFor(`!!document.querySelector('${PREFERENCES}')`));
 expect(
 	"the item carries a text label, never an icon alone",
-	/[A-Za-z\uAC00-\uD7AF]/.test(await evaluate(`document.querySelector('${PREFERENCES}').textContent`)),
+	/\p{Letter}/u.test(await evaluate(`document.querySelector('${PREFERENCES}').textContent`)),
 );
 await clickAt(await rectCentre(EDIT));
 expect("clicking Edit again closes it", await waitFor("!document.querySelector('.menubar-menu')"));
@@ -111,24 +97,69 @@ await pressKey("ArrowDown", "ArrowDown", 40);
 expect("ArrowDown on the focused Edit trigger opens Edit with focus inside", await waitFor("document.activeElement?.closest('.menubar-menu[data-menu=edit]') != null"));
 await pressKey("End", "End", 35);
 expect("End reaches Preferences…", await waitFor(`document.activeElement === document.querySelector('${PREFERENCES}')`));
-await armMenu("open");
 await pressKey("Enter", "Enter", 13, "\r");
-expect("Enter on Preferences… opens Settings", (await menuSettled()) !== "timeout");
-expect("Settings offers English, Korean and Chinese", (await evaluate(
-	`[...document.querySelectorAll('.settings-menu button[data-testid^="settings-locale"]')].map((b) => b.dataset.testid).join(",")`,
+expect("Enter opens exactly one Preferences dialog", await waitFor(`${dialogCount} === 1`, 4000));
+expect("keyboard focus enters Preferences", await waitFor(`document.activeElement?.closest('${DIALOG}')`, 3000));
+expect("Preferences offers English, Korean and Chinese", (await evaluate(
+	`[...document.querySelectorAll('${DIALOG} button[data-testid^="settings-locale"]')].map((b) => b.dataset.testid).join(",")`,
 )) === "settings-locale-en,settings-locale-ko,settings-locale-zh");
 expect(
 	"the stored language is marked pressed",
-	(await evaluate("[...document.querySelectorAll('.settings-menu button[data-testid^=settings-locale]')].filter((b) => b.getAttribute('aria-pressed') === 'true').length")) === 1,
+	(await evaluate(`[...document.querySelectorAll('${DIALOG} button[data-testid^=settings-locale]')].filter((b) => b.getAttribute('aria-pressed') === 'true').length`)) === 1,
 );
 
-await armMenu("closed");
+async function toggleSetting(selector) {
+	const pressed = `document.querySelector('${selector}').getAttribute('aria-pressed')`;
+	const before = await evaluate(pressed);
+	await clickAt(await rectCentre(selector));
+	expect(selector + " toggles", await waitFor(pressed + " !== '" + before + "'"));
+	return evaluate(pressed);
+}
+const color = await toggleSetting("[data-testid=preferences-auto-color]");
+await evaluate("document.querySelectorAll('[data-testid=preferences-nav-item]')[1].click()");
+await waitFor("document.querySelector('[data-testid=preferences-grid]')");
+const grid = await toggleSetting("[data-testid=preferences-grid]");
+const readShortcuts = async (buttons, list) => {
+	const trigger = `[...document.querySelectorAll('${buttons}')].find(b => /^(Hotkeys|Keyboard shortcuts|단축키|快捷键|键盘快捷键)$/.test(b.textContent.trim()))`;
+	expect("shortcut entry is available in " + buttons, await waitFor(trigger));
+	await evaluate(`${trigger}.click()`);
+	expect("shortcut list opens in " + list, await waitFor(`document.querySelector('${list} kbd')`));
+	return evaluate(`[...document.querySelectorAll('${list} > div')].map(row => [
+		row.querySelector('kbd').textContent, row.querySelector('dt').textContent,
+	])`);
+};
+const settingsKeys = await readShortcuts("[data-testid=preferences-nav-item]", "[data-testid=preferences-hotkeys]");
+const kActions = settingsKeys.filter(([key]) => key === "K").map(([, action]) => action);
+expect("K has distinct frame and pose actions", kActions.length === 2 && kActions[0] !== kActions[1]);
+expect("the list omits the obsolete End shortcut", !settingsKeys.some(([key]) => key === "End"));
+
 await pressKey("Escape", "Escape", 27);
-expect("Escape closes Settings", (await menuSettled()) !== "timeout");
+expect("Escape closes Preferences", await waitFor(`${dialogCount} === 0`, 4000));
 expect(
-	"Escape returns focus to the Edit menu that opened Settings",
+	"Escape returns focus to the Edit menu that opened Preferences",
 	await waitFor(`document.activeElement === document.querySelector('${EDIT}')`, 3000),
 );
+
+await clickAt(await rectCentre(EDIT));
+expect("Edit offers Preferences again", await waitFor(`document.querySelector('${PREFERENCES}')`));
+await clickAt(await rectCentre(PREFERENCES));
+expect("clicking Preferences reopens exactly one dialog", await waitFor(`${dialogCount} === 1`, 4000));
+await clickAt(await rectCentre("[data-testid=preferences-close]"));
+expect("the close button dismisses Preferences", await waitFor(`${dialogCount} === 0`, 4000));
+
+const show = "[data-testid=view-menu-trigger]";
+await clickAt(await rectCentre(show));
+expect("the viewport sees both changes immediately", await waitFor(`
+	document.querySelector('.auto-color-toggle')?.getAttribute('aria-pressed') === '${color}' &&
+	document.querySelector('.grid-view-switch')?.getAttribute('aria-pressed') === '${grid}'`));
+await pressKey("Escape", "Escape", 27);
+expect("Escape dismisses Show and restores focus", await waitFor(`!document.querySelector('.view-menu') && document.activeElement === document.querySelector('${show}')`));
+await clickAt(await rectCentre(show));
+await clickAt(await rectCentre("[data-testid=menu-help]"));
+expect("another menu dismisses Show", await waitFor("!document.querySelector('.view-menu')"));
+const helpKeys = await readShortcuts("[data-menu=help] [role=menuitem]", "[data-dialog=shortcuts] .menubar-shortcuts");
+expect("Help and Preferences show the same shortcut keys and actions", JSON.stringify(helpKeys) === JSON.stringify(settingsKeys));
+await pressKey("Escape", "Escape", 27);
 
 ws.close();
 if (failures) process.exit(1);

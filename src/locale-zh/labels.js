@@ -137,8 +137,6 @@ export const ZH_LABELS = {
 	"Directional light": "平行光",
 	"Effect": "效果",
 	"Cast": "演员",
-	"Frame selection": "适配所选",
-	"Drop to floor": "落到地面",
 	"Hips": "臀部",
 	"Upper chest": "上胸",
 	"Left shoulder": "左肩",

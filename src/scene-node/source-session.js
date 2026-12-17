@@ -1,21 +1,24 @@
 import {
 	LEGACY_SCENE_STORAGE_KEY, LEGACY_SCENES_STORAGE_KEYS, SCENES_STORAGE_KEY,
-	loadSceneDocumentFromStorage, serializeSceneDocument,
+	createSceneDocument, loadSceneDocumentFromStorage, serializeSceneDocument,
 } from "../scenes.js";
 import { loadProjectSession, storeProjectSession } from "../project.js";
 import { isPlaygroundEmbed, takePlaygroundProject } from "../playground.js";
 import { ko } from "../locale.js";
 import { setPlaybackFrame } from "../motion/playback-frame-store.js";
 import { sourceUpdate } from "./source-update.js";
+import { hasHostProjectFiles } from "../host-project-files.js";
+import { readPaneView } from "./pane-view.js";
 
 const key = "cozyclay.scene-source.v1";
 const studioKeys = [SCENES_STORAGE_KEY, ...LEGACY_SCENES_STORAGE_KEYS, LEGACY_SCENE_STORAGE_KEY];
+export const untitledProject = () => ko("Untitled Project", "제목 없는 프로젝트", "未命名项目");
 
 function storageFor(scope) {
 	// Older Studio tabs wrote a different document to this origin. Only use
 	// the unscoped key for a clean checkout or a previous scene-editor save.
 	try {
-		if (!scope && (localStorage.getItem(key) || !studioKeys.some(name => localStorage.getItem(name)))) return localStorage;
+		if (!scope && (localStorage.getItem(key) || (!hasHostProjectFiles() && !studioKeys.some(name => localStorage.getItem(name))))) return localStorage;
 	} catch { /* loadSaved handles denied persistence */ }
 	scope ||= "bundled";
 	const prefix = "cozyclay." + scope + ".";
@@ -63,12 +66,19 @@ export function rememberSource(source, doc) {
 	storage.setItem(key, JSON.stringify({ revision: source.revision, defaults: source.defaults, identities: source.identities }));
 }
 
-export function openSource(source, scope) {
+export function openSource(source, scope, defaultScene = false) {
 	const storage = storageFor(scope);
 	const startup = { ...loadSaved(storage), storage };
+	// A host's unassigned pane has no scene yet. Explicit --file sources and
+	// existing local projects still take priority over this empty stage.
+	const blank = !startup.document && defaultScene && hasHostProjectFiles();
 	if (!startup.document) {
-		startup.document = source.template;
-		if (!startup.saveBlocked) storeProjectSession(source.title, {}, storage);
+		startup.document = blank ? createSceneDocument() : source.template;
+		if (blank && !startup.saveBlocked) {
+			try { storage.setItem(SCENES_STORAGE_KEY, serializeSceneDocument(startup.document)); }
+			catch { startup.saveBlocked = true; }
+		}
+		if (!startup.saveBlocked) storeProjectSession(blank ? untitledProject() : source.title, {}, storage);
 	} else if (!startup.saveBlocked) {
 		let saved;
 		try { saved = JSON.parse(storage.getItem(key)); } catch { /* keep the saved scene */ }
@@ -79,8 +89,10 @@ export function openSource(source, scope) {
 		source.restoreRails(startup.document);
 	}
 	startup.session = startup.saveBlocked ? null : loadProjectSession(storage);
+	if (blank && !startup.session) startup.session = { name: untitledProject() };
 	source.localizeDefaults(startup.document, startup.session);
 	const doc = startup.document, active = doc.scenes.find(s => s.id === doc.activeSceneId);
-	if (active && source.applies(active.id, active.objects)) setPlaybackFrame(source.poster);
+	if (active && !startup.saveBlocked) startup.view = readPaneView(storage, active);
+	setPlaybackFrame(startup.view?.frame ?? (active && source.applies(active.id, active.objects) ? source.poster : 0));
 	return startup;
 }

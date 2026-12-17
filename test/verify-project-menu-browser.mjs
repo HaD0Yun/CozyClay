@@ -33,7 +33,7 @@ const send = (method, params = {}) => new Promise((resolve, reject) => {
 	ws.send(JSON.stringify({ id, method, params }));
 });
 const screenshot = async (name) => {
-	const result = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
+	const result = await send("Page.captureScreenshot", { format: "png" });
 	const path = `${out}/shots/${name}.png`;
 	await writeFile(path, Buffer.from(result.data, "base64"));
 	return path;
@@ -74,10 +74,10 @@ const clickAt = async ({ x, y }) => {
 	await mouse("mousePressed", x, y);
 	await mouse("mouseReleased", x, y);
 };
-const pressEscape = async () => {
-	await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-	await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+const press = async (key, windowsVirtualKeyCode) => {
+	for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode });
 };
+const pressEscape = () => press("Escape", 27);
 
 // Subscribe to the exact DOM change BEFORE acting, then await it (bounded).
 // The observer resolves "closed"/"open" on the mutation, "timeout" otherwise.
@@ -159,39 +159,30 @@ expect(
 	(await evaluate("document.querySelector('.project-menu-trigger').getAttribute('aria-expanded')")) === "false",
 );
 
-/* -------------------------------------- menu items still function ---- */
+/* The picker must open in the trusted click, without a full-screen intermediary. */
+const newItem = "[data-testid=menubar-new]", openItem = "[data-testid=menubar-open]";
+await evaluate(`window.picks = [];
+	window.showOpenFilePicker = async () => {
+		window.picks.push(navigator.userActivation.isActive);
+		throw new DOMException("Cancelled", "AbortError");
+	};
+	window.showSaveFilePicker = window.showOpenFilePicker; true`);
+const priorName = await evaluate("document.querySelector('.project-title').textContent");
 expect("the menu reopens after the toggle", (await openMenu()) === "open");
-await clickAt(await rectCentre('.project-menu [role="menuitem"]:nth-of-type(2)'));
-expect("the Open Project… item still opens the project browser", await waitFor("!!document.querySelector('.project-browser')"));
+expect("the empty recent list takes no space", await evaluate("!document.querySelector('.project-recent')"));
+await clickAt(await rectCentre(openItem));
+expect("Open goes directly to the native picker", await waitFor("window.picks.length === 1 && window.picks[0]"));
 expect("selecting an item closes the menu", !(await menuOpen()));
-await clickAt(await rectCentre(".project-browser .x"));
-expect("the project browser closes again", await waitFor("!document.querySelector('.project-browser')"));
+expect("cancelling preserves the project", await evaluate("document.querySelector('.project-title').textContent") === priorName);
 
-/* ---- Create with the sample card selected opens the sample scene ---- */
-const setInput = (selector, value) => evaluate(`(() => {
-	const input = document.querySelector(${JSON.stringify(selector)});
-	if (!input) return false;
-	const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-	setter.call(input, ${JSON.stringify(value)});
-	input.dispatchEvent(new Event("input", { bubbles: true }));
-	input.dispatchEvent(new Event("change", { bubbles: true }));
-	return true;
-})()`);
-expect("the menu reopens for the sample check", (await openMenu()) === "open");
-await clickAt(await rectCentre('.project-menu [role="menuitem"]:nth-of-type(2)'));
-expect("the start screen opens for the sample check", await waitFor("!!document.querySelector('.project-browser')"));
-await evaluate("[...document.querySelectorAll('.v2-start-nav-item')].find((node) => /New Project|새 프로젝트/.test(node.textContent))?.click()");
-expect("no bundled sample card is offered, the + card is", await waitFor("!document.querySelector('[data-template-id^=sample-]') && !!document.querySelector('[data-testid=start-new-project-card]')"));
-await evaluate("document.querySelector('[data-testid=start-new-project-card]').click()");
-await setInput('[data-testid="start-project-name"]', "sample_create_check");
-expect("the typed name enables Create", await waitFor("document.querySelector('[data-testid=start-create]')?.disabled === false"));
-// A dirty project asks before the new one replaces it; answer yes either way.
-await evaluate("window.confirm = () => true");
-await evaluate("document.querySelector('[data-testid=start-create]').click()");
-expect(
-	"Create with the + card opens the editor under the typed name",
-	await waitFor("!document.querySelector('.project-browser') && (document.querySelector('.project-menu-trigger')?.textContent || '').includes('sample_create_check')"),
-);
+await openMenu();
+await clickAt(await rectCentre(newItem));
+expect("New starts an empty scene without a launcher", await waitFor(`!document.querySelector('.project-browser, .v2-start-screen, .tl-shot-block, [data-node-id^="object:"]')
+	&& document.activeElement.matches('.project-name-input') && document.activeElement.value === 'Untitled Project'
+	&& window.__cozyclay?.tlFrame === 0`));
+await send("Input.insertText", { text: "Empty scene QA" });
+await press("Enter", 13);
+expect("the project title accepts a name in place", await waitFor("document.querySelector('.project-title')?.textContent === 'Empty scene QA'"));
 
 /* ------------------- an old storyboard file opens as a copy ------------- */
 await evaluate(`(async () => {
@@ -228,9 +219,7 @@ await evaluate(`(async () => {
 	return true;
 })()`);
 await openMenu();
-await clickAt(await rectCentre('.project-menu [role="menuitem"]:first-of-type'));
-expect("New project shows the file card", await waitFor("!!document.querySelector('[data-testid=start-open-project-card]')"));
-await clickAt(await rectCentre("[data-testid=start-open-project-card]"));
+await clickAt(await rectCentre(openItem));
 expect("the copy carries the new name", await waitFor("(document.querySelector('.project-menu-trigger')?.textContent || '').includes('Storyboard QA - Animation')"));
 expect("one toast says it is a copy", await waitFor("[...document.querySelectorAll('.toast, [role=status]')].some((node) => node.textContent.includes('This is a copy: the original file is unchanged.'))"));
 await clickAt(await rectCentre("[data-testid=menu-file]"));
@@ -248,9 +237,60 @@ expect(
 	})()`),
 );
 await clickAt(await rectCentre("[data-testid=menu-file]"));
+expect("the File menu reopens after saving", await waitFor("!!document.querySelector('[data-menu=file] [data-testid=menubar-new]')"));
 expect("the File menu has no Export as Animation project", !(await evaluate("!!document.querySelector('[data-testid=export-animation-project]')")));
 const copyShot = await screenshot("storyboard-open-as-copy");
 console.log(`QA_SCREENSHOT ${copyShot}`);
+await clickAt(await rectCentre(newItem));
+expect("File > New shares the inline project name", await waitFor("document.activeElement.matches('.project-name-input')"));
+await pressEscape();
+expect("Escape accepts the localized default name", await waitFor("document.querySelector('.project-title')?.textContent === 'Untitled Project'"));
+await openMenu();
+const recent = ".project-recent-row button:first-child";
+expect("the saved file appears once in the compact menu", await waitFor("document.querySelector('.project-recent-row')?.textContent.includes('copy') && document.querySelectorAll('.project-recent-row').length === 1"));
+console.log("QA_SCREENSHOT", await screenshot("compact-recent-menu"));
+await clickAt(await rectCentre(recent));
+expect("the recent file opens directly under its name", await waitFor("document.querySelector('.project-title')?.textContent === 'copy' && !document.querySelector('.project-menu')"));
+await evaluate("window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('second.cclayproject', {create: true}); true");
+await openMenu();
+await clickAt(await rectCentre("[data-testid=menubar-save-as]"));
+expect("Save As creates another recent file", await waitFor("document.querySelector('.project-title')?.textContent === 'second'"));
+await openMenu();
+await waitFor("document.querySelectorAll('.project-forget').length === 2");
+await clickAt(await rectCentre(".project-forget"));
+expect("removing a row focuses its neighbor", await waitFor("document.querySelectorAll('.project-forget').length === 1 && document.activeElement === document.querySelector('.project-recent-row button')"));
+await clickAt(await rectCentre(".project-forget"));
+expect("forgetting a recent entry keeps the menu and file", await waitFor("!!document.querySelector('.project-menu') && !document.querySelector('.project-recent')") &&
+	await evaluate("(async () => !!await (await navigator.storage.getDirectory()).getFileHandle('copy.cclayproject'))()"));
+expect("removing the last row focuses the preceding command", await evaluate("document.activeElement.matches('[data-testid=menubar-save-as]')"));
+await pressEscape();
+
+async function nameWithHiddenOutliner(name) {
+	await clickAt(await rectCentre("[data-testid=menu-file]"));
+	await clickAt(await rectCentre(newItem));
+	expect(name + " shows a focused name field", await waitFor("document.activeElement.matches('.project-name-input') && document.activeElement.offsetWidth > 0"));
+	await send("Input.insertText", { text: name });
+	await press("Enter", 13);
+	expect(name + " accepts the typed title", await waitFor("document.querySelector('.project-title')?.textContent === " + JSON.stringify(name)));
+}
+await clickAt(await rectCentre("[data-testid=shell-left-toggle]"));
+await nameWithHiddenOutliner("Folded Outliner");
+await clickAt(await rectCentre("[data-testid=shell-left-toggle]"));
+await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+await nameWithHiddenOutliner("Narrow window");
+await send("Emulation.clearDeviceMetricsOverride");
+
+await clickAt(await rectCentre("[data-testid=viewport-add]"));
+await clickAt(await rectCentre(".add-object-group .add-object-item:first-of-type"));
+const selection = `!!document.querySelector('[data-node-id^="object:"][aria-selected=true]')`;
+expect("an added object is selected", await waitFor(selection));
+await openMenu();
+await press("Delete", 46);
+await press("Backspace", 8);
+expect("menu keystrokes leave the selected object intact", await evaluate(selection) && await menuOpen());
+await pressEscape();
+await press("Delete", 46);
+expect("Delete still works after dismissal", await waitFor(`!document.querySelector('[data-node-id^="object:"]')`));
 
 ws.close();
 if (failures > 0) {

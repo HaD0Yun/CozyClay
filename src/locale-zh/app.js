@@ -60,7 +60,6 @@ export const ZH_APP = {
 	"Reload the studio": "重新加载工作室",
 	"Expand Outliner": "展开大纲",
 	"Collapse Outliner": "收起大纲",
-	"Settings": "设置",
 	"Medium": "中景",
 	"Wide": "全景",
 	"Close-Up": "特写",
