@@ -3,6 +3,15 @@
 신뢰하는 에이전트가 로컬 `scene/content.js` 한 파일을 작성하고 편집기가 저장할 때마다 읽어 화면에 반영합니다.
 이 코드는 연결된 브라우저에서 실행하므로 신뢰하는 파일과 에이전트에만 연결하세요.
 
+## 프로젝트 저장과 복원
+
+파일 메뉴에서 저장하면 `.cclayproject` 하나에 현재 장면 코드와 물체 편집값, 카메라 컷과 레일, 가져온 에셋이 함께 들어갑니다.
+코드에서 직접 불러오는 외부 파일이나 인터넷 주소는 별도로 준비하세요.
+다른 컴퓨터에서 열 때 저장된 코드가 현재 실행 중인 코드와 다르면 실행 여부를 묻습니다.
+작성자를 신뢰할 때만 허용하세요.
+이 경우 프로젝트와 원래 연결된 파일은 따로 동작하므로 변경 사항은 프로젝트에 직접 저장하세요.
+코드가 없는 이전 장면 파일은 원본 모듈을 먼저 열고 복사본으로 불러온 뒤 새 파일로 저장하세요.
+
 ## 처음 열기
 
 `Node.js` 22.19 이상에서 내려받은 파일이 있는 폴더를 열고 독립 패키지를 설치합니다.
@@ -57,7 +66,7 @@ cclay-scene serve
 
 ```js
 export default ({ THREE: T, scene, group, mesh, rand }) => {
-  const root = group("Rotor");
+  const root = group({ id: "rotor", name: "Rotor" });
   const speed = 0.02;
   const blade = new T.BoxGeometry(2, 0.2, 0.1);
   const paint = new T.MeshStandardMaterial({ color: 0xf69242 });
@@ -80,6 +89,8 @@ export default ({ THREE: T, scene, group, mesh, rand }) => {
 
 장면 함수의 인자에서 필요한 도구만 꺼내 씁니다.
 
+- 최상위 물체에는 `group({ id, name })` 또는 `root.userData.cozyId`로 고유한 문자열을 지정하세요. 이름이나 모양을 바꿔도 식별자는 유지하고 복제한 물체에는 새 값을 지정합니다.
+- 식별자가 없는 기존 물체는 먼저 원래 이름으로 식별자를 추가해 저장하세요. 같은 구조의 물체 여러 개를 동시에 바꾸면 이름만으로 구분하기 어렵습니다.
 - `group(name, parent, x, y, z)`와 `mesh(parent, geometry, material, x, y, z, sx, sy, sz)`는 객체를 추가하면서 위치와 크기를 정합니다.
   위치는 0, 크기는 1이 기본입니다. 크기 하나를 주면 모든 축에 적용합니다.
 - `span(mesh, a, b)`는 부모 좌표계의 두 점에 지오메트리의 로컬 Y축 양 끝을 맞춥니다.
