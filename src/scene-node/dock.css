@@ -84,28 +84,7 @@
 /* Keep the ruler, cuts and keys on the same horizontal scale. */
 .v2-sequencer .tl-body:has(.tl-track.shots) { --tl-surface-min-width: 0px; }
 
-/* Leave room for the selected point's tools on narrow desktops. Below
-   600px the tabs already have their own row above the transport. */
-.v2-dock .dock-tabs .scene-tool-icon { display: none; }
-.v2-dock .dock-tabs .scene-tool-name {
-	position: static;
-	clip-path: none;
-	height: auto;
-	width: auto;
-}
-@media (width > 600px) {
-	.app[data-shell="glass"] .v2-dock { container: scene-dock / inline-size; }
-	@container scene-dock (width < 1000px) {
-		.app[data-shell="glass"] .v2-dock .dock-tabs {
-			width: 64px;
-			left: 8px;
-			& button { display: grid; place-items: center; }
-			& .scene-tool-icon { display: block; }
-			& .scene-tool-name { position: absolute; clip-path: inset(50%); }
-		}
-		.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head { padding-left: 80px; }
-	}
-}
+.app[data-shell="glass"] .v2-dock { container: scene-dock / inline-size; }
 @container (width < 590px) {
 	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head {
 		padding-right: 42px;

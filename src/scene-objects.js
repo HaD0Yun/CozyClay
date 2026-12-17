@@ -155,7 +155,7 @@ export const EMPTY_MARKER_SIZE = 0.3;
 const EMPTY_ENTRY = {
 	kind: EMPTY_KIND,
 	label: "Empty",
-	group: "Primitives",
+	group: "Transform",
 	footprint: { width: 0, depth: 0 },
 	height: 0,
 	color: "#ffffff",
@@ -167,10 +167,8 @@ export function isEmptyObject(object) {
 	return object?.renderer === EMPTY_KIND || object?.renderer === LIGHT_KIND;
 }
 
-/** The catalogue grouped for the create menu: the library plus the empty, a
- * text, the two practical lights and the effect emitter, which are creatable
- * but have no fixed footprint to satisfy the library's contract. */
-export const OBJECT_MENU_ENTRIES = Object.freeze([EMPTY_ENTRY, ...OBJECT_LIBRARY, TEXT_ENTRY, ...LIGHT_MENU_ENTRIES, EFFECT_ENTRY]);
+// Legacy primitive descriptions remain available when reading saved scenes.
+export const OBJECT_MENU_ENTRIES = Object.freeze([EMPTY_ENTRY, TEXT_ENTRY, ...LIGHT_MENU_ENTRIES, EFFECT_ENTRY]);
 
 /**
  * The entry for every kind that can exist in a scene: the catalogue plus the

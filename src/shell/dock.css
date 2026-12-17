@@ -16,17 +16,6 @@
 		background: var(--surface-0, #070708);
 	}
 
-	.app .v2-dock > .assets-pane {
-		grid-column: 1;
-		grid-row: 1;
-		height: auto;
-		min-height: 0;
-		max-height: none;
-		min-width: 0;
-		padding: 0;
-		overflow: hidden;
-		background: var(--surface-panel, #151517);
-	}
 
 	/* The Sequencer follows the dock's height instead of its own 330 px
 	   floor, so a resized dock keeps the transport in view and the lanes

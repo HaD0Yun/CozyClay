@@ -1,13 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react"; import PoseKeyBar from "./PoseKeyBar.jsx";
+import { useLayoutEffect, useRef, useState } from "react"; import PoseKeyBar from "./PoseKeyBar.jsx";
 import { useStudioPlaybackFrame, useStudioShell } from "./studio-shell-context.js";
-import { logStore } from "./log-store.js";
 import { readStored, writeStored } from "./dock-storage.js";
 import "./dock.css";
-import LibrarySlot from "./LibrarySlot.jsx";
 import LensScrub from "./lens-scrub.jsx";
 import { ko } from "../locale.js";
 import { useCameraCuts } from "../scene-node/CameraCuts.jsx";
-import ToolLabel from "../scene-node/ToolLabel.jsx";
 import { useObjectPathTools } from "../scene-node/ObjectPathTools.jsx";
 import Timeline from "../motion/timeline.jsx";
 import { sceneObjectNameDisplayKo } from "../stage-labels-ko.js";
@@ -33,17 +30,8 @@ function readDockHeight() {
 	return Number.isFinite(stored) && stored > 0 ? stored : null;
 }
 
-const DOCK_TABS = [
-	{ key: "animation", label: () => ko("Animation", "애니메이션") },
-	{ key: "assets", label: () => ko("Assets", "에셋") },
-];
-
-/** Animation | Assets: both stay mounted, so switching keeps the Sequencer's
- * scroll and zoom and the Library's folder and search. A stored tab the dock
- * does not offer (an old "board") opens its first tab. */
-export default function BottomDock({ tab: requestedTab = "animation", onTabChange }) {
+export default function BottomDock() {
 	const liveFrame = useStudioPlaybackFrame();
-	const tab = DOCK_TABS.some((entry) => entry.key === requestedTab) ? requestedTab : DOCK_TABS[0].key;
 	const {
 		craneSelectedIndex,
 		isCameraSelection, addActiveCranePoint, deleteSelectedCranePoint, setCraneSelectedIndex, tlFrameCount,
@@ -61,7 +49,6 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 		selectWorkflowMode, addCameraKeyframe, moveCameraKeyframe, removeCameraKeyframe, syncActiveCameraFraming,
 		activeCamera, activeShotDuration, changeActiveCamera, cameraRail, previewCameraShot,
 		toggleCameraRailDraw, deleteCameraRail, selectTimelineShot, shotsDomain, runStudioAction,
-		subscribeToasts, exportStatus, exportPhaseLabel,
 		pathPointIndex, setPathPointIndex,
 	} = useStudioShell();
 	// Only show the body lanes when editing a pose, or when there's content to edit.
@@ -79,7 +66,7 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 	}
 	const object = pathTarget ? { id: pathTarget.id, name: sceneObjectNameDisplayKo(pathTarget.name), path: pathTarget.path } : null;
 	const { pathObject, pathControl } = useObjectPathTools(object, pathDraw, togglePathDraw);
-	const cuts = useCameraCuts(tab === "animation" && !pathObject, dragHeight > minimum);
+	const cuts = useCameraCuts(!pathObject, dragHeight > minimum);
 	const visibleHeight = cuts.collapsed ? minimum : dragHeight ?? dockHeight;
 
 	// The dock height is the shell row's --shell-dock-height. null keeps the
@@ -141,24 +128,6 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 		event.preventDefault();
 	}
 
-	// One subscription records toasts and export progress for this session.
-	useEffect(() => subscribeToasts((toast) => logStore.push({ kind: "toast", text: toast.uiMessage })),
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[]);
-	const exportPhase = exportStatus?.phase, exportLabel = exportStatus?.label, exportMessage = exportStatus?.message;
-	const exportDone = exportStatus?.completedFrames, exportTotal = exportStatus?.frameCount;
-	useEffect(() => {
-		if (!exportPhase) return;
-		const progress = exportPhase === "encoding" && exportTotal ? ` ${exportDone ?? 0}/${exportTotal}` : "";
-		const detail = ["completed", "failed", "cancelled"].includes(exportPhase) && exportMessage ? ` — ${exportMessage}` : "";
-		logStore.push({
-			kind: "export",
-			key: `export:${exportLabel}:${exportPhase}`,
-			text: `${ko("Export", "내보내기")} ${exportPhaseLabel(exportPhase)}${exportLabel ? ` · ${exportLabel}` : ""}${progress}${detail}`,
-		});
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [exportPhase, exportLabel, exportMessage, exportDone, exportTotal]);
-
 	return (
 		<div className="bottom-window v2-dock" data-camera-only={cameraOnly || undefined} data-cuts-collapsed={cuts.collapsed || undefined} ref={dockRef}>
 			<div
@@ -172,23 +141,7 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 				aria-valuenow={visibleHeight == null ? undefined : clampDockHeight(visibleHeight, minimum)}
 				onPointerDown={beginDockResize} onKeyDown={onDockResizeKey}
 			/>
-			<div className="dock-tabs" role="tablist" aria-label={ko("Dock", "도크")}>
-				{DOCK_TABS.map((entry) => (
-					<button
-						type="button"
-						role="tab"
-						key={entry.key}
-						data-testid={`dock-tab-${entry.key}`} data-fid={`dock_tab_${entry.key}`}
-						title={entry.label()}
-						aria-selected={tab === entry.key}
-						onClick={() => onTabChange?.(entry.key)}
-					>
-						<ToolLabel icon={entry.key}>{entry.label()}</ToolLabel>
-					</button>
-				))}
-			</div>
-			<LibrarySlot active={tab === "assets"} />
-			<div className="bottom-timeline" hidden={tab !== "animation"}><PoseKeyBar frame={liveFrame} frameCount={tlFrameCount} poseMode={Boolean(ikMode)} keyedFrames={ikFrames ?? []} characterId={characters[activeCharIndex]?.id ?? null} />
+			<div className="bottom-timeline"><PoseKeyBar frame={liveFrame} frameCount={tlFrameCount} poseMode={Boolean(ikMode)} keyedFrames={ikFrames ?? []} characterId={characters[activeCharIndex]?.id ?? null} />
 			<Timeline
 				frame={liveFrame} cameraOnly={cameraOnly} allowNotes={(characters.length > 0)}
 				craneSelectedIndex={craneSelectedIndex}
@@ -206,7 +159,7 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 			footSnap={footSnap}
 			bodyContact={bodyContact}
 				shots={shots}
-				shotAspect={shotAspectKey} shotPreview={tab === "animation" && !cuts.collapsed ? shotPreview : null}
+				shotAspect={shotAspectKey} shotPreview={!cuts.collapsed ? shotPreview : null}
 				cutsControl={cuts.control} pathControl={pathControl}
 				activeShotIdx={activeShotIdx}
 				railDraw={railDraw}
@@ -325,7 +278,7 @@ export default function BottomDock({ tab: requestedTab = "animation", onTabChang
 			</div>
 			{/* Embeds keep their own shot monitor in the viewport (.vp-shot-preview);
 			    the card is styled for the full studio only. */}
-			{tab === "animation" && <ShotCard />}
+			<ShotCard />
 		</div>
 	);
 }

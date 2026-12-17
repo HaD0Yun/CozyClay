@@ -37,8 +37,8 @@
 }
 .scene-shot-surround ~ .film-frame,
 .scene-shot-surround ~ .vp-main .caption,
-.app[data-dock-tab="animation"] .scene-shot-surround ~ .vp-look-through-exit { display: none; }
-.app[data-shot-look][data-dock-tab="animation"] :is(.vp-main, .shot-guides.lookthrough) {
+.app .scene-shot-surround ~ .vp-look-through-exit { display: none; }
+.app[data-shot-look] :is(.vp-main, .shot-guides.lookthrough) {
 	/* The narrow shell adds a second row of tools. Reserve its height on both
 	   sides of the frame, capped when a short window also has a panel open. */
 	--gate-edge: min(max(48px, var(--shell-stage-top) - var(--shell-gap)), (100dvh - var(--shell-center-bottom)) * .25);
@@ -98,7 +98,7 @@
 	}
 
 	/* Keep the same hit targets and keyboard outlines. */
-	& .v2-dock :is(.dock-tabs, .dock-tabs button, .dock-shot-ratios, .dock-shot-ratios button, .dock-shot-look, .dock-lens-scrub),
+	& .v2-dock :is(.dock-shot-ratios, .dock-shot-ratios button, .dock-shot-look, .dock-lens-scrub),
 	& .v2-sequencer :is(.tl-head-group, .tl-btn, .tl-sequencer-actions, .tl-seq-action,
 		.tl-track-add, .tl-toggle, .tl-frame-box, input, select),
 	& .v2-sequencer .tl-transport > .tl-btn:is(:first-child, .play, :nth-child(3)) {

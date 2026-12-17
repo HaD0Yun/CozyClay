@@ -5,10 +5,8 @@ import { assetRecord, rememberAsset } from "../scene-asset-cache.js";
 import { importMeshFile, compressedGlbReason, meshBoundsFromAsset, fitMeshBounds } from "../scene-mesh.js";
 import { nameFromFile, persistMeshAsset } from "../domains/imported-assets.js";
 import { useObjectMatte } from "../domains/use-object-matte.js";
-import { useShelf } from "../shell/use-shelf.js";
 import { useShelfDrop } from "../shell/use-shelf-drop.js";
 import { useMatteCanvas } from "../shell/use-shelf-matte.js";
-import { useAssetDrag } from "../shell/use-drag.jsx";
 import { ko } from "../locale.js";
 
 function inFront(view) {
@@ -33,7 +31,6 @@ async function meshSource(file, assetId) {
 
 export function useAssets(editor, view) {
 	const { selectedSceneObject, selectedSceneObjectId, objectDomain, setToast, activeSceneId } = view;
-	const shelf = useShelf({ ...view, readScenes: () => editor.read().scenes, persistMeshAsset });
 	const matte = useObjectMatte({ appContext: editor.app, domain: objectDomain, selectedSceneObjectId, run: editor.perform });
 	const canvas = useMatteCanvas({ ...matte, selectedSceneObject });
 	const commit = apply => {
@@ -55,13 +52,6 @@ export function useAssets(editor, view) {
 	const importCutout = add("cutout"), importMesh = add("mesh");
 	const multiple = insert => async files => { for (const file of files) await insert(file); };
 	const drops = useShelfDrop({ setToast, importCutouts: multiple(importCutout), importMeshes: multiple(importMesh) });
-	const spawn = placeAs => (assetId, placement) => editor.perform("asset.import", { assetId, placement, placeAs });
-	const drag = useAssetDrag(() => ({
-		mainPaneRef: view.mainPaneRef, lookThroughShot: view.lookThroughShot, shotCamRef: view.shotCamRef, editorCamRef: view.editorCamRef,
-		spawnCharacter: view.spawnCharacter, addSceneObject: view.addSceneObject, runStudioAction: editor.perform,
-		select: view.setSelectedHierarchyId, objects: objectDomain.read, notify: setToast,
-		spawnCutoutAt: spawn("cutout"), spawnMeshAt: spawn("mesh"),
-	}));
-	return { ...drops, ...drag, ...shelf, ...canvas, ...matte, importCutout, importMesh, cutoutInputRef: useRef(null), meshInputRef: useRef(null),
+	return { ...drops, ...canvas, ...matte, importCutout, importMesh, cutoutInputRef: useRef(null), meshInputRef: useRef(null),
 		actions: { "asset.import": place, "object.matte": ({ objectId }) => matte.applyMatte(objectId, { commit }) } };
 }

@@ -16,7 +16,6 @@ import "./glass-regions.css";
 import "./type-scale.css";
 import "./narrow.css";
 
-const DOCK_TAB_KEY = "cozyclay.dock.tab.v1";
 const LEFT_COLLAPSED_KEY = "cozyclay.shell.left-collapsed.v1";
 
 function readLeftCollapsed() {
@@ -27,21 +26,8 @@ function readLeftCollapsed() {
 	}
 }
 
-function readDockTab() {
-	try {
-		return globalThis.localStorage?.getItem(DOCK_TAB_KEY) === "assets" ? "assets" : "animation";
-	} catch {
-		return "animation";
-	}
-}
-
-// #570 floating-glass shell: the viewport fills the window and every region
-// floats over it. Left: the Outliner. Right: Details. Bottom, from
-// the left edge to the right column: the dock, switching between Animation
-// (the Sequencer with the shot preview at its right end) and Assets.
 export default function StudioShell({ viewport, children, ...props }) {
 	const { beginWorkspaceResize, preferencesOpen, setPreferencesOpen } = useStudioShell();
-	const [dockTab, setDockTab] = useState(readDockTab);
 	// The Outliner column folds to a 44px rail (--shell-left in shell.css), and
 	// the viewport's overlays follow it because they all hang off that width.
 	const [leftCollapsed, setLeftCollapsed] = useState(readLeftCollapsed);
@@ -67,16 +53,8 @@ export default function StudioShell({ viewport, children, ...props }) {
 			return !current;
 		});
 	}
-	function changeDockTab(next) {
-		setDockTab(next);
-		try {
-			globalThis.localStorage?.setItem(DOCK_TAB_KEY, next);
-		} catch (error) {
-			console.warn(`[cozyclay] could not store ${DOCK_TAB_KEY}`, error);
-		}
-	}
 	return (
-		<div {...props} data-shell="glass" data-dock-tab={dockTab} data-left-collapsed={leftCollapsed ? "" : undefined} data-narrow-panel={narrowPanel}>
+		<div {...props} data-shell="glass" data-left-collapsed={leftCollapsed ? "" : undefined} data-narrow-panel={narrowPanel}>
 			<TopBar />
 			{preferencesOpen && <PreferencesDialog onClose={() => setPreferencesOpen(false)} />}
 			<nav className="shell-panel-tabs" aria-label={ko("Studio panels", "스튜디오 패널")}>
@@ -130,7 +108,7 @@ export default function StudioShell({ viewport, children, ...props }) {
 						aria-label={ko("Resize frame monitor", "프레임 모니터 크기 조절")}
 						onPointerDown={(event) => beginWorkspaceResize("timeline", event)}
 					/>
-					<BottomDock tab={dockTab} onTabChange={changeDockTab} />
+					<BottomDock />
 					<div
 						className="workspace-splitter shell-splitter shell-camera-splitter"
 						role="separator"

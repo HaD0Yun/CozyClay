@@ -91,12 +91,10 @@
 	.app[data-shell="glass"] .vp-shot-preview { display: none; }
 	.app[data-shell="glass"] .bottom-window.v2-dock {
 		box-sizing: border-box;
-		padding-top: 36px;
+		padding-top: 0;
 		padding-bottom: 80px;
 	}
-	.app[data-shell="glass"][data-dock-tab="assets"] .bottom-window.v2-dock { padding-bottom: 0; }
 	.app[data-shell="glass"] .v2-dock > .bottom-timeline { position: relative; margin-right: 0; }
-	.app[data-shell="glass"] .dock-tabs { top: 3px; left: 8px; }
 	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head {
 		padding-left: 8px;
 		overflow-x: auto;

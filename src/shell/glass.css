@@ -86,8 +86,6 @@
 		mask-repeat: no-repeat;
 		mask-composite: exclude;
 	}
-	/* The Assets tab has no shot card: the glass is whole. */
-	.app[data-shell="glass"][data-dock-tab="assets"] .studio-dock-slot::before,
 	.app[data-shell="glass"][data-shot-look] .studio-dock-slot::before {
 		-webkit-mask-size: 100% 100%, 0 0;
 		mask-size: 100% 100%, 0 0;

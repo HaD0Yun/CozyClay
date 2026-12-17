@@ -4,7 +4,6 @@ import StudioShell from "../shell/StudioShell.jsx";
 import { StudioShellContext } from "../shell/studio-shell-context.js";
 import { activeScene, NEW_CHARACTER_MODEL } from "../scenes.js";
 import { useAssets } from "./use-assets.js";
-import { AssetFeedback } from "../shell/use-drag.jsx";
 import { useWebGlAvailable } from "../use-webgl-available.js";
 import { useGlRecovery } from "../gl-context-recovery.jsx";
 import { Toast } from "../ui.jsx";
@@ -41,12 +40,11 @@ export default function SceneEditor({ source: live, ref }) {
 function Workspace({ editor, project, scene, source, files, children }) {
 	const controls = useControls(editor, scene, source, files.resume?.sceneId === scene.id ? files.resume : null);
 	const timeline = useTimeline(editor, scene);
-	const [bottomTab, setBottomTab] = useState("animation");
 	const shared = {
 		...editor.scenes, ...controls, ...timeline, source, noteActions, appContext: editor.app, scenes: project.scenes, activeSceneId: scene.id,
 		glRecovery: useGlRecovery(), webGlAvailable: useWebGlAvailable(),
-		runStudioAction: editor.perform, setToast: editor.notify, subscribeToasts: editor.subscribeToasts,
-		bottomTab, setBottomTab, waypoints: controls.activeChar.layer?.waypoints ?? empty,
+		runStudioAction: editor.perform, setToast: editor.notify,
+		waypoints: controls.activeChar.layer?.waypoints ?? empty,
 		...files.fields,
 	};
 	const cast = useSceneCast(editor, shared);
@@ -73,7 +71,6 @@ function Workspace({ editor, project, scene, source, files, children }) {
 			data-rail-draw={view.railDraw ? 1 : undefined} data-shot-look={view.lookThroughShot ? 1 : undefined}
 			data-plan-draw={view.railDraw || view.pathDraw ? 1 : undefined} viewport={<SceneViewport view={view} />}>
 			{children}
-			<AssetFeedback {...assets} />
 		</StudioShell>
 	</StudioShellContext.Provider></AppContext.Provider>;
 }

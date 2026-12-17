@@ -263,8 +263,7 @@
 	   crack in the UI (and tinted the dock grey next to the columns). This
 	   frame paints all of that in the shell surface, with the viewport window
 	   (20px round, as the panels) and the shot card's frame (10px round) cut
-	   out, so the stage sits in a window of the UI instead of leaking around it.
-	   The Assets tab has no shot card, so its hole closes. */
+	   out, so the stage sits in a window of the UI instead of leaking around it. */
 	.app .workspace::after {
 		content: "";
 		position: absolute;
@@ -303,7 +302,6 @@
 		-webkit-mask-composite: xor;
 		mask-composite: exclude;
 	}
-	.app[data-dock-tab="assets"] .workspace::after,
 	.app[data-shot-look] .workspace::after { --shell-shot-w: 0px; --shell-shot-h: 0px; }
 	/* Look through: the panels and the frame mask cover the canvas outside the
 	   open stage, and inside it the tool rails (44px, a gutter off each side,
@@ -319,6 +317,4 @@
 		--shot-look-y: 36px;
 		inset: calc(var(--shell-stage-top) + var(--shot-look-y)) calc(var(--shell-center-right) + var(--shot-look-x)) calc(var(--shell-center-bottom) + var(--shot-look-y)) calc(var(--shell-center-left) + var(--shot-look-x));
 	}
-	.app[data-dock-tab="assets"] .vp-shot-preview,
-	.app[data-dock-tab="assets"] .shell-camera-splitter { display: none; }
 }

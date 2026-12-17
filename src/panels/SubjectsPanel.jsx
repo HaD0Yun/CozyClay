@@ -4,7 +4,6 @@ import { defaultCharacterTint } from "../stage-startup-defaults.js";
 import SubjectBox from "./SubjectBox.jsx";
 import { useCastTransaction } from '../domains/panel-transactions.js';
 import { CHARACTER_MODEL_LABELS } from "../character-name.js";
-import { DEFAULT_POSE } from "../poses.js";
 
 // The body as one letter (Block figure, Y Bot (old)); the full name is the tooltip. A capsule figure shows its glyph only.
 const modelLetter = (model) => CHARACTER_MODEL_LABELS[model]?.[0] ?? null;
@@ -35,10 +34,6 @@ export default function SubjectsPanel({
 								/>
 							))}
 						</div>
-							<button type="button" className="add-subject" onClick={() => run('character.add', { character: { x: characters.length * 1.15, z: characters.length ? 0.1 : 0, rot: characters.length ? -14 : 0, pose: DEFAULT_POSE } })}>
-								<span className="as-plus">＋</span>
-								<span>{ko("Add character", "인물 추가", "添加角色")}</span>
-							</button>
 					</Foldout>
 	);
 }
