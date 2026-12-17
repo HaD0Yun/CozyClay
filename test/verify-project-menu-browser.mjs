@@ -276,9 +276,11 @@ async function nameWithHiddenOutliner(name) {
 await clickAt(await rectCentre("[data-testid=shell-left-toggle]"));
 await nameWithHiddenOutliner("Folded Outliner");
 await clickAt(await rectCentre("[data-testid=shell-left-toggle]"));
+const desktop = await evaluate("({ width: innerWidth, height: innerHeight })");
 await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
 await nameWithHiddenOutliner("Narrow window");
-await send("Emulation.clearDeviceMetricsOverride");
+await send("Emulation.setDeviceMetricsOverride", { ...desktop, deviceScaleFactor: 1, mobile: false });
+expect("the desktop outliner is visible before selecting an object", await waitFor("innerWidth === " + desktop.width + " && document.querySelector('.v2-outliner')?.offsetWidth > 0"));
 
 await clickAt(await rectCentre("[data-testid=viewport-add]"));
 await clickAt(await rectCentre(".add-object-group .add-object-item:first-of-type"));
