@@ -11,12 +11,28 @@ const BASE_ENV = "OPENAI_COMPATIBLE_BASE_URL";
 const DEFAULT_BASE = "http://127.0.0.1:11434";
 // openai-completions needs some key; a keyless local server ignores the Authorization header it carries.
 const NO_KEY = "no-key";
+// pi-ai caps a request's output budget at the model's context window minus the context it estimates
+// for the call, flooring the room at 1 token. For a server that reports no window the old 32768
+// default made that cap cut the output budget to 1 once the real usage (the server's own tokenizer's
+// count, which the 3.5 chars/token estimate can undershoot badly for CJK text) crossed the invented
+// window, so the second model call of a turn died as "used all 1 output tokens" with the server still
+// far from full (qwen4-35b on omlx: window 1048576, usage ~49k). A window larger than the server's
+// real one costs little: an oversized request fails at the server with its own readable error or an
+// output cut the runner handles, and the server, not this lane, is the authority on its context.
+const FALLBACK_CONTEXT_WINDOW = 131072;
 
 const v1 = (base) => `${base}/v1`;
 
+/** The context window a /v1/models entry reports, or null: vLLM and similar servers (omlx among them)
+ * send their real limit as the entry's max_model_len, a field the OpenAI schema allows. */
+function endpointContextWindow(entry) {
+	const window = entry?.max_model_len;
+	return Number.isFinite(window) && window > 0 ? Math.floor(window) : null;
+}
+
 /** One chat model the server listed. The server does not say which of its models read images, so every model is
  * offered with image input (the panel only lists those); a text-only model refuses an image turn with its own error. */
-function endpointModel(id, base) {
+function endpointModel(id, base, contextWindow = FALLBACK_CONTEXT_WINDOW) {
 	return {
 		id,
 		name: id,
@@ -27,7 +43,7 @@ function endpointModel(id, base) {
 		reasoning: false,
 		input: ["text", "image"],
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 32768,
+		contextWindow,
 		maxTokens: 8192,
 		compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, supportsStrictMode: false, maxTokensField: "max_tokens" },
 	};
@@ -66,9 +82,10 @@ export async function moonshotModel(id, base, moonshot = isMoonshotBase(base)) {
 	} catch { return null; }
 }
 
-const serverModel = async (id, base) => (await moonshotModel(id, base)) ?? endpointModel(id, base);
+const serverModel = async (id, base, contextWindow) => (await moonshotModel(id, base)) ?? endpointModel(id, base, contextWindow ?? undefined);
 
-/** The server's model ids, or an error that says what went wrong in words the login and the picker can show. */
+/** The server's model entries (id plus the window it reports), or an error that says what went wrong in words the
+ * login and the picker can show. */
 async function listEndpoint(base, key, signal) {
 	let data;
 	try {
@@ -78,7 +95,9 @@ async function listEndpoint(base, key, signal) {
 		if (error?.status) throw new Error(`The server at ${base} answered GET /v1/models with ${error.status}.`, { cause: error });
 		throw new Error(`Could not reach ${v1(base)}/models (${error?.cause?.code || error?.name || error?.message || error}).`, { cause: error });
 	}
-	return data.map((entry) => (typeof entry === "string" ? entry : entry?.id)).filter((id) => typeof id === "string" && id);
+	return data
+		.map((entry) => (typeof entry === "string" ? { id: entry } : { id: entry?.id, contextWindow: endpointContextWindow(entry) }))
+		.filter((model) => typeof model.id === "string" && model.id);
 }
 
 /** pi ApiKeyAuth: the address, then an optional key; the login only succeeds once the server lists its models. */
@@ -92,8 +111,8 @@ function endpointAuth() {
 			interaction.signal.throwIfAborted();
 			const key = String(await interaction.prompt({ type: "secret", optional: true, message: "API key (leave empty when the server needs none)" })).trim();
 			interaction.signal.throwIfAborted();
-			const ids = await listEndpoint(base, key, interaction.signal);
-			interaction.notify?.({ type: "info", message: `${base} lists ${ids.length} model${ids.length === 1 ? "" : "s"}.` });
+			const listed = await listEndpoint(base, key, interaction.signal);
+			interaction.notify?.({ type: "info", message: `${base} lists ${listed.length} model${listed.length === 1 ? "" : "s"}.` });
 			return { type: "api_key", key, env: { [BASE_ENV]: base } };
 		},
 		resolve: async ({ credential, signal }) => {
@@ -117,7 +136,7 @@ export async function openaiCompatibleProvider() {
 		api: { "openai-completions": completionsApi },
 		fetchModels: async ({ credential, signal }) => {
 			const base = credential?.env?.[BASE_ENV];
-			return base ? Promise.all((await listEndpoint(base, credential.key, signal)).map((id) => serverModel(id, base))) : [];
+			return base ? Promise.all((await listEndpoint(base, credential.key, signal)).map((model) => serverModel(model.id, base, model.contextWindow))) : [];
 		},
 	});
 }

@@ -11,6 +11,9 @@
 //    used its whole output limit before any answer is a truncated error; a 400 body stays readable.
 // 6. (#1388) a server that takes the request and never answers fails as a timeout with a plain message after one more
 //    try, not after Node's 300 s headers timeout five times; an answer that streams slowly past the deadline is not cut.
+// 7. a server that reports its context window (vLLM's max_model_len) has the lane take it, and a tool loop whose real
+//    usage crosses the old 32768 default keeps its output budget instead of dying as "used all 1 output tokens"; a
+//    server that reports no window keeps a fallback window with the same guarantee.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -43,9 +46,9 @@ const readAuthFile = () => { try { return JSON.parse(readFileSync(join(process.e
  * list and `fake.mode` how it answers a chat request (#947): "reply", "kimi" (a reasoning tool call, then a reasoning
  * answer), "length-empty" (reasoning only, then the output limit), "length-partial" (some text, then the limit), "400",
  * "silent" (takes the request and never answers), "slow" (answers at once, then streams its words over ~1 s). */
-function fakeServer({ key } = {}) {
+function fakeServer({ key, contextLen } = {}) {
 	const seen = [];
-	const fake = { server: null, seen, ids: ["fake-llama", "fake-qwen"], mode: "reply" };
+	const fake = { server: null, seen, ids: ["fake-llama", "fake-qwen"], mode: "reply", contextLen };
 	const kimiCall = { tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "lookup", arguments: "{}" } }] };
 	const chunk = (delta, finish = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 0, model: "fake-llama", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
 	const server = createServer(async (req, res) => {
@@ -55,7 +58,7 @@ function fakeServer({ key } = {}) {
 		if (key && req.headers.authorization !== `Bearer ${key}`) { res.writeHead(401, { "content-type": "application/json" }); res.end('{"error":{"message":"invalid api key"}}'); return; }
 		if (req.method === "GET" && req.url === "/v1/models") {
 			res.writeHead(200, { "content-type": "application/json" });
-			res.end(JSON.stringify({ object: "list", data: fake.ids.map((id) => ({ id, object: "model", owned_by: "library" })) }));
+			res.end(JSON.stringify({ object: "list", data: fake.ids.map((id) => ({ id, object: "model", owned_by: "library", ...(fake.contextLen ? { max_model_len: fake.contextLen } : {}) })) }));
 			return;
 		}
 		if (req.method === "POST" && req.url === "/v1/chat/completions") {
@@ -73,14 +76,25 @@ function fakeServer({ key } = {}) {
 				res.end(JSON.stringify({ error: { message: "Invalid request: tools.function.parameters is not a valid moonshot flavored json schema, details: <At path 'properties.x': type is not defined>", type: "invalid_request_error" } }));
 				return;
 			}
+			if (fake.mode === "big-context-toolcall" && seen.at(-1).body.max_tokens <= 1) {
+				// a real server honors the output budget: with room for one token the reasoning is cut before any answer
+				res.writeHead(200, { "content-type": "text/event-stream" });
+				res.write(chunk({ role: "assistant" }));
+				res.write(chunk({ reasoning_content: "The" }));
+				res.write(chunk({}, "length"));
+				res.end("data: [DONE]\n\n");
+				return;
+			}
 			const followUp = seen.at(-1).body.messages.some((message) => message.role === "tool");
 			const deltas = fake.mode === "kimi" ? (followUp ? [[{ reasoning_content: "Done." }], [{ content: "All set" }], [{}, "stop"]] : [[{ reasoning_content: "Look it up." }], [kimiCall], [{}, "tool_calls"]])
+				: fake.mode === "big-context-toolcall" ? (followUp ? [[{ content: "All set" }], [{}, "stop"]] : [[{ reasoning_content: "Planning." }], [kimiCall], [{}, "tool_calls"]])
 				: fake.mode === "length-empty" ? [[{ reasoning_content: "Thinking for a long time" }], [{}, "length"]]
 					: fake.mode === "length-partial" ? [[{ content: "partial" }], [{}, "length"]]
 						: [[{ content: "Hello " }], [{ content: "from fake" }], [{}, "stop"]];
 			res.writeHead(200, { "content-type": "text/event-stream" });
 			res.write(chunk({ role: "assistant" }));
 			for (const [delta, finish] of deltas) res.write(chunk(delta, finish));
+			if (fake.mode === "big-context-toolcall") res.write(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 0, model: "fake-llama", choices: [], usage: { prompt_tokens: 40000, completion_tokens: followUp ? 5 : 9, total_tokens: 40000 + (followUp ? 5 : 9) } })}\n\n`);
 			res.end("data: [DONE]\n\n");
 			return;
 		}
@@ -305,6 +319,46 @@ await check("#1424: a Gemini API-key request that never answers fails as timeout
 		assert.ok(Date.now() - started < 5000);
 	} finally { globalThis.fetch = realFetch; }
 });
+
+const bigContext = fakeServer({ contextLen: 1048576 });
+const bigContextBase = await listen(bigContext.server);
+
+await check("a server that reports its context window (max_model_len) has the lane take it; a tool loop whose real usage crosses the old 32768 default keeps its output budget", async () => {
+	await connect(`${bigContextBase}/v1/`, "");
+	const registry = await providers.createModels({ auth, keys, env: {} });
+	const { model } = await providers.resolveModel("openai-compatible/fake-llama", { models: registry });
+	assert.equal(model.contextWindow, 1048576);
+	bigContext.mode = "big-context-toolcall";
+	const before = bigContext.seen.filter((entry) => entry.url === "/v1/chat/completions").length;
+	const frames = await turn("openai-compatible/fake-llama", { registry, tools: [lookupTool] });
+	const calls = bigContext.seen.slice(before).filter((entry) => entry.url === "/v1/chat/completions");
+	assert.ok(calls.length >= 2, "the turn made the follow-up call");
+	assert.equal(calls[1].body.max_tokens, 8192, "the usage-carried context did not shrink the output budget");
+	assert.ok(!frames.some((frame) => frame.type === "error"), JSON.stringify(frames));
+	assert.equal(frames.filter((frame) => frame.type === "text.delta").map((frame) => frame.text).join(""), "All set");
+	assert.ok(frames.some((frame) => frame.type === "tool.done" && frame.ok), JSON.stringify(frames));
+});
+
+const quiet = fakeServer();
+const quietBase = await listen(quiet.server);
+
+await check("a server that reports no window keeps the fallback, big enough that real usage cannot shrink the output budget to 1", async () => {
+	await connect(`${quietBase}/v1/`, "");
+	const registry = await providers.createModels({ auth, keys, env: {} });
+	const { model } = await providers.resolveModel("openai-compatible/fake-llama", { models: registry });
+	assert.equal(model.contextWindow, 131072);
+	quiet.mode = "big-context-toolcall";
+	const before = quiet.seen.filter((entry) => entry.url === "/v1/chat/completions").length;
+	const frames = await turn("openai-compatible/fake-llama", { registry, tools: [lookupTool] });
+	const calls = quiet.seen.slice(before).filter((entry) => entry.url === "/v1/chat/completions");
+	assert.ok(calls.length >= 2, "the turn made the follow-up call");
+	assert.equal(calls[1].body.max_tokens, 8192, "the usage-carried context did not shrink the output budget");
+	assert.ok(!frames.some((frame) => frame.type === "error"), JSON.stringify(frames));
+	assert.equal(frames.filter((frame) => frame.type === "text.delta").map((frame) => frame.text).join(""), "All set");
+});
+
+await close(bigContext.server);
+await close(quiet.server);
 
 const locked = fakeServer({ key: "secret-1" });
 const lockedBase = await listen(locked.server);
