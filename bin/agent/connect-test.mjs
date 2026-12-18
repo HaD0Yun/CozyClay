@@ -8,7 +8,7 @@ import { NETWORK_CODES } from "./agent-failure-codes.mjs";
 
 export const CONNECT_TEST_RESULTS = Object.freeze(["ok", "key_rejected", "unreachable", "model_not_found", "rate_limited", "timeout", "other"]);
 // The providers whose key or address the author types; sign-ins (ChatGPT, Claude subscription) are tested by signing in.
-export const TESTABLE_PROVIDERS = Object.freeze(["anthropic", "openai", "google", "minimax", "minimax-cn", "openrouter", "cliproxy", "openai-compatible"]);
+export const TESTABLE_PROVIDERS = Object.freeze(["anthropic", "openai", "google", "minimax", "minimax-cn", "openrouter", "opendesign-go", "cliproxy", "openai-compatible"]);
 const CONNECT_TEST_TIMEOUT_MS = 15_000;
 const SHOWN_MODELS = 6;
 // A model id the test reaches for when the panel names none: small and cheap first, then the catalogue's first.

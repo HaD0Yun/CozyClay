@@ -7,6 +7,7 @@ import { readCredentials } from "./provider-keys.mjs";
 import { cliproxyBase, cliproxyProvider, extendCliproxyProvider, registryLiveCliproxy } from "./cliproxy-provider.mjs";
 export { cliproxyLiveModel } from "./cliproxy-provider.mjs";
 import { OPENAI_COMPATIBLE_ID, endpointClass, openaiCompatibleProvider, refreshOpenAICompatible } from "./openai-compatible-provider.mjs";
+import { OPENDESIGN_GO_ID, opendesignGoProvider, refreshOpenDesignGo } from "./opendesign-go-provider.mjs";
 import { rolesByMain } from "./model-roles.mjs";
 import { codexSignInLost } from "./agent-failure-codes.mjs";
 import { recordCodexUsage } from "./subscription-usage.mjs";
@@ -76,7 +77,7 @@ export const PROVIDERS = [
 	// Google sign-in and tokens stay inside that binary, CozyClay stores only a token-free marker.
 	{ id: "google-antigravity", label: "Gemini (Google AI subscription)", auth: "oauth", env: [] },
 	{ id: "minimax", label: "MiniMax", auth: "api_key", env: ["MINIMAX_API_KEY"] }, { id: "minimax-cn", label: "MiniMax (China)", auth: "api_key", env: ["MINIMAX_CN_API_KEY"] },
-	{ id: "openrouter", label: "OpenRouter", auth: "api_key", env: ["OPENROUTER_API_KEY"] },
+	{ id: "openrouter", label: "OpenRouter", auth: "api_key", env: ["OPENROUTER_API_KEY"] }, { id: OPENDESIGN_GO_ID, label: "OpenDesign Go", auth: "api_key", env: ["OPENDESIGN_GO_API_KEY"] },
 	{ id: "cliproxy", label: "CLIProxyAPI", auth: "api_key", env: ["CLIPROXY_API_KEY"] },
 	// #885: LM Studio, Ollama or any OpenAI-compatible server; its address rides the stored credential
 	{ id: OPENAI_COMPATIBLE_ID, label: "OpenAI-compatible server", auth: "api_key", env: [] },
@@ -94,9 +95,9 @@ export async function loadProvider(id, { baseUrl, env = process.env } = {}) {
 	if (id === "openai-codex") ensureCodexFetchPatched();
 	// Both Anthropic lanes come from CozyClay's own module: the subscription lane, and pi-ai's
 	// API-key lane minus the OAuth login it also advertises (see anthropicLaneProvider).
-	const provider = id === "cliproxy"
-		? await cliproxyProvider({ baseUrl, env })
+	const provider = id === "cliproxy" ? await cliproxyProvider({ baseUrl, env })
 		: id === OPENAI_COMPATIBLE_ID ? await openaiCompatibleProvider()
+		: id === OPENDESIGN_GO_ID ? await opendesignGoProvider({ baseUrl, env })
 		: id === "google-antigravity" ? await import("./google-antigravity.mjs").then((module) => module.googleAntigravityProvider({ env }))
 		: id === "anthropic" || id === "anthropic-subscription"
 			? await import("./anthropic-subscription.mjs").then((module) => module.anthropicLaneProvider(id))
@@ -104,7 +105,7 @@ export async function loadProvider(id, { baseUrl, env = process.env } = {}) {
 	// pi 0.99 gave the API-key OpenAI lane a ChatGPT sign-in too; CozyClay's ChatGPT sign-in is the
 	// openai-codex lane, so the panel keeps showing one ChatGPT button.
 	if (id === "openai") provider.auth = { ...provider.auth, oauth: undefined };
-	if (baseUrl && id !== "cliproxy") {
+	if (baseUrl && id !== "cliproxy" && id !== OPENDESIGN_GO_ID) {
 		provider.baseUrl = baseUrl;
 		const getModels = provider.getModels.bind(provider);
 		provider.getModels = () => getModels().map((model) => ({ ...model, baseUrl }));
@@ -192,7 +193,7 @@ export async function resolveModel(requested, options = {}) {
 	const models = options.models ?? await createModels(options);
 	if (!providerConfig(provider) && !models.getProvider?.(provider)) throw unknownModel(requested);
 	// a custom server's models are its live /v1/models list, read again when a turn names one not listed yet (#885)
-	if (provider === OPENAI_COMPATIBLE_ID && !models.getModel(provider, modelId)) await refreshOpenAICompatible(models);
+	if (!models.getModel(provider, modelId)) await (provider === OPENAI_COMPATIBLE_ID ? refreshOpenAICompatible(models) : provider === OPENDESIGN_GO_ID ? refreshOpenDesignGo(models) : null);
 	const model = models.getModel(provider, modelId);
 	if (!model) throw unknownModel(requested);
 	return { provider, modelId, model };

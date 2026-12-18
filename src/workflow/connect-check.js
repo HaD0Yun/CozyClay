@@ -6,7 +6,7 @@ import { ko } from "../locale.js";
 import { connectTested } from "./connect-telemetry.js";
 
 // bin/agent/connect-test.mjs TESTABLE_PROVIDERS: the connections the author types (sign-ins are tested by signing in).
-export const TESTABLE_PROVIDERS = Object.freeze(["anthropic", "openai", "google", "minimax", "minimax-cn", "openrouter", "cliproxy", "openai-compatible"]);
+export const TESTABLE_PROVIDERS = Object.freeze(["anthropic", "openai", "google", "minimax", "minimax-cn", "openrouter", "opendesign-go", "cliproxy", "openai-compatible"]);
 export const isTestable = (providerId) => TESTABLE_PROVIDERS.includes(providerId);
 
 /** { provider, result, model, models?, detail? } for the stored connection; `model` is the bare id to try, if any. */

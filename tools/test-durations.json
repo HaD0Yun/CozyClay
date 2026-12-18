@@ -328,6 +328,7 @@
 	"test/verify-agent-login.mjs": 1.2,
 	"test/verify-agent-minimax.mjs": 0.6,
 	"test/verify-agent-openai-compatible.mjs": 1,
+	"test/verify-agent-opendesign-go.mjs": 1,
 	"test/verify-agent-panel-reload.mjs": 0.8,
 	"test/verify-agent-panel.mjs": 0.9,
 	"test/verify-agent-plan-attach.mjs": 1.3,

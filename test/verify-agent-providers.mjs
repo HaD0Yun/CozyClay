@@ -16,7 +16,7 @@ const authFile = join(configDir, "codex-auth.json");
 process.env.COZYCLAY_CONFIG_DIR = configDir;
 process.env.COZYCLAY_CODEX_AUTH_FILE = authFile;
 process.env.COZYCLAY_AGENT_SESSIONS_DIR = join(rootDir, "sessions");
-const providerEnvNames = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "CLIPROXY_API_KEY", "CLIPROXY_BASE_URL"];
+const providerEnvNames = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "OPENDESIGN_GO_API_KEY", "CLIPROXY_API_KEY", "CLIPROXY_BASE_URL"];
 const previousProviderEnv = Object.fromEntries(providerEnvNames.map((name) => [name, process.env[name]]));
 for (const name of providerEnvNames) delete process.env[name];
 
@@ -135,7 +135,7 @@ assert.ok((await envStore.list()).some((entry) => entry.providerId === "openai-c
 	console.log("PASS codex-auth status() survives a corrupt providers.json");
 
 	const corruptModels = await providers.listAgentModels({ auth, keys, env: process.env });
-	assert.equal(corruptModels.providers.length, 11, "listAgentModels still lists all eleven providers with a corrupt providers.json");
+	assert.equal(corruptModels.providers.length, 12, "listAgentModels still lists all twelve providers with a corrupt providers.json");
 	assert.ok(corruptModels.providers.every((provider) => provider.id !== "anthropic" || provider.signedIn === false), "the key provider reports signed-out, not an unhandled rejection");
 	console.log("PASS listAgentModels tolerates a corrupt providers.json");
 
