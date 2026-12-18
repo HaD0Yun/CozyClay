@@ -25,9 +25,13 @@
 <p align="center">
   <a href="#快速开始"><b>安装 CozyClay</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
-  <a href="https://discord.gg/HFmXEPnv95">Discord</a> ·
+  <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
   <a href="CHANGELOG.md">更新日志</a>
 </p>
+
+> **本仓库是开源的 3D Studio** (在浏览器中搭场景、摆姿势、设置机位和剪辑点).
+> **CozyClay Desktop** (带画布、智能体和 AI 视频账号的 Mac 应用) 是另一款产品，不在本仓库开发。
+> Desktop 的问题、Bug 和 Early Access: **[请加入 Discord](https://discord.gg/CDKmnABgMk)**.
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>

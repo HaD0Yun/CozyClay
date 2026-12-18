@@ -25,9 +25,13 @@
 <p align="center">
   <a href="#быстрый-старт"><b>Установить CozyClay</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
-  <a href="https://discord.gg/HFmXEPnv95">Discord</a> ·
+  <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
   <a href="CHANGELOG.md">Список изменений</a>
 </p>
+
+> **Этот репозиторий — открытая 3D Studio** (блокинг, позы, камера и склейки в браузере).
+> **CozyClay Desktop** (приложение для Mac с холстом, агентом и аккаунтами ИИ-видео) — отдельный продукт, здесь он не разрабатывается.
+> Вопросы, ошибки и Early Access по Desktop: **[заходите в Discord](https://discord.gg/CDKmnABgMk)**.
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
