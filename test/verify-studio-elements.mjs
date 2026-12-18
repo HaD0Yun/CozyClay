@@ -301,7 +301,7 @@ const transformPaths = new Set([
 	"character.position", "character.rot", "character.scale",
 	"object.position", "object.rotation", "object.scale",
 	"stage.keyLight.x", "stage.keyLight.y", "stage.keyLight.z",
-	"stage.keyLight.intensity", "stage.keyLight.warmth",
+	"stage.keyLight.intensity", "stage.keyLight.warmth", "shot.freeCamera",
 ]);
 for (const entry of STUDIO_ELEMENTS.filter(({ path }) => transformPaths.has(path))) {
 	if (entry.type === "vec3") {
@@ -318,7 +318,15 @@ for (const entry of STUDIO_ELEMENTS.filter(({ path }) => transformPaths.has(path
 		assert.ok(entry.min <= entry.max, `${entry.path} order`);
 	}
 }
-assert.equal(transformPaths.size, 11);
+assert.equal(transformPaths.size, 12);
+// A set as large as the world: the shot camera and the key light reach as far as
+// a character or object may stand, not a fixed 30 m room.
+for (const path of ["character.position", "object.position"]) {
+	for (const axis of ["x", "z"]) {
+		assert.equal(elementByPath("shot.freeCamera").max[axis], elementByPath(path).max[axis], `shot camera reaches ${path}.${axis}`);
+		assert.equal(elementByPath("shot.freeCamera").min[axis], elementByPath(path).min[axis], `shot camera reaches ${path}.${axis}`);
+	}
+}
 const characterGizmo = elementByPath("character.position").gizmo;
 assert.deepEqual(characterGizmo.min, { x: -4, y: 0, z: -4 });
 assert.deepEqual(characterGizmo.max, { x: 4, y: 240, z: 4 });
@@ -407,6 +415,10 @@ for (const path of ["stage.keyLight.x", "stage.keyLight.y", "stage.keyLight.z", 
 	const axis = path.slice("stage.keyLight.".length);
 	assertScalarBounds(entry, (value) => createSceneStage({ keyLight: { ...stageDefaults, [axis]: value } }).keyLight[axis]);
 }
+const farKey = { ...stageDefaults, x: 80, y: 60, z: -80 };
+assert.deepEqual(createSceneStage({ keyLight: farKey }).keyLight, farKey, "a key light 80 m out survives the stage normalizer");
+const oldRangeKey = { ...stageDefaults, x: -30, y: 30, z: 30 };
+assert.deepEqual(createSceneStage({ keyLight: oldRangeKey }).keyLight, oldRangeKey, "a key light saved in the old range loads unchanged");
 // The stage look's numbers clamp to their declared ranges in the same normalizer.
 for (const key of ["ambient", "fill", "fog", "exposure", "shadowSoftness", "envLight", "ao"]) {
 	assertScalarBounds(elementByPath(`stage.lighting.${key}`), (value) => createSceneStage({ lighting: { [key]: value } }).lighting[key]);

@@ -277,6 +277,10 @@ const editField = async (rowIndex, axisIndex, delta) => evaluate(`(async () => {
 })()`);
 const moved = await editField(0, 0, 1);
 expect("typing a Position X moves the shot camera", Math.abs(moved.after - moved.before - 1) < 0.02, JSON.stringify(moved));
+// A large set: the camera goes as far out as a set piece may stand, not 30 m.
+const zBefore = await evaluate("Number(document.querySelectorAll('[data-testid=camera-transform] .vec3-row')[0].querySelectorAll('input')[2].value)");
+const far = await editField(0, 2, 80 - zBefore);
+expect("typing a Position Z of 80 puts the shot camera 80 m out", Math.abs(far.after - 80) < 0.02, JSON.stringify(far));
 const tilted = await editField(1, 0, -10);
 expect("typing a Rotation X tilts the shot camera", Math.abs(tilted.after - tilted.before + 10) < 0.6, JSON.stringify(tilted));
 expect("the roll field is read-only", await evaluate("document.querySelectorAll('[data-testid=camera-transform] .vec3-row')[1].querySelectorAll('input')[2].disabled"));

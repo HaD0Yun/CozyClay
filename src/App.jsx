@@ -319,6 +319,7 @@ function ShotGuideOverlay({ mode, aspect, className = "" }) {
 
 const CHARACTER_POSITION_BOUNDS = elementByPath("character.position").gizmo;
 const CHARACTER_SCALE_BOUNDS = elementByPath("character.scale");
+const SHOT_CAMERA_BOUNDS = elementByPath("shot.freeCamera");
 
 // How long an agent receipt keeps its targets lit in the hierarchy. Long
 // enough to find the row after reading the chat line, short enough that it is
@@ -2601,9 +2602,9 @@ export default function App() {
 	function setShotCameraTransform(patch) {
 		const cam = shotCamRef.current;
 		if (!cam) return;
-		if (patch.x !== undefined) cam.position.x = THREE.MathUtils.clamp(patch.x, -30, 30);
-		if (patch.y !== undefined) cam.position.y = Math.max(0.12, patch.y);
-		if (patch.z !== undefined) cam.position.z = THREE.MathUtils.clamp(patch.z, -30, 30);
+		for (const axis of ["x", "y", "z"]) {
+			if (patch[axis] !== undefined) cam.position[axis] = THREE.MathUtils.clamp(patch[axis], SHOT_CAMERA_BOUNDS.min[axis], SHOT_CAMERA_BOUNDS.max[axis]);
+		}
 		if (patch.rot !== undefined) look.current.yaw = THREE.MathUtils.degToRad(patch.rot);
 		if (patch.rotX !== undefined) look.current.pitch = THREE.MathUtils.clamp(THREE.MathUtils.degToRad(patch.rotX), -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
 		if (patch.rot !== undefined || patch.rotX !== undefined) setCameraLookTick((tick) => tick + 1);
