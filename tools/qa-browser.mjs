@@ -27,7 +27,10 @@ const chromeCandidates = [
 ].filter(Boolean);
 const chromePath = chromeCandidates.find(existsSync);
 if (!chromePath) throw new Error("Google Chrome/Chromium not found; set CHROME_PATH");
-const chromeFlags = String(process.env.QA_CHROME_FLAGS || process.env.CHROME_FLAGS || "")
+// A Linux runner has no GPU. Newer Chrome no longer falls back to software GL by itself, so
+// WebGL context creation fails and the stage never mounts unless SwiftShader is asked for.
+const SOFTWARE_GL = process.platform === "linux" ? "--use-angle=swiftshader --enable-unsafe-swiftshader" : "";
+const chromeFlags = String(process.env.QA_CHROME_FLAGS || process.env.CHROME_FLAGS || SOFTWARE_GL)
 	.trim()
 	.split(/\s+/)
 	.filter(Boolean);

@@ -27,6 +27,8 @@ export function chromeArgs(cdpPort) {
 		"--headless=new",
 		"--no-first-run",
 		"--no-default-browser-check",
+		// No GPU on a Linux runner, and Chrome no longer falls back to software GL by itself.
+		...(process.platform === "linux" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : []),
 		`--remote-debugging-port=${cdpPort}`,
 		`--user-data-dir=${mkdtempSync(join(tmpdir(), "cozyclay-live-qa-"))}`,
 	];
