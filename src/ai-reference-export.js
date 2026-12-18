@@ -9,7 +9,8 @@ import { createBlurmoveDecorator } from "./blurmove-ref.js";
 import { AI_REFERENCE_ZIP, aiReferenceEntries } from "./ai-reference-pack.js";
 import { buildZip } from "./zip-store.js";
 import { aiReferenceFacts, buildAiReferencePrompt } from "./ai-reference-prompt.js";
-import { classifyMove, moveSequencePhrase } from "./camera-move.js";
+import { moveSequencePhrase } from "./camera-move.js";
+import { classifyMoveSequence } from "./camera-key-moves.js";
 import { subjectsCenter } from "./shot-subjects.js";
 import { SUBJECT_HEIGHT_M, fovToFocalMm } from "./shot.js";
 import { shotScene, shotSceneText } from "./ai-reference-scene.js";
@@ -53,24 +54,16 @@ function runAiReferenceExport(app, extraEntries = null) {
 }
 
 // What one shot's camera does, for the reference prompt: the camera keys
-// classified segment by segment (camera-move.js), or, for a rail/follow shot
-// without keys, its first frame against its last. Static segments drop out
-// when the shot moves elsewhere.
+// classified segment by segment (camera-key-moves.js), or, for a rail/follow
+// shot without keys, its first frame against its last. Static segments drop
+// out when the shot moves elsewhere.
 function shotCameraForPrompt(app, entry) {
 	const { shotFramingAtFrame, cameraSubjectsAt, filmback, tlFps } = app;
-	const keyed = (entry.cameraKeys?.length ?? 0) >= 2;
-	const frames = keyed ? entry.cameraKeys.map((key) => key.frame) : [entry.startFrame, entry.endFrame];
-	const framings = keyed ? entry.cameraKeys.map((key) => key.framing) : frames.map((frame) => shotFramingAtFrame(entry, frame));
-	const first = framings[0];
+	const keys = (entry.cameraKeys?.length ?? 0) >= 2 ? entry.cameraKeys : [entry.startFrame, entry.endFrame].map((frame) => ({ frame, framing: shotFramingAtFrame(entry, frame) }));
+	const first = keys[0].framing;
 	const focalMm = first && Number.isFinite(first.fovDeg) ? fovToFocalMm((first.fovDeg * Math.PI) / 180, filmback.sensorId, filmback.aspectRatio) : null;
-	if (framings.some((framing) => !framing) || frames.length < 2 || frames[frames.length - 1] <= frames[0]) return { phrase: "", focalMm };
-	const segs = [];
-	for (let i = 0; i < framings.length - 1; i += 1) {
-		if (frames[i + 1] <= frames[i]) continue;
-		segs.push(classifyMove(framings[i], framings[i + 1], subjectsCenter(cameraSubjectsAt(entry, frames[i])) ?? { x: 0, z: 0, rot: 0 }, {
-			durationS: (frames[i + 1] - frames[i]) / tlFps, ...filmback,
-		}));
-	}
+	if (keys.some((key) => !key.framing) || keys[keys.length - 1].frame <= keys[0].frame) return { phrase: "", focalMm };
+	const segs = classifyMoveSequence(keys, (frame) => subjectsCenter(cameraSubjectsAt(entry, frame)), { fps: tlFps, ...filmback });
 	const moving = segs.filter((seg) => seg.id !== "static");
 	return { phrase: moving.length ? moveSequencePhrase(moving) : segs.length ? segs[0].phrase : "", focalMm };
 }
