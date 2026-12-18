@@ -25,9 +25,13 @@
 <p align="center">
   <a href="#schnellstart"><b>CozyClay installieren</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
-  <a href="https://discord.gg/HFmXEPnv95">Discord</a> ·
+  <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
+
+> **Dieses Repository ist das Open-Source-3D-Studio** (Blocking, Posen, Kamera und Schnitte im Browser).
+> **CozyClay Desktop** (die Mac-App mit Canvas, Agent und KI-Video-Konten) ist ein eigenes Produkt und wird hier nicht entwickelt.
+> Fragen, Fehler und Early Access zu Desktop: **[komm in den Discord](https://discord.gg/CDKmnABgMk)**.
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>

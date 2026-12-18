@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: CozyClay Desktop (Mac app) - questions, bugs, Early Access
+    url: https://discord.gg/CDKmnABgMk
+    about: Desktop is a separate product and is not developed in this repository. Please use #help or #bug-reports on Discord.
+  - name: Questions and chat
+    url: https://discord.gg/CDKmnABgMk
+    about: Ask in the CozyClay Discord.

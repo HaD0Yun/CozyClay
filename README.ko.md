@@ -25,9 +25,13 @@
 <p align="center">
   <a href="#빠른-시작"><b>CozyClay 설치</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
-  <a href="https://discord.gg/HFmXEPnv95">Discord</a> ·
+  <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
   <a href="CHANGELOG.md">변경 내역</a>
 </p>
+
+> **이 저장소는 오픈소스 3D Studio입니다** (브라우저에서 블로킹, 포즈, 카메라, 컷).
+> **CozyClay Desktop** (캔버스, 에이전트, AI 영상 계정을 쓰는 Mac 앱)은 별도 제품이며 이 저장소에서 개발하지 않습니다.
+> Desktop 질문, 버그, Early Access: **[Discord로 와 주세요](https://discord.gg/CDKmnABgMk)**.
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
