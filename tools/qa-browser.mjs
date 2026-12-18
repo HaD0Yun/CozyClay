@@ -29,11 +29,13 @@ const chromePath = chromeCandidates.find(existsSync);
 if (!chromePath) throw new Error("Google Chrome/Chromium not found; set CHROME_PATH");
 // A Linux runner has no GPU. Newer Chrome no longer falls back to software GL by itself, so
 // WebGL context creation fails and the stage never mounts unless SwiftShader is asked for.
-const SOFTWARE_GL = process.platform === "linux" ? "--use-angle=swiftshader --enable-unsafe-swiftshader" : "";
-const chromeFlags = String(process.env.QA_CHROME_FLAGS || process.env.CHROME_FLAGS || SOFTWARE_GL)
-	.trim()
-	.split(/\s+/)
-	.filter(Boolean);
+// Flags a caller passes for something else keep it; a caller that picks its own renderer replaces it.
+const customFlags = String(process.env.QA_CHROME_FLAGS || process.env.CHROME_FLAGS || "").trim().split(/\s+/).filter(Boolean);
+const picksRenderer = customFlags.some((flag) => /^--(use-angle|use-gl|disable-gpu|enable-unsafe-swiftshader)\b/.test(flag));
+const chromeFlags = [
+	...(process.platform === "linux" && !picksRenderer ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : []),
+	...customFlags,
+];
 
 const port = Number(process.env.CDP_PORT || 9222);
 // The studio lives at /app/; "/" is the static landing page, and a QA run
