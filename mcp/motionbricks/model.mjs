@@ -42,7 +42,7 @@ async function ensureModel(log = () => {}) {
 	return path;
 }
 
-/** run(feed) -> { out: Float32Array [64 x 366], tokens } for one request (feed from src/motion3/bricks/model-io.js). */
+/** run(feed) -> { out: Float32Array [64 x 366], tokens } for one request (the feed the kernel's fill asks for: native/kernel cc-motion v3/bricks model_io.rs). */
 export async function createRunner(log) {
 	// not an MCP dependency (the server stays free of a native runtime): install it next to the server to use this tool
 	const ort = await import("onnxruntime-node").catch(() => {

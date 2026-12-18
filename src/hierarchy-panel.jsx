@@ -2,7 +2,7 @@ import AddSceneEntries from "./shell/AddSceneEntries.jsx"; import { useEffect, u
 import { createPortal } from "react-dom";
 import { ko } from "./locale.js";
 import { buildHierarchyNodes } from "./hierarchy-model.js";
-import { sceneObjectIdFromHierarchy } from "./scene-objects.js";
+import { sceneObjectIdFromHierarchy } from "./kernel/doc-store.js";
 import { CatalogueEntries, displayObjectLabel } from "./object-catalog.jsx";
 import { Dropdown } from "./ui.jsx";
 import { usePopover } from "./popover.js";

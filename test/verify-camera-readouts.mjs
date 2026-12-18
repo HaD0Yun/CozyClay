@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { buildShotCameraTracks } from "../src/camera-direction.js";
+import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
 import { createCameraReadout, sampleCameraReadout } from "../src/camera-readout.js";
 
 const shot = {

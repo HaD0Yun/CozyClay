@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { createSceneObject } from '../src/scene-objects.js';
+import { compose as composeMatrix, decompose, multiply, quatDot, quatFromEuler, vec } from './plain-math.mjs';
+import { createSceneObject } from '../src/kernel/doc-store.js';
 import { createCharacterEntry } from '../src/scenes.js';
 import { validateStudioCommand, StudioProtocolError } from '../src/studio-agent-protocol.js';
 import { arrangement, localToWorld, worldToLocal, localTransformReadback } from '../src/studio-agent-commands.js';
@@ -15,25 +15,23 @@ const run = (rows, ops) => arrangement(validateStudioCommand({ name: 'arrange_ob
 // Direct planner call, bypassing schema validation: create-time rotationDeg is a sibling change.
 const runRaw = (rows, ops) => arrangement({ name: 'arrange_objects', args: { ops } }, state(rows), ports).draft;
 const near = (a, b, label = '', eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${label} ${a} != ${b}`);
-const quatOf = o => new Quaternion().setFromEuler(new Euler((o.rotX ?? 0) * DEG, (o.rot ?? 0) * DEG, (o.rotZ ?? 0) * DEG, 'XYZ'));
-// Independent three.js composition: parent world matrix * local matrix.
+const quatOf = o => quatFromEuler((o.rotX ?? 0) * DEG, (o.rot ?? 0) * DEG, (o.rotZ ?? 0) * DEG, 'XYZ');
+// Independent composition (plain arithmetic): parent world matrix * local matrix.
 function compose(p, local, rot) {
-  const one = new Vector3(1, 1, 1);
-  const parentM = new Matrix4().compose(new Vector3(p.x, p.y, p.z), quatOf(p), one);
-  const localM = new Matrix4().compose(new Vector3(local.x, local.y, local.z), new Quaternion().setFromEuler(new Euler(rot.x * DEG, rot.y * DEG, rot.z * DEG, 'XYZ')), one);
-  const position = new Vector3(), quaternion = new Quaternion();
-  parentM.multiply(localM).decompose(position, quaternion, new Vector3());
+  const parentM = composeMatrix(vec(p.x, p.y, p.z), quatOf(p));
+  const localM = composeMatrix(vec(local.x, local.y, local.z), quatFromEuler(rot.x * DEG, rot.y * DEG, rot.z * DEG, 'XYZ'));
+  const { position, quaternion } = decompose(multiply(parentM, localM));
   return { position, quaternion };
 }
 function assertMatches(child, p, local, rot, label) {
   const want = compose(p, local, rot);
   near(child.x, want.position.x, `${label} x`); near(child.y, want.position.y, `${label} y`); near(child.z, want.position.z, `${label} z`);
-  near(Math.abs(quatOf(child).dot(want.quaternion)), 1, `${label} orientation`);
+  near(Math.abs(quatDot(quatOf(child), want.quaternion)), 1, `${label} orientation`);
 }
 const zero = { x: 0, y: 0, z: 0 };
 const kid = { ...createSceneObject('cube'), id: 'kid', name: 'Kid', parent: 'root' };
 
-test('yaw 90 parent: local children land where three.js composition puts them', () => {
+test('yaw 90 parent: local children land where the parent-times-local composition puts them', () => {
   const p = parent({ rot: 90 });
   const rows = run([p], [{ op: 'create', source: { kind: 'cube' }, name: 'Wheel', position: { world: { x: 1, y: 0.2, z: 0.5 } }, parent: 'root', space: 'parent' }]);
   const wheel = rows.find(o => o.name === 'Wheel');

@@ -2,9 +2,9 @@
 // against the scene's objects, the root at the given place, every other record keeping its pose relative to the
 // root and hanging off the copy of its own parent. The card itself is never changed: each place is a new copy.
 //   placeMadeCard(card, existing, { position?, name? }) -> { records, rootId } | { error }
-import { normalizeSceneObject } from "./scene-objects.js";
+import { normalizeSceneObject } from "./kernel/doc-store.js";
 import { freshObjectId, nameHolder } from "./object-made.js";
-import { fromRootFrame } from "./made-pose.js";
+import { fromRootFrame } from "./kernel/page-camera.js";
 
 /** `base`, `base 2`, ... the first that no row's name (or handle, object-made.js) already holds. */
 function freeName(base, rows) {

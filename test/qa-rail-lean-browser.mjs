@@ -15,7 +15,9 @@
 // `QA_URL=http://127.0.0.1:5832/app/ CDP_PORT=9832 node tools/qa-browser.mjs -- node test/qa-rail-lean-browser.mjs`
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Matrix4, Quaternion, Vector3 } from "three";
+import { Matrix4, Quaternion, Vector3 } from './fixtures/three-math.mjs';
+import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
+import { projectExpression } from "./fixtures/kernel-camera.mjs";
 
 const doc = readFileSync(process.env.SEED_DOC || new URL("./fixtures/vintage-car-scene.json", import.meta.url), "utf8");
 const cdpPort = Number(process.env.CDP_PORT || 9832);
@@ -45,7 +47,7 @@ await navigate(`${base.origin}/favicon.ico`);
 await evaluate(`(() => { localStorage.clear(); localStorage.setItem('cozyclay.shell.agent-pane.v1','folded'); localStorage.setItem('cozyclay.locale','en'); localStorage.setItem('cozyclay.project-session.v1', JSON.stringify({ name: 'Rail Lean QA', updatedAt: Date.now() })); localStorage.setItem('cozyclay.scenes.v4', ${JSON.stringify(doc)}); return true; })()`);
 await navigate(`${base.origin}/app/`);
 await waitFor("hook", () => evaluate("Boolean(window.__cozyclay?.sceneObject) && (window.__cozyclay.objects||[]).length > 100"));
-await waitFor("stage", () => evaluate("Boolean(window.__cclayPropWorld?.['cube'] && window.__cclayPropWorld?.['cylinder'])"));
+await waitFor("stage", async () => { const w = await evaluate(propWorldExpression(["cube", "cylinder"])); return Boolean(w.cube && w.cylinder); });
 await sleep(800);
 
 const frameCount = await evaluate("window.__cozyclay.frameCount");
@@ -55,7 +57,7 @@ const object = async (id) => (await objects()).find((o) => o.id === id);
 const update = async (id, patch) => { await evaluate(`window.__cozyclay.sceneObject.update({ id: ${JSON.stringify(id)}, ...${JSON.stringify(patch)} }); true`); await sleep(500); };
 const seek = async (frame) => { await evaluate(`window.__cozyclay.scrub(${frame}); true`); await sleep(450); };
 // The page's own pure functions, so the QA asks the same math the studio does.
-const pagePath = (expression) => evaluate(`(async () => { const m = await import('/src/object-path.js'); const o = window.__cozyclay.objects.find((e) => e.id === 'cube'); const take = ${JSON.stringify(take)}; return JSON.parse(JSON.stringify((${expression})(m, o.path, take))); })()`);
+const pagePath = (expression) => evaluate(`(async () => { const m = await import('/src/kernel/page-math.js'); const o = window.__cozyclay.objects.find((e) => e.id === 'cube'); const take = ${JSON.stringify(take)}; return JSON.parse(JSON.stringify((${expression})(m, o.path, take))); })()`);
 const frameAtProgress = (target) => pagePath(`(m, path, take) => { let best = 0, bestError = 9; for (let f = 0; f < take.frameCount; f += 1) { const e = Math.abs(m.pathProgressAt(path, f, take) - ${target}); if (e < bestError) { best = f; bestError = e; } } return best; }`);
 const progressAt = (frame) => pagePath(`(m, path, take) => m.pathProgressAt(path, ${frame}, take)`);
 const leanAt = (frame) => pagePath(`(m, path, take) => m.pathLeanAt(path, m.pathProgressAt(path, ${frame}, take))`);
@@ -85,7 +87,7 @@ await update("cube", { path: { ...routePath, marks: [{ t: 0.4, bank: 12, pitch: 
 const subtree = (rows, root) => { const out = new Set(); const grow = (id) => { for (const o of rows) if (o.parent === id && !out.has(o.id)) { out.add(o.id); grow(o.id); } }; grow(root); return out; };
 const rows = await objects();
 const riders = [...subtree(rows, "cube")].filter((id) => !rows.find((o) => o.id === id).path && !rows.find((o) => o.id === id).hidden);
-const worldOf = () => evaluate(`(() => { const w = window.__cclayPropWorld; return Object.fromEntries(${JSON.stringify(["cube", ...riders])}.map((id) => [id, w[id] ? { ...w[id], quat: { ...w[id].quat } } : null])); })()`);
+const worldOf = async () => { const ids = ["cube", ...riders], w = await evaluate(propWorldExpression(ids)); return Object.fromEntries(ids.map((id) => [id, w[id] ?? null])); };
 const M = (r) => new Matrix4().compose(new Vector3(r.x, r.y, r.z), new Quaternion(r.quat.x, r.quat.y, r.quat.z, r.quat.w), new Vector3(1, 1, 1));
 const relativeTo = (world) => { const inv = M(world.cube).invert(); return Object.fromEntries(riders.filter((id) => world[id]).map((id) => [id, new Matrix4().multiplyMatrices(inv, M(world[id]))])); };
 const lastFrame = frameCount - 1;
@@ -101,7 +103,8 @@ for (const frame of samples) {
 for (const frame of samples.slice(1)) {
 	for (const id of Object.keys(relatives[0])) {
 		const a = new Vector3().setFromMatrixPosition(relatives[0][id]); const b = new Vector3().setFromMatrixPosition(relatives[frame][id]);
-		const q = new Quaternion().setFromRotationMatrix(relatives[0][id]).angleTo(new Quaternion().setFromRotationMatrix(relatives[frame][id]));
+		const qa = new Quaternion().setFromRotationMatrix(relatives[0][id]), qb = new Quaternion().setFromRotationMatrix(relatives[frame][id]);
+		const q = 2 * Math.acos(Math.abs(Math.max(-1, Math.min(1, qa.x * qb.x + qa.y * qb.y + qa.z * qb.z + qa.w * qb.w)))); // Quaternion.angleTo
 		const d = Math.max(a.distanceTo(b), q * 0.1);
 		if (d > drift) { drift = d; driftWho = `${id}@${frame}`; }
 	}
@@ -171,7 +174,9 @@ const startPoint = (await object("cube")).path.points[0];
 await evaluate(`window.__cozyclay.frameEditorCam({ x: ${startPoint.x}, y: 9, z: ${startPoint.z + 7} }, { x: ${startPoint.x}, y: 0.4, z: ${startPoint.z} })`);
 await seek(0);
 await sleep(400);
-const dot = await evaluate(`(() => { const cam = window.__cozyclay.editorCam; cam.updateMatrixWorld(); const c = document.querySelector('.vp-main').getBoundingClientRect(); const v = new cam.position.constructor(${startPoint.x}, ${startPoint.y}, ${startPoint.z}).project(cam); return { x: c.left + (v.x + 1) / 2 * c.width, y: c.top + (1 - v.y) / 2 * c.height }; })()`);
+const [dotNdc] = await evaluate(projectExpression("editorCam", [{ x: startPoint.x, y: startPoint.y, z: startPoint.z }]));
+const dotRect = await evaluate(`(() => { const b = document.querySelector('.vp-main').getBoundingClientRect(); return { left: b.left, top: b.top, width: b.width, height: b.height }; })()`);
+const dot = { x: dotRect.left + (dotNdc.x + 1) / 2 * dotRect.width, y: dotRect.top + (1 - dotNdc.y) / 2 * dotRect.height };
 await click(dot.x, dot.y);
 await sleep(500);
 assert.equal(await evaluate("window.__cozyclay.pathPointIndex"), 0, "the start dot is selected");

@@ -13,7 +13,7 @@ import {
 	resizeShot,
 	shotAtFrame,
 	shotIndexAtFrame,
-} from "../src/cuts.js";
+} from "../src/kernel/camera-kernel.js";
 
 const framing = (x) => ({ pos: { x, y: 1.6, z: 3 }, yaw: 0, pitch: 0, fovDeg: 45 });
 const key = (frame, x = frame) => ({ frame, framing: framing(x) });

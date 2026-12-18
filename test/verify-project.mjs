@@ -16,6 +16,7 @@ import {
 } from "../src/project.js";
 import { createSceneDocument, createSceneStage, SCENES_VERSION } from "../src/scenes.js";
 import { ASSET_MAX_SOURCE_BYTES, assetIdForBytes, meshIdForBytes, referencedAssetIds } from "../src/scene-assets.js";
+import { collectProjectAssets } from "../src/project-assets.js";
 
 // The studio source spans App.jsx and app-stage.jsx (module-level extraction); pin against both.
 import { readStudioSource } from "./bus/verify-domain-modules.mjs";
@@ -102,6 +103,20 @@ const fakeAssets = [
 	{ id: matteAssetId, type: "image/png", width: 80, height: 60, name: "matte.png", bytes: matteBytes },
 	{ id: orphanAssetId, type: "image/png", width: 80, height: 60, name: "orphan.png", bytes: orphanBytes },
 ];
+// A kernel preview of a project with no stored files can finish even when IndexedDB is unavailable.
+assert.deepEqual(await collectProjectAssets([{ objects: [] }], {
+	open: () => assert.fail("a file-free project must not wait for an asset database"),
+}), []);
+let closes = 0;
+const open = async () => ({ close() { closes++; } });
+const read = async (_db, id) => fakeAssets.find(asset => asset.id === id);
+const collected = await collectProjectAssets(assetScenesDocument.scenes, { open, read });
+assert.deepEqual(collected, fakeAssets.slice(0, 3), "collect the cutout, source and matte without unrelated files");
+assert.equal(closes, 1);
+await assert.rejects(collectProjectAssets(assetScenesDocument.scenes, {
+	open, read: async () => { throw new Error("asset read failed"); },
+}), /asset read failed/);
+assert.equal(closes, 2, "release the connection after a failed read");
 const assetDocument = createProjectDocument({ scenesDocument: assetScenesDocument, assets: fakeAssets });
 const embeddedAssetIds = assetDocument.resources.assets.map((asset) => asset.id).sort();
 assert.deepEqual(embeddedAssetIds, [...referencedAssetIds(assetScenesDocument.scenes)].sort(), "only the matted cutout asset closure is embedded");

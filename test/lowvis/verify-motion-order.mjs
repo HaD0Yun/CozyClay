@@ -18,6 +18,7 @@ const benchScene = written(stage([prop("bench", [1.2, 0.45, 0.4], [1, 0, 1])]), 
 	const t = turn({ studio, writer });
 	const started = await t.call;
 	assert.deepEqual(started.held.sort(), ["a1", built.id].sort(), "the motion holds the agent's bench");
+	await writer.started();
 	assert.match(writer.requests[0], /bench/, "the writer's request gives it the bench");
 	await writer.step();
 	await writer.step();

@@ -1,0 +1,111 @@
+{
+  "names": [
+    {
+      "name": "desk",
+      "line": 2,
+      "source": "desk = box(1.4, 0.75, 0.7, at=(0, 0), color=wood)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 1.4,
+            "h": 0.75,
+            "d": 0.7,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#8a5a3c"
+          }
+        ]
+      }
+    },
+    {
+      "name": "chair",
+      "line": 3,
+      "source": "chair = group(box(0.45, 0.45, 0.45), box(0.45, 0.5, 0.06, at=(0, 0.45, -0.2))) | at(0, -0.75)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 0,
+          "y": 0,
+          "z": -0.75
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 0.45,
+            "h": 0.45,
+            "d": 0.45,
+            "x": 0,
+            "y": 0,
+            "z": 0.0025000000000000022,
+            "turn": 0,
+            "color": null
+          },
+          {
+            "w": 0.45,
+            "h": 0.5,
+            "d": 0.06,
+            "x": 0,
+            "y": 0.45,
+            "z": -0.1975,
+            "turn": 0,
+            "color": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "eve",
+      "line": 4,
+      "source": "eve = person(sit, at=chair, face=0, color=green)",
+      "value": {
+        "kind": "person",
+        "posture": "sit",
+        "at": {
+          "x": 0,
+          "z": -0.75
+        },
+        "face": 0,
+        "color": "#3f9d4a",
+        "scale": null,
+        "pins": []
+      }
+    },
+    {
+      "name": "one",
+      "line": 5,
+      "source": "one = shot(0, 96, subjects=[eve], size=medium, view=front_three_quarter)",
+      "value": {
+        "kind": "shot",
+        "start": 0,
+        "end": 96,
+        "subjects": [
+          "eve"
+        ],
+        "keys": [],
+        "intent": {
+          "size": "medium shot",
+          "view": "front three-quarter"
+        }
+      }
+    }
+  ],
+  "vars": [],
+  "macros": [],
+  "touched": [
+    "desk",
+    "chair",
+    "eve",
+    "one"
+  ],
+  "deletes": [],
+  "queries": []
+}

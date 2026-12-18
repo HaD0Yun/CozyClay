@@ -16,6 +16,7 @@ const FIELDS = ["steps", "done", "active", "add"];
 const DESCRIPTION = [
 	"Show the user a short step checklist in the Agent panel. It changes nothing in the scene, undo history or document, and answers at once.",
 	"For any request with 3 or more visible stages (building a set or several props, a multi-shot sequence), call plan first with short steps, in the same message as your first real call; then mark each step done right after its tool call — inside your script when you use one. Inside a script, tools.plan costs no extra turn.",
+	"Count distinct stages of the requested work. A tool's built-in checks belong to its stage. Skip the checklist for one or two stages.",
 	`{ steps: [${MIN_STEPS}-${MAX_STEPS} labels of a few words, in the user's language] } sets the list (again: replaces it) and step 0 is active; { done: i or [i, …], active?: i } updates it (indexes from 0; after done without active, the next step becomes active); { add: [labels] } appends steps.`,
 ].join("\n");
 

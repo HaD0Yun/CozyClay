@@ -48,6 +48,8 @@ export function holdIdLedger(next) { S.ledger = next; }
 export function releaseIdLedger(gone) { if (S.ledger === gone) S.ledger = null; }
 /** True when the scene's objects document has held `id` (an object now gone keeps its id). */
 export const idHeld = id => Boolean(S.ledger?.held.has(id));
+/** Every id the mounted objects document has held (the kernel's fresh ids skip them, src/kernel/doc-store.js). */
+export const heldIds = () => (S.ledger ? [...S.ledger.held] : []);
 
 /** `base`, `base-2`, ... the first one no row of `existing` has and the document never held. */
 export function freshObjectId(base, existing = []) {

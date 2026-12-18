@@ -1,6 +1,6 @@
 import { ko } from "./locale.js";
 import { CUSTOM_MOVE } from "./shot.js";
-import { CUTOUT_KIND, MESH_KIND } from "./scene-objects.js";
+import { CUTOUT_KIND, MESH_KIND } from "./kernel/doc-store.js";
 
 export const RIG_HIERARCHY_FOCUS = {
 	"rig.torso": "spine",

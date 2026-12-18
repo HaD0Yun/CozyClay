@@ -111,7 +111,7 @@ try {
 	await call("Page.reload");
 
 	check("six-second project and offscreen exporter become ready", await until(
-		"!!window.__cozyclay?.rigA && typeof window.__exportOffscreen === 'function' && typeof window.__captureFrame === 'function'",
+		`window.__cozyclay?.frameCount === ${FRAMES} && window.__cozyclayKernelView?.info().opened && typeof window.__exportOffscreen === 'function' && typeof window.__cozyclayKernelExport?.still === 'function'`,
 		20000,
 	));
 

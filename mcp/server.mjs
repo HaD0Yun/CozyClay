@@ -47,6 +47,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { ErrorCode, InitializeRequestSchema, LATEST_PROTOCOL_VERSION, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import { createKernelToolHandlers, surfaceOf } from "./kernel-tools.mjs";
 import { startLiveHub } from "./live-hub.mjs";
 import {
 	cleanupCaptureArtifacts,
@@ -67,6 +68,11 @@ const projectRootPromise = realpath(configuredProjectRoot).then((root) => {
 	return root;
 });
 
+/** Which tools this server lists (kernel-tools.mjs): legacy (the default), kernel or fused. */
+const surface = surfaceOf(process.argv, process.env);
+const kernelSurface = surface === "legacy" ? null : await createKernelToolHandlers();
+if (kernelSurface) process.once("exit", kernelSurface.cleanup);
+
 /** Tool registrations are counted as they happen so the HTTP status page can
  * report the real number without reaching into SDK internals. */
 let registeredTools = 0;
@@ -81,14 +87,16 @@ const server = new McpServer(
 		// magnitude above that, and only stops a request that could not be a
 		// real edit of this scene.
 		maxToolInputElements: 10_000,
-		instructions:
+		instructions: surface === "kernel" ? kernelSurface.instructions : (surface === "fused" ?
+			"The tools eval, inspect, tx and render work on the scene kernel's own scene, which the other tools do not read " +
+			"or change; the scene language they read is at the end. " : "") +
 			"CozyClay previs. Block a 3D scene, place the camera, then read the shot back as film " +
 			"vocabulary (shot size, angle, lens) and render it into an AI image/video prompt. " +
 			"Call describe_scene first to see the current state. Coordinates are metres: x is right, " +
 			"z is toward the camera's default position, y is height above the floor. Rotations are " +
 			"degrees of yaw. Save with save_project to a .cclayproject file the CozyClay studio opens. " +
 			"With an editor connected, studio_commands lists every command it registers and studio_run runs one " +
-			"through the editor's own command bus, answering its receipt.",
+			"through the editor's own command bus, answering its receipt." + (surface === "fused" ? `\n\n${kernelSurface.instructions}` : ""),
 	},
 );
 server.server.setRequestHandler(InitializeRequestSchema, async (request) => {
@@ -149,7 +157,8 @@ const serveRegistryTool = (name, args, workspaceHandle) => {
 // The tools themselves live in tool-handlers.mjs so an in-process agent can run
 // them without an MCP server; registration order is the registry's order, which
 // is the order tools/list reports.
-for (const handler of createToolHandlers({ projectRootPromise })) registerTool(handler);
+if (surface !== "kernel") for (const handler of createToolHandlers({ projectRootPromise })) registerTool(handler);
+if (kernelSurface) for (const handler of kernelSurface.handlers) registerTool(handler);
 
 /** Counted as the tools are registered, so the status page cannot drift. */
 const TOOL_COUNT = registeredTools;
@@ -222,7 +231,7 @@ if (httpFlag === -1) {
 		});
 		const child = new StdioClientTransport({
 			command: process.execPath,
-			args: [fileURLToPath(import.meta.url), "--live-port", String(livePort)],
+			args: [fileURLToPath(import.meta.url), "--live-port", String(livePort), "--surface", surface],
 			// StdioClientTransport strips the environment to a safe default set, which
 			// silently discards COZYCLAY_* configuration (the project root) in
 			// HTTP mode. The children are this same file in the same trust domain, so

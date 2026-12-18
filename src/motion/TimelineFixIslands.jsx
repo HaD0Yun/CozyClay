@@ -1,4 +1,5 @@
-// Fix keys by body part, under the Body group's IK keys row (motion/fix-keys.js, domains/motion/fix-islands.js). The IK
+// Fix keys by body part, under the Body group's IK keys row (the kernel's fix rows: src/kernel/motion-kernel.js reads
+// them, src/kernel/pose-kernel.js edits them; cc-pose bind/fix_rows.rs). The IK
 // keys row stays the summary (one dot per keyed frame). Below it one row opens per part with a fix key (head, torso, each
 // arm, each leg); the chevron on the IK keys label opens a row for every part that has any key. A row holds dots only:
 // a filled dot is a POSE key (the limb as dragged at that frame), a hollow dot is a REST key (the take itself). The line
@@ -12,11 +13,16 @@ import { FiCheck, FiChevronDown, FiChevronRight } from "react-icons/fi";
 import { AppContext } from "../app-context.js";
 import { useStudioShell } from "../shell/studio-shell-context.js";
 import { ko } from "../locale.js";
-import { FIX_PARTS, partKeyFrames } from "./fix-weight.js";
-import { partKeysOf } from "./fix-keys.js";
-import { addRestKey, mergeFixKeys, moveFixKey, removeFixKey } from "../domains/motion/fix-islands.js";
+import { FIX_PARTS, partKeyFrames, partKeysOf } from "../kernel/motion-kernel.js";
 import "./fix-islands.css";
 
+/** The kernel's Pose mode controls (pose-kernel.js), or null with the refusal told: without the page's kernel the edit
+ * is refused. */
+function posing(app) {
+	if (app?.poseKernel?.ready()) return app.poseKernel;
+	app?.notify?.(ko("The scene kernel is not running in this page.", "이 페이지에서 장면 커널이 실행되고 있지 않아요.", "此页面中场景内核未运行。"));
+	return null;
+}
 const pct = (frame, count) => `${(count > 1 ? frame / (count - 1) : 0) * 100}%`;
 const none = () => () => {};
 const EMPTY = [];
@@ -85,13 +91,14 @@ export function IkPartLabels({ ikParts }) {
 				<span className="tl-track-chip ik-part" data-lane-label={label}>{label}</span>
 				{poses > 0 && <em className="tl-ik-part-count" title={ko(`${poses} pose key${poses === 1 ? "" : "s"}`, `포즈 키 ${poses}개`, `${poses} 个姿势关键帧`)}>{poses}</em>}
 				{poses > 0 && <button type="button" className="tl-ik-part-merge" data-fix-merge={part} aria-label={merge} title={merge}
-					onClick={() => app?.notify?.(mergeNotice(mergeFixKeys(ikParts.owner, ikParts.characterId, part), label))}><FiCheck size={12} aria-hidden="true" /></button>}
+					onClick={() => { const kernel = posing(app); if (kernel) app?.notify?.(mergeNotice(kernel.mergeFix(part), label)); }}><FiCheck size={12} aria-hidden="true" /></button>}
 			</span>
 		);
 	});
 }
 
 export function FixIslandBands({ displayFrameCount, ikParts, onJump }) {
+	const app = useContext(AppContext);
 	const { owner, characterId, frameCount, parts } = ikParts;
 	// the dot being dragged: { part, from, to, copy }
 	const [drag, setDrag] = useState(null);
@@ -113,7 +120,7 @@ export function FixIslandBands({ displayFrameCount, ikParts, onJump }) {
 		if (!drag) return;
 		setDrag(null);
 		if (drag.to === drag.from) onJump?.(drag.from);
-		else moveFixKey(owner, characterId, drag.part, drag.from, drag.to, drag.copy);
+		else posing(app)?.fixKey(drag.copy ? "copy" : "move", drag.part, drag.from, drag.to);
 	};
 	return (
 		<span ref={laneRef} className="tl-fix-islands">
@@ -130,7 +137,7 @@ export function FixIslandBands({ displayFrameCount, ikParts, onJump }) {
 						<i className="tl-fix-part-line" style={row} aria-hidden="true" />
 						<span className="tl-fix-row-hit" style={row} data-fix-row={part}
 							title={ko(`${label}: click to go to a frame, Shift-click to add a rest key there (the ${label.toLowerCase()} is the take's again)`, `${label}: 클릭하면 그 프레임으로 가고, Shift-클릭하면 거기에 원본 키를 넣어요 (${label}이(가) 다시 테이크대로 움직여요)`, `${label}：点击跳转到该帧，Shift+点击在该处添加原始关键帧（${label}恢复为片段动作）`)}
-							onPointerDown={(event) => { if (event.button !== 0) return; event.stopPropagation(); const frame = frameAt(event); if (event.shiftKey) addRestKey(owner, characterId, part, frame); else onJump?.(frame); }} />
+							onPointerDown={(event) => { if (event.button !== 0) return; event.stopPropagation(); const frame = frameAt(event); if (event.shiftKey) posing(app)?.fixKey("rest", part, frame); else onJump?.(frame); }} />
 						{shown.slice(1).map((dot, i) => {
 							const from = shown[i], kind = from.rest && dot.rest ? null : !from.rest && !dot.rest ? "pose" : from.rest ? "in" : "out";
 							return kind && <i key={`seg:${from.frame}`} className={"tl-fix-seg " + kind} data-fix-seg={kind} style={{ ...row, left: pct(from.frame, displayFrameCount), width: `calc(${pct(dot.frame, displayFrameCount)} - ${pct(from.frame, displayFrameCount)})` }} aria-hidden="true" />;
@@ -147,7 +154,7 @@ export function FixIslandBands({ displayFrameCount, ikParts, onJump }) {
 							return <span key={dot.ghost ? "copy" : source} className={"tl-fix-key" + (dot.rest ? " rest" : "") + (dot.moving ? " moving" : "")} data-fix-key={dot.frame} data-fix-part={part} data-fix-rest={dot.rest || undefined}
 								style={{ ...row, left: pct(dot.frame, displayFrameCount) }} title={title} aria-label={title}
 								onPointerDown={(event) => press(event, part, source)} onPointerMove={move} onPointerUp={release} onPointerCancel={() => setDrag(null)} onLostPointerCapture={() => setDrag(null)}
-								onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); removeFixKey(owner, characterId, part, source); }} />;
+								onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); posing(app)?.fixKey("remove", part, source); }} />;
 						})}
 					</span>
 				);

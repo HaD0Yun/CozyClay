@@ -1,5 +1,5 @@
-import { createTiming, timingIsFlat } from "./speed-envelope.js";
-import { cloneRailHead, craneMarkTurn } from "./camera-rail-head.js";
+import { createTiming, timingIsFlat } from "./kernel/page-math.js";
+import { cloneRailHead, craneMarkTurn } from "./kernel/page-camera.js";
 
 // Pure Camera Block model. A shot owns one complete camera instruction, like
 // the camera card clipped to a single strip of film.
@@ -35,7 +35,7 @@ function cloneAimTake(value) {
  * most 8 marks). A legacy { start, end } pair reads as its two endpoints.
  * Null = flat rail at the follow height (every pre-crane document). Marks
  * clamp to a 0.1 m floor — a lens below the deck is never authorable.
- * A mark may also turn the head there (yawDeg / pitchDeg, camera-rail-head.js
+ * A mark may also turn the head there (yawDeg / pitchDeg, kernel/page-camera.js
  * railTurnAt); a mark without a turn stores none.
  */
 function cloneCraneHeight(value) {
@@ -76,7 +76,7 @@ function cloneRailFollow(value) {
  * Like the crane, an aim and a lens of its own (focalMm) ride the rail and
  * are left out of the block without one, so untouched shots stay byte-stable.
  * `picked` marks a cast the user chose by hand: when one of them is gone the camera holds still, where
- * any other cast aim turns to the follow subject (camera-direction.js).
+ * any other cast aim turns to the follow subject (kernel/camera-cast.js).
  */
 function cloneRailAim(value) {
 	const ids = Array.isArray(value?.ids) ? value.ids.filter((id) => typeof id === "string" && id).slice(0, 4) : [];
@@ -134,11 +134,6 @@ export function createCameraBlock(input = {}) {
 		dollyTiming: timingIsFlat(dollyTiming) ? null : dollyTiming,
 		...railShotFields(value, cameraRail),
 	};
-}
-
-/** Camera Blocks must never share nested settings across shots. */
-export function cloneCameraBlock(camera) {
-	return createCameraBlock(camera);
 }
 
 /** Immutable nested update used by both the sidebar and timeline inspector. */

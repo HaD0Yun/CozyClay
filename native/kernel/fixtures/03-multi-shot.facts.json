@@ -1,0 +1,1159 @@
+{
+  "names": {
+    "counter": "sculpt",
+    "stool": "sculpt-2",
+    "door": "sculpt-3",
+    "mia": "character-0-16",
+    "noa": "character-0-20",
+    "wide": "shot-0-22",
+    "push": "shot-0-24",
+    "two": "shot-0-28",
+    "close": "shot-0-30"
+  },
+  "boxChecks": [
+    {
+      "name": "counter",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    },
+    {
+      "name": "stool",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    },
+    {
+      "name": "door",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    }
+  ],
+  "people": {
+    "character-0-16": [
+      {
+        "characterId": "character-0-16",
+        "frames": [
+          88,
+          103
+        ],
+        "kind": "inside",
+        "text": "frames 88-103 walking: overlaps sculpt-2 \"stool\", up to 0.62 m of the box's height",
+        "objectId": "sculpt-2",
+        "depthM": 0.62
+      },
+      {
+        "characterId": "character-0-16",
+        "frames": [
+          104,
+          107
+        ],
+        "kind": "support",
+        "text": "frames 104-107 sitting at y 0.4: base 0.4 m over the floor 67%, sunk into sculpt-2 \"stool\" 33%",
+        "posture": "sit",
+        "y": 0.4
+      },
+      {
+        "characterId": "character-0-16",
+        "frames": [
+          104,
+          359
+        ],
+        "kind": "inside",
+        "text": "frames 104-359 sitting: overlaps sculpt-2 \"stool\", up to 0.62 m of the box's height",
+        "objectId": "sculpt-2",
+        "depthM": 0.62
+      },
+      {
+        "characterId": "character-0-16",
+        "frames": [
+          104,
+          359
+        ],
+        "kind": "facing",
+        "text": "frames 104-359 sitting on sculpt-2 \"stool\": its front is 0 deg from sculpt-2's front (local +z); nothing of sculpt-2 within 1 m behind its back",
+        "objectId": "sculpt-2",
+        "angleDeg": 0,
+        "backGapM": null
+      },
+      {
+        "characterId": "character-0-16",
+        "frames": [
+          104,
+          110
+        ],
+        "kind": "travel",
+        "distanceM": 0.08,
+        "text": "frames 104-110: moves 0.08 m while sitting"
+      },
+      {
+        "characterId": "character-0-16",
+        "frames": [
+          108,
+          108
+        ],
+        "kind": "support",
+        "text": "frame 108 sitting at y 0.06: base 0.06 m over the floor 67%, sunk into sculpt-2 \"stool\" 33%",
+        "posture": "sit",
+        "y": 0.06
+      },
+      {
+        "characterId": "character-0-16",
+        "frames": [
+          109,
+          109
+        ],
+        "kind": "support",
+        "text": "frame 109 sitting at y 0.02: base on the floor 67%, sunk into sculpt-2 \"stool\" 33%",
+        "posture": "sit",
+        "y": 0.02
+      },
+      {
+        "characterId": "character-0-16",
+        "frames": [
+          110,
+          359
+        ],
+        "kind": "support",
+        "text": "frames 110-359 sitting at y 0: base on the floor 67%, sunk into sculpt-2 \"stool\" 33%",
+        "posture": "sit",
+        "y": 0
+      }
+    ],
+    "character-0-20": [
+      {
+        "characterId": "character-0-20",
+        "frames": [
+          0,
+          359
+        ],
+        "kind": "clear",
+        "text": "frames 0-359: on the floor, and no object overlaps the box"
+      }
+    ]
+  },
+  "placements": [
+    {
+      "id": "character-0-16",
+      "frames": [
+        {
+          "frame": 0,
+          "x": 3.2,
+          "y": 0,
+          "z": -2.6,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 1,
+          "x": 3.1500000000000004,
+          "y": 0,
+          "z": -2.5500000000000003,
+          "rot": -0.8854166666666667,
+          "posture": "stand"
+        },
+        {
+          "frame": 12,
+          "x": 2.6,
+          "y": 0,
+          "z": -2,
+          "rot": -45,
+          "posture": "stand"
+        },
+        {
+          "frame": 24,
+          "x": 2,
+          "y": 0,
+          "z": -1.4000000000000001,
+          "rot": -45,
+          "posture": "stand"
+        },
+        {
+          "frame": 30,
+          "x": 1.7000000000000002,
+          "y": 0,
+          "z": -1.1,
+          "rot": -45,
+          "posture": "stand"
+        },
+        {
+          "frame": 31,
+          "x": 1.6500000000000001,
+          "y": 0,
+          "z": -1.05,
+          "rot": -45,
+          "posture": "stand"
+        },
+        {
+          "frame": 48,
+          "x": 0.9119999999999999,
+          "y": 0,
+          "z": -0.408,
+          "rot": -53.3777277585335,
+          "posture": "stand"
+        },
+        {
+          "frame": 60,
+          "x": 0.48,
+          "y": 0,
+          "z": -0.12,
+          "rot": -56.309932474020215,
+          "posture": "stand"
+        },
+        {
+          "frame": 96,
+          "x": -0.6,
+          "y": 0,
+          "z": 0.6749999999999999,
+          "rot": -19.821096230855105,
+          "posture": "stand"
+        },
+        {
+          "frame": 110,
+          "x": -0.6,
+          "y": 0,
+          "z": 0.85,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 116,
+          "x": -0.6,
+          "y": 0,
+          "z": 0.85,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 120,
+          "x": -0.6,
+          "y": 0,
+          "z": 0.85,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 200,
+          "x": -0.6,
+          "y": 0,
+          "z": 0.85,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 359,
+          "x": -0.6,
+          "y": 0,
+          "z": 0.85,
+          "rot": 0,
+          "posture": "sit"
+        }
+      ]
+    },
+    {
+      "id": "character-0-20",
+      "frames": [
+        {
+          "frame": 0,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 1,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 12,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 24,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 30,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 31,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 48,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 60,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 96,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 110,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 116,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 120,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 200,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        },
+        {
+          "frame": 359,
+          "x": 0.6,
+          "y": 0,
+          "z": 2.3,
+          "rot": -180,
+          "posture": "stand"
+        }
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "shotId": "shot-0-22",
+      "name": "wide",
+      "range": [
+        0,
+        59
+      ],
+      "subjectIds": [
+        "character-0-16",
+        "character-0-20"
+      ],
+      "cameras": [
+        {
+          "frame": 0,
+          "position": {
+            "x": 8.252958056726627,
+            "y": 1.9833333333333334,
+            "z": 7.421160587704289
+          },
+          "yaw": 0.6981317007977317,
+          "pitch": -0.0762981539444292,
+          "fovDeg": 45
+        },
+        {
+          "frame": 30,
+          "position": {
+            "x": 8.252958056726627,
+            "y": 1.9833333333333334,
+            "z": 7.421160587704289
+          },
+          "yaw": 0.6981317007977317,
+          "pitch": -0.0762981539444292,
+          "fovDeg": 45
+        },
+        {
+          "frame": 59,
+          "position": {
+            "x": 8.252958056726627,
+            "y": 1.9833333333333334,
+            "z": 7.421160587704289
+          },
+          "yaw": 0.6981317007977317,
+          "pitch": -0.0762981539444292,
+          "fovDeg": 45
+        }
+      ],
+      "framing": {
+        "derivedSize": "extreme wide shot",
+        "sampledFrames": [
+          0,
+          12,
+          24,
+          35,
+          47,
+          59
+        ],
+        "sampledChecks": [
+          {
+            "frame": 0,
+            "shot": "shot-0-22",
+            "screenFraction": 0.24450444289191048,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 12,
+            "shot": "shot-0-22",
+            "screenFraction": 0.24461314146060548,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 24,
+            "shot": "shot-0-22",
+            "screenFraction": 0.24441010640293534,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 35,
+            "shot": "shot-0-22",
+            "screenFraction": 0.2442216119567827,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 47,
+            "shot": "shot-0-22",
+            "screenFraction": 0.24422512471809582,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 59,
+            "shot": "shot-0-22",
+            "screenFraction": 0.24437461836107607,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          }
+        ],
+        "issueFrames": [
+          {
+            "frame": 12,
+            "codes": [
+              "OCCLUDED"
+            ],
+            "screenFraction": 0.24461314146060548,
+            "subjects": [
+              {
+                "id": "character-0-16",
+                "codes": [
+                  "OCCLUDED"
+                ],
+                "inFrame": 1,
+                "hidden": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "shotId": "shot-0-24",
+      "name": "push",
+      "range": [
+        60,
+        131
+      ],
+      "subjectIds": [
+        "character-0-16"
+      ],
+      "cameras": [
+        {
+          "frame": 60,
+          "position": {
+            "x": -3.2,
+            "y": 1.5,
+            "z": -2
+          },
+          "yaw": -2.393214606066275,
+          "pitch": -0.13011666673604014,
+          "fovDeg": 32.26880217111643
+        },
+        {
+          "frame": 96,
+          "position": {
+            "x": -2.2029462266125805,
+            "y": 1.4003999999999999,
+            "z": -1.0063462884916197
+          },
+          "yaw": -2.4158038240672095,
+          "pitch": -0.16427427458422453,
+          "fovDeg": 32.26880217111643
+        },
+        {
+          "frame": 131,
+          "position": {
+            "x": -1.6,
+            "y": 1.3,
+            "z": -0.4
+          },
+          "yaw": -2.44685437739309,
+          "pitch": -0.189744904566795,
+          "fovDeg": 22.895192527371208
+        }
+      ],
+      "framing": {
+        "derivedSize": "medium close-up",
+        "sampledFrames": [
+          60,
+          74,
+          88,
+          103,
+          117,
+          131
+        ],
+        "sampledChecks": [
+          {
+            "frame": 60,
+            "shot": "shot-0-24",
+            "screenFraction": 0.8084717054479171,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 74,
+            "shot": "shot-0-24",
+            "screenFraction": 0.883311863706897,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 88,
+            "shot": "shot-0-24",
+            "screenFraction": 1.329881839983436,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 103,
+            "shot": "shot-0-24",
+            "screenFraction": 1.2540565962657386,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 117,
+            "shot": "shot-0-24",
+            "screenFraction": 1.1458260778918345,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 131,
+            "shot": "shot-0-24",
+            "screenFraction": 1.5400701356450919,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": true
+          }
+        ],
+        "issueFrames": [
+          {
+            "frame": 88,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.329881839983436,
+            "subjects": [
+              {
+                "id": "character-0-16",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.87,
+                "hidden": 0
+              }
+            ]
+          },
+          {
+            "frame": 103,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.2540565962657386,
+            "subjects": [
+              {
+                "id": "character-0-16",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.677,
+                "hidden": 0.438
+              }
+            ]
+          },
+          {
+            "frame": 117,
+            "codes": [
+              "CLIPPED",
+              "OCCLUDED"
+            ],
+            "screenFraction": 1.1458260778918345,
+            "subjects": [
+              {
+                "id": "character-0-16",
+                "codes": [
+                  "CLIPPED",
+                  "OCCLUDED"
+                ],
+                "inFrame": 0.406,
+                "hidden": 0.75
+              }
+            ]
+          },
+          {
+            "frame": 131,
+            "codes": [
+              "CLIPPED",
+              "OCCLUDED"
+            ],
+            "screenFraction": 1.5400701356450919,
+            "subjects": [
+              {
+                "id": "character-0-16",
+                "codes": [
+                  "CLIPPED",
+                  "OCCLUDED"
+                ],
+                "inFrame": 0.25,
+                "hidden": 0.75
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "shotId": "shot-0-28",
+      "name": "two",
+      "range": [
+        132,
+        199
+      ],
+      "subjectIds": [
+        "character-0-20",
+        "character-0-16"
+      ],
+      "cameras": [
+        {
+          "frame": 132,
+          "position": {
+            "x": 2.0785790623207747,
+            "y": 1.5583333333333331,
+            "z": 1.5749999999999993
+          },
+          "yaw": 1.570796326794897,
+          "pitch": -0.1577089219834062,
+          "fovDeg": 45
+        },
+        {
+          "frame": 166,
+          "position": {
+            "x": 2.0785790623207747,
+            "y": 1.5583333333333331,
+            "z": 1.5749999999999993
+          },
+          "yaw": 1.570796326794897,
+          "pitch": -0.1577089219834062,
+          "fovDeg": 45
+        },
+        {
+          "frame": 199,
+          "position": {
+            "x": 2.0785790623207747,
+            "y": 1.5583333333333331,
+            "z": 1.5749999999999993
+          },
+          "yaw": 1.570796326794897,
+          "pitch": -0.1577089219834062,
+          "fovDeg": 45
+        }
+      ],
+      "framing": {
+        "derivedSize": "medium close-up",
+        "sampledFrames": [
+          132,
+          145,
+          159,
+          172,
+          186,
+          199
+        ],
+        "sampledChecks": [
+          {
+            "frame": 132,
+            "shot": "shot-0-28",
+            "screenFraction": 1.4516946123464904,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 145,
+            "shot": "shot-0-28",
+            "screenFraction": 1.4516946123464904,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 159,
+            "shot": "shot-0-28",
+            "screenFraction": 1.4516946123464904,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 172,
+            "shot": "shot-0-28",
+            "screenFraction": 1.4516946123464904,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 186,
+            "shot": "shot-0-28",
+            "screenFraction": 1.4516946123464904,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 199,
+            "shot": "shot-0-28",
+            "screenFraction": 1.4516946123464904,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": true
+          }
+        ],
+        "issueFrames": [
+          {
+            "frame": 132,
+            "codes": [
+              "CLIPPED",
+              "OCCLUDED"
+            ],
+            "screenFraction": 1.4516946123464904,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.625,
+                "hidden": 0
+              },
+              {
+                "id": "character-0-16",
+                "codes": [
+                  "CLIPPED",
+                  "OCCLUDED"
+                ],
+                "inFrame": 0.99,
+                "hidden": 0.75
+              }
+            ]
+          },
+          {
+            "frame": 145,
+            "codes": [
+              "CLIPPED",
+              "OCCLUDED"
+            ],
+            "screenFraction": 1.4516946123464904,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.625,
+                "hidden": 0
+              },
+              {
+                "id": "character-0-16",
+                "codes": [
+                  "CLIPPED",
+                  "OCCLUDED"
+                ],
+                "inFrame": 0.99,
+                "hidden": 0.75
+              }
+            ]
+          },
+          {
+            "frame": 159,
+            "codes": [
+              "CLIPPED",
+              "OCCLUDED"
+            ],
+            "screenFraction": 1.4516946123464904,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.625,
+                "hidden": 0
+              },
+              {
+                "id": "character-0-16",
+                "codes": [
+                  "CLIPPED",
+                  "OCCLUDED"
+                ],
+                "inFrame": 0.99,
+                "hidden": 0.75
+              }
+            ]
+          },
+          {
+            "frame": 172,
+            "codes": [
+              "CLIPPED",
+              "OCCLUDED"
+            ],
+            "screenFraction": 1.4516946123464904,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.625,
+                "hidden": 0
+              },
+              {
+                "id": "character-0-16",
+                "codes": [
+                  "CLIPPED",
+                  "OCCLUDED"
+                ],
+                "inFrame": 0.99,
+                "hidden": 0.75
+              }
+            ]
+          },
+          {
+            "frame": 186,
+            "codes": [
+              "CLIPPED",
+              "OCCLUDED"
+            ],
+            "screenFraction": 1.4516946123464904,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.625,
+                "hidden": 0
+              },
+              {
+                "id": "character-0-16",
+                "codes": [
+                  "CLIPPED",
+                  "OCCLUDED"
+                ],
+                "inFrame": 0.99,
+                "hidden": 0.75
+              }
+            ]
+          },
+          {
+            "frame": 199,
+            "codes": [
+              "CLIPPED",
+              "OCCLUDED"
+            ],
+            "screenFraction": 1.4516946123464904,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.625,
+                "hidden": 0
+              },
+              {
+                "id": "character-0-16",
+                "codes": [
+                  "CLIPPED",
+                  "OCCLUDED"
+                ],
+                "inFrame": 0.99,
+                "hidden": 0.75
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "shotId": "shot-0-30",
+      "name": "close",
+      "range": [
+        200,
+        239
+      ],
+      "subjectIds": [
+        "character-0-20"
+      ],
+      "cameras": [
+        {
+          "frame": 200,
+          "position": {
+            "x": 0.5999999999999999,
+            "y": 1.5583333333333331,
+            "z": 1.4277716344201086
+          },
+          "yaw": -3.141592653589793,
+          "pitch": -0.36225385714090164,
+          "fovDeg": 45
+        },
+        {
+          "frame": 220,
+          "position": {
+            "x": 0.5999999999999999,
+            "y": 1.5583333333333331,
+            "z": 1.4277716344201086
+          },
+          "yaw": -3.141592653589793,
+          "pitch": -0.36225385714090164,
+          "fovDeg": 45
+        },
+        {
+          "frame": 239,
+          "position": {
+            "x": 0.5999999999999999,
+            "y": 1.5583333333333331,
+            "z": 1.4277716344201086
+          },
+          "yaw": -3.141592653589793,
+          "pitch": -0.36225385714090164,
+          "fovDeg": 45
+        }
+      ],
+      "framing": {
+        "derivedSize": "close-up",
+        "sampledFrames": [
+          200,
+          208,
+          216,
+          223,
+          231,
+          239
+        ],
+        "sampledChecks": [
+          {
+            "frame": 200,
+            "shot": "shot-0-30",
+            "screenFraction": 1.8662268941517959,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 208,
+            "shot": "shot-0-30",
+            "screenFraction": 1.8662268941517959,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 216,
+            "shot": "shot-0-30",
+            "screenFraction": 1.8662268941517959,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 223,
+            "shot": "shot-0-30",
+            "screenFraction": 1.8662268941517959,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 231,
+            "shot": "shot-0-30",
+            "screenFraction": 1.8662268941517959,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 239,
+            "shot": "shot-0-30",
+            "screenFraction": 1.8662268941517959,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          }
+        ],
+        "issueFrames": [
+          {
+            "frame": 200,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.8662268941517959,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.516,
+                "hidden": 0
+              }
+            ]
+          },
+          {
+            "frame": 208,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.8662268941517959,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.516,
+                "hidden": 0
+              }
+            ]
+          },
+          {
+            "frame": 216,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.8662268941517959,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.516,
+                "hidden": 0
+              }
+            ]
+          },
+          {
+            "frame": 223,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.8662268941517959,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.516,
+                "hidden": 0
+              }
+            ]
+          },
+          {
+            "frame": 231,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.8662268941517959,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.516,
+                "hidden": 0
+              }
+            ]
+          },
+          {
+            "frame": 239,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.8662268941517959,
+            "subjects": [
+              {
+                "id": "character-0-20",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.516,
+                "hidden": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

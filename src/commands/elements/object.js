@@ -1,4 +1,4 @@
-import { normalizeSceneObject, updateSceneObject } from '../../scene-objects.js';
+import { normalizeSceneObject, updateSceneObject } from '../../kernel/doc-store.js';
 import { STUDIO_ELEMENTS } from '../../studio-elements.js';
 import { registerElementKind } from '../elements.js';
 import { madeRead } from '../../object-made.js';

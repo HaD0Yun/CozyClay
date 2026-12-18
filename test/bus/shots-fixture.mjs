@@ -1,6 +1,6 @@
 import { appFixture } from './app-fixture.mjs';
 import { mountShots } from './shots-hook.mjs';
-import { createShot } from '../../src/cuts.js';
+import { createShot } from '../../src/kernel/camera-kernel.js';
 import { createShotAuthoringDocument } from '../../src/shot-authoring.js';
 
 export const framing = { pos: { x: 0, y: 1.6, z: 5 }, yaw: 0, pitch: 0, fovDeg: 40 };

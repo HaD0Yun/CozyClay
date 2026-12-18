@@ -6,7 +6,7 @@
 // document degrades to fewer items rather than a throw.
 
 import { resourceManifest } from "../src/project-resources.js";
-import { createCutoutObject } from "../src/scene-objects.js";
+import { createCutoutObject } from "../src/kernel/doc-store.js";
 import { createSceneDocument, createSceneStage } from "../src/scenes.js";
 
 let failures = 0;

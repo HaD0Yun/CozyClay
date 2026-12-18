@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ko } from "../locale.js";
-import { clampFlySpeed, stepFlySpeed } from "../fly-speed.js";
+import { clampFlySpeed, stepFlySpeed } from "../kernel/camera-kernel.js";
 import RailIcon from "./RailIcon.jsx";
 
 const shown = (value, digits) => String(Number(value.toFixed(digits)));

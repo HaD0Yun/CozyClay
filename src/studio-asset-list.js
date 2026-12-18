@@ -1,7 +1,7 @@
 // The asset summary the agent's turn context lists: every catalogue kind the
 // Studio can create, then each imported picture or model once, then the made
 // cards (studio-made-assets.js), newest first, which the context cuts first.
-import { CUTOUT_KIND, MESH_KIND, OBJECT_MENU_ENTRIES } from "./scene-objects.js";
+import { CUTOUT_KIND, MESH_KIND, OBJECT_MENU_ENTRIES } from "./kernel/doc-store.js";
 import { studioObjectCatalogue } from "./studio-agent-commands.js";
 import { madeAssetRows } from "./studio-made-assets.js";
 

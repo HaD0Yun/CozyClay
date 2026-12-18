@@ -8,8 +8,7 @@ import { createPortal } from "react-dom";
 import { FiCheck, FiX } from "react-icons/fi";
 import { clearProgress, draftsOf, latestDraft, progressSheets, progressVersion, subscribeProgress } from "../agent-progress.js";
 import { ko } from "../locale.js";
-import { draftLabel } from "../draft-ghost.js";
-import { qaProblems } from "../qa-label.js";
+import { draftLabel, qaProblems } from "../qa-label.js";
 import { goalRows, issueRows, trendPoints, turnCount } from "./agent-progress-view.js";
 import "./agent-progress-card.css";
 

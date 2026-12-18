@@ -1,0 +1,377 @@
+{
+  "names": {
+    "desk": "sculpt",
+    "chair": "sculpt-2",
+    "eve": "character-0-48",
+    "one": "shot-0-50"
+  },
+  "boxChecks": [
+    {
+      "name": "desk",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    },
+    {
+      "name": "chair",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    }
+  ],
+  "people": {
+    "character-0-48": [
+      {
+        "characterId": "character-0-48",
+        "frames": [
+          0,
+          359
+        ],
+        "kind": "support",
+        "text": "frames 0-359 sitting at y 0.45: base on sculpt-2 \"chair\" 100%",
+        "posture": "sit",
+        "y": 0.45
+      },
+      {
+        "characterId": "character-0-48",
+        "frames": [
+          0,
+          359
+        ],
+        "kind": "facing",
+        "text": "frames 0-359 sitting on sculpt-2 \"chair\": its front is 0 deg from sculpt-2's front (local +z); its back is 0.06 m from sculpt-2 behind it",
+        "objectId": "sculpt-2",
+        "angleDeg": 0,
+        "backGapM": 0.06
+      }
+    ]
+  },
+  "placements": [
+    {
+      "id": "character-0-48",
+      "frames": [
+        {
+          "frame": 0,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 1,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 12,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 24,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 30,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 31,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 48,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 60,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 96,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 110,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 116,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 120,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 200,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 359,
+          "x": 0,
+          "y": 0.45,
+          "z": -0.75,
+          "rot": 0,
+          "posture": "sit"
+        }
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "shotId": "shot-0-50",
+      "name": "one",
+      "range": [
+        0,
+        95
+      ],
+      "subjectIds": [
+        "character-0-48"
+      ],
+      "cameras": [
+        {
+          "frame": 0,
+          "position": {
+            "x": 0.7073390472425255,
+            "y": 1.2750000000000001,
+            "z": 0.09297385073344544
+          },
+          "yaw": 0.6981317007977318,
+          "pitch": -0.15770892198340622,
+          "fovDeg": 45
+        },
+        {
+          "frame": 48,
+          "position": {
+            "x": 0.7073390472425255,
+            "y": 1.2750000000000001,
+            "z": 0.09297385073344544
+          },
+          "yaw": 0.6981317007977318,
+          "pitch": -0.15770892198340622,
+          "fovDeg": 45
+        },
+        {
+          "frame": 95,
+          "position": {
+            "x": 0.7073390472425255,
+            "y": 1.2750000000000001,
+            "z": 0.09297385073344544
+          },
+          "yaw": 0.6981317007977318,
+          "pitch": -0.15770892198340622,
+          "fovDeg": 45
+        }
+      ],
+      "framing": {
+        "derivedSize": "medium shot",
+        "sampledFrames": [
+          0,
+          19,
+          38,
+          57,
+          76,
+          95
+        ],
+        "sampledChecks": [
+          {
+            "frame": 0,
+            "shot": "shot-0-50",
+            "screenFraction": 1.1448919310490508,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 19,
+            "shot": "shot-0-50",
+            "screenFraction": 1.1448919310490508,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 38,
+            "shot": "shot-0-50",
+            "screenFraction": 1.1448919310490508,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 57,
+            "shot": "shot-0-50",
+            "screenFraction": 1.1448919310490508,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 76,
+            "shot": "shot-0-50",
+            "screenFraction": 1.1448919310490508,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          },
+          {
+            "frame": 95,
+            "shot": "shot-0-50",
+            "screenFraction": 1.1448919310490508,
+            "clipped": true,
+            "behindCamera": false,
+            "occluded": false
+          }
+        ],
+        "issueFrames": [
+          {
+            "frame": 0,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.1448919310490508,
+            "subjects": [
+              {
+                "id": "character-0-48",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.885,
+                "hidden": 0
+              }
+            ]
+          },
+          {
+            "frame": 19,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.1448919310490508,
+            "subjects": [
+              {
+                "id": "character-0-48",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.885,
+                "hidden": 0
+              }
+            ]
+          },
+          {
+            "frame": 38,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.1448919310490508,
+            "subjects": [
+              {
+                "id": "character-0-48",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.885,
+                "hidden": 0
+              }
+            ]
+          },
+          {
+            "frame": 57,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.1448919310490508,
+            "subjects": [
+              {
+                "id": "character-0-48",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.885,
+                "hidden": 0
+              }
+            ]
+          },
+          {
+            "frame": 76,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.1448919310490508,
+            "subjects": [
+              {
+                "id": "character-0-48",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.885,
+                "hidden": 0
+              }
+            ]
+          },
+          {
+            "frame": 95,
+            "codes": [
+              "CLIPPED"
+            ],
+            "screenFraction": 1.1448919310490508,
+            "subjects": [
+              {
+                "id": "character-0-48",
+                "codes": [
+                  "CLIPPED"
+                ],
+                "inFrame": 0.885,
+                "hidden": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

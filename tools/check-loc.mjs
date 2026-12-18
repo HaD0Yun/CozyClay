@@ -15,6 +15,8 @@ function filesUnder(directory) {
 	for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
 		if (entry.name === 'node_modules' || entry.name === 'dist') continue;
 		const path = join(directory, entry.name);
+		// wasm-bindgen emits the whole JS/wasm interface in one file.
+		if (path === join("src", "kernel", "viewport", "cc_viewport.js")) continue;
 		if (entry.isDirectory()) files.push(...filesUnder(path));
 		else if (entry.isFile() && extensions.has(path.slice(path.lastIndexOf('.')))) files.push(path);
 	}

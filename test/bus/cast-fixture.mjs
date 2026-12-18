@@ -21,7 +21,7 @@ const source = readFileSync(new URL('../../src/app-stage.jsx', import.meta.url),
 const names = new Set(['nextCharacterId', 'MAX_WAYPOINTS', 'TIMELINE_FPS']);
 const constants = parseSync('stage.jsx', source).program.body.filter(node => node.type === 'ExportNamedDeclaration' &&
   names.has(node.declaration?.id?.name ?? node.declaration?.declarations?.[0]?.id?.name)).map(node => source.slice(node.start, node.end)).join('\n');
-const server = await createServer({ configFile: false, root: fileURLToPath(new URL('../../', import.meta.url)), server: { middlewareMode: true, hmr: false },
+const server = await createServer({ configFile: false, root: fileURLToPath(new URL('../../', import.meta.url)), server: { middlewareMode: true, hmr: false, ws: false, watch: null },
   optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom', plugins: [{ name: 'cast-without-renderer', enforce: 'pre', load(id) {
     if (id.endsWith('/src/app-stage.jsx')) return constants;
   } }] });

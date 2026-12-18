@@ -5,8 +5,8 @@
 import { madeShelfCards, refreshMadeShelf } from "./made-shelf.js";
 import { placeMadeCard } from "./made-card-place.js";
 import { madeArgs } from "./object-made.js";
-import { objectFootprintBounds, objectSize, setSceneObjectParent } from "./scene-objects.js";
-import { withLightWarnings } from "./light-blockers.js";
+import { objectFootprintBounds, setSceneObjectParent } from "./kernel/doc-store.js"; import { objectSize } from "./object-size.js";
+import { withLightWarnings } from "./kernel/doc-store.js";
 import { StudioProtocolError } from "./studio-agent-protocol.js";
 
 const clip = (text, max) => [...String(text ?? "").trim()].slice(0, max).join("");

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createSceneStage } from '../../src/scenes.js';
 import { createSceneHistoryStore } from '../../src/document-store.js';
 import { withCommandHistory } from '../../src/command-bus.js';
-import { createIkState } from '../../src/motion/ik.js';
+import { emptyIkState } from '../../src/kernel/motion-kernel.js';
 import { stageFixture } from './stage-fixture.mjs';
 import { readStudioFunction } from './verify-domain-modules.mjs';
 const f = stageFixture();
@@ -14,7 +14,7 @@ try {
   for (const name of ['setSceneObjects', 'setRigMountEpoch', 'setHasCharSheet', 'setSelectedPromptId', 'setRailDraw', 'setActiveWaypointId', 'setPendingWaypointFrame']) {
     f.scope[name] = value => renderUpdates.push([name, value]);
   }
-  const dependencies = { appContext: f.scope.appContext, createSceneStage, createSceneHistoryStore, withCommandHistory, createIkState,
+  const dependencies = { appContext: f.scope.appContext, createSceneStage, createSceneHistoryStore, withCommandHistory, emptyIkState,
     DEFAULT_DURATION_S: 2, TIMELINE_FPS: 24, DEFAULT_ENVIRONMENT: 'a sunlit modern living room',
     restoredShotState: () => ({ shots: [], frameCount: 48 }), setScenes: f.scope.setScenes,
     setActiveSceneId: id => { f.scope.activeSceneIdRef.current = id; }, track: () => {}, noteSceneLoaded: () => false };

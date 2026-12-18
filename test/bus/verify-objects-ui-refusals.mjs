@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { objectsFixture } from './objects-fixture.mjs';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 
 test('objects: a refused cross-tab objects.replace is logged, not thrown, and leaves the objects alone', () => {
   const f = objectsFixture();

@@ -19,7 +19,7 @@ const COLOR = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
 let running = 0;
 let sculptShapes = null;
 // Lazy, like every src/ import of the sidecar: the shapes are read only once a call is sketched.
-const loadShapes = () => (sculptShapes ??= import("../../src/sculpt-shapes.js")
+const loadShapes = () => (sculptShapes ??= import("../../src/kernel/sculpt-kernel.js")
 	.then((module) => ({ shapes: module.SCULPT_SHAPES, keys: module.SCULPT_SHAPE_KEYS }), () => null));
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);

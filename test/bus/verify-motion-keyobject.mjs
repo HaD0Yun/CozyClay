@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { motionFixture } from './motion-fixture.mjs';
-import { specIdOf } from '../../src/motion3/spec-store.js';
+import { specIdOf } from "../../src/kernel/motion-v3.js";
 import { SWING_SPEC, SWING_KEYS } from '../motion3/fixtures/bat-swing.mjs';
 
 const ok = receipt => { assert.equal(receipt.ok, true, JSON.stringify(receipt).slice(0, 600)); return receipt; };

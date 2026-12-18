@@ -55,7 +55,7 @@ assert.ok(models.getModel("cliproxy", "claude-opus-5-5"), "the cliproxy lane ser
 
 const tools = [{ name: "inspect_studio", description: "Read the scene.", parameters: { type: "object", properties: { scope: { type: "string" } }, additionalProperties: false }, handler: async ({ scope }) => ({ ok: true, scope, revision: { scene: 41 } }) }];
 const context = (scene, extra = {}) => encodeStudioContext({ ...contextFixture(), revision: { scene, physics: 9, view: 18 }, ...extra });
-const runner = createAgentRunner({ models, env: { COZYCLAY_MOTION_ENGINE: "lowvis" } });
+const runner = createAgentRunner({ models, env: {} });
 async function turn(sessionId, { text, contextText, systemPrompt }) {
 	const session = await runner.openSession(sessionId, { surface: "studio" });
 	const from = bodies.length;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { parseSync } from 'rolldown/experimental';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 import { createDocumentStore } from '../../src/document-store.js';
 
 const { createAppContext } = await import('../../src/app-context.js');

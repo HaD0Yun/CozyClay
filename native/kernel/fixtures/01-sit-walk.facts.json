@@ -1,0 +1,598 @@
+{
+  "names": {
+    "table": "sculpt",
+    "cup": "sculpt-2",
+    "a": "sculpt-3",
+    "b": "sculpt-4",
+    "ana": "character-0-1",
+    "ben": "character-0-4",
+    "s1": "shot-0-6"
+  },
+  "boxChecks": [
+    {
+      "name": "table",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    },
+    {
+      "name": "cup",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    },
+    {
+      "name": "a",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    },
+    {
+      "name": "b",
+      "boxCheck": "no floating, hidden or below-floor parts"
+    }
+  ],
+  "people": {
+    "character-0-1": [
+      {
+        "characterId": "character-0-1",
+        "frames": [
+          112,
+          114
+        ],
+        "kind": "support",
+        "text": "frames 112-114 sitting at y 0.54: base 0.1 m over sculpt-3 \"a\" 44%, 0.54 m over the floor 44%, sunk into sculpt-3 \"a\" 11%",
+        "posture": "sit",
+        "y": 0.54
+      },
+      {
+        "characterId": "character-0-1",
+        "frames": [
+          112,
+          114
+        ],
+        "kind": "inside",
+        "text": "frames 112-114 sitting: overlaps sculpt-3 \"a\", up to 0.41 m of the box's height",
+        "objectId": "sculpt-3",
+        "depthM": 0.41
+      },
+      {
+        "characterId": "character-0-1",
+        "frames": [
+          112,
+          114
+        ],
+        "kind": "facing",
+        "text": "frames 112-114 sitting on sculpt-3 \"a\": its front is -19 deg from sculpt-3's front (local +z); nothing of sculpt-3 within 1 m behind its back",
+        "objectId": "sculpt-3",
+        "angleDeg": -19,
+        "backGapM": null
+      },
+      {
+        "characterId": "character-0-1",
+        "frames": [
+          112,
+          116
+        ],
+        "kind": "travel",
+        "distanceM": 0.23,
+        "text": "frames 112-116: moves 0.23 m while sitting"
+      },
+      {
+        "characterId": "character-0-1",
+        "frames": [
+          115,
+          115
+        ],
+        "kind": "support",
+        "text": "frame 115 sitting at y 0.46: base on sculpt-3 \"a\" 67%, 0.46 m over the floor 33%",
+        "posture": "sit",
+        "y": 0.46
+      },
+      {
+        "characterId": "character-0-1",
+        "frames": [
+          115,
+          115
+        ],
+        "kind": "facing",
+        "text": "frame 115 sitting on sculpt-3 \"a\": its front is -1 deg from sculpt-3's front (local +z); its back is 0.04 m from sculpt-3 behind it",
+        "objectId": "sculpt-3",
+        "angleDeg": -1,
+        "backGapM": 0.04
+      },
+      {
+        "characterId": "character-0-1",
+        "frames": [
+          116,
+          359
+        ],
+        "kind": "support",
+        "text": "frames 116-359 sitting at y 0.45: base on sculpt-3 \"a\" 100%",
+        "posture": "sit",
+        "y": 0.45
+      },
+      {
+        "characterId": "character-0-1",
+        "frames": [
+          116,
+          359
+        ],
+        "kind": "facing",
+        "text": "frames 116-359 sitting on sculpt-3 \"a\": its front is 0 deg from sculpt-3's front (local +z); its back is 0.06 m from sculpt-3 behind it",
+        "objectId": "sculpt-3",
+        "angleDeg": 0,
+        "backGapM": 0.06
+      }
+    ],
+    "character-0-4": [
+      {
+        "characterId": "character-0-4",
+        "frames": [
+          0,
+          359
+        ],
+        "kind": "support",
+        "text": "frames 0-359 sitting at y 0.45: base on sculpt-4 \"b\" 100%",
+        "posture": "sit",
+        "y": 0.45
+      },
+      {
+        "characterId": "character-0-4",
+        "frames": [
+          0,
+          359
+        ],
+        "kind": "facing",
+        "text": "frames 0-359 sitting on sculpt-4 \"b\": its front is 0 deg from sculpt-4's front (local +z); its back is 0.06 m from sculpt-4 behind it",
+        "objectId": "sculpt-4",
+        "angleDeg": 0,
+        "backGapM": 0.06
+      }
+    ]
+  },
+  "placements": [
+    {
+      "id": "character-0-1",
+      "frames": [
+        {
+          "frame": 0,
+          "x": 2,
+          "y": 0,
+          "z": -4,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 1,
+          "x": 2,
+          "y": 0,
+          "z": -3.9466666666666668,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 12,
+          "x": 2,
+          "y": 0,
+          "z": -3.36,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 24,
+          "x": 2,
+          "y": 0,
+          "z": -2.7199999999999998,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 30,
+          "x": 2,
+          "y": 0,
+          "z": -2.4,
+          "rot": 0,
+          "posture": "stand"
+        },
+        {
+          "frame": 31,
+          "x": 1.9441860465116279,
+          "y": 0,
+          "z": -2.3831395348837208,
+          "rot": -1.4401067619843562,
+          "posture": "stand"
+        },
+        {
+          "frame": 48,
+          "x": 0.9953488372093022,
+          "y": 0,
+          "z": -2.0965116279069766,
+          "rot": -73.19130837379315,
+          "posture": "stand"
+        },
+        {
+          "frame": 60,
+          "x": 0.3255813953488371,
+          "y": 0,
+          "z": -1.8941860465116278,
+          "rot": -73.19130837379315,
+          "posture": "stand"
+        },
+        {
+          "frame": 96,
+          "x": -1.6837209302325582,
+          "y": 0,
+          "z": -1.2872093023255813,
+          "rot": -73.19130837379315,
+          "posture": "stand"
+        },
+        {
+          "frame": 110,
+          "x": -2.4651162790697674,
+          "y": 0.625,
+          "z": -1.0511627906976744,
+          "rot": -36.59565418689657,
+          "posture": "sit"
+        },
+        {
+          "frame": 116,
+          "x": -2.8,
+          "y": 0.45,
+          "z": -0.95,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 120,
+          "x": -2.8,
+          "y": 0.45,
+          "z": -0.95,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 200,
+          "x": -2.8,
+          "y": 0.45,
+          "z": -0.95,
+          "rot": 0,
+          "posture": "sit"
+        },
+        {
+          "frame": 359,
+          "x": -2.8,
+          "y": 0.45,
+          "z": -0.95,
+          "rot": 0,
+          "posture": "sit"
+        }
+      ]
+    },
+    {
+      "id": "character-0-4",
+      "frames": [
+        {
+          "frame": 0,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 1,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 12,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 24,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 30,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 31,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 48,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 60,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 96,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 110,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 116,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 120,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 200,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        },
+        {
+          "frame": 359,
+          "x": -2.8,
+          "y": 0.45,
+          "z": 0.35,
+          "rot": -180,
+          "posture": "sit"
+        }
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "shotId": "shot-0-6",
+      "name": "s1",
+      "range": [
+        0,
+        119
+      ],
+      "subjectIds": [
+        "character-0-1",
+        "character-0-4"
+      ],
+      "cameras": [
+        {
+          "frame": 0,
+          "position": {
+            "x": -0.3999999999999999,
+            "y": 1.5583333333333331,
+            "z": 9.759956888064067
+          },
+          "yaw": 0,
+          "pitch": -0.028525431399815893,
+          "fovDeg": 45
+        },
+        {
+          "frame": 60,
+          "position": {
+            "x": -0.3999999999999999,
+            "y": 1.5583333333333331,
+            "z": 9.759956888064067
+          },
+          "yaw": 0,
+          "pitch": -0.028525431399815893,
+          "fovDeg": 45
+        },
+        {
+          "frame": 119,
+          "position": {
+            "x": -0.3999999999999999,
+            "y": 1.5583333333333331,
+            "z": 9.759956888064067
+          },
+          "yaw": 0,
+          "pitch": -0.028525431399815893,
+          "fovDeg": 45
+        }
+      ],
+      "framing": {
+        "derivedSize": "extreme wide shot",
+        "sampledFrames": [
+          0,
+          24,
+          48,
+          71,
+          95,
+          119
+        ],
+        "sampledChecks": [
+          {
+            "frame": 0,
+            "shot": "shot-0-6",
+            "screenFraction": 0.15602949347983827,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 24,
+            "shot": "shot-0-6",
+            "screenFraction": 0.16548685884338024,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 48,
+            "shot": "shot-0-6",
+            "screenFraction": 0.17665551142312283,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 71,
+            "shot": "shot-0-6",
+            "screenFraction": 0.18275141202379763,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 95,
+            "shot": "shot-0-6",
+            "screenFraction": 0.18957764749171743,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": true
+          },
+          {
+            "frame": 119,
+            "shot": "shot-0-6",
+            "screenFraction": 0.12023912968153762,
+            "clipped": false,
+            "behindCamera": false,
+            "occluded": true
+          }
+        ],
+        "issueFrames": [
+          {
+            "frame": 0,
+            "codes": [
+              "OCCLUDED"
+            ],
+            "screenFraction": 0.15602949347983827,
+            "subjects": [
+              {
+                "id": "character-0-4",
+                "codes": [
+                  "OCCLUDED"
+                ],
+                "inFrame": 1,
+                "hidden": 0.5
+              }
+            ]
+          },
+          {
+            "frame": 24,
+            "codes": [
+              "OCCLUDED"
+            ],
+            "screenFraction": 0.16548685884338024,
+            "subjects": [
+              {
+                "id": "character-0-4",
+                "codes": [
+                  "OCCLUDED"
+                ],
+                "inFrame": 1,
+                "hidden": 0.5
+              }
+            ]
+          },
+          {
+            "frame": 48,
+            "codes": [
+              "OCCLUDED"
+            ],
+            "screenFraction": 0.17665551142312283,
+            "subjects": [
+              {
+                "id": "character-0-4",
+                "codes": [
+                  "OCCLUDED"
+                ],
+                "inFrame": 1,
+                "hidden": 0.5
+              }
+            ]
+          },
+          {
+            "frame": 71,
+            "codes": [
+              "OCCLUDED"
+            ],
+            "screenFraction": 0.18275141202379763,
+            "subjects": [
+              {
+                "id": "character-0-4",
+                "codes": [
+                  "OCCLUDED"
+                ],
+                "inFrame": 1,
+                "hidden": 0.5
+              }
+            ]
+          },
+          {
+            "frame": 95,
+            "codes": [
+              "OCCLUDED"
+            ],
+            "screenFraction": 0.18957764749171743,
+            "subjects": [
+              {
+                "id": "character-0-4",
+                "codes": [
+                  "OCCLUDED"
+                ],
+                "inFrame": 1,
+                "hidden": 0.5
+              }
+            ]
+          },
+          {
+            "frame": 119,
+            "codes": [
+              "OCCLUDED"
+            ],
+            "screenFraction": 0.12023912968153762,
+            "subjects": [
+              {
+                "id": "character-0-4",
+                "codes": [
+                  "OCCLUDED"
+                ],
+                "inFrame": 1,
+                "hidden": 0.5
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

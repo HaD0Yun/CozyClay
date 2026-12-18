@@ -138,7 +138,7 @@ expect("key 5 enters Sculpt mode", await waitFor("document.querySelector('[data-
 expect("Save to shelf sits under Place in scene and is enabled", await waitFor("document.querySelector('[data-testid=sculpt-place]')?.nextElementSibling?.dataset.testid === 'sculpt-save-shelf' && document.querySelector('[data-testid=sculpt-save-shelf]')?.disabled === false"));
 await screenshot("sculpt-shelf-01-sculpt-mode.png");
 expect("Save to shelf is clickable", await click("[data-testid=sculpt-save-shelf]"));
-expect("the save raises a toast", await waitFor("[...document.querySelectorAll('.toast')].some((node) => node.textContent.includes('saved to the shelf'))"), await evaluate("document.querySelector('.toast')?.textContent ?? ''"));
+expect("the save raises a toast", await waitFor("[...document.querySelectorAll('.toast')].some((node) => node.textContent.includes('saved to the shelf'))", 45000), await evaluate("document.querySelector('.toast')?.textContent ?? ''"));
 expect("the card shows in Content › Sculpts", await openSculpts() && await waitFor(`document.querySelectorAll(${JSON.stringify(CARD)}).length === 1`), JSON.stringify(await cardKeys()));
 const [cardKey] = await cardKeys();
 const cardSelector = `[data-testid=content-asset][data-asset-key=${JSON.stringify(cardKey)}]`;

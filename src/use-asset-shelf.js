@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ASSET_DELETE_UNDO_MS } from "./app-stage.jsx";
-import { CUTOUT_KIND, MESH_KIND } from "./scene-objects.js";
+import { CUTOUT_KIND, MESH_KIND } from "./kernel/doc-store.js";
 import { assetGraphSignature } from "./scene-assets.js";
 
 export function useAssetShelf({ scenes, activeSceneId, sceneObjects }) {

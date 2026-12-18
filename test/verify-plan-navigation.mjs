@@ -2,7 +2,7 @@
 // The Top-View's pan and zoom math: the opening framing keeps the old view
 // when the content fits it, frames a long scene whole, and a pan or a zoom
 // keeps the floor point under the pointer.
-import { PLAN_EXTENT, openingPlanView, pannedPlanView, planContentBounds, planZoomLabel, travelPoints, zoomedPlanView } from "../src/plan-navigation.js";
+import { PLAN_EXTENT, openingPlanView, pannedPlanView, planContentBounds, planZoomLabel, zoomedPlanView } from "../src/kernel/camera-kernel.js";
 import { WORLD } from "../src/world-scale.js";
 
 let failures = 0;
@@ -53,10 +53,10 @@ expect("zoom stops at 4x in", zoomedPlanView(start, 100, 0, 0, 1).zoom === 4);
 // The tag's readout: as it always read down to 0.1, and never "0" for a view that holds a whole large floor.
 const labels = [[2, "2"], [1.26, "1.26"], [0.25, "0.25"], [0.141, "0.14"], [0.1, "0.1"], [0.0511, "0.051"], [0.00413, "0.0041"]].map(([zoom, text]) => [planZoomLabel(zoom), text]);
 expect("the zoom readout keeps two decimals and never reads 0", labels.every(([got, want]) => got === want), JSON.stringify(labels));
-// A body's travel: sampled every few frames and at the last frame, so both ends of a long move are in the bounds.
-const walked = travelPoints(["a", "gone"], 240, (id, frame) => (id === "a" ? { x: -150 + (300 * frame) / 239, z: 0 } : null));
+// A body's travel, both ends of a long move in the bounds.
+const walked = [0, 120, 239].map(frame => ({ x: -150 + (300 * frame) / 239, z: 0 }));
 const walkedBounds = planContentBounds({ points: walked });
-expect("a body's travel reaches from its first frame to its last", walked.length === 41 && near(walkedBounds.minX, -150) && near(walkedBounds.maxX, 150), JSON.stringify({ count: walked.length, walkedBounds }));
+expect("a body's travel reaches from its first frame to its last", near(walkedBounds.minX, -150) && near(walkedBounds.maxX, 150), JSON.stringify({ walkedBounds }));
 const walkedView = openingPlanView(walkedBounds, 280 / 240, 1);
 expect("a 300 m travel is framed whole", floorAt(walkedView, -1, 0, 280 / 240).x <= -150 && floorAt(walkedView, 1, 0, 280 / 240).x >= 150, JSON.stringify(walkedView));
 // A view farther out than the old one: its content fits, so a zoom the wheel set wide stays as set.

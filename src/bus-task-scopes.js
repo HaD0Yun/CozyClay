@@ -12,7 +12,7 @@
 // timing edit and the root path), ik (the IK keys and range pins on top of the take) and props (what she holds; the
 // held object's own key goes with it). Playback already stacks them placement < take < ik; the split only says who may
 // write which. A plain character:<id> is all four (the scope a task names; a receipt's id): it overlaps every layer.
-import { addShotAtFrame } from './cuts.js';
+import { addShotAtFrame } from './kernel/camera-kernel.js';
 const EXCLUSIVE_KEYS = new Set(['timeline', 'scene']);
 const CHARACTER_LAYERS = Object.freeze(['placement', 'take', 'ik', 'props']);
 const ID = '[A-Za-z0-9][A-Za-z0-9._:-]*';

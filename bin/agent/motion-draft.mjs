@@ -11,7 +11,7 @@
 // props the Studio lacks are made as stand-ins then, ahead of the draft, and the agent is not told. The first compile
 // that goes through takes each as its own when it is still the box of that compile at its place; another one, not
 // changed meanwhile, is removed and made again from the compile, so the draft the agent is answered is the compile's.
-// A scene the writer placed before any spec (pi/placed.mjs) makes the draft too, from that scene with its bodies standing;
+// A scene the writer placed before any spec (the motion tool's placed answer, cc-told pi/placed.rs) makes the draft too, from that scene with its bodies standing;
 // a later compile updates the draft (follow). Each compile's facts (motion-facts.mjs) go to onFacts.
 //   draftOf(options)  -> { onScene, onCompiled, plan(props, standInOf), failed(error) }
 import { boxesOf, contactLines, floorCells, rememberBoxes, sideLines, usedText } from "./motion-fit.mjs";
@@ -73,7 +73,11 @@ export function draftOf({ hold = null, onDraft = () => {}, onFacts = () => {}, k
 	let shown = null; // the stand-ins the Studio holds now (ahead's, then the draft's): the watch never waits on the scene's holder
 	const watch = async () => { if (shown) see(shown, byId((await describe())?.objects)); };
 	// answer: the draft's, or none (stand-ins made ahead, or a draft whose steps the Studio refused): only the watch is handed over
-	const watching = draft => { shown = draft; try { onDraft(draft.answer ?? null, watch); } catch { /* a failing view never fails the run */ } return draft; };
+	const watching = draft => {
+		shown = Object.keys(draft.made).length ? draft : null;
+		try { onDraft(draft.answer ?? null, shown ? watch : null); } catch { /* a failing view never fails the run */ }
+		return draft;
+	};
 	// the stand-ins of the props the scene lacks and the draft has none of yet; their records as the Studio holds them
 	const add = async (props, made, kept) => {
 		const fresh = [];
@@ -85,7 +89,7 @@ export function draftOf({ hold = null, onDraft = () => {}, onFacts = () => {}, k
 			made[prop.id] = { id, kind, size, placement };
 			fresh.push(id);
 		}
-		const rows = byId((await describe())?.objects);
+		const rows = Object.keys(made).length ? byId((await describe())?.objects) : new Map();
 		for (const id of fresh) kept.set(id, recordOf(rows.get(id)));
 		const placed = Object.fromEntries([...Object.entries(known).map(([prop, entry]) => [prop, entry.id]), ...Object.entries(made).map(([prop, entry]) => [prop, entry.id])]);
 		return { rows, placed: boxed(placed) };
@@ -151,7 +155,7 @@ export function draftOf({ hold = null, onDraft = () => {}, onFacts = () => {}, k
 	};
 	const plan = async props => {
 		const draft = await (job ?? ahead);
-		if (!draft) return null;
+		if (!draft || (!props.length && !Object.keys(draft.made).length)) return null;
 		const at = byId((await describe())?.objects), final = new Map(props.map(prop => [prop.id, prop]));
 		see(draft, at);
 		const out = { drafted: {}, remove: [], kept: [], lost: {}, replaced: {}, touched: [], at };
@@ -171,6 +175,7 @@ export function draftOf({ hold = null, onDraft = () => {}, onFacts = () => {}, k
 		if (!draft) return error;
 		draft.undo();
 		const all = Object.values(draft.made).map(entry => entry.id);
+		if (!all.length) return error;
 		let ids = all.filter(id => !gone.has(id)), text;
 		try {
 			text = await hold(async () => {

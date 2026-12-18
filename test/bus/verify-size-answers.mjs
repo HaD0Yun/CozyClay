@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { createScriptTool, MAX_PICTURES } from "../../bin/agent/script-tool.mjs";
 import { createStudioTools } from "../../bin/agent/studio-tools.mjs";
-import { OBJECT_LIBRARY } from "../../src/scene-objects.js";
+import { OBJECT_LIBRARY } from "../../src/kernel/doc-store.js";
 
 const sizes = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`obj-${i}`, [i + 1, 0.5, 2]]));
 const receipts = {

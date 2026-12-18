@@ -9,8 +9,9 @@
 // The scene is seeded with a car on a 40 m straight route, Character 1 grouped
 // under it through the Outliner drag (#655) and one Follow shot. The studio
 // plays with Space and every requestAnimationFrame samples the playhead, the
-// car's world z (as props.jsx published it for that paint), the rider's body
-// world z and the shot camera z. Contract:
+// car's world z (where the kernel view draws it, `measure.world`), the rider's
+// body world z (its hips, `measure.attach`) and the shot camera z, all from the
+// kernel view's session at the frame it draws. Contract:
 //   1. no paint moves only the car or only the camera (both move, or neither);
 //   2. the car-to-camera planar gap changes by < 1 mm between paints. On a
 //      straight, constant-speed route at steady state the Follow track holds a
@@ -28,6 +29,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { SCENES_STORAGE_KEY } from "../src/scenes.js";
 import { cameraBrowser } from "./camera-browser-harness.mjs";
+import { sessionFrameExpression } from "./fixtures/kernel-camera.mjs";
 
 const out = process.env.QA_OUT || "/tmp/follow-judder-qa";
 const studioUrl = process.env.QA_URL ?? "http://127.0.0.1:5180/app/";
@@ -59,7 +61,7 @@ await evaluate(`(() => {
 	localStorage.setItem(${JSON.stringify(SCENES_STORAGE_KEY)}, JSON.stringify(scene));
 })()`);
 await b.navigate(studioUrl);
-await b.arm("Boolean(window.__cozyclay?.scrub && window.__cozyclay.rigA?.parent && window.__cozyclay.shotCam)", 60000);
+await b.arm("Boolean(window.__cozyclay?.scrub && window.__cozyclay.rigA && window.__cozyclay.shotCam)", 60000);
 await b.settled();
 
 // The car is built the way the app builds one, routed, and the character is
@@ -85,16 +87,16 @@ await b.change(`window.__cozyclay.characters[0].parent===${JSON.stringify(car)}`
 
 
 // Play and sample every painted frame, all read in the same rAF.
-await b.change(`window.__cozyclay.tlFrame===0&&window.__cclayPropWorld?.[${JSON.stringify(car)}]?.frame===0`, () => evaluate("window.__cozyclay.scrub(0)"));
+await b.change(`window.__cozyclay.tlFrame===0&&${sessionFrameExpression()}===0`, () => evaluate("window.__cozyclay.scrub(0)"));
 await evaluate(`document.activeElement?.blur?.(); document.body.focus();`);
 await evaluate(`(() => { window.__judderSamples = new Promise((resolve) => {
 	const out = []; const t0 = performance.now();
-	const body = window.__cozyclay.rigA.parent; const cam = window.__cozyclay.shotCam;
-	const v = new body.position.constructor();
+	const k = window.__cozyclayKernelView;
+	const read = (method, params) => { try { return k.kernel.view(method, { view: k.name, ...params }); } catch { return null; } };
 	(function tick() {
-		const prop = window.__cclayPropWorld?.[${JSON.stringify(car)}];
-		body.updateWorldMatrix(true, false); body.getWorldPosition(v);
-		out.push({ t: +(performance.now() - t0).toFixed(1), tl: window.__cozyclay.tlFrame, carF: prop?.frame, carX: prop?.x, carZ: prop?.z, bodyX: v.x, bodyZ: v.z, camX: cam.position.x, camZ: cam.position.z });
+		const prop = read("measure.world", { id: ${JSON.stringify(car)} }), body = read("measure.attach", { characterId: "char-a", bone: null });
+		const cam = window.__cozyclay.shotCam?.position.toArray() ?? [NaN, NaN, NaN];
+		out.push({ t: +(performance.now() - t0).toFixed(1), tl: window.__cozyclay.tlFrame, carF: k.info().frame, carX: prop?.[12], carZ: prop?.[14], bodyX: body?.[12], bodyZ: body?.[14], camX: cam[0], camZ: cam[2] });
 		if (performance.now() - t0 < 4000) requestAnimationFrame(tick); else resolve(out);
 	})();
 }); return true; })()`);

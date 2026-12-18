@@ -5,10 +5,7 @@
 // character behind it. The camera is "studio" with no shot and "shot" under one.
 import assert from "node:assert/strict";
 import { exportFraming, exportFramingInto, exportSampleFrames, sampleSpans, takeObjectIds } from "../../src/studio-export-framing.js";
-import { compileSpec } from "../../src/motion3/pipeline.js";
-import { bakeTake } from "../../src/motion3/take.js";
-import { motionScene } from "../../src/motion3/scene.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
+import { compileJob, motionScene } from "../../src/kernel/motion-v3.js";
 import { fovToFocalMm } from "../../src/shot.js";
 import { SCENE_OBJECTS, CHARACTER } from "../motion3/fixtures/cup-scene.mjs";
 
@@ -28,13 +25,11 @@ assert.deepEqual(takeObjectIds({ objects: { "empty-2": {} }, goals: [{ near: ["o
 assert.deepEqual(takeObjectIds({ keys: [] }, SCENE_OBJECTS), []);
 console.log("PASS export framing: the take's objects are the ones its spec names");
 
-const sk = skeletonFor(CHARACTER.model);
 const spec = { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 48, use: [{ skill: "standIdle", args: { at: [0, 0], heading: 0 }, f0: 0 }],
 	props: { grip: { hand: "r", origin: ["RightHandIndex2", "RightHandMiddle2"] } },
 	keys: [{ f: 10, set: { armw_r: 1, hand_r: [-0.25, 0.95, 0.25] } }, { f: 30, set: { armw_r: 1, hand_r: [-0.2, 1.4, 0.3] } }],
 	objects: { cylinder: { prop: "grip", grab: 20, release: 40 } } };
-const r = compileSpec(spec, { sk, scene: motionScene(SCENE_OBJECTS) }, { lenient: true });
-const take = bakeTake(sk, r.out, { position: [0, 0, 0], yaw: 0 }, { spec });
+const take = compileJob({ model: CHARACTER.model, scene: motionScene(SCENE_OBJECTS), spec, lenient: true, bake: { position: [0, 0, 0], yaw: 0 } }).value.take;
 const filmback = { sensorId: "fullFrame", aspectRatio: 16 / 9 };
 // a horizontal camera at height y, distance z, with a vertical field of view of fov degrees
 const camera = (y, z, fov, lookZ = 0) => ({ position: { x: 0, y, z }, lookAt: { x: 0, y, z: lookZ }, focalMm: fovToFocalMm(fov * Math.PI / 180, filmback.sensorId, filmback.aspectRatio), sensorId: filmback.sensorId });

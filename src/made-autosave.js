@@ -9,8 +9,8 @@ import { collectMadeRoots, madeCardFromRoot } from "./made-card-collect.js";
 import { madeShelfCards, putMadeCard, refreshMadeShelf } from "./made-shelf.js";
 import { ko } from "./locale.js";
 
-// The renderer is loaded only when a card is saved: it pulls the scene's object components (made-thumb.js).
-const lazyThumb = records => import("./made-thumb.js").then(module => module.renderMadeThumb(records));
+// The renderer is loaded only when a card is saved: the kernel's card picture (src/kernel/bind/export.js, thumb.rs).
+const lazyThumb = records => import("./kernel/bind/export.js").then(module => module.renderMadeThumb(records));
 
 /**
  * Save the cards the closed turn `turn` (its made.turn number) leaves in `objects` of scene `sceneId`. Answers the

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { objectsFixture } from './objects-fixture.mjs';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 
 // A character grouped under an object turns with it: its position orbits the
 // object's pivot and its yaw gains the object's yaw. One undo puts back the

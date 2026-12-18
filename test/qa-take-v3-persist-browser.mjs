@@ -6,7 +6,7 @@
 // QA_URL=http://127.0.0.1:5193/app/ CDP_PORT=9336 npm run qa:browser -- node test/qa-take-v3-persist-browser.mjs
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { skeletonFor } from "../src/motion3/rigs/index.js";
+import { skeletonFor } from "./fixtures/rig-pose.mjs";
 
 const port = Number(process.env.CDP_PORT || 9222);
 const out = process.env.QA_OUT || "/tmp/cozyclay3-take-persist";

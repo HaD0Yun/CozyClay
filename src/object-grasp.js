@@ -2,7 +2,7 @@
  * Grasp sockets on a record (`grasp`): where and how a hand takes hold of it, in the record's own axes, so they move
  * with it and save with it. { <name>: { at: [x, y, z] m from the base pivot, axis?: the line across the palm (a bar,
  * a handle), from?: the side the hand comes from (the palm faces against it), thumb?: the axis end the thumb takes } }.
- * A motion spec's object anchor with `grasp` takes a hand by one (src/motion3/sockets.js), and a thin body is a socket
+ * A motion spec's object anchor with `grasp` takes a hand by one (the kernel's cc-motion v3 sockets.rs), and a thin body is a socket
  * of its own without one. At most MAX sockets, names of letters, digits, _ and -.
  */
 const MAX = 8, NAME = /^[A-Za-z0-9_-]{1,32}$/, REACH = 10;

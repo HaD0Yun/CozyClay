@@ -5,7 +5,7 @@
 // shelf is read); and the auto save (src/made-autosave.js) through the real bus: a finished agent turn's objects
 // become cards, a cancelled turn's do not, a user's objects never do.
 import { webcrypto } from "node:crypto";
-import { createCutoutObject, createSceneObject, normalizeSceneObject } from "../src/scene-objects.js";
+import { createCutoutObject, createSceneObject, normalizeSceneObject } from "../src/kernel/doc-store.js";
 import { unreachableAssetIds } from "../src/scene-assets.js";
 import { madeCardFromRoot } from "../src/made-card-collect.js";
 import { deleteMadeCard, exportMadeCard, importMadeCardFiles, madeShelfCards, putMadeCard, refreshMadeShelf, subscribeMadeShelf } from "../src/made-shelf.js";

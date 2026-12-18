@@ -1,15 +1,13 @@
 #!/usr/bin/env node
 // A practical light inside a shadow-casting record lights almost nothing (session 1e3d1adc: a street
 // lamp's light at y 2.9 inside its 3.2 m pole; 30 -> 90 cd left the measured luma at 0.075). Two
-// fixes: a glowing record is self-lit and casts no shadow (object-glow.js), and the receipt that
+// fixes: a glowing record is self-lit and casts no shadow (the kernel's draw), and the receipt that
 // places, switches or moves a blocked light or its blocker says LIGHT_BLOCKED, naming the record
 // (light-blockers.js).
 import assert from "node:assert/strict";
-import * as THREE from "three";
-import { blockedLights, withLightWarnings } from "../../src/light-blockers.js";
+import { blockedLights, withLightWarnings } from "../../src/kernel/doc-store.js";
 import { normalizeObjectGlow } from "../../src/object-look.js";
-import { placeObjectLook } from "../../src/scene-light-place.js";
-import { createSceneObject, normalizeSceneObject } from "../../src/scene-objects.js";
+import { createSceneObject, normalizeSceneObject } from "../../src/kernel/doc-store.js";
 import { objectsFixture } from "./objects-fixture.mjs";
 
 let failures = 0;
@@ -63,21 +61,8 @@ test("the primitives by their drawn shape, turned and scaled", () => {
 	assert.deepEqual(ids(blockedLights([lamp45, shadowLight("diag", { x: 0.6, y: 0.5, z: -0.6 }), shadowLight("cross", { x: 0.6, y: 0.5, z: 0.6 })])), ["diag in yawed"]);
 });
 
-test("a glowing record's meshes cast no shadow while it glows, and cast again without it", () => {
-	const ember = { ...createSceneObject("sphere", []), id: "ember", glow: normalizeObjectGlow({ intensity: 6 }) };
-	const group = new THREE.Group(), mesh = new THREE.Mesh(new THREE.SphereGeometry(0.5), new THREE.MeshStandardMaterial());
-	mesh.castShadow = true;
-	group.add(mesh);
-	placeObjectLook(group, ember, 0, null);
-	assert.equal(mesh.castShadow, false);
-	const rebuilt = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
-	rebuilt.castShadow = true;
-	group.add(rebuilt);
-	placeObjectLook(group, ember, 1, null);
-	assert.equal(rebuilt.castShadow, false, "a mesh added while glowing stops casting on the next pass");
-	placeObjectLook(group, { ...ember, glow: undefined }, 2, null);
-	assert.deepEqual([mesh.castShadow, rebuilt.castShadow], [true, true]);
-});
+// A glowing record's meshes cast no shadow while it glows (object-glow.js) is the kernel's: cc-view object_glow.rs
+// place_object_glow, tested beside it.
 
 // The receipts the agent reads: object.set that turns the shadow on, and arrange_objects that moves the pole.
 const f = objectsFixture([]);

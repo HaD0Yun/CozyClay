@@ -11,7 +11,7 @@ import "../../src/commands/elements/character.js";
 import "../../src/commands/elements/stage.js";
 import "../../src/commands/elements/scene.js";
 import "../../src/commands/elements/object.js";
-import { specIdOf } from "../../src/motion3/spec-store.js";
+import { specIdOf } from "../../src/kernel/motion-v3.js";
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { resultText, RESULT_CHARS } from "../../bin/agent/pi-tools.mjs";
 import { SCENE_OBJECTS, CHARACTER } from "../motion3/fixtures/cup-scene.mjs";
@@ -80,6 +80,21 @@ check("a cast row answers the take the motion owner holds now, not the one the s
 	assert.equal(b.motionTake, null, "a take the motion layer cleared is gone from the cast row too");
 	assert.match(read.document.motion[0].take.source.spec.raw, /^left out/);
 	assert.ok(chars(read.document) < 6000, `${chars(read.document)}`);
+});
+check("a selection never serializes other characters' takes or an undo copy", () => {
+	const unused = { toJSON() { throw new Error("unselected take crossed the bridge"); } };
+	const characters = [{ id: "a", motionTake: unused }, { id: "b", motionTake: unused }];
+	const motion = [{ id: "b", take: unused }, { id: "a", take: null }, { id: "a", take, fullTake: unused }];
+	const projection = { characters, motion, objects: [{ id: "cup" }] };
+	const read = options => readElementDocument(projection, options, "scene-1").document;
+	assert.deepEqual(read({ select: ["objects"] }), { objects: [{ id: "cup" }] });
+	assert.deepEqual(read({ ids: ["cup"] }), { objects: [{ id: "cup" }] });
+	const selected = read({ select: ["character"], ids: ["a"] }).characters;
+	assert.equal(selected.length, 1);
+	assert.equal(selected[0].motionTake.specId, specIdOf(spec));
+	motion.push({ id: "a", take: null });
+	assert.deepEqual(read({ select: ["characters"], ids: ["a"] }).characters, [{ id: "a", motionTake: null }]);
+	assert.equal(characters[0].motionTake, unused);
 });
 check("a read of several kinds keeps under its budget and names the kinds it left out; one kind alone answers whole", () => {
 	const objects = Array.from({ length: 900 }, (_, i) => ({ id: `cube-${i}`, name: `Part ${i} of a long truck body`, renderer: "cube", x: i, y: 0, z: 0, rot: 0, scaleX: 1, scaleY: 1, scaleZ: 1 }));

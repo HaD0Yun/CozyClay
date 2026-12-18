@@ -3,14 +3,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { WebSocket } from "ws";
 
-import { chromeArgs, resolveChromePath, seedCharacterStage } from "./qa-chrome.mjs";
+import { createChromeSession, resolveChromePath, seedCharacterStage } from "./qa-chrome.mjs";
 import { LiveHub } from "./live-hub.mjs";
 import { mcpToolCategory, mcpToolName } from "../src/execution-telemetry.js";
 
@@ -226,9 +225,8 @@ const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--host",
 	env: { ...process.env, COZYCLAY_LIVE_PORT: String(livePort) },
 	stdio: ["ignore", "pipe", "pipe"],
 });
-const browserOptions = chromeArgs(cdpPort);
-const profile = browserOptions.find(arg => arg.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);
-const browser = spawn(resolveChromePath(), browserOptions, { stdio: ["ignore", "pipe", "pipe"] });
+const chromeSession = createChromeSession(cdpPort);
+const browser = spawn(resolveChromePath(), chromeSession.args, { stdio: ["ignore", "pipe", "pipe"] });
 const startup = Promise.all([
 	waitForOutput(vite, new RegExp(`http://127\\.0\\.0\\.1:${vitePort}/`), "Vite"),
 	waitForOutput(browser, /DevTools listening on (ws:\/\/[^\s]+)/, "Chrome"),
@@ -539,9 +537,8 @@ try {
 	socket?.close();
 	try { await client?.close(); }
 	finally {
-		await Promise.all([terminate(browser), terminate(vite)]);
-		await rm(profile, { recursive: true, force: true });
-		console.log(JSON.stringify({ cleanup: "owned Chrome/Vite/MCP closed and profile removed", vitePort, livePort, cdpPort, profile }));
+		await Promise.all([terminate(browser), terminate(vite)]).finally(chromeSession.cleanup);
+		console.log(JSON.stringify({ cleanup: "owned Chrome/Vite/MCP closed and profile removed", vitePort, livePort, cdpPort, profile: chromeSession.profile }));
 	}
 }
 }

@@ -1,4 +1,4 @@
-import { renderV4Sheet } from "./motion-v4/render/editor-render.js";
+import { renderV4Sheet } from "./kernel/v4-sheet.js";
 
 /**
  * Live captures (`cclay live capture` and the MCP frame capture) render the
@@ -27,10 +27,10 @@ export function refuseHiddenCapture(doc = globalThis.document) {
  * and parks the shot camera at that frame, then puts both back, so the
  * playhead never moves and a run of frames needs no seek.
  */
-export function captureFrameAt(live, frame) {
+export async function captureFrameAt(live, frame) {
 	const frameCount = Math.max(1, live.timeline.frameCount);
 	if (!Number.isSafeInteger(frame) || frame < 0 || frame >= frameCount) throw new Error(`Frame ${frame} is outside the timeline (0-${frameCount - 1}).`);
-	const shot = live.captureShotFrame(frame);
+	const shot = await live.captureShotFrame(frame);
 	if (!shot.dataUrl) throw new Error("The shot renderer is not ready");
 	return { ...shot, frame, partColours: live.partColours, meta: live.captureShotMeta(frame) };
 }
@@ -43,15 +43,15 @@ export const tabHidden = (doc = globalThis.document) => doc?.visibilityState ===
  * (captureFrameAt), with the references the visible capture carries. The frame is the playhead's, whole and inside
  * the timeline; the output is the shot's own size (a size the caller asked for applies to the visible capture only).
  */
-export function captureHiddenFraming(live) {
+export async function captureHiddenFraming(live) {
 	const last = Math.max(1, live.timeline.frameCount) - 1, at = Math.round(Number(live.timeline.currentFrame) || 0);
-	return { ...captureFrameAt(live, Math.min(last, Math.max(0, at))), references: live.captureShotReferences?.() };
+	return { ...(await captureFrameAt(live, Math.min(last, Math.max(0, at)))), references: live.captureShotReferences?.() };
 }
 
 /**
- * The v4 render sheet for the v4_render live query (motion-v4/render/editor-render.js). Every cell is drawn through
- * renderFrameBuffer, the export's way (it writes that frame's bones and its own camera before it renders), so a
- * hidden tab draws the same sheet as a visible one and is not refused.
+ * The v4 render sheet for the v4_render live query (kernel/v4-sheet.js). Every cell is drawn through
+ * renderFrameBuffer, the export's way (the page's document at that frame through the cell's own camera: the kernel's,
+ * src/kernel/capture-kernel.js), so a hidden tab draws the same sheet as a visible one and is not refused.
  */
 export function captureV4Sheet(args, ports) {
 	return renderV4Sheet(args, ports);

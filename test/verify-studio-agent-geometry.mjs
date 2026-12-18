@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Euler, Vector3 } from 'three';
-import { createSceneObject } from '../src/scene-objects.js';
+import { add, quatFromEuler, rotate, vec } from './plain-math.mjs';
+import { createSceneObject } from '../src/kernel/doc-store.js';
 import { createCharacterEntry } from '../src/scenes.js';
 import { createShotAuthoringDocument } from '../src/shot-authoring.js';
 import { validateReceipt, validateStudioCommand } from '../src/studio-agent-protocol.js';
 import { physicsFingerprintInput } from '../src/studio-agent-context.js';
 import { arrangement, frameDraft, placementChecks, framingChecks, createStudioCommandJournal, studioObjectCatalogue } from '../src/studio-agent-commands.js';
-import { createShot } from '../src/cuts.js';
+import { createShot } from '../src/kernel/camera-kernel.js';
 import { DECK_LIFT_M } from '../src/studio-support-gap.js';
 import { declarations as shotDeclarations } from '../src/commands/shot.js';
 
@@ -22,8 +22,8 @@ function fixture() {
     shotDocument: createShotAuthoringDocument({ frameCount: 144 }),
     camera: { position: { x: 0, y: 1.6, z: 5 }, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 },
     filmback: { sensorId: 'fullFrame', aspectRatio: 16 / 9 }, manual: false };
-  const ports = { bounds: ({ entity, frame }) => {
-    assert.equal(frame, state.frame);
+  const ports = { bounds: ({ entity, frame, state: snapshot }) => {
+    assert.equal(frame, snapshot.frame, 'body bounds and the measured state use one frame');
     if (entity.id === 'unready') return null;
     const scale = entity.scale ?? 1;
     return { min: { x: entity.x - 0.25 * scale, y: entity.y, z: entity.z - 0.15 * scale },
@@ -164,8 +164,8 @@ test('geometry: one batch builds a grouped assembly by parent name and moves as 
   f.refuse('arrange_objects', { ops: [{ op: 'create', source: { kind: 'cube' }, position: at(0), parent: 'Ghost' }] }, 'AMBIGUOUS_TARGET');
   f.refuse('arrange_objects', { ops: [{ op: 'create', source: { kind: 'cube' }, name: 'Loop', position: at(0), parent: 'Loop' }] }, 'INVALID_ARGUMENT');
 });
-const boxCorners = o => { const e = new Euler(o.rotX * Math.PI / 180, o.rot * Math.PI / 180, o.rotZ * Math.PI / 180, 'XYZ'), w = o.footprint.width * o.scaleX / 2, d = o.footprint.depth * o.scaleZ / 2;
-  return [-w, w].flatMap(x => [0, o.height * o.scaleY].flatMap(y => [-d, d].map(z => new Vector3(x, y, z).applyEuler(e).add(new Vector3(o.x, o.y, o.z))))); };
+const boxCorners = o => { const e = quatFromEuler(o.rotX * Math.PI / 180, o.rot * Math.PI / 180, o.rotZ * Math.PI / 180, 'XYZ'), w = o.footprint.width * o.scaleX / 2, d = o.footprint.depth * o.scaleZ / 2;
+  return [-w, w].flatMap(x => [0, o.height * o.scaleY].flatMap(y => [-d, d].map(z => add(rotate(vec(x, y, z), e), vec(o.x, o.y, o.z))))); };
 const car = () => [
   { op: 'create', source: { kind: 'cube' }, name: 'Chassis', scale: { x: 2, y: 0.5, z: 4 }, position: { world: { x: 6, y: 0, z: 3 } } },
   { op: 'create', source: { kind: 'cube' }, name: 'Hood', scale: { x: 1, y: 0.2, z: 1 }, position: { onObject: 'Chassis', offsetXZ: { x: 0, z: 1 } }, parent: 'Chassis' },
@@ -250,6 +250,32 @@ test('geometry: measured default skin, scale=2, exact clearance and strict suppo
     if (scenario === 'batch-failure') { ops = [create, { ...create, name: 'Alex' }]; code = 'DUPLICATE_NAME'; }
     f.refuse('arrange_characters', { ops }, code);
   }
+});
+test('framing a range uses its own pose, keeps earlier cuts and refuses a partial overlap', () => {
+  const f = fixture(), bounds = f.ports.bounds, samples = [];
+  f.ports.bounds = input => {
+    samples.push(input.frame);
+    const box = bounds(input);
+    for (const p of [box.min, box.max]) p.x += input.frame / 10;
+    return box;
+  };
+  const cut = (startFrame, endFrameExclusive) => ({ subjectIds: ['alex'], framing, range: { startFrame, endFrameExclusive } });
+  const later = f.apply('frame_shot', cut(48, 144));
+  assert.equal(later.details.frame, 48);
+  near(later.draft.camera.lookAt.x, 4.8);
+  assert.deepEqual([...new Set(samples)], [48]);
+  const id = later.details.shotId;
+  const first = f.apply('frame_shot', cut(0, 48));
+  assert.deepEqual(f.state.shotDocument.shots.map(s => [s.id, s.startFrame, s.endFrame]), [[first.details.shotId, 0, 47], [id, 48, 143]]);
+  const again = f.apply('frame_shot', { ...cut(48, 144), keyAtFrame: 112 });
+  assert.equal(again.details.shotId, id);
+  assert.equal(again.details.created, false);
+  near(again.draft.camera.lookAt.x, 11.2);
+  assert.equal(f.state.frame, 0, 'no playhead seek');
+  assert.deepEqual(f.state.shotDocument.shots.map(s => s.cameraKeys.map(k => k.frame)), [[0], [48, 112]]);
+  for (const a of [cut(0, 49), cut(49, 100), cut(48, 145), { ...cut(0, 48), shotId: id }, { ...cut(48, 144), keyAtFrame: 144 }])
+    f.refuse('frame_shot', a, 'INVALID_RANGE');
+  f.refuse('frame_shot', { ...cut(0, 48), shotId: 'missing' }, 'STALE_TARGET');
 });
 test('framing: independent filmback inversion, key/lens/aim boundaries and measured projection', () => {
   const f = fixture(), plan = f.apply('frame_shot', { subjectIds: ['alex'], framing, keyAtFrame: 48 }), shot = f.state.shotDocument.shots[0];

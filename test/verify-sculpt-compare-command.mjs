@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // sculpt.compare (#739): the Studio agent's read-only way to score a sculpt
-// against its reference. Same scoring as MCP compare_sculpt (one function in
-// src/sculpt-compare.js), run through the real command bus; candidates are
+// against its reference. Same scoring as MCP compare_sculpt (one kernel method,
+// src/kernel/sculpt-kernel.js), run through the real command bus; candidates are
 // ranked and none is applied; a non-sculpt id is refused.
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";

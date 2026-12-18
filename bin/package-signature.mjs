@@ -7,6 +7,7 @@ const PACKAGE_SIGNATURE_PUBLIC_KEY = "MCowBQYDK2VwAyEAiDLutMZ8CX/NzpuQF/juhT8v9Q
 const CONTENT_ROOTS = [
 	"bin",
 	"dist",
+	"dist-runtime",
 	"src",
 	"tools",
 	"mcp/runtime",
@@ -27,11 +28,12 @@ const CONTENT_ROOTS = [
 
 function ignored(relativePath) {
 	return relativePath === "dist/cozyclay-package.json"
+		|| /^dist\/assets\/cc_viewport_bg-[\w-]+\.wasm$/.test(relativePath)
 		|| (/^dist\/media\/[^/]+\.mp4$/i.test(relativePath))
 		|| /^tools\/qa-[^/]+\.mjs$/i.test(relativePath)
 		// the lowvis development files package.json#files leaves out
-		|| /^(tools\/lowvis|src\/lowvis\/engine-m3|src\/lowvis\/engine-simple\/demos)(\/|$)/.test(relativePath)
-		|| /^src\/lowvis\/(kick-cc-free|viewer\/main)\.js$/.test(relativePath);
+		|| /^tools\/lowvis(\/|$)/.test(relativePath)
+		|| /^src\/lowvis\/viewer\/main\.js$/.test(relativePath);
 }
 
 function collectFiles(path, packageRoot, output) {

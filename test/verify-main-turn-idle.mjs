@@ -19,10 +19,10 @@ import { fauxAssistantMessage, fauxProvider, fauxText, fauxThinking, fauxToolCal
 const sessionDir = mkdtempSync(join(tmpdir(), "cozyclay-main-idle-"));
 process.env.COZYCLAY_AGENT_SESSIONS_DIR = sessionDir;
 process.env.COZYCLAY_AGENT_REVIEW = "off";
-process.env.COZYCLAY_MOTION_ENGINE = "old"; // the coordinator prompt it checks is the old motion engine's (main-prompt.mjs)
 process.on("exit", () => rmSync(sessionDir, { recursive: true, force: true }));
 const { createAgentHandler } = await import("../bin/agent/agent-routes.mjs");
-const { MAIN_SYSTEM_PROMPT } = await import("../bin/agent/main-prompt.mjs");
+const { mainSystemPrompt } = await import("../bin/agent/main-prompt.mjs");
+const COORDINATOR_PROMPT = mainSystemPrompt();
 const { reviewContent, createTurnReview } = await import("../bin/agent/studio-review.mjs");
 const { objectsFixture } = await import("./bus/objects-fixture.mjs");
 const { dispatchLiveFrame } = await import("../src/live-control.js");
@@ -32,7 +32,8 @@ const IDLE_MS = 250;
 
 // The editor answers every command except the ones `hang` names.
 const f = objectsFixture(), hang = new Set();
-const read = () => f.binding.handlers.read_studio_context({ host: f.host() });
+// a copy, as the context reaches the route as JSON (agent-view.mjs filters its action index in place)
+const read = () => structuredClone(f.binding.handlers.read_studio_context({ host: f.host() }));
 const hub = {
 	async command(name, payload) {
 		if (hang.has(name)) return new Promise(() => {});
@@ -47,7 +48,7 @@ const faux = fauxProvider({ provider: "faux", models: [{ id: "scripted", name: "
 const models = createModels(); models.setProvider?.(faux.provider);
 const steps = [];
 faux.setResponses(Array.from({ length: 20 }, () => (context, options) => {
-	assert.equal(getCurrentSystemPrompt(context.messages), MAIN_SYSTEM_PROMPT);
+	assert.equal(getCurrentSystemPrompt(context.messages), COORDINATOR_PROMPT);
 	return (steps.shift() ?? (() => fauxAssistantMessage([fauxText("ok")])))(context, options);
 }));
 let server;

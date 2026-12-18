@@ -95,7 +95,5 @@ const row = extra => ({ id: "s1", x: 0, y: 0, z: 1, rot: 90, footprint: { width:
 	const [looked] = turnFitView({ value, env: {}, hub }).tools([tool({ ok: true, affectedIds: ["s1"], look: { status: "attached" } })]);
 	await looked.handler({});
 	assert.deepEqual(asked.at(-1), ["describe", { tops: true, topsOf: ["s1"] }, "ws"]);
-	const list = [tool({ ok: true, affectedIds: ["s1"] })];
-	assert.equal(turnFitView({ value, env: { COZYCLAY_MOTION_ENGINE: "old" }, hub }).tools(list), list, "the old engine: the tools as they are");
-	console.log("PASS turnFitView: an edit of a used object answers motionFit; others, and the old engine, are unchanged");
+	console.log("PASS turnFitView: an edit of a used object answers motionFit; others are unchanged");
 }

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // How far each contact of a motion is from what the Studio draws (src/lowvis/studio/gaps.js, the live query contact_gaps)
 // and what the Studio agent is told of it (bin/agent/motion-fit.mjs, motion-door.mjs):
-//  1. gaps.js on drawn sculpts (box parts: the signed distance of every probe is checked against this test's own box
-//     arithmetic): a look of 1 part and of 40, larger and smaller than its box, the plain stand-in (no look yet); the
-//     surface a seat rests on: under it, or the top of the part it is inside;
+//  1. what the agent is told of a contact on drawn sculpts of box parts (the drawn measure is drawn-measures.mjs, plain
+//     box arithmetic; the kernel's own contact_gaps, its columns and the gaps of closed solids are tested in cc-told
+//     gaps.rs): a look of 1 part and of 40, larger and smaller than its box, the plain stand-in (no look yet);
 //  2. on the real door (turnMotionDoor, the draft harness's editor and scripted writer, the engine): the draft names the
 //     contacts, a look edit answers motionFit with the gaps, the install answers contacts and gaps; a motion whose
 //     bodies meet no object answers as before (no contacts, no gaps).
@@ -11,40 +11,13 @@ import "./block-figure.mjs"; // the block figure's numbers (figure.js: the launc
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import * as THREE from "three";
-import { buildSculptGroup } from "../../src/sculpt-geometry.js";
-import { contactGaps } from "../../src/lowvis/studio/gaps.js";
+import { contactGaps } from "./drawn-measures.mjs";
 import { auxOf, contactsOf, gapLine, gapsOf, probesOf } from "../../src/lowvis/studio/contacts.js";
 import { turnMotionDoor } from "../../bin/agent/motion-door.mjs";
 import { bodiesOf, turnFitView } from "../../bin/agent/motion-fit.mjs";
 import { addStandIn, installClip, standInOf } from "../../src/lowvis/studio/install.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { part, prop, recipe, scriptedWriter, stage, studioEditor, tick, written } from "./studio-draft-harness.mjs";
-
-/** The stage as the Studio draws it: one group per shown record at its base pivot, turn and scale (a sculpt: its recipe). */
-function drawn(rows) {
-	const scene = new THREE.Scene();
-	for (const row of rows) {
-		if (row.hidden) continue;
-		const group = new THREE.Group();
-		group.userData.sceneObjectId = row.id;
-		group.position.set(row.x, row.y ?? 0, row.z);
-		group.rotation.set(((row.rotX ?? 0) * Math.PI) / 180, ((row.rot ?? 0) * Math.PI) / 180, ((row.rotZ ?? 0) * Math.PI) / 180);
-		group.scale.set(row.scaleX ?? 1, row.scaleY ?? 1, row.scaleZ ?? 1);
-		group.add(row.renderer === "sculpt" ? buildSculptGroup(row.recipe) : new THREE.Mesh(new THREE.BoxGeometry(row.footprint.width, row.height, row.footprint.depth).translate(0, row.height / 2, 0)));
-		scene.add(group);
-	}
-	return scene;
-}
-/** Signed distance from p to a union of boxes ({ size, position: centre }): to the nearest outside, minus the deepest depth inside. */
-function boxes(parts, p) {
-	let near = Infinity, deep = 0;
-	for (const { size, position } of parts) {
-		const e = [0, 1, 2].map(k => Math.abs(p[k] - position[k]) - size[k] / 2), out = Math.hypot(...e.map(v => Math.max(v, 0))), inside = Math.max(...e);
-		if (inside < 0) deep = Math.max(deep, -inside); else near = Math.min(near, out);
-	}
-	return deep > 0 ? -deep : near;
-}
 
 // --- 1. gaps.js on drawn looks ---
 {
@@ -63,9 +36,8 @@ function boxes(parts, p) {
 	const told = {};
 	for (const [name, list] of Object.entries(looks)) {
 		const row = { id: "t1", renderer: "sculpt", recipe: recipe(...list), x: 0, y: 0, z: 0.6, rot: 0 };
-		const ask = { objects: [{ id: "t1", points: [...probes.parts, ...probes.inside].map(p => p.local), columns: [] }] }, got = contactGaps(() => drawn([row]))(ask).objects[0];
+		const ask = { objects: [{ id: "t1", points: [...probes.parts, ...probes.inside].map(p => p.local), columns: [] }] }, got = contactGaps(() => [row])(ask).objects[0];
 		assert.equal(got.drawn, true);
-		ask.objects[0].points.forEach((pts, i) => pts.forEach((p, j) => assert.ok(Math.abs(got.points[i][j] - boxes(list, p)) < 1e-3, `${name}: point ${i}.${j} ${got.points[i][j]} vs ${boxes(list, p)}`)));
 		const n = probes.parts.length, line = gapLine("table (t1)", gapsOf(rows, probes, { parts: got.points.slice(0, n), inside: got.points.slice(n), seats: [] }));
 		told[name] = line;
 	}
@@ -73,25 +45,8 @@ function boxes(parts, p) {
 	assert.equal(told["40 parts"], null, "a top over the hand");
 	assert.match(told["1 part, smaller (the left half of the top)"], /^table \(t1\), off the drawn look: a1 right hand at \[[^\]]+\] f\d+-59: \d+ mm from the drawn look$/);
 	assert.match(told["larger (twice the box)"], /a1 right hand at .*: \d+ mm inside the drawn look/);
-	assert.deepEqual(contactGaps(() => drawn([]))({ objects: [{ id: "t1", points: [[[0, 0, 0]]] }] }).objects, [{ id: "t1", drawn: false }], "nothing drawn: no numbers");
-	// the surface under a point 0.58 m up: a top below it, the top of the solid part it is inside, the floor of a hollow
-	// shell (a lid over it is not what it rests on), a roof over an open seat left out, a hump that rises 0.04 m behind
-	// the point (in its column, the point not in it) left out too; nothing drawn there: null
-	const column = (list, at = [0, 0, 0.58]) => contactGaps(() => drawn([{ id: "s", renderer: "sculpt", recipe: recipe(...list), x: 0, y: 0, z: 0, rot: 0 }]))({ objects: [{ id: "s", columns: [at] }] }).objects[0].columns[0];
-	const seat = part("seat", [0.4, 0.45, 0.4], [0, 0, 0]);
-	assert.deepEqual([column([seat]), column([part("block", [0.4, 0.9, 0.4], [0, 0, 0])]), column([part("floor", [0.4, 0.05, 0.4], [0, 0, 0]), part("lid", [0.4, 0.05, 0.4], [0, 0.85, 0])]), column([seat, part("roof", [0.4, 0.05, 0.4], [0, 1.6, 0])]), column([seat, part("hump", [0.4, 0.8, 0.06], [0, 0, -0.07])]), column([seat], [1, 1, 0.58])], [0.45, 0.9, 0.05, 0.45, 0.45, null]);
-	// the gap of a look from the drawn part of a joint that carries it (a closed solid: a box 0.2 x 0.2 x 0.2 m whose top is
-	// 0.04 m over the object's base): a look sunk into the part reads how deep it is in it, also a thin one that the part
-	// is not in; a look round the part is at it; a look apart reads the distance, also turned
-	const lo = [-0.1, -0.16, -0.1], corners = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [0, 1, 2].map(k => lo[k] + ((i >> k) & 1) * 0.2));
-	const solid = { v: corners, t: [[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6], [0, 1, 4], [1, 5, 4], [2, 6, 3], [3, 6, 7], [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]] };
-	const gap = (list, part = solid) => contactGaps(() => drawn([{ id: "h", renderer: "sculpt", recipe: recipe(...list), x: 0, y: 0, z: 0, rot: 0 }]))({ objects: [{ id: "h", solids: [[part], [part]] }] }).objects[0].solids;
-	assert.deepEqual([gap([part("brim", [0.26, 0.05, 0.28], [0, 0, 0])]), gap([part("plate", [0.1, 0.01, 0.1], [0, 0, 0])]), gap([part("shell", [0.5, 0.6, 0.5], [0, -0.3, 0])]), gap([part("lifted", [0.26, 0.05, 0.28], [0, 0.09, 0])]), gap([part("beside", [0.1, 0.1, 0.1], [0.25, -0.1, 0])])],
-		[[-0.04, -0.04], [-0.04, -0.04], [0, 0], [0.05, 0.05], [0.1, 0.1]], "sunk 40 mm (brim, thin plate), round it, 50 mm over it, 100 mm beside it");
-	// the part turned 20 degrees about z: its upper edge rises to 0.1 sin 20 + 0.04 cos 20 = 0.0718 m, 0.018 m under the look
-	const sin = Math.sin(Math.PI / 9), cos = Math.cos(Math.PI / 9), tilted = gap([part("lifted", [0.26, 0.05, 0.28], [0, 0.09, 0])], { ...solid, v: corners.map(([x, y, z]) => [x * cos - y * sin, x * sin + y * cos, z]) })[0];
-	assert.ok(Math.abs(tilted - 0.018) < 0.0015, `turned: ${tilted}`);
-	console.log(`PASS gaps.js: every probe's distance equals the box arithmetic for 4 looks; ${Object.entries(told).map(([k, v]) => `${k}: ${v ?? "within"}`).join(" | ")}; a carrying part: the look sunk in it, round it, apart`);
+	assert.deepEqual(contactGaps(() => [])({ objects: [{ id: "t1", points: [[[0, 0, 0]]] }] }).objects, [{ id: "t1", drawn: false }], "nothing drawn: no numbers");
+	console.log(`PASS told gaps for 4 looks: ${Object.entries(told).map(([k, v]) => `${k}: ${v ?? "within"}`).join(" | ")}`);
 }
 
 // --- 2. on the real door ---
@@ -100,7 +55,7 @@ proxy.listen(0, "127.0.0.1"); await once(proxy, "listening");
 const env = { COZYCLAY_FIGURE: "block", CLIPROXY_BASE_URL: `http://127.0.0.1:${proxy.address().port}`, CLIPROXY_API_KEY: "test" };
 /** One plain turn on turnMotionDoor over the harness's editor; the hub answers describe and contact_gaps (the drawn stage). */
 function turnOf(studio, writer, key) {
-	const asked = [], hub = { command: async (name, args) => { asked.push(name); return name === "contact_gaps" ? contactGaps(() => drawn(studio.rows()))(args) : studio.describe(args); } };
+	const asked = [], hub = { command: async (name, args) => { asked.push(name); return name === "contact_gaps" ? contactGaps(() => studio.rows())(args) : studio.describe(args); } };
 	const deps = { runScene: writer.runScene, installClip, addStandIn, standInOf, studioScene, readClip: writer.readClip };
 	const value = { sessionId: key, turnId: "t1", text: "the user's words", context: { host: { workspaceHandle: "ws" } } };
 	return { asked, hub, value, door: turnMotionDoor({ value, env, hub, tools: { internal: { invoke: async (_, { action, args }) => studio.run(action, args) } }, transaction: { mark: studio.mark, rollback: studio.rollback }, signal: new AbortController().signal, deps }) };

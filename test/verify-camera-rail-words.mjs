@@ -11,7 +11,7 @@ import { STUDIO_TOOL_SCHEMAS, validateStudioSchema } from "../src/studio-agent-p
 import { declarations } from "../src/commands/shot.js";
 
 // under the lowvis engine the camera's words are its guide (studio-guides.mjs), read with the work
-const lowvis = lowvisStudioPrompt(STUDIO_SYSTEM_PROMPT, { motion: true });
+const lowvis = lowvisStudioPrompt({ motion: true });
 for (const [name, text, camera] of [["old engine", STUDIO_SYSTEM_PROMPT, STUDIO_SYSTEM_PROMPT], ["lowvis engine", lowvis, GUIDES.camera]]) {
 	assert.equal(text.includes("camera moves the request never states") || camera.includes("camera moves the request never states"), false, `${name}: no instruction to leave camera moves out`);
 	assert.ok(text.includes("OMIT without asking or guessing: dialogue timing, director intent and walk paths."), name);

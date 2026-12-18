@@ -5,8 +5,6 @@ import { createSceneStage } from '../../src/scenes.js';
 import { applyLightingRecipe, createKeyLight, hazeRange, LIGHTING_PRESETS, LIGHTING_RECIPES, normalizeLighting, stageLook } from '../../src/stage-lighting.js';
 import { frameLighting, lightingChecks, underFloor } from '../../src/studio-lighting-check.js';
 import { stageFixture } from './stage-fixture.mjs';
-import { ShaderChunk } from 'three';
-import { installSoftShadows } from '../../src/soft-shadows.js';
 
 const STUDIO = { preset: 'studio', sky: null, skyTop: null, ambient: 1, hemiSky: '#ffffff', hemiGround: '#5a5d64', fill: 1, fog: 0, exposure: 1, shadowSoftness: 0, envLight: 0, ao: 0, hdr: null, hdrRotation: 0, hdrIntensity: 1, hdrBackground: true };
 // The studio look's key is the new-project default: a neutral sun (brightness 0.9, warmth 0).
@@ -111,18 +109,18 @@ try {
   console.log('PASS stage.applyLighting: one receipt, one undo, keep, explicit tweaks after, studio restores');
   // verify_result checks ["lighting"] through the real binding: unsupported without a renderer, measured with one.
   const verify = () => f.binding.handlers.verify_result(f.request('verify_result', { targets: ['actor-a'], checks: ['lighting'] }));
-  const renderer = f.ports.renderFrameBuffer;
-  f.ports.renderFrameBuffer = undefined;
+  const renderer = f.ports.shotFrame;
+  f.ports.shotFrame = undefined;
   const missing = await verify();
   assert.deepEqual([missing.unsupportedChecks, missing.unsupportedReasons.lighting], [['lighting'], 'This editor cannot render the shot frame.'], JSON.stringify(missing));
   const rendered = [];
-  f.ports.renderFrameBuffer = frame => (rendered.push(frame), { width: 32, height: 18, data: new Uint8Array(32 * 18 * 4).fill(51) });
+  f.ports.shotFrame = frame => (rendered.push(frame), { width: 32, height: 18, data: new Uint8Array(32 * 18 * 4).fill(51) });
   const measured = await verify();
   assert.deepEqual(measured.unsupportedChecks, [], JSON.stringify(measured));
   assert.deepEqual({ ...measured.checks.lighting, subjects: measured.checks.lighting.subjects.map(row => row.id) },
     { coverage: 'rendered-shot-frame', frame: f.binding.refresh().view.frame, meanLuma: 0.2, frameLuma: 59.8, clippedPct: 0, crushedPct: 0, subjects: ['actor-a'], look: { preset: 'studio', envLight: 0, ao: 0 } });
   assert.deepEqual(rendered, [f.binding.refresh().view.frame], 'one render of the playhead frame');
-  f.ports.renderFrameBuffer = renderer;
+  f.ports.shotFrame = renderer;
   console.log('PASS verify_result lighting through the binding: refused without a renderer, measured from the rendered frame');
 } finally { f.dispose(); }
 
@@ -146,22 +144,14 @@ const state = { frame: 3, camera: { position: { x: 0, y: 1, z: 4 }, lookAt: { x:
 // A frame lit only in its middle columns: the centred character's box must land on them.
 const frame = { width: 64, height: 36, data: new Uint8Array(64 * 36 * 4) };
 for (let i = 0; i < 64 * 36; i++) frame.data.set(i % 64 >= 24 && i % 64 < 40 ? [200, 200, 200, 255] : [10, 10, 10, 255], i * 4);
-const ports = { renderFrameBuffer: f => (assert.equal(f, 3), frame), bounds: ({ entity }) => ({ min: { x: entity.x - 0.3, y: 0, z: -0.2 }, max: { x: entity.x + 0.3, y: 1.8, z: 0.2 } }) };
-const measured = lightingChecks([], state, ports);
+const ports = { shotFrame: f => (assert.equal(f, 3), frame), bounds: ({ entity }) => ({ min: { x: entity.x - 0.3, y: 0, z: -0.2 }, max: { x: entity.x + 0.3, y: 1.8, z: 0.2 } }) };
+const measured = await lightingChecks([], state, ports);
 assert.deepEqual({ ...measured, subjects: undefined }, { coverage: 'rendered-shot-frame', frame: 3, meanLuma: 0.225, frameLuma: 65.4, clippedPct: 0, crushedPct: 0, subjects: undefined, look: { preset: 'studio', envLight: 0, ao: 0 } });
 assert.deepEqual(measured.subjects.map(row => row.id), ['char-a', 'char-b'], 'visible characters by default');
 assert.deepEqual(measured.subjects[0], { id: 'char-a', meanLuma: 0.784, contrast: 0, around: 24.6 }, 'the 0.6 m wide box 3.8 m out lands on the lit middle columns (x 25..39); the band around it is mostly the dark columns (10 of 255: 24.6)');
 assert.deepEqual(measured.subjects[1], { id: 'char-b', meanLuma: null, contrast: null }, 'an off-frame character reads null');
-assert.deepEqual(lightingChecks(['char-b'], state, ports).subjects.map(row => row.id), ['char-b'], 'named characters only');
-assert.throws(() => lightingChecks(['char-a'], { ...state, camera: null }, { renderFrameBuffer: () => frame }), /shot camera/);
-assert.throws(() => lightingChecks(['char-a'], state, { renderFrameBuffer: () => { throw new Error('busy'); }, bounds: () => null }), error => error.code === 'TARGET_NOT_READY');
+assert.deepEqual((await lightingChecks(['char-b'], state, ports)).subjects.map(row => row.id), ['char-b'], 'named characters only');
+await assert.rejects(lightingChecks(['char-a'], { ...state, camera: null }, { shotFrame: () => frame }), /shot camera/);
+await assert.rejects(lightingChecks(['char-a'], state, { shotFrame: () => { throw new Error('busy'); }, bounds: () => null }), error => error.code === 'TARGET_NOT_READY');
 console.log('PASS lighting measurement: frame luma, clipped/crushed share, subject boxes from the shot camera');
 
-// Soft shadows: radius 1 keeps three's five-tap PCF; a wider radius averages sixteen taps.
-assert.equal(installSoftShadows(), true, 'the PCF filter is patched (three still ships the expected five-tap block)');
-const chunk = ShaderChunk.shadowmap_pars_fragment;
-assert.ok(chunk.includes('if ( shadowRadius <= 1.0 )') && chunk.includes('vogelDiskSample( 4, 5, phi )') && chunk.includes('vogelDiskSample( i, 16, phi )'));
-assert.equal(installSoftShadows(), true, 'installing twice is a no-op');
-assert.equal(chunk, ShaderChunk.shadowmap_pars_fragment);
-assert.equal(installSoftShadows({ shadowmap_pars_fragment: 'a filter of another three version' }), false, 'an unknown filter is left alone');
-console.log('PASS soft shadows: five taps at radius 1, sixteen past it, idempotent');

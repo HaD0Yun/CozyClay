@@ -1,15 +1,13 @@
-// Where a motion compile runs. In the browser: a pool of module Web Workers (motion3/compile-worker.js), at most
+// Where a motion compile runs. In the browser: a pool of module Web Workers (kernel/motion-compile-worker.js), at most
 // POOL of them, each started on first need and reused; a job takes an idle worker or waits in arrival order, so a
 // compile costs a worker's time and never blocks the viewport (the main thread runs the compiler ~4x slower and freezes
 // while it does). Two workers let two Studio tasks compile at once (parallel tasks, case 10) without a third
 // starving the editor's cores; the rest wait, and the panel shows which task's compile is waiting (compileActivity).
 // Where there is no Worker (Node, tests) or a worker fails: the same job on the calling thread, synchronously, so
-// `registry.run("motion.compile", ...)` there still answers at once. The answer is the same either way (compile-job.js
-// runs the same code on the same plain inputs), whichever worker runs it.
-import { runCompileJob } from "../motion3/compile-job.js";
+// `registry.run("motion.compile", ...)` there still answers at once. The answer is the same either way (the kernel's
+// motion.v3.compileJob runs the same code on the same plain inputs), whichever worker runs it.
 import { StudioProtocolError } from "../studio-agent-protocol.js";
-import { specRefusalPath } from "../motion3/schema/fields.js";
-import { repairOfUse } from "../motion3/use-shape.js";
+import { compileJob, repairOfUse, specRefusalPath } from "../kernel/motion-v3.js";
 import { workerName } from "../lowvis/studio/figure.js";
 
 const POOL = 2;
@@ -26,12 +24,18 @@ function rethrow(error) {
 	if (error instanceof Error) throw error;
 	throw Object.assign(new Error(error?.message ?? String(error)), { name: error?.name ?? "Error" });
 }
-const local = job => { try { return runCompileJob(job); } catch (error) { return rethrow(error); } };
+/** A job on this thread: the kernel's answer, or its error thrown as the worker's would be. */
+const local = job => {
+	let answer;
+	try { answer = compileJob(job); } catch (error) { return rethrow(error); }
+	if (answer.error) return rethrow(answer.error.code ? answer.error : Object.assign(new Error(answer.error.message), { name: answer.error.name ?? "Error" }));
+	return answer.value;
+};
 
 /** The browser's module worker, or null where there is none. */
 function browserWorker() {
 	if (typeof Worker !== "function") return null;
-	return new Worker(new URL("../motion3/compile-worker.js", import.meta.url), { type: "module", name: workerName("motion-compile") });
+	return new Worker(new URL("../kernel/motion-compile-worker.js", import.meta.url), { type: "module", name: workerName("motion-compile") });
 }
 
 // What the editor's compiles are doing, for the panel: { running: [meta], waiting: [meta] } (meta: { taskId, characterId }).

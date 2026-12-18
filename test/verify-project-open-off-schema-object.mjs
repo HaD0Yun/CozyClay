@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { projectFixture, ok } from './bus/project-fixture.mjs';
 import { createProjectDocument } from '../src/project.js';
 import { SCENES_VERSION } from '../src/scenes.js';
-import { createSceneObject } from '../src/scene-objects.js';
+import { createSceneObject } from '../src/kernel/doc-store.js';
 
 const route = { points: [{ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 0 }], speed: 1, faceTravel: false, loop: false, extend: false, timing: null,
   marks: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8] };

@@ -283,9 +283,11 @@ expect(
 );
 // Leaving Pose mode by the Stage tab or a mode key is not a Cancel: a correction still in preview is applied
 // before IK mode ends (it used to be dropped, so the pose the user just made vanished).
+const poseSource = await readFile(new URL("../src/kernel/pose-kernel.js", import.meta.url), "utf8");
 expect(
 	"leaving Pose mode applies a correction still in preview",
-	/if \(!applyPendingIkEdit\(\)\) appContext\.notify\([^\n]*\n\t\tleaveIkMode\(\);/.test(appSource),
+	/if \(!on\) \{[^}]*if \(pending\) controls\.applyPending\(\);[^}]*kernel\.view\("pose\.close"/.test(poseSource)
+		&& /applyPending\(\) \{[\s\S]*?apply: true[\s\S]*?b\.edit\("pose", \{ gesture: "commit" \}\)/.test(poseSource),
 );
 for (const prop of ["scenes={scenes}", "activeSceneId={activeSceneId}", "onSceneSelect={selectSceneDocument}", "onSceneCreate={createSceneDocumentFromUi}", "onSceneDuplicate={duplicateSceneDocumentFromUi}", "onSceneRename={renameSceneDocumentFromUi}", "onSceneDelete={deleteSceneDocumentFromUi}"]) {
 	expect(`App wires ${prop.split("=")[0]}`, appSource.includes(prop));

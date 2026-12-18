@@ -21,6 +21,10 @@ export function createAppContext({
   const entries = new Map();
   let past = [], future = [], activeComposition = null, historyRevision = 0;
   let currentPorts = {};
+  // Who hears that the document settled: a committed edit, an undo or redo step, a load. The box project's scene
+  // kernel (src/kernel/scene-kernel.js) is the one listener; a listener never fails the edit that called it.
+  const documentListeners = new Set();
+  const settled = type => { for (const listener of documentListeners) try { listener(type); } catch (error) { console.warn('a document listener failed', error); } };
   const storeDomain = domain => storeDomains.get(domain);
   const registeredDomains = () => [...storeDomains.values()];
   const ports = { storeDomain, storeDomains: registeredDomains }, actionPorts = { storeDomain, storeDomains: registeredDomains };
@@ -52,6 +56,7 @@ export function createAppContext({
     // Multiple owners publish synchronously, but traversal is one authored
     // transition at the binding boundary.
     if (revision !== undefined) ports.revision.current = revision + 1;
+    settled(redo ? 'redo' : 'undo');
     return true;
   }
   function remember(members) {
@@ -67,6 +72,7 @@ export function createAppContext({
       stepHistory: redo => step(entry, redo),
     };
     entries.set(id, entry); past.push(entry); historyRevision++; prune();
+    settled('commit');
     return { historyEntryId: id };
   }
   function beginAction(domain, targetId = null, nested = false) {
@@ -191,8 +197,10 @@ export function createAppContext({
         domain.load(domain.sceneSlice ? domain.sceneSlice(slices) : slices[name]);
         loaded.add(name);
       }
+      settled('load');
       return loaded;
     },
+    onDocumentSettled(listener) { documentListeners.add(listener); return () => documentListeners.delete(listener); },
     forRender(shared) { return Object.create(this, { shared: { value: shared } }); },
     // A change counter for project save checkpoints, not undo arbitration.
     get undoClock() { return historyRevision; },

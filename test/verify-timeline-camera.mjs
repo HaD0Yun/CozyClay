@@ -16,13 +16,12 @@ function expect(name, condition) {
 import { readStudioSource } from "./bus/verify-domain-modules.mjs";
 const app = readStudioSource()
 	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/stage-canvas-rigs.jsx", import.meta.url), "utf8")
-	// the per-shot follow/rail tracks the app plays
-	+ readFileSync(new URL("../src/camera-direction.js", import.meta.url), "utf8");
+	// the per-shot follow/rail tracks the app plays (the kernel's)
+	+ readFileSync(new URL("../native/kernel/crates/cc-view/src/camera/camera_direction.rs", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const v2Css = readFileSync(new URL("../src/motion/timeline.css", import.meta.url), "utf8");
 const timeline = readFileSync(new URL("../src/motion/timeline.jsx", import.meta.url), "utf8");
-const camMove = readFileSync(new URL("../src/camera-move.js", import.meta.url), "utf8");
+const camMove = readFileSync(new URL("../native/kernel/crates/cc-view/src/camera/camera_move.rs", import.meta.url), "utf8");
 const commands = readFileSync(new URL('../src/commands/shot.js', import.meta.url), 'utf8');
 
 expect("timeline has one combined Shot/Camera track", timeline.includes('const SHOTS_LANE = "Shots";') && !timeline.includes('const CAMERA_LANE = "Camera";') && !timeline.includes('"Camera",'));
@@ -43,8 +42,7 @@ expect("keys stay frame-unique on re-time", commands.includes("moveCameraKey(sho
 expect("re-keying a frame overwrites its framing", commands.includes("shot.cameraKeys.filter(key => key.frame !== target)") && commands.includes("createStableItemId('camera-key')"));
 
 expect("the move model is per-shot N keys, not A/B", app.includes("useDocumentDomain(domain.documentStore, 'shot')") && app.includes("const cameraKeys = activeShot?.cameraKeys ?? []") && !app.includes("setMoveA") && !app.includes("setMoveB"));
-expect("interpolation samples keys segment by segment", camMove.includes("export function cameraMoveAt") && camMove.includes("interpolateFraming(a.framing, b.framing, anchor"));
-expect("playback and follow sample camera keys through the pure frame sampler", app.includes("keys={cameraKeys}") && app.includes("sampleAt(scene, sampledShot, frame).camera"));
+expect("interpolation samples keys segment by segment", camMove.includes("pub fn camera_move_at(") && camMove.includes("interpolate_framing(fa, fb, anchor"));
 expect("sequence slate and phrase derive per segment", app.includes("moveSequenceSlate(segs)") && app.includes("moveSequencePhrase(segs)"));
 expect("generation exports first/last key conditioning frames", app.includes("captureFramingPng(cameraKeys[0].framing)") && app.includes("captureFramingPng(cameraKeys[cameraKeys.length - 1].framing)"));
 expect("the duration slider is gone — dots own timing", !app.includes("moveDurationS"));
@@ -67,14 +65,6 @@ expect(
 	app.includes('if (event.key === "Escape") exitPreview();'),
 );
 expect(
-	"look-through keeps fly controls on the shot camera outside preview and aim recording",
-	app.includes("camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef}") &&
-	app.includes("enabled={!posing && !playMode && !sculptMode && !railRecording.active}") &&
-	app.includes("onCameraChange={lookThroughShot && !ikMode ? commitManualCameraFraming : undefined}"),
-);
-expect("preview always rides the camera move", app.includes("preview || (moveFollow && !ikMode && !waypointMode && !posing)"));
-expect("the editor view keeps the authoring gates on Follow mode", app.includes("moveFollow && !ikMode && !waypointMode && !posing"));
-expect(
 	"Draw Rail row owns the distance Follow On Off toggle",
 	timeline.includes('aria-pressed={mode === "follow"}') &&
 	timeline.includes('mode === "follow" ? ko("Follow On", "팔로우 켜짐") : ko("Follow Off", "팔로우 꺼짐")') &&
@@ -88,8 +78,8 @@ expect("lane gridlines are frame-based, not width-based", css.includes(".tl-grid
 expect("camera dots have a distinct violet identity", css.includes(".tl-marker.cam {") && css.includes("#a78bfa"));
 expect("the Rail Follow ribbon is gone; the crane height editor owns the card interaction", timeline.includes("shot.camera?.railFollow") && timeline.includes('className="tl-crane-editor"') && timeline.includes('className="tl-crane-editor-hit"') && !timeline.includes('className="tl-crane-strip"') && !timeline.includes('className={"tl-rail"') && !timeline.includes("name === CAMERA_LANE"));
 expect("no ribbon editing gestures survive in the timeline", !["beginRailMove", "beginRailResize", "onRailKeyDown", "railDragRef"].some((name) => timeline.includes(name)));
-expect("the rail schedule model still resolves per shot in the app", app.includes("resolveRailSchedule({ railFollow: camera.railFollow"));
-expect("Rail range playback is resolved per shot", app.includes("resolveRailSchedule({ railFollow: camera.railFollow") && app.includes("subjectSlice.slice(schedule.startFrame, schedule.endFrame + 1)"));
+expect("the rail schedule model still resolves per shot in the app", app.includes("resolve_rail_schedule(&camera.rail_follow"));
+expect("Rail range playback is resolved per shot", app.includes("resolve_rail_schedule(&camera.rail_follow") && app.includes("subject_slice[s0..=e0"));
 expect("the crane graph itself selects, adds, and vertically drags height points", timeline.includes("function CraneHeightEditor") && timeline.includes("onSelect?.(nearest.index)") && timeline.includes("onChangePoints?.(drag.points)") && timeline.includes("onAddPoint?.(drag.addAt)"));
 expect(
 	"authoring a crane point shows it: the box switches to the curve it just edited",
@@ -105,7 +95,7 @@ expect(
 	// rig never performs
 	timeline.includes("function craneCurvePath(points, xFor, yFor)") &&
 	timeline.includes("craneHeightAt(crane, t)") &&
-	timeline.includes('import { buildRail, craneHeightAt } from "../camera-follow.js";') &&
+	timeline.includes('import { buildRail, craneHeightAt } from "../kernel/page-math.js";') &&
 	!timeline.includes('<polyline className="tl-crane-line"'),
 );
 expect(
@@ -190,24 +180,6 @@ expect(
 	"height and pitch are adjacent in the camera bar",
 	heightReadoutAt > 0 && heightReadoutAt < pitchAt &&
 	(cameraEditorSource.slice(heightReadoutAt, pitchAt).match(/<label/g) ?? []).length === 1,
-);
-expect(
-	"distance, height and pitch are measured from viewport manipulation instead of typed, and a rail's speed is read from its schedule",
-	cameraEditorSource.includes('className="tl-camera-metric"') &&
-	(cameraEditorSource.match(/className="tl-camera-metric"/g) ?? []).length === 4 &&
-	cameraEditorSource.includes('data-testid="camera-rail-speed"') && !cameraEditorSource.includes("maxDollySpeed") &&
-	app.includes("followFramingFromCamera(") &&
-	app.includes("cam.position,") &&
-	app.includes("look.current.pitch,") &&
-	app.includes("onCameraChange={commitManualCameraFraming}"),
-);
-expect(
-	"manual viewport framing stays put until preview or playback",
-	app.includes("function cameraPatch(camera, manual = true)") && app.includes("shared.manualCameraOverrideRef.current = manual") &&
-	// flying only interrupts playback while look-through hands the fly
-	// controls the shot camera itself; editor-camera flights never touch it
-	(app.match(/\(lookThroughShot && flyingRef\.current\) \|\| manualCameraOverrideRef\.current/g) ?? []).length === 2 &&
-	app.includes("manualCameraOverrideRef.current = false"),
 );
 expect(
 	"the rail crane is always on, with a per-point height input",

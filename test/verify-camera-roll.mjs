@@ -2,15 +2,13 @@
 // the shot camera about its lens axis. Level is the default and is never
 // written, so shots stored before roll existed stay byte-identical.
 import assert from "node:assert/strict";
-import * as THREE from "three";
 import { cameraRoll, createCameraBlock, updateCameraBlock } from "../src/camera-block.js";
-import { buildShotCameraTracks } from "../src/camera-direction.js";
-import { captureFraming, interpolateFraming } from "../src/camera-move.js";
+import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
+import { captureFraming, interpolateFraming } from "../src/kernel/camera-kernel.js";
 import { sampleAt } from "../src/sample-at.js";
 import { createShotAuthoringDocument } from "../src/shot-authoring.js";
 import { studioActionDeclaration } from "../src/studio-actions.js";
 import { STUDIO_PATCH_SET_SCHEMAS, validateStudioSchema } from "../src/studio-agent-protocol.js";
-import { serializeUsdCamera } from "../src/usd-camera.js";
 
 const near = (actual, expected, eps = 1e-9) => Math.abs(actual - expected) <= eps;
 const filmback = { sensorId: "fullFrame", aspectRatio: 16 / 9 };
@@ -80,18 +78,3 @@ const framingAt = (x, rollDeg = 0) => captureFraming({ pos: { x, y: 1.6, z: 4 },
 	console.log("PASS both shot commands accept rollDeg");
 }
 
-// USD.
-{
-	const yaw = Math.PI / 6, pitch = Math.PI / 9, rollDeg = 25;
-	const sample = { pos: { x: 1, y: 2, z: 3 }, yaw, pitch, rollDeg, fovDeg: 40, focalMm: 50, sensor: "fullFrame" };
-	const scene = { frameCount: 1, filmback, cameraTrack: [sample] };
-	const usda = serializeUsdCamera(scene, { id: "dutch", name: "Dutch", startFrame: 0, endFrame: 0, cameraKeys: [], camera: { mode: "follow" } });
-	const match = usda.match(/quatf xformOp:orient = \(([^)]*)\)/);
-	assert.ok(match, "the USDA text has an orient value");
-	const written = match[1].split(",").map(Number);
-	assert.equal(written.length, 4, "the orient value has four numbers");
-	const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, rollDeg * Math.PI / 180, "YXZ"));
-	const expected = [q.w, q.x, q.y, q.z];
-	assert.ok(written.every((value, i) => near(value, expected[i], 1e-6)), `orient ${JSON.stringify(written)} matches ${JSON.stringify(expected)}`);
-	console.log("PASS the exported USD camera is turned by the roll");
-}

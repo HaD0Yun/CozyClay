@@ -18,7 +18,11 @@ try {
   assert.deepEqual(f.scope.appContext.live.scenes.map(row => row.id), ['scene-b', 'scene']);
   const renamed = ok(await f.run('project.rename', { name: '  New project  ' }, 'mcp'));
   assert.ok(renamed.undo?.historyEntryId);
-  const saved = JSON.parse(await f.project.collectProjectSerialized('New project'));
+  const file = await f.project.collectProjectSerialized('New project');
+  const saved = JSON.parse(file);
+  const compact = await f.project.collectProjectSerialized('New project', { compact: true });
+  assert.equal(file, JSON.stringify(saved, null, 2), 'project files retain readable indentation');
+  assert.equal(compact, JSON.stringify({ ...saved, savedAt: JSON.parse(compact).savedAt }), 'the kernel receives the same project without indentation');
   const inspected = f.binding.handlers.inspect_studio({ scope: 'document' });
   assert.deepEqual(inspected.document.scenes, saved.scenes.scenes);
   assert.equal(inspected.document.project.name, saved.name);

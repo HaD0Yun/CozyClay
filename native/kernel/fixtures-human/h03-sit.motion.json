@@ -1,0 +1,130 @@
+{
+  "scene": {
+    "frames": 216,
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          0,
+          0
+        ],
+        "heading": 0
+      }
+    ],
+    "props": [
+      {
+        "id": "bench",
+        "size": [
+          1.2,
+          0.45,
+          0.4
+        ],
+        "at": [
+          0,
+          0.225,
+          1.6
+        ]
+      }
+    ]
+  },
+  "spec": {
+    "char_h1": [
+      [
+        0,
+        "walk",
+        {
+          "to": [
+            0,
+            1.15
+          ],
+          "heading": 180
+        }
+      ],
+      [
+        84,
+        "sit",
+        {
+          "on": "bench"
+        }
+      ],
+      [
+        132,
+        "idle"
+      ],
+      [
+        168,
+        "stand"
+      ]
+    ]
+  },
+  "world": {
+    "frames": 216,
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          0,
+          0
+        ],
+        "heading": 0,
+        "scale": 0.943
+      }
+    ],
+    "props": [
+      {
+        "id": "bench",
+        "size": [
+          1.2,
+          0.45,
+          0.4
+        ],
+        "at": [
+          0,
+          0.225,
+          1.6
+        ]
+      }
+    ]
+  },
+  "studioScene": {
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          0,
+          0
+        ],
+        "heading": 0
+      }
+    ],
+    "props": [
+      {
+        "id": "bench",
+        "size": [
+          1.2,
+          0.45,
+          0.4
+        ],
+        "at": [
+          0,
+          0.225,
+          1.6
+        ]
+      },
+      {
+        "id": "wall",
+        "size": [
+          3,
+          2.2,
+          0.15
+        ],
+        "at": [
+          0,
+          1.1,
+          2.4
+        ]
+      }
+    ],
+    "others": []
+  }
+}

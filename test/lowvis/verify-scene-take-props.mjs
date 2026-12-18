@@ -13,8 +13,7 @@
 //   gets no parts.
 // Every scene here is made up for this test.
 import assert from "node:assert/strict";
-import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
-import { serializeClip } from "../../src/lowvis/clip.js";
+import { clipOf as kernelClip } from "./kernel-clip.mjs";
 import { studioScene, POINT } from "../../src/lowvis/studio/scene.js";
 import { addStandIn, installClip, standInOf } from "../../src/lowvis/studio/install.js";
 import { runMotion } from "../../bin/agent/motion-run.mjs";
@@ -85,7 +84,7 @@ const staged = ids => ({ characters: [{ id: "a", model: "x-bot-tpose", x: 0, z: 
 	const requests = [], scenes = [];
 	const writer = (scene, spec) => async ({ request }) => { requests.push(request); scenes.push(scene(request)); return { wallMs: 0, compiles: 1, report: "Done.\nMissing: none", missing: "none", final: { clip: "c.json", scene: scenes.at(-1), spec } }; };
 	const SPEC = { a1: [[0, "idle"]], pen: [[0, "move", { to: [0.6, 0.9, 0.5], over: 20 }]] };
-	const clipOf = (scene, spec) => JSON.parse(serializeClip(buildClip(structuredClone({ demo: "x", ...spec }), structuredClone({ ...scene, props: scene.props.map(p => (spec[p.id] ? { ...p, moves: true } : p)) })).clip));
+	const clipOf = (scene, spec) => kernelClip({ demo: "x", ...spec }, { ...scene, props: scene.props.map(p => (spec[p.id] ? { ...p, moves: true } : p)) });
 	const call = (scene, spec = SPEC) => runMotion({ words: "he twirls the pen", memoryKey: "conv", hub, workspaceHandle: "ws", invoke: run, env: {},
 		deps: { studioScene, installClip, addStandIn, standInOf, runScene: writer(scene, spec), readClip: () => clipOf(scenes.at(-1), spec) } });
 	const first = await call(() => ({ frames: 30, characters: [{ id: "a1", at: [0, 0], heading: 0 }], props: [{ id: "pen", size: [0.009, 0.009, 0.054], at: [0.3, 1, 0.2] }] }));
@@ -123,7 +122,7 @@ const staged = ids => ({ characters: [{ id: "a", model: "x-bot-tpose", x: 0, z: 
 	const hub = { command: async (name, args) => ({ ...studio.describe(args), document: { activeSceneId: "s1", scenes: [{ id: "s1", stage: { characters: [...raws].map(([id, raw]) => ({ id, motionTake: { spec: { raw } } })) } }] } }) };
 	const SPEC = { a1: [[0, "idle"]], Box_2: [[0, "move", { to: [2, 0.2, 1.5], over: 20 }]] }, requests = [];
 	let scene = null;
-	const clipOf = () => JSON.parse(serializeClip(buildClip(structuredClone({ demo: "x", ...SPEC }), structuredClone({ ...scene, props: scene.props.map(p => (p.id === "Box_2" ? { ...p, moves: true } : p)) })).clip));
+	const clipOf = () => kernelClip({ demo: "x", ...SPEC }, { ...scene, props: scene.props.map(p => (p.id === "Box_2" ? { ...p, moves: true } : p)) });
 	const call = () => runMotion({ words: "the far box slides", memoryKey: "twins", hub, workspaceHandle: "ws", invoke: run, env: {}, deps: { studioScene, installClip, addStandIn, standInOf, readClip: clipOf,
 		runScene: async ({ request }) => {
 			requests.push(request);

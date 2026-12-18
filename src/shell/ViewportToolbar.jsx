@@ -4,7 +4,7 @@ import ShotPreviewHeader from "./ShotPreviewHeader.jsx";
 import RailIcon from "./RailIcon.jsx"; import FlySpeedPill from "./FlySpeedPill.jsx";
 import { ko } from "../locale.js";
 import { PRESETS, SHOT_ASPECT_PRESETS } from "../app-stage.jsx";
-import { CAMERA_PRESETS } from "../camera-move.js";
+import { CAMERA_PRESETS } from "../kernel/camera-kernel.js";
 import { PRIME_SET } from "../shot.js";
 import { CatalogueEntries } from "../object-catalog.jsx";
 import { saveAutoColor } from "../auto-color.js";

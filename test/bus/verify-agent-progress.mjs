@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { motionFixture } from './motion-fixture.mjs';
-import { skeletonFor } from '../../src/motion3/rigs/index.js';
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { clearProgress, draftsOf, latestDraft, progressSheets, progressVersion, publishDraft, publishSheet, subscribeProgress } from '../../src/agent-progress.js';
 
 const ok = receipt => { assert.equal(receipt.ok, true, JSON.stringify(receipt)); return receipt; };

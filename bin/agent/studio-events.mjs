@@ -28,6 +28,10 @@ const STUDIO_EVENTS = Object.freeze({
 	"gesture.ended": { from: "editor", concerns: "gesture", key: () => "" },
 	// the editor held more events than it keeps while no hub was connected (src/live-events.js LIVE_EVENT_BUFFER)
 	"events.dropped": { from: "editor", concerns: "task", key: null },
+	// a page that follows a native scene kernel session (box-kernel-session.mjs): an edit of its own as patch ops, and
+	// its asking for the whole document (it connected, or lost its copy); each concerns the session the payload names
+	"kernel.patch": { from: "editor", concerns: "kernel", key: null },
+	"kernel.hello": { from: "editor", concerns: "kernel", key: () => "" },
 	// a board event (studio-tasks.mjs tell): concerns the coordinator of that board
 	board: { from: "sidecar", concerns: "coordinator", key: null },
 	// a plain turn's motion settled (motion-door.mjs): concerns the turn of the conversation that holds it

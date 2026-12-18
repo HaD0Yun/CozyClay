@@ -67,7 +67,7 @@ for (const path of ["tools/tutorial/episodes/beginner-guide/02-layout.mjs", "too
 }
 
 // The measurement readout goes through ko().
-const measurement = read("src/viewport-measurement.jsx");
+const measurement = read("src/kernel/view-ruler.js");
 lacks(measurement, /\? "Pick second point"/, "the measurement readout is a bare English literal");
 has(measurement, /ko\("Pick second point", "두 번째 점 선택", "选择第二个点"\)/);
 

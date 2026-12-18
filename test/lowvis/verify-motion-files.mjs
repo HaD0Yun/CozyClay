@@ -3,7 +3,7 @@
 // 1. a source checkout keeps today's places under the checkout (lowvis-out/pi/<name>/, public/lowvis/clips/pi/<name>.json);
 //    an installed package (no .git) writes each run into <config>/motion-runs/<name>/, the config folder of
 //    COZYCLAY_CONFIG_DIR, else XDG_CONFIG_HOME/cozyclay; the newest 20 runs are kept, older ones go when a run starts
-// 2. in a copy of the package with no .git and its folder read-only, the compile tool and runScene write nothing under
+// 2. in a copy of the package with no .git and its folder read-only, the kernel's motion tool and runScene write nothing under
 //    the package: the run record, the sheets and the clip land in the config folder
 // 3. bin/cozyclay.mjs serves such a clip at the address the page fetches (/lowvis/clips/pi/<name>.json), and hands the
 //    page the look it was launched with (COZYCLAY_FIGURE), the value the sidecar in the same process reads
@@ -57,15 +57,19 @@ try {
 	lock("ro");
 	try {
 		process.env.COZYCLAY_CONFIG_DIR = config;
-		const { createCompileTool } = await import(join(pkg, "src/lowvis/pi/compile-tool.mjs"));
+		// the motion tool is the kernel's (the checkout's built cozykernel: the copy has no native folder)
+		const { kernelCompileTool } = await import(join(pkg, "bin/agent/human-kernel-motion.mjs"));
+		const { kernelBinary, startKernel } = await import(join(REPO, "bin/agent/kernel-process.mjs"));
 		const { runScene } = await import(join(pkg, "src/lowvis/pi/harness.mjs"));
-		const tool = createCompileTool({ name: "agent-copy", variant: "studio" });
-		const r = tool.call({ scene: { frames: 24, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [] }, spec: { a: [[0, "idle"]] } });
+		const kernel = startKernel({ binary: kernelBinary() }), compileTool = kernelCompileTool(kernel);
+		const tool = await compileTool({ name: "agent-copy", variant: "studio" });
+		const r = await tool.call({ scene: { frames: 24, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [] }, spec: { a: [[0, "idle"]] } });
 		assert.equal(r.status, "ok", r.error);
 		assert.equal(tool.clipFile, join(config, "motion-runs/agent-copy/clip.json"));
 		assert.ok(JSON.parse(readFileSync(tool.clipFile, "utf8")).frameCount === 24, "the clip is in the run's folder");
 		assert.ok(r.files.length && r.files.every(f => f.startsWith(join(config, "motion-runs/agent-copy/")) && existsSync(f)), "and the sheets");
-		const record = await runScene({ name: "agent-copy-run", request: "x", variant: "studio", env: { COZYCLAY_CONFIG_DIR: config } });
+		const record = await runScene({ name: "agent-copy-run", request: "x", variant: "studio", env: { COZYCLAY_CONFIG_DIR: config }, compileTool });
+		await kernel.close();
 		assert.equal(record.infraError?.at, "setup", "no proxy in this test: the run stops before a model call");
 		assert.ok(existsSync(join(config, "motion-runs/agent-copy-run/run.json")), "the run record is in the run's folder");
 		assert.equal(statSync(join(config, "motion-runs")).mode & 0o777, 0o700, "the runs folder is the user's alone: a run record holds the request, as a session file does");
@@ -74,7 +78,7 @@ try {
 
 		// --- 3: the launcher serves the clip and hands the page the look ---
 		const port = await new Promise((resolve, reject) => { const s = createServer(); s.once("error", reject); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => resolve(p)); }); });
-		const { COZYCLAY_FIGURE: _named, COZYCLAY_MOTION_ENGINE: _engine, ...plain } = process.env; // a launch that names no look and no engine
+		const { COZYCLAY_FIGURE: _named, ...plain } = process.env; // a launch that names no look
 		const launch = async named => {
 			const child = spawn(process.execPath, ["bin/cozyclay.mjs", "--port", String(port), "--no-open", "--no-star", "--no-update-check"], { cwd: pkg, env: { ...plain, ...named, CI: "", DO_NOT_TRACK: "1", XDG_CONFIG_HOME: join(TMP, "xdg-launch"), COZYCLAY_CONFIG_DIR: config, COZYCLAY_LIVE_PORT: String(port + 1) }, stdio: ["ignore", "pipe", "pipe"] });
 			let said = "";
@@ -83,7 +87,7 @@ try {
 			assert.ok(said.includes("is running at"), said);
 			return { child, get: path => fetch(`http://127.0.0.1:${port}${path}`) };
 		};
-		for (const [named, handed, engine] of [[{}, "", ""], [{ COZYCLAY_FIGURE: "block" }, "block", ""], [{ COZYCLAY_MOTION_ENGINE: "old" }, "", "old"], [{ COZYCLAY_MOTION_ENGINE: "old", COZYCLAY_FIGURE: "cube" }, "cube", "old"]]) {
+		for (const [named, handed] of [[{}, ""], [{ COZYCLAY_FIGURE: "block" }, "block"]]) {
 			const { child, get } = await launch(named);
 			try {
 				const clip = await get("/lowvis/clips/pi/agent-copy.json");
@@ -92,7 +96,7 @@ try {
 				assert.equal((await get("/lowvis/clips/pi/agent-none.json")).status, 404, "no such run: not found");
 				assert.equal((await get("/lowvis/clips/pi/..%2Fx.json")).status, 404, "a name is never a path");
 				const page = await (await get("/app/")).text();
-				assert.ok(page.includes(`window.__COZYCLAY_FIGURE__ = ${JSON.stringify(handed)}; window.__COZYCLAY_MOTION_ENGINE__ = ${JSON.stringify(engine)};`), `the page is handed the look ${JSON.stringify(handed)} and the engine ${JSON.stringify(engine)} of its launch, as given`);
+				assert.ok(page.includes(`window.__COZYCLAY_FIGURE__ = ${JSON.stringify(handed)};</script>`), `the page is handed the look ${JSON.stringify(handed)} of its launch, as given`);
 			} finally { child.kill("SIGTERM"); await new Promise(r => child.once("exit", r)); }
 		}
 		console.log("ok the launcher: the run's clip at /lowvis/clips/pi/<name>.json; the page is handed the launch's look");

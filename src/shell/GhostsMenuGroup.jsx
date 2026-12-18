@@ -1,10 +1,10 @@
 // The View menu's Ghosts group: onion skin on or off, every N frames or at the key frames, and
 // how many on each side. Every control runs view.setGhosts, the agent's door to the same setting.
-// The last item shows or hides the agent's draft ghost (draft-ghost.js), a viewer-only setting.
+// The last item shows or hides the agent's draft ghost (view-ghosts.js, drawn by the kernel: draft_ghost.rs), a viewer-only setting.
 import { useStudioShell } from "./studio-shell-context.js";
 import { ko } from "../locale.js";
-import { GHOST_COLORS, GHOST_COUNT, GHOST_STEP, useGhostSettings } from "../view-ghosts.js";
-import { DRAFT_GHOST_COLOR, setDraftGhostShown, useDraftGhostShown } from "../draft-ghost.js";
+import { GHOST_COLORS, GHOST_COUNT, GHOST_STEP, setDraftGhostShown, useDraftGhostShown, useGhostSettings } from "../view-ghosts.js";
+import { DRAFT_GHOST } from "../kernel/studio-kernel.js";
 import "./ghosts-menu.css";
 
 function Stepper({ label, value, range, disabled, onChange, testId }) {
@@ -67,7 +67,7 @@ export default function GhostsMenuGroup() {
 			>
 				<span className="view-menu-mark" aria-hidden="true">{drafts ? "✓" : ""}</span>
 				{ko("Agent draft", "에이전트 초안")}
-				<i className="ghost-swatch" style={{ background: DRAFT_GHOST_COLOR, marginLeft: "auto" }} aria-hidden="true" />
+				<i className="ghost-swatch" style={{ background: DRAFT_GHOST.color ?? undefined, marginLeft: "auto" }} aria-hidden="true" />
 			</button>
 		</div>
 	);

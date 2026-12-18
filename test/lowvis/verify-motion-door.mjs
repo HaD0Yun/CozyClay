@@ -26,6 +26,7 @@ const call = async (tool, args) => {
 	const { tool, calls } = door({ run: async ({ onCompile }) => { onCompile({ n: 1, ok: false, line: "motion 1: problems" }); onCompile({ n: 2, ok: true, line: "motion 2: ok" }); return DONE; } });
 	assert.equal(tool.name, "motion");
 	assert.deepEqual(tool.parameters.required, [], "a call without request refits (motion-refit.mjs)");
+	assert.equal(tool.parameters.properties.request.description, undefined, "a task still supplies its own brief");
 	assert.match(tool.description, /The user's message of this turn reaches it by itself, as typed; request is your note:/, "request is the agent's note");
 	const frames = [];
 	const answer = await tool.handler({ request: "she waves" }, { toolCallId: "call-1", emit: frame => frames.push(frame) });
@@ -82,7 +83,6 @@ const call = async (tool, args) => {
 		await call(later, { request: "now jump", images: true });
 		assert.deepEqual(seen, [[{ data: "QUJD", mimeType: "image/png" }], [{ data: "QUJD", mimeType: "image/png" }], []], "a task reads its main session's pictures; a later turn without pictures passes none");
 		assert.equal(await turn({ main: {} }), null, "the coordinator gets no motion tool");
-		assert.equal(await turnMotionDoor({ value: { sessionId: "x", context: { host: {} } }, env: { ...env, COZYCLAY_MOTION_ENGINE: "old" } }), null, "nor the old engine");
 	} finally { proxy.close(); }
 	console.log("PASS turnMotionDoor: pictures of an earlier turn are not passed after a turn without pictures");
 }
@@ -97,7 +97,8 @@ const TASK_USER = "USER'S WORDS (the user's last message to the Studio, exactly 
 const ADDED_BEFORE = "What your scene adds becomes Studio content: a new character a figure, a new prop a plain object named by its id, at the place, size and turn you give. After you, the Studio agent gives your props a look over the same box and adds what the body does not touch (background, light, camera); it keeps their place, size and turn.";
 // PLAIN: said while the kinds step is on (a new prop is never an object of another kind); with it off the line is as before
 const PLAIN = " A new prop is only ever a plain box, ball or line, never an object of another kind: when the request needs one the scene does not list with its kind, say so in missing.";
-const ADDED = ADDED_BEFORE.replace(" After you,", `${PLAIN} A character's scale and tint are the Studio character's own scale and tint: the ones your scene gives are set on it, one it leaves out stays as the Studio has it. After you,`);
+const ADDED = ADDED_BEFORE.replace(" After you,", `${PLAIN} A character's scale and tint are the Studio character's own scale and tint: the ones your scene gives are set on it, one it leaves out stays as the Studio has it. After you,`)
+	+ " If a special view or key frames will help you check the action, send look with scene and spec on the first call. Inspect the pictures and numbers and fix defects. When the action reads, send the report. The Studio agent receives the action timeline separately. Give it two short sentences with the result and any timing it needs for cuts. In missing, list every unmet motion, contact or prop requirement. Camera and lighting are the Studio agent's next steps.";
 const recordingDeps = requests => ({
 	studioScene: () => ({ scene: { characters: [], props: [], others: [] }, ids: { characters: {}, props: {}, switch: [] } }),
 	runScene: async options => { requests.push(options.request); return { wallMs: 0, compiles: 0, report: "Done.\nMissing: none", missing: "none", final: null }; },
@@ -125,6 +126,17 @@ const turnOf = (value, env, deps) => turnMotionDoor({ value: { context: { host: 
 		await task.handler({ request: "c1 sits." });
 		assert.ok(requests[2].startsWith(`${TASK_USER}${WORDS}\n\n${NOTE}c1 sits.\n\n`), requests[2]);
 		assert.ok(!requests[2].includes("the coordinator's task text"), "a task's words are the user's, not its task text");
+		assert.equal(task.parameters.properties.request.type, "string");
+		await assert.rejects(task.handler({ request: true }), { code: "INVALID_ARGUMENT" });
+		const direct = await turnOf({ sessionId: "relay", text: WORDS }, env, recordingDeps(requests));
+		assert.deepEqual(direct.parameters.properties.request.anyOf[0], { type: "boolean", const: true });
+		await call(direct, { request: true });
+		assert.equal(requests[3], `${USER}${WORDS}\n\n${ADDED}`, "a relay keeps the user's exact words and the Studio handoff, with no second description");
+		await assert.rejects(direct.handler({ request: false }), { code: "INVALID_ARGUMENT" });
+		const blank = await turnOf({ sessionId: "blank", text: " " }, env, recordingDeps(requests));
+		assert.equal(blank.parameters.properties.request.type, "string");
+		await assert.rejects(blank.handler({ request: true }), { code: "INVALID_ARGUMENT" });
+		assert.equal(requests.length, 4);
 	} finally { proxy.close(); }
 	console.log("PASS turnMotionDoor: the turn's user message reaches runScene verbatim on every call, the agent's request as its note");
 }
@@ -248,5 +260,6 @@ const turnOf = (value, env, deps) => turnMotionDoor({ value: { context: { host: 
 	assert.deepEqual(await tool.handler({}), { ok: true, refit: [], kept: [], skipped: [] });
 	assert.equal(refits, 1);
 	assert.match(tool.description, /In this turn a call with a request answers started .* Called without request, it writes nothing/s, "the refit is said after what a call with a request answers");
+	assert.match(tool.parameters.properties.request.description, /original user message.*Omit only for a refit/);
 	console.log("PASS a refit waits for this turn's motion: refused while it is written, run after its result");
 }

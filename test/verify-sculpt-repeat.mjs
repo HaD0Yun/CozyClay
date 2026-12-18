@@ -4,16 +4,15 @@
 // carries, and the worked example in the object.sculpt description: it must
 // validate, build, and stay one recipe an agent can copy.
 import assert from "node:assert/strict";
-import * as THREE from "three";
+import { apply, multiply, toArray, vec } from "./plain-math.mjs";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
-import { SCULPT_LIMITS, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds } from "../src/sculpt-recipe.js";
-import { repeatCopies } from "../src/sculpt-repeat.js";
-import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
-import { sculptBuildReport } from "../src/sculpt-report.js";
-import { SCULPT_EXAMPLE_NAMES, sculptExamplePart, sculptRefusalExample } from "../src/sculpt-shape-examples.js";
-import { sculptRefusalPath } from "../src/sculpt-refusal-path.js";
-import { sculptViewPolygons } from "../src/sculpt-compare.js";
-import { createSculptObject, loadScene, serializeScene } from "../src/scene-objects.js";
+import { SCULPT_LIMITS, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds } from "../src/kernel/sculpt-kernel.js";
+import { repeatCopies } from "../src/kernel/sculpt-kernel.js";
+import { sculptBuildReport } from "../src/kernel/sculpt-kernel.js";
+import { SCULPT_EXAMPLE_NAMES, sculptExamplePart, sculptRefusalExample } from "../src/kernel/sculpt-kernel.js";
+import { sculptRefusalPath } from "../src/kernel/sculpt-kernel.js";
+import { sculptViewPolygons } from "../src/kernel/sculpt-kernel.js";
+import { createSculptObject, loadScene, serializeScene } from "../src/kernel/doc-store.js";
 import { declarations } from "../src/commands/objects.js";
 
 let failures = 0;
@@ -39,7 +38,7 @@ const refused = (parts, pattern) => {
 };
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} vs ${b}`);
 /** Object-frame centre of every copy of a drawn part. */
-const centres = (part) => repeatCopies(part).map((copy) => new THREE.Vector3().applyMatrix4(new THREE.Matrix4().fromArray(part.matrix).multiply(new THREE.Matrix4().fromArray(copy))));
+const centres = (part) => repeatCopies(part).map((copy) => apply(multiply(part.matrix, copy), vec()));
 const picket = { id: "picket", shape: "box", size: [0.08, 0.9, 0.02], position: [-0.9, 0.45, 0], repeat: { count: 12, step: [0.16, 0, 0] } };
 const spoke = { id: "spoke", shape: "cylinder", size: [0.02, 0.3, 0.02], position: [0, 0.65, 0], repeat: { count: 8, turn: [45, 0, 0], pivot: [0, 0.5, 0] } };
 
@@ -72,8 +71,8 @@ await check("turn about a pivot makes a ring; step + turn makes a spiral stair",
 await check("jitter is seeded: the same recipe draws the same copies, another seed others", () => {
 	const jittered = (seed) => centres(expandSculptParts(accepted([{ ...picket, repeat: { ...picket.repeat, jitter: { position: 0.02, rotation: 5, scale: 0.2, seed } } }]))[0]);
 	const a = jittered(1), b = jittered(1), c = jittered(2);
-	assert.deepEqual(a.map((p) => p.toArray()), b.map((p) => p.toArray()));
-	assert.notDeepEqual(a.map((p) => p.toArray()), c.map((p) => p.toArray()));
+	assert.deepEqual(a.map(toArray), b.map(toArray));
+	assert.notDeepEqual(a.map(toArray), c.map(toArray));
 	a.forEach((point, k) => assert.ok(Math.abs(point.x - (-0.9 + 0.16 * k)) <= 0.02 + 1e-9, "position jitter stays within its range"));
 });
 
@@ -81,8 +80,8 @@ await check("a mirrored repeat is the source's copies reflected, jitter included
 	const recipe = accepted([{ id: "blade", shape: "box", mirror: true, size: [0.04, 0.6, 0.06], position: [0.3, 0.4, 0], repeat: { count: 5, turn: [0, 0, -15], pivot: [0.3, 0.1, 0], jitter: { scale: 0.15, rotation: 10, seed: 2 } } }]);
 	const [source, mirror] = expandSculptParts(recipe);
 	assert.equal(mirror.id, "blade.mirror");
-	const corner = new THREE.Vector3(0.02, 0.3, 0.03), reflected = new THREE.Vector3(-0.02, 0.3, 0.03);
-	const world = (part, point) => repeatCopies(part).map((copy) => point.clone().applyMatrix4(new THREE.Matrix4().fromArray(part.matrix).multiply(new THREE.Matrix4().fromArray(copy))));
+	const corner = vec(0.02, 0.3, 0.03), reflected = vec(-0.02, 0.3, 0.03);
+	const world = (part, point) => repeatCopies(part).map((copy) => apply(multiply(part.matrix, copy), point));
 	world(source, corner).forEach((point, k) => {
 		const twin = world(mirror, reflected)[k];
 		near(twin.x, -point.x); near(twin.y, point.y); near(twin.z, point.z);
@@ -91,24 +90,6 @@ await check("a mirrored repeat is the source's copies reflected, jitter included
 });
 
 /* ----------------------------------------------------------- geometry ---- */
-
-await check("the copies merge into the part's ONE mesh, and the mesh stays inside the stored box", () => {
-	const recipe = accepted([{ id: "hub", shape: "cylinder", size: [0.1, 0.1, 0.1], position: [0, 0.5, 0] }, spoke]);
-	const group = buildSculptGroup(recipe);
-	try {
-		const meshes = group.children.filter((child) => child.isMesh);
-		assert.deepEqual(meshes.map((mesh) => mesh.name), ["hub", "spoke"]);
-		const one = sculptPartGeometry(expandSculptParts(recipe)[1]);
-		assert.equal(meshes[1].geometry.getAttribute("position").count, one.getAttribute("position").count * 8);
-		one.dispose();
-		group.updateMatrixWorld(true);
-		const box = new THREE.Box3().setFromObject(group), { min, max } = sculptBounds(recipe);
-		box.min.toArray().forEach((value, axis) => assert.ok(value >= min[axis] - 1e-4, `mesh min ${value} inside ${min[axis]}`));
-		box.max.toArray().forEach((value, axis) => assert.ok(value <= max[axis] + 1e-4, `mesh max ${value} inside ${max[axis]}`));
-	} finally {
-		disposeSculptGroup(group);
-	}
-});
 
 await check("the silhouette compare outlines every copy", () => {
 	const polygons = sculptViewPolygons(accepted([picket]));
@@ -227,7 +208,7 @@ await check("the report flags floating, hidden and below-floor parts, folds mirr
 
 /* ----------------------------------------------- the description example ---- */
 
-await check("the object.sculpt description's worked example validates, builds and passes its own report", () => {
+await check("the object.sculpt description's worked example validates and passes its own report", () => {
 	const description = declarations.find((entry) => entry.id === "object.sculpt").description;
 	const text = description.slice(description.indexOf("{parts:"));
 	const recipe = JSON.parse(text.replace(/([{,])([a-z]+):/g, '$1"$2":'));
@@ -240,10 +221,10 @@ await check("the object.sculpt description's worked example validates, builds an
 	const normalized = normalizeSculptRecipe(recipe);
 	assert.equal(normalized.ok, true, normalized.error);
 	assert.match(sculptBuildReport(normalized.recipe), /no floating, hidden or below-floor parts/);
-	const group = buildSculptGroup(normalized.recipe);
-	disposeSculptGroup(group);
 	// +1,110 for the natural-things craft note (how a tree or a rock is built up from uneven masses, and what to look for in the close-up)
-	assert.ok(description.length < 5300, `${description.length} characters`);
+	// +130 for the surface check the answer carries after the box check (see-through parts, plate tilt)
+	// +70 for op union (one solid with its parent, cut by the cutters after it)
+	assert.ok(description.length < 5500, `${description.length} characters`);
 	assert.match(description, /blob 0 = ellipsoid, 1 = rounded box/);
 	assert.match(description, /Use for: lathe/);
 	// every bound a logged refusal hit is in the text the model reads before the call

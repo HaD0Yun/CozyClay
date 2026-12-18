@@ -2,12 +2,8 @@
 // motion.compile / motion.qa / motion.sample through the real action registry with stub ports.
 import "../lowvis/block-figure.mjs"; // the rig's own body: scale 1 of the block figure (figure.js: the launch names the look)
 import { createStudioAppActions } from "../../src/commands/index.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { compileSpec } from "../../src/motion3/pipeline.js";
-import { specIdOf } from "../../src/motion3/spec-store.js";
-import { keyObject } from "../../src/motion3/key-edit.js";
-import { expandUse } from "../../src/motion3/skills/index.js";
-import { motionScene } from "../../src/motion3/scene.js";
+import { skeletonFor } from "../../src/kernel/rig-kernel.js";
+import { bricksCompile, expandUse, keyObject, motionScene, specIdOf } from "../../src/kernel/motion-v3.js";
 import { SCENE_OBJECTS as CAR_OBJECTS } from "./fixtures/exitcar-scene.mjs";
 import { SCENE_OBJECTS as CUP_OBJECTS } from "./fixtures/cup-scene.mjs";
 import { draftTelemetrySeam } from "../../src/motion-draft-telemetry.js";
@@ -107,7 +103,7 @@ const still = { id: "char-2", model: "x-bot-tpose", subject: "Still", x: 0, y: 0
 // pushes the hand and forearm capsules: the fingers' own allowance keeps this case the hand capsule's
 const held = { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 60, use: [{ skill: "standIdle", f0: 0, args: { at: [0, 0] } }], checks: { allow: [{ part: "fingers", object: "board", depth: 0.03 }] },
 	keys: [{ f: 0, set: { armw_r: 1, hand_r: [-0.22, 1.1, 0.32], elbow_r: [-0.5, -1, -0.3] } }, { f: 30, set: { hand_r: [-0.22, 1.1, 0.36] } }, { f: 59, set: { hand_r: [-0.22, 1.1, 0.32] } }] };
-const P30 = compileSpec(held, { sk, scene: { objects: {} } }).out.frames[30].s.P, front = Math.max(P30[I.RightHand][2], P30[I.RightHandMiddle3][2]) + 0.022;
+const P30 = bricksCompile("x-bot-tpose", { objects: {} }, held).frames[30].P, front = Math.max(P30[I.RightHand][2], P30[I.RightHandMiddle3][2]) + 0.022;
 const board = [{ id: "board", name: "Board", renderer: "cube", x: -0.2, y: 0, z: front + 0.035, rot: 0, rotX: 0, rotZ: 0, scaleX: 0.6, scaleY: 1.6, scaleZ: 0.1, footprint: { width: 1, depth: 1 }, height: 1 }];
 const boardReg = createStudioAppActions({ state: () => ({ characters: [still], objects: board, frameCount: 60 }), storeDomain: name => (name === "motion" ? boardOwner : null) });
 r = boardReg.run("motion.compile", { characterId: "char-2", spec: held, install: "ifClean", repair: false });
@@ -120,13 +116,13 @@ expect("ifClean + repair: repaired to clean, the repaired spec is installed and 
 // motion.keyObject's edit (key-edit.js, C14): a door a skill hinges takes its channel key; a part of a carried group names the group.
 const carScene = motionScene(CAR_OBJECTS), sat = { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 300,
 	use: [{ skill: "sitInSeat", f0: 0, args: { car: "Car" } }, { skill: "exitCar", f0: 0, args: { car: "Car", side: "l" } }] };
-const skillObjects = expandUse(sat, { sk: skeletonFor("x-bot-tpose"), scene: carScene }).spec.objects, [door, hinge] = Object.entries(skillObjects).find(([, o]) => o.channel);
-const doorKey = keyObject(sat, carScene, { objectId: door, frame: 120, angle: -25 }, skillObjects);
+const skillObjects = expandUse(sat, { model: "x-bot-tpose", scene: carScene }).spec.objects, [door, hinge] = Object.entries(skillObjects).find(([, o]) => o.channel);
+const doorKey = keyObject(sat, carScene, { objectId: door, frame: 120, angle: -25 }, "x-bot-tpose");
 expect("keyObject: a door the exitCar skill hinges takes a key on its channel in spec.keys (the skill's entry stays the skill's)", JSON.stringify(doorKey.keyed) === JSON.stringify({ objectId: door, kind: "hinge", channel: hinge.channel, f: 120, angle: -25 })
 	&& JSON.stringify(doorKey.spec.keys) === JSON.stringify([{ f: 120, set: { [hinge.channel]: -25 } }]) && doorKey.spec.objects === undefined, JSON.stringify(doorKey));
 const cupHeld = { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 100, props: { grip: { hand: "l", origin: ["LeftHandIndex2"] } }, objects: { "empty-2": { prop: "grip", grab: 34 } } };
 let part = "";
-try { keyObject(cupHeld, motionScene(CUP_OBJECTS), { objectId: "cube-6", frame: 50, pos: [0, 1, 0], rot: [0, 0, 0, 1] }); } catch (error) { part = error.message; }
+try { keyObject(cupHeld, motionScene(CUP_OBJECTS), { objectId: "cube-6", frame: 50, pos: [0, 1, 0], rot: [0, 0, 0, 1] }, "x-bot-tpose"); } catch (error) { part = error.message; }
 expect("keyObject: a part of a carried group names the group to key", part === 'MOTION_SPEC_INVALID: "cube-6" moves with "empty-2" (spec.objects.empty-2); key "empty-2" with its root pose', part);
 
 // A hybrid project (scenes domain castStyle) gets the capsule hint on that collision; a rig project does not.

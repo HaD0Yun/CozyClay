@@ -95,6 +95,22 @@ Coordinates are metres (`x` right, `z` toward the default camera, `y` height abo
 Rotations are degrees of yaw. Characters are addressed by letter (`"A"`), slot (`"2"`) or id
 (`"char-a"`).
 
+## Surfaces
+
+`--surface <name>` (or `COZYCLAY_MCP_SURFACE`) picks the tool list:
+
+- `legacy` (the default): the tools above.
+- `kernel`: only the native scene kernel's `eval`, `inspect`, `tx` and `render`, the four tools a
+  box project's agent has in the Studio. The server's instructions are the scene language `eval`
+  reads. `inspect` without a name answers the scene with its clip (frames, fps, aspect).
+- `fused`: both lists. The kernel's tools work on the kernel's own scene, which the other tools do
+  not read or change.
+
+The kernel starts on the first kernel tool call, from `native/kernel/target/release/cozykernel`
+(`npm run build:kernel`) or `COZYCLAY_KERNEL_BIN`, with a session in a temporary folder removed
+when the server exits. The kernel surfaces run from a source checkout; the published package
+carries neither the kernel binary nor the kernel tools' dependencies.
+
 ## Live editor control
 
 The server hosts `ws://127.0.0.1:5184/live` by default (`COZYCLAY_LIVE_PORT` or

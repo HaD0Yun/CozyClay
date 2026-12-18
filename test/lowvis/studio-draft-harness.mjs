@@ -1,41 +1,22 @@
 // A Studio turn for the draft tests (verify-motion-draft*.mjs): the real motion door, runMotion, studioScene, installClip
 // and turnFitView, an editor made of the Studio's own object reducers (src/scene-objects.js, src/commands/object-sculpt.js),
-// flat tops measured by the Studio's own tops.js over the box meshes a record draws, and a scripted motion writer whose
-// compiles the real engine builds and which the test steps one at a time. No one-box shortcut: a record's size is what
-// the Studio computes from its parts.
-import * as THREE from "three";
+// flat tops measured as the Studio measures them (drawn-measures.mjs) over the boxes a record draws, and a
+// scripted motion writer whose compiles the real engine builds and which the test steps one at a time. No one-box
+// shortcut: a record's size is what the Studio computes from its parts.
 import { createMotionDoor } from "../../bin/agent/motion-door.mjs";
 import { turnFitView } from "../../bin/agent/motion-fit.mjs";
 import { runMotion } from "../../bin/agent/motion-run.mjs";
 import { sculptMethod } from "../../src/commands/object-sculpt.js";
-import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
-import { serializeClip } from "../../src/lowvis/clip.js";
+import { clipOf } from "./kernel-clip.mjs";
 import { addStandIn, installClip, standInOf } from "../../src/lowvis/studio/install.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
-import { objectTops } from "../../src/lowvis/studio/tops.js";
-import * as O from "../../src/scene-objects.js";
+import { boxesOf, objectTops } from "./drawn-measures.mjs";
+import * as O from "../../src/kernel/doc-store.js";
 import { madeArgs } from "../../src/object-made.js";
 
 const coded = (code, message) => Object.assign(new Error(message), { code });
 const changedIds = (before, after) => [...new Set([...before, ...after].map(row => row.id))].filter(id => JSON.stringify(before.find(row => row.id === id)) !== JSON.stringify(after.find(row => row.id === id)));
 export const tick = () => new Promise(resolve => setTimeout(resolve, 2));
-
-/** The box meshes of one record as the stage draws them (box parts without rotation, and cubes), or null. */
-function groupOf(row) {
-	const group = new THREE.Group();
-	const add = (size, at) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshBasicMaterial()); mesh.position.set(...at); group.add(mesh); };
-	if (row.renderer === "sculpt") {
-		for (const part of row.recipe?.parts ?? []) {
-			if (part.shape !== "box" || part.op || part.mirror || part.repeat || part.parent || (part.rotation ?? []).some(v => v)) return null;
-			add(part.size, part.position);
-		}
-	} else if (row.renderer === "cube") add([row.footprint.width, row.height, row.footprint.depth], [0, row.height / 2, 0]);
-	else return null;
-	group.position.set(row.x, row.y, row.z);
-	group.rotation.set((row.rotX ?? 0) * Math.PI / 180, row.rot * Math.PI / 180, (row.rotZ ?? 0) * Math.PI / 180);
-	group.scale.set(row.scaleX, row.scaleY, row.scaleZ);
-	return group;
-}
 
 /**
  * An editor of the Studio's own reducers: run(action, args) (a refusal throws), describe(args), mark / rollback;
@@ -66,7 +47,7 @@ export function studioEditor({ refuse = () => false, slow = () => 0 } = {}) {
 		if (action === "character.clearWaypoints" || action === "motion.v4.install") return { ok: true, affectedIds: [args.characterId] };
 		throw coded("INVALID_ARGUMENT", `no action ${action}`);
 	};
-	const topsOf = row => (row.hidden ? [] : objectTops(groupOf(row)));
+	const topsOf = row => (row.hidden ? [] : objectTops(boxesOf(row)));
 	const describe = (args = {}) => ({ characters: [...cast.values()].map(row => ({ ...row })), objects: rows.map(row => ({ ...structuredClone(row), ...(args.tops === true && !row.hidden ? { tops: topsOf(row) } : {}) })) });
 	return {
 		run, describe, calls, topsOf, rows: () => rows, row: id => rows.find(row => row.id === id), named: name => rows.filter(row => row.name === name),
@@ -89,8 +70,8 @@ function withMovers(scene, spec) {
 }
 /** One compile of the writer: { scene (as the compile tool keeps it), spec, clip (the engine's, as JSON) }. */
 export function written(scene, spec) {
-	const def = withMovers(structuredClone(scene), spec), built = buildClip(structuredClone({ demo: "x", ...spec }), structuredClone(def));
-	return { scene: def, spec, clip: JSON.parse(serializeClip(built.clip)) };
+	const def = withMovers(structuredClone(scene), spec), clip = clipOf({ demo: "x", ...spec }, def);
+	return { scene: def, spec, clip };
 }
 
 /** A box part [w, h, d] with its underside centre at [x, y, z]; a recipe of parts. */

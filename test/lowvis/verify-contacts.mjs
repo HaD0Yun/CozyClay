@@ -4,9 +4,10 @@
 // here stand in the rest pose (arms out, hands at x = +-0.71..0.9 m, 1.44 m high), moved and sized per frame.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fk, qAxisAngle, qRotate } from "../../src/lowvis/rig17.js";
+import { fk, qAxisAngle, qRotate } from "./rig-math.mjs";
 import { auxOf, contactLine, contactsOf, gapLine, gapsOf, probesOf } from "../../src/lowvis/studio/contacts.js";
 import { prop as boxAt, stage, written } from "./studio-draft-harness.mjs";
+import { clipOf as kernelClip } from "./kernel-clip.mjs";
 
 const F = 24, REST = fk([0, 0, 0]);
 const yawQ = deg => qAxisAngle([0, 1, 0], (deg * Math.PI) / 180);
@@ -151,10 +152,15 @@ const still = v => () => v;
 
 // --- the engine's ties, read again from a compiled clip (auxOf) ---
 {
-	const { buildClip } = await import("../../src/lowvis/engine-simple/engine.js");
-	const spec = JSON.parse(JSON.stringify((await import("../../src/lowvis/engine-simple/demos/object.js")).default)), scene = JSON.parse(readFileSync(new URL("../../public/lowvis/clips/simple/object.json", import.meta.url), "utf8"));
-	const { DEMOS } = await import("../../src/lowvis/demos.js"), def = DEMOS.object;
-	const { clip } = buildClip(structuredClone(spec), def), file = JSON.parse(JSON.stringify({ ...clip, characters: clip.characters.map(c => ({ ...c, pos: Array.from(c.pos), quat: Array.from(c.quat) })), props: clip.props.map(p => ({ ...p, pos: Array.from(p.pos), quat: Array.from(p.quat) })) }));
+	// a lifts the box off the table, carries it to b, hands it over; b puts it on the floor (the JS engine's object demo, kept as a fixture)
+	const def = { frames: 384, characters: [{ id: "a", at: [0, 0], heading: 0 }, { id: "b", at: [3.0, 1.2], heading: 270 }], props: [{ id: "table", size: [0.8, 0.75, 0.6], at: [0, 0.375, 1.2] }, { id: "box", size: [0.3, 0.3, 0.3], at: [0, 0.9, 1.05], moves: true }] };
+	const spec = {
+		demo: "object",
+		a: [[0, "walk", { to: [0, 0.6] }], [48, "pose", { hands: { prop: "box" }, over: 30 }], [84, "carry", { prop: "box", at: [0, 0.12, 0.27], over: 30, ease: "over" }], [120, "turn", { heading: 90 }], [144, "walk", { to: [2.3, 1.2], heading: 90 }], [150, "pose", { look: "b" }], [240, "carry", { prop: "box", at: [0, 0.14, 0.3], over: 20 }], [264, "pose", { hands: "rest", over: 24 }]],
+		b: [[0, "idle"], [0, "pose", { look: "a" }], [216, "pose", { hands: { prop: "box" }, over: 44 }], [264, "carry", { prop: "box", at: [0, 0.12, 0.27], over: 24 }], [276, "turn", { heading: 90 }], [276, "pose", { look: "fwd", over: 30 }], [336, "place", { prop: "box", at: [3.6, 0.15, 1.2], over: 22 }], [358, "pose", { hands: "rest", over: 22 }]],
+	};
+	const scene = JSON.parse(readFileSync(new URL("../../public/lowvis/clips/simple/object.json", import.meta.url), "utf8"));
+	const file = kernelClip(spec, def); // the kernel's engine (cc-kernel told.clip), as the motion tool writes it
 	const aux = auxOf(def, spec, file);
 	assert.ok(aux?.grips && aux?.reach, "the same clip built again gives its aux");
 	assert.equal(auxOf(def, { ...spec, a: spec.a.slice(0, 2) }, file), null, "another spec: not this clip's aux");

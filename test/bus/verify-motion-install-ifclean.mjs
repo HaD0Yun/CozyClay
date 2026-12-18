@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { motionFixture } from './motion-fixture.mjs';
-import { skeletonFor } from '../../src/motion3/rigs/index.js';
-import { specIdOf } from '../../src/motion3/spec-store.js';
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
+import { specIdOf } from "../../src/kernel/motion-v3.js";
 
 const ok = receipt => { assert.equal(receipt.ok, true, JSON.stringify(receipt)); return receipt; };
 

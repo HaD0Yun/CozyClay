@@ -1,0 +1,188 @@
+{
+  "names": [
+    {
+      "name": "bed",
+      "line": 2,
+      "source": "bed = group(box(1.0, 0.4, 2.0, color=beige), box(1.0, 0.5, 0.1, at=(0, 0.4, 0.95), color=brown), box(0.6, 0.12, 0.4, at=(0, 0.4, 0.6), color=white)) | at(1.5, 0)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 1.5,
+          "y": 0,
+          "z": 0
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 1,
+            "h": 0.4,
+            "d": 2,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#d9c7a5"
+          },
+          {
+            "w": 1,
+            "h": 0.5,
+            "d": 0.1,
+            "x": 0,
+            "y": 0.4,
+            "z": 0.95,
+            "turn": 0,
+            "color": "#7a5232"
+          },
+          {
+            "w": 0.6,
+            "h": 0.12,
+            "d": 0.4,
+            "x": 0,
+            "y": 0.4,
+            "z": 0.6,
+            "turn": 0,
+            "color": "#f2f2f2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "rug",
+      "line": 3,
+      "source": "rug = box(1.6, 0.02, 1.0, at=(0, -1.2), color=gray)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 0,
+          "y": 0,
+          "z": -1.2
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 1.6,
+            "h": 0.02,
+            "d": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#8a8a8a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "kim",
+      "line": 4,
+      "source": "kim = person(lie, at=(1.5, -0.85), face=0, color=green)",
+      "value": {
+        "kind": "person",
+        "posture": "lie",
+        "at": {
+          "x": 1.5,
+          "z": -0.85
+        },
+        "face": 0,
+        "color": "#3f9d4a",
+        "scale": null,
+        "pins": []
+      }
+    },
+    {
+      "name": "lee",
+      "line": 5,
+      "source": "lee = person(stand, at=(-2, -1.2), face=90, color=orange)\n  | pin(48, (0.2, -1.2))\n  | pin(72, (0.2, -1.2), sit)\n  | pin(120, (0.2, -1.2), lie, face=90)",
+      "value": {
+        "kind": "person",
+        "posture": "stand",
+        "at": {
+          "x": -2,
+          "z": -1.2
+        },
+        "face": 90,
+        "color": "#e8862d",
+        "scale": null,
+        "pins": [
+          {
+            "frame": 48,
+            "x": 0.2,
+            "z": -1.2
+          },
+          {
+            "frame": 72,
+            "x": 0.2,
+            "z": -1.2,
+            "posture": "sit"
+          },
+          {
+            "frame": 120,
+            "x": 0.2,
+            "z": -1.2,
+            "posture": "lie",
+            "face": 90
+          }
+        ]
+      }
+    },
+    {
+      "name": "top",
+      "line": 9,
+      "source": "top = shot(0, 96, subjects=[kim, lee], eye=(1.5, 6, -3.5), look=(1.0, 0.4, -0.3), lens=28)",
+      "value": {
+        "kind": "shot",
+        "start": 0,
+        "end": 96,
+        "subjects": [
+          "kim",
+          "lee"
+        ],
+        "keys": [],
+        "exact": {
+          "position": {
+            "x": 1.5,
+            "y": 6,
+            "z": -3.5
+          },
+          "lookAt": {
+            "x": 1,
+            "y": 0.4,
+            "z": -0.3
+          },
+          "focalMm": 28
+        }
+      }
+    },
+    {
+      "name": "low",
+      "line": 10,
+      "source": "low = shot(96, 180, subjects=[lee], size=medium_wide, view=profile, level=low)",
+      "value": {
+        "kind": "shot",
+        "start": 96,
+        "end": 180,
+        "subjects": [
+          "lee"
+        ],
+        "keys": [],
+        "intent": {
+          "size": "medium-wide shot",
+          "view": "profile",
+          "level": "low"
+        }
+      }
+    }
+  ],
+  "vars": [],
+  "macros": [],
+  "touched": [
+    "bed",
+    "rug",
+    "kim",
+    "lee",
+    "top",
+    "low"
+  ],
+  "deletes": [],
+  "queries": []
+}

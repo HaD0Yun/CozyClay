@@ -1,10 +1,12 @@
 // A character grouped under a scene object (#655): the document keeps the
 // link, the Outliner files the character under the object's row, and the
 // object's travel hands the character a rigid carry.
-import { Matrix4, Quaternion, Vector3 } from "three";
+import { apply as applyMatrix, decompose, identity, vec } from "./plain-math.mjs";
 import { createCharacterEntry } from "../src/scenes.js";
 import { buildHierarchyNodes } from "../src/hierarchy-model.js";
-import { carriedPointAt, sceneObjectCarryMatrixAt } from "../src/object-travel.js";
+import { carriedPointAt, sceneObjectCarryMatrixAt as carryMatrixAt } from "../src/kernel/camera-kernel.js";
+// the kernel answers the matrix as its 16 elements (column-major), or null
+const sceneObjectCarryMatrixAt = (objects, id, frame, take) => carryMatrixAt(objects, id, frame, take)?.elements ?? null;
 
 let failures = 0;
 const ok = (name, pass, detail = "") => {
@@ -78,20 +80,19 @@ ok("nothing grouped: the tree is the same as before", (() => {
 
 /* --- the carry ------------------------------------------------------------- */
 
-const apply = (matrix, x, y, z) => new Vector3(x, y, z).applyMatrix4(matrix);
+const apply = (matrix, x, y, z) => applyMatrix(matrix, vec(x, y, z));
 ok("a routed object hands its travel to a rider", (() => {
 	const carry = sceneObjectCarryMatrixAt(objects, "cube", 120, take);
 	const seat = apply(carry, -2.2, 0.62, 0);
 	return near(seat.x, -2.2) && near(seat.y, 0.62) && near(seat.z, 5);
 })());
 ok("the chassis's scale does not reach the rider", (() => {
-	const scale = new Vector3();
-	sceneObjectCarryMatrixAt(objects, "cube", 120, take).decompose(new Vector3(), new Quaternion(), scale);
+	const { scale } = decompose(sceneObjectCarryMatrixAt(objects, "cube", 120, take));
 	return near(scale.x, 1) && near(scale.y, 1) && near(scale.z, 1);
 })());
 ok("at the start the carry is identity", (() => {
-	const m = sceneObjectCarryMatrixAt(objects, "cube", 0, take).elements;
-	return new Matrix4().elements.every((value, index) => near(value, m[index]));
+	const m = sceneObjectCarryMatrixAt(objects, "cube", 0, take);
+	return identity().every((value, index) => near(value, m[index]));
 })());
 ok("a turning route turns the rider about the object", (() => {
 	const rows = [record({ id: "body", x: 0, z: 0, path: { points: [{ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }] } })];

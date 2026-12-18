@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // patch-guard.js (deep research 5): PATCH_TOO_BROAD for a patch over 6 ops or one that mixes /anchors or /fix with key edits;
 // keptFill: a small change to one authored key keeps the fill keys (no re-fill), anything more fills again.
-import { patchTooBroad, smallKeyPatch, keptFill } from "../../src/motion3/patch-guard.js";
-import { applyPatch } from "../../src/motion3/json-patch.js";
+import { patchTooBroad, smallKeyPatch, keptFill } from "../../src/kernel/motion-v3.js";
+import { applyPatch } from "../../src/kernel/motion-v3.js";
 
 let failures = 0;
 const expect = (name, ok, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` — ${detail}`}`); if (!ok) failures++; };

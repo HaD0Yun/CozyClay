@@ -1,5 +1,6 @@
 // Browser backend: onnxruntime-web on the WASM execution provider, imported lazily on first use. Without cross-origin
 // isolation the WASM runtime is single-threaded.
+/* global __COZYCLAY_POSER_MODEL__ */
 import { POSER_MODEL } from "./config.js";
 import { loadModelBytes } from "./model-source.js";
 import { sessionNetwork } from "./network.js";
@@ -11,6 +12,8 @@ import { sessionNetwork } from "./network.js";
  */
 export async function createWebNetwork({ model = POSER_MODEL, wasmPaths, threads, source = {}, onProgress } = {}) {
 	const started = performance.now();
+	// Keep the inference runtime out of builds whose UI has no bundled model.
+	if (typeof __COZYCLAY_POSER_MODEL__ !== "undefined" && !__COZYCLAY_POSER_MODEL__) throw new Error("Auto Pose is not bundled");
 	const ort = await import("onnxruntime-web/wasm");
 	if (wasmPaths) ort.env.wasm.wasmPaths = wasmPaths;
 	ort.env.wasm.numThreads = threads ?? (globalThis.crossOriginIsolated ? Math.min(4, globalThis.navigator?.hardwareConcurrency || 1) : 1);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { STUDIO_ELEMENTS, elementByPath, elementsFor, isSettableElement } from "../src/studio-elements.js";
 import { buildPatchSchema, patchValueSchema, STUDIO_PATCHABLE_PATHS, STUDIO_PATCH_KINDS, validateStudioSchema } from "../src/studio-agent-protocol.js";
 import { createCharacterEntry, createSceneStage } from "../src/scenes.js";
-import { normalizeSceneObject, updateSceneObject } from "../src/scene-objects.js";
+import { normalizeSceneObject, updateSceneObject } from "../src/kernel/doc-store.js";
 import { createShotAuthoringDocument } from "../src/shot-authoring.js";
 import { STUDIO_ACTION_IDS } from "../src/studio-actions.js";
 

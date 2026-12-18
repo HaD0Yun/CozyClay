@@ -1,0 +1,753 @@
+{
+  "app": "cozyclay",
+  "kind": "project",
+  "version": 5,
+  "name": "04-stacked-nested",
+  "castStyle": "hybrid",
+  "form": "box",
+  "savedAt": 1757000000000,
+  "scenes": {
+    "version": 5,
+    "activeSceneId": "scene-k1",
+    "scenes": [
+      {
+        "id": "scene-k1",
+        "name": "SCENE 01",
+        "objects": [
+          {
+            "id": "sculpt",
+            "name": "rack",
+            "renderer": "sculpt",
+            "x": -2,
+            "y": 0,
+            "z": 2,
+            "rot": 30,
+            "rotX": 0,
+            "rotZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "path": null,
+            "color": "#c2c6c8",
+            "parent": null,
+            "attach": null,
+            "hidden": false,
+            "recipe": {
+              "version": 1,
+              "parts": [
+                {
+                  "id": "b1",
+                  "shape": "box",
+                  "size": [
+                    1.2,
+                    0.04,
+                    0.3
+                  ],
+                  "position": [
+                    0,
+                    0.32,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#8a5a3c",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b2",
+                  "shape": "box",
+                  "size": [
+                    1.2,
+                    0.04,
+                    0.3
+                  ],
+                  "position": [
+                    0,
+                    0.72,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#8a5a3c",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b3",
+                  "shape": "box",
+                  "size": [
+                    1.2,
+                    0.04,
+                    0.3
+                  ],
+                  "position": [
+                    0,
+                    1.12,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#8a5a3c",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b4",
+                  "shape": "box",
+                  "size": [
+                    1.2,
+                    0.04,
+                    0.3
+                  ],
+                  "position": [
+                    0,
+                    1.52,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#8a5a3c",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b5",
+                  "shape": "box",
+                  "size": [
+                    0.04,
+                    1.6,
+                    0.3
+                  ],
+                  "position": [
+                    -0.6,
+                    0.8,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#c2c6c8",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b6",
+                  "shape": "box",
+                  "size": [
+                    0.04,
+                    1.6,
+                    0.3
+                  ],
+                  "position": [
+                    0.6,
+                    0.8,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#c2c6c8",
+                  "roundness": 0.1
+                }
+              ]
+            },
+            "footprint": {
+              "width": 1.24,
+              "depth": 0.3
+            },
+            "height": 1.6
+          },
+          {
+            "id": "sculpt-2",
+            "name": "crate",
+            "renderer": "sculpt",
+            "x": 1,
+            "y": 0,
+            "z": 1,
+            "rot": 0,
+            "rotX": 0,
+            "rotZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "path": null,
+            "color": "#c2c6c8",
+            "parent": null,
+            "attach": null,
+            "hidden": false,
+            "recipe": {
+              "version": 1,
+              "parts": [
+                {
+                  "id": "b1",
+                  "shape": "box",
+                  "size": [
+                    0.6,
+                    0.5,
+                    0.6
+                  ],
+                  "position": [
+                    0,
+                    0.25,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#d9c7a5",
+                  "roundness": 0.1
+                }
+              ]
+            },
+            "footprint": {
+              "width": 0.6,
+              "depth": 0.6
+            },
+            "height": 0.5
+          },
+          {
+            "id": "sculpt-3",
+            "name": "lid",
+            "renderer": "sculpt",
+            "x": 0,
+            "y": 0.5,
+            "z": 0,
+            "rot": 0,
+            "rotX": 0,
+            "rotZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "path": null,
+            "color": "#c2c6c8",
+            "parent": null,
+            "attach": null,
+            "hidden": false,
+            "recipe": {
+              "version": 1,
+              "parts": [
+                {
+                  "id": "b1",
+                  "shape": "box",
+                  "size": [
+                    0.64,
+                    0.04,
+                    0.64
+                  ],
+                  "position": [
+                    0,
+                    0.02,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#7a5232",
+                  "roundness": 0.1
+                }
+              ]
+            },
+            "footprint": {
+              "width": 0.64,
+              "depth": 0.64
+            },
+            "height": 0.05
+          },
+          {
+            "id": "sculpt-4",
+            "name": "jar",
+            "renderer": "sculpt",
+            "x": 0,
+            "y": 0.54,
+            "z": 0,
+            "rot": 0,
+            "rotX": 0,
+            "rotZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "path": null,
+            "color": "#c2c6c8",
+            "parent": null,
+            "attach": null,
+            "hidden": false,
+            "recipe": {
+              "version": 1,
+              "parts": [
+                {
+                  "id": "b1",
+                  "shape": "box",
+                  "size": [
+                    0.12,
+                    0.2,
+                    0.12
+                  ],
+                  "position": [
+                    0,
+                    0.1,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#3fb7c9",
+                  "roundness": 0.1
+                }
+              ]
+            },
+            "footprint": {
+              "width": 0.12,
+              "depth": 0.12
+            },
+            "height": 0.2
+          },
+          {
+            "id": "sculpt-5",
+            "name": "safe",
+            "renderer": "sculpt",
+            "x": -1,
+            "y": 0,
+            "z": -1,
+            "rot": 0,
+            "rotX": 0,
+            "rotZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "path": null,
+            "color": "#c2c6c8",
+            "parent": null,
+            "attach": null,
+            "hidden": false,
+            "recipe": {
+              "version": 1,
+              "parts": [
+                {
+                  "id": "b1",
+                  "shape": "box",
+                  "size": [
+                    0.5,
+                    0.5,
+                    0.5
+                  ],
+                  "position": [
+                    0,
+                    0.25,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#24346b",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b2",
+                  "shape": "box",
+                  "size": [
+                    0.2,
+                    0.2,
+                    0.2
+                  ],
+                  "position": [
+                    0,
+                    0.2,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#d23c32",
+                  "roundness": 0.1
+                }
+              ]
+            },
+            "footprint": {
+              "width": 0.5,
+              "depth": 0.5
+            },
+            "height": 0.5
+          },
+          {
+            "id": "sculpt-6",
+            "name": "steps",
+            "renderer": "sculpt",
+            "x": 3,
+            "y": 0,
+            "z": -2,
+            "rot": 0,
+            "rotX": 0,
+            "rotZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "path": null,
+            "color": "#c2c6c8",
+            "parent": null,
+            "attach": null,
+            "hidden": false,
+            "recipe": {
+              "version": 1,
+              "parts": [
+                {
+                  "id": "b1",
+                  "shape": "box",
+                  "size": [
+                    1,
+                    0.18,
+                    0.3
+                  ],
+                  "position": [
+                    0,
+                    0.09,
+                    -0.3
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#8a8a8a",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b2",
+                  "shape": "box",
+                  "size": [
+                    1,
+                    0.36,
+                    0.3
+                  ],
+                  "position": [
+                    0,
+                    0.18,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#8a8a8a",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b3",
+                  "shape": "box",
+                  "size": [
+                    1,
+                    0.54,
+                    0.3
+                  ],
+                  "position": [
+                    0,
+                    0.27,
+                    0.3
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#8a8a8a",
+                  "roundness": 0.1
+                }
+              ]
+            },
+            "footprint": {
+              "width": 1,
+              "depth": 0.9
+            },
+            "height": 0.54
+          },
+          {
+            "id": "sculpt-7",
+            "name": "posts",
+            "renderer": "sculpt",
+            "x": 0,
+            "y": 0,
+            "z": -3,
+            "rot": 0,
+            "rotX": 0,
+            "rotZ": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "scaleZ": 1,
+            "path": null,
+            "color": "#c2c6c8",
+            "parent": null,
+            "attach": null,
+            "hidden": false,
+            "recipe": {
+              "version": 1,
+              "parts": [
+                {
+                  "id": "b1",
+                  "shape": "box",
+                  "size": [
+                    0.1,
+                    1,
+                    0.1
+                  ],
+                  "position": [
+                    -3,
+                    0.5,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#c2c6c8",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b2",
+                  "shape": "box",
+                  "size": [
+                    0.1,
+                    1,
+                    0.1
+                  ],
+                  "position": [
+                    -1.5,
+                    0.5,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#c2c6c8",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b3",
+                  "shape": "box",
+                  "size": [
+                    0.1,
+                    1,
+                    0.1
+                  ],
+                  "position": [
+                    1.5,
+                    0.5,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#c2c6c8",
+                  "roundness": 0.1
+                },
+                {
+                  "id": "b4",
+                  "shape": "box",
+                  "size": [
+                    0.1,
+                    1,
+                    0.1
+                  ],
+                  "position": [
+                    3,
+                    0.5,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "color": "#c2c6c8",
+                  "roundness": 0.1
+                }
+              ]
+            },
+            "footprint": {
+              "width": 6.1,
+              "depth": 0.1
+            },
+            "height": 1
+          }
+        ],
+        "shotDocument": {
+          "version": 8,
+          "frameCount": 360,
+          "waypoints": [],
+          "shots": [
+            {
+              "id": "shot-0-37",
+              "name": "Shot 1",
+              "startFrame": 0,
+              "endFrame": 119,
+              "cameraKeys": [
+                {
+                  "id": "camera-key-0-36",
+                  "frame": 0,
+                  "framing": {
+                    "pos": {
+                      "x": 6.210177326032374,
+                      "y": 1.5583333333333331,
+                      "z": -7.025740361163555
+                    },
+                    "yaw": 2.443460952792061,
+                    "pitch": -0.0660921578260021,
+                    "fovDeg": 45
+                  }
+                }
+              ],
+              "camera": {
+                "mode": "keys",
+                "followCam": {
+                  "distance": 3,
+                  "height": 1.6,
+                  "response": 0.7,
+                  "lead": 0.25,
+                  "railStartMode": "head",
+                  "pitchOffsetDeg": 0,
+                  "orbitOffsetDeg": 0
+                },
+                "cameraRail": null,
+                "railFollow": null,
+                "craneHeight": null,
+                "dollyTiming": null
+              },
+              "subjectIds": [
+                "character-0-31"
+              ]
+            }
+          ]
+        },
+        "stage": {
+          "characters": [
+            {
+              "id": "character-0-31",
+              "model": "proxy-figure",
+              "posture": "stand",
+              "x": 3,
+              "y": 0,
+              "z": -3.2,
+              "rot": 0,
+              "hidden": false,
+              "parent": null,
+              "tint": null,
+              "pose": null,
+              "identityImage": null,
+              "scale": 1,
+              "subject": "",
+              "layer": {
+                "waypoints": [
+                  {
+                    "id": "waypoint-0-32",
+                    "frame": 24,
+                    "x": 3,
+                    "z": -2.6,
+                    "heading": null,
+                    "y": 0
+                  },
+                  {
+                    "id": "waypoint-0-33",
+                    "frame": 48,
+                    "x": 3,
+                    "z": -2.3,
+                    "heading": null,
+                    "y": 0.18
+                  },
+                  {
+                    "id": "waypoint-0-34",
+                    "frame": 72,
+                    "x": 3,
+                    "z": -2,
+                    "heading": null,
+                    "y": 0.36
+                  },
+                  {
+                    "id": "waypoint-0-35",
+                    "frame": 96,
+                    "x": 3,
+                    "z": -1.7,
+                    "heading": null,
+                    "y": 0.54
+                  }
+                ]
+              },
+              "ikEdits": null,
+              "motionTake": null
+            }
+          ],
+          "figureBody": 0.943,
+          "hasCharSheet": false,
+          "floor": true,
+          "environmentImage": null,
+          "environment": "",
+          "style": "",
+          "hasEnvSheet": false,
+          "shotAspect": "16:9",
+          "cameraPresetId": null,
+          "sensorId": "fullFrame",
+          "keyLight": {
+            "x": 6,
+            "y": 9,
+            "z": 4,
+            "intensity": 0.9,
+            "warmth": 0,
+            "color": null
+          },
+          "lighting": {
+            "preset": "studio",
+            "sky": null,
+            "skyTop": null,
+            "ambient": 1,
+            "hemiSky": "#ffffff",
+            "hemiGround": "#5a5d64",
+            "fill": 1,
+            "fog": 0,
+            "exposure": 1,
+            "shadowSoftness": 0,
+            "envLight": 0,
+            "ao": 0,
+            "hdr": null,
+            "hdrRotation": 0,
+            "hdrIntensity": 1,
+            "hdrBackground": true
+          }
+        }
+      }
+    ]
+  },
+  "workspace": null,
+  "workflow": {
+    "version": 1,
+    "nodes": [],
+    "edges": []
+  },
+  "resources": {
+    "assets": []
+  }
+}

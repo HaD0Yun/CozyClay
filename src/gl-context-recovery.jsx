@@ -1,56 +1,52 @@
-// The stage's one path through a lost WebGL context (#1428). A GPU reset (sleep
-// and wake, a driver restart, video-memory pressure from an export) kills the
-// context and the stage goes black. preventDefault on webglcontextlost is the
-// documented opt-in to the browser restoring it; until it does, the viewport
-// says it is paused. On webglcontextrestored the Canvas is mounted again with
-// a fresh renderer, so every GPU resource (prefiltered environment maps and
-// render targets included, which three cannot refill in place) is built again
-// from the scene, which lives in React state outside the Canvas and is never
-// touched. If the browser has not restored it after GL_RESTORE_WAIT_MS, the
-// notice offers a reload; the scene document autosaves (400 ms debounce, and
-// flushed on pagehide, which a reload fires), so the project survives it.
+// The stage's one path through a lost graphics device (#1428). A GPU reset (sleep and wake, a driver restart,
+// video-memory pressure from an export) takes the viewport's WebGPU device away and the stage stops drawing. The
+// viewport (src/kernel/view-shadow.js) sees the loss (the module's `gpu_lost`), says it here and opens a new device;
+// until it has one, the viewport says it is paused. If the device has not come back after the wait the module names
+// (stage.rs GL_RESTORE_WAIT_MS), the notice offers a reload; the scene document autosaves (400 ms debounce, and
+// flushed on pagehide, which a reload fires), so the project survives it. The lost -> paused -> stuck -> restored
+// machine is the viewport module's (crate cc-viewport, stage.rs `Recovery`); this file keeps the page's timer, its
+// telemetry and the notice's markup.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useThree } from "@react-three/fiber";
-import { reportGlLost } from "./crash-telemetry.js";
-import { createGlRecovery } from "./gl-recovery-machine.js";
+import { reportGlLost, reportGlRecovery } from "./crash-telemetry.js";
+import { recoveryStep } from "./kernel/stage-kernel.js";
 import { ko } from "./locale.js";
 
-/** App state for one stage: the Canvas key (bumped to rebuild after a restore) and the notice status. */
+const VIEW = "main";
+
+/** App state for one stage: the notice status and the machine the viewport tells (`lost()`, `restored()`). */
 export function useGlRecovery() {
 	const [status, setStatus] = useState(null);
-	const [epoch, setEpoch] = useState(0);
-	const machine = useMemo(() => createGlRecovery({ onStatus: setStatus, onRestored: () => setEpoch((value) => value + 1) }), []);
+	const machine = useMemo(() => {
+		let timer = null;
+		const apply = (step) => {
+			if (!step) return;
+			if (step.report) {
+				if (timer !== null) clearTimeout(timer);
+				timer = null;
+				reportGlRecovery(step.report.outcome, step.report.waitMs);
+			}
+			if ("status" in step) setStatus(step.status);
+			if (step.waitMs) timer = setTimeout(() => { timer = null; apply(recoveryStep(VIEW, "stuck")); }, step.waitMs);
+		};
+		return {
+			lost() { reportGlLost("context_lost"); apply(recoveryStep(VIEW, "lost")); },
+			restored() { apply(recoveryStep(VIEW, "restored")); },
+			/** The notice's Reload: report first, then reload (pagehide flushes the scene save). */
+			reload(reloadPage = () => globalThis.location?.reload()) { apply(recoveryStep(VIEW, "reload")); reloadPage(); },
+			/** The page went away while the stage was still lost. */
+			left() { apply(recoveryStep(VIEW, "left")); },
+			isLost: () => Boolean(recoveryStep(VIEW, "state")?.lost),
+		};
+	}, []);
 	useEffect(() => {
 		const onPageHide = () => machine.left();
 		window.addEventListener("pagehide", onPageHide);
 		return () => window.removeEventListener("pagehide", onPageHide);
 	}, [machine]);
-	return { status, epoch, machine };
+	return { status, machine };
 }
 
-/** Inside the Canvas: wires the renderer's canvas to the machine. */
-export function ContextLossGuard({ recovery }) {
-	const gl = useThree((state) => state.gl);
-	const { machine } = recovery;
-	useEffect(() => {
-		const canvas = gl.domElement;
-		const onLost = (event) => {
-			event.preventDefault();
-			reportGlLost("context_lost");
-			machine.lost();
-		};
-		const onRestored = () => machine.restored();
-		canvas.addEventListener("webglcontextlost", onLost);
-		canvas.addEventListener("webglcontextrestored", onRestored);
-		return () => {
-			canvas.removeEventListener("webglcontextlost", onLost);
-			canvas.removeEventListener("webglcontextrestored", onRestored);
-		};
-	}, [gl, machine]);
-	return null;
-}
-
-/** The in-viewport note: "paused" while the browser restores, a reload offer once it is "stuck". */
+/** The in-viewport note: "paused" while the device comes back, a reload offer once it is "stuck". */
 export function GlRecoveryNotice({ recovery }) {
 	const { status, machine } = recovery;
 	const reloading = useRef(false);

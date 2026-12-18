@@ -5,7 +5,7 @@
 // reach a framing whose subject is not occluded: one exact framing per call, checked, until one is clear (before), against
 // one call with every candidate and install "clear" (after).
 import assert from "node:assert/strict";
-import { createSceneObject } from "../../src/scene-objects.js";
+import { createSceneObject } from "../../src/kernel/doc-store.js";
 import { createCharacterEntry } from "../../src/scenes.js";
 import { createShotAuthoringDocument } from "../../src/shot-authoring.js";
 import { validateStudioCommand } from "../../src/studio-agent-protocol.js";

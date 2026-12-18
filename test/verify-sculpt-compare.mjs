@@ -4,9 +4,9 @@
 // references keep every expected number derivable by hand.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { normalizeSculptRecipe } from "../src/sculpt-recipe.js";
-import { bestViewForReference, compareSculptToReference, measureReferenceOutline, referenceMask, sculptViewPolygons } from "../src/sculpt-compare.js";
-import { VIEW_RATIO_TOLERANCE, VIEW_WEIGHTS, scoreSculptAgainstViews, viewOfYaw, viewWeights } from "../src/sculpt-views.js";
+import { normalizeSculptRecipe } from "../src/kernel/sculpt-kernel.js";
+import { bestViewForReference, compareSculptToReference, measureReferenceOutline, referenceMask, sculptViewPolygons } from "../src/kernel/sculpt-kernel.js";
+import { VIEW_RATIO_TOLERANCE, VIEW_WEIGHTS, scoreSculptAgainstViews, viewOfYaw, viewWeights } from "../src/kernel/sculpt-kernel.js";
 
 let failures = 0;
 async function check(name, fn) {

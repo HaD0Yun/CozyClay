@@ -3,7 +3,7 @@
 // for a node with no body (an empty or a light) the union of every body under it, so a group
 // built from parts shows where the whole thing ends; null when nothing there can be measured.
 import { entityWorldBounds } from "./studio-agent-commands.js";
-import { descendantsOf, isEmptyObject } from "./scene-objects.js";
+import { descendantsOf, isEmptyObject } from "./kernel/doc-store.js";
 
 const AXES = ["x", "y", "z"];
 

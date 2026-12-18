@@ -42,7 +42,7 @@ Capsule figures have no rig. A rig-only tool aimed at one (pose, IK, motion, tak
 
 ## Cast style: rig, capsule or hybrid (old motion engine only)
 
-This section holds only when the Studio is started with `COZYCLAY_MOTION_ENGINE=old`. Under the default engine the Studio agent works with rig characters only: their body motion comes from the `motion` tool, the agent reads no cast style and does not add capsule figures or change a character into one. A capsule figure the user adds in the editor stays as it is.
+This section described the old motion engine's Studio agent, which is removed. Now the Studio agent works with rig characters only: their body motion comes from the `motion` tool, the agent reads no cast style and does not add capsule figures or change a character into one. A capsule figure the user adds in the editor stays as it is.
 
 Under the old engine a project picks one cast style, and the agent reads it from the context field `scene.castStyle`. The system prompt states all three rules, so the project's value never enters the cached prompt.
 

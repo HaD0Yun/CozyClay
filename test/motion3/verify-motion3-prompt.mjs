@@ -4,11 +4,9 @@
 // says what each motion action takes and answers without repeating the prompt.
 import assert from "node:assert/strict";
 import { STUDIO_SYSTEM_PROMPT as prompt } from "../../bin/agent/studio-prompt.mjs";
-import { MOTION_ACTION_HELP as HELP } from "../../src/motion3/docs.js";
+import { MOTION_ACTION_HELP as HELP } from "../../src/kernel/motion-v3.js";
 import { declarations } from "../../src/commands/motion3.js";
-import { DESCRIBE_TOPICS } from "../../src/motion3/schema/fields.js";
-import { describe } from "../../src/motion3/describe.js";
-import { MOTION_REFERENCE_TOPICS, motionReference, studioSystemPrompt } from "../../bin/agent/studio-motion-reference.mjs";
+import { DESCRIBE_TOPICS } from "../../src/kernel/motion-v3.js";
 
 const check = (name, fn) => { fn(); console.log(`ok - ${name}`); };
 const motion = prompt.slice(prompt.indexOf("Motion is computed"), prompt.indexOf("In the context, an entity with characterKind"));
@@ -96,20 +94,5 @@ check("the help names every input of its declaration", () => {
 	}
 	for (const topic of DESCRIBE_TOPICS) assert.ok(HELP.describe.includes(topic), topic);
 	for (const field of ["specId", "delta", "repair", "loose bone names", "spec.checks need exact", "probes", "timeline", "goals", "severity", "patch", "more", "/keys/@f=", "stuck"]) assert.ok(HELP.compile.includes(field), field);
-});
-// The motion reference rides the cached prompt prefix: describe() answers, byte-identical, after the rules.
-const reference = await motionReference(), again = await motionReference(), full = await studioSystemPrompt();
-console.log(`motion reference: ${reference.length} characters (~${Math.round(reference.length / 3.5)} tokens); prompt + reference ~${Math.round(full.length / 3.5)} tokens`);
-check("the motion reference is describe essentials and goals, one JSON line each", () => {
-	assert.deepEqual(MOTION_REFERENCE_TOPICS, ["essentials", "goals"]);
-	assert.equal(reference, `<motion-reference>\n${MOTION_REFERENCE_TOPICS.map(t => JSON.stringify(describe(t))).join("\n")}\n</motion-reference>`);
-});
-check("the motion reference is the same bytes on every call and at most 12,000 characters", () => {
-	assert.equal(again, reference);
-	assert.equal(JSON.stringify(describe("essentials")) + JSON.stringify(describe("goals")), reference.split("\n").slice(1, 3).join(""));
-	assert.ok(reference.length <= 12000, `${reference.length}`);
-});
-check("the Studio animation prompt is the rules, then the reference", () => {
-	assert.equal(full, `${prompt}\n\n${reference}`);
 });
 console.log("verify-motion3-prompt: all checks passed");

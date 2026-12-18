@@ -25,14 +25,14 @@ import {
 import { createKeyLight } from "../src/stage-lighting.js";
 import { createProjectDocument, readProjectDocument } from "../src/project.js";
 import { createSceneHistoryStore } from "../src/document-store.js";
-import { copyPhysicsKeys } from "../src/motion/physics-review.js";
+import { copyMotionKeys } from "../src/kernel/motion-kernel.js";
 import { HISTORY_LIMIT } from "../src/history.js";
 import { createAppContext } from "../src/app-context.js";
 import { createCommandBus } from "../src/command-bus.js";
-import { createShot } from "../src/cuts.js";
+import { createShot } from "../src/kernel/camera-kernel.js";
 import { createStudioCommandJournal, arrangement } from "../src/studio-agent-commands.js";
 import { createStudioAppActions } from "../src/commands/index.js";
-import { createSceneObject, setSceneObjectParent } from "../src/scene-objects.js";
+import { createSceneObject, setSceneObjectParent } from "../src/kernel/doc-store.js";
 import * as shotCommands from "../src/commands/shot.js";
 import * as castCommands from "../src/commands/cast.js";
 import * as motionCommands from "../src/commands/motion.js";
@@ -69,7 +69,7 @@ assert.equal(declarations.has('restoreCast'), false, 'native cast restoration is
 const APP_FUNCTIONS = [
 	"snapshotIkKeys", "undoScene", "redoScene",
 	"updateCharacterAt", "endGestureUndo", "changeKeyLight", "resetKeyLight",
-	"changeKeyLightFromGizmo", "changeInspectorCharacter", "changeEnvironmentImage",
+	"changeInspectorCharacter", "changeEnvironmentImage",
 ];
 const ref = (current) => ({ current });
 
@@ -102,7 +102,7 @@ function fixture() {
 		selectedSceneObjectId: null,
 		createKeyLight,
 		createIkState: () => ({ keys: new Map(), tracked: new Set() }),
-		copyPhysicsKeys,
+		copyMotionKeys,
 		ko: (english) => english,
 		// edit:redone (src/domains/project-telemetry.js), which the inlined redoScene sends: a no-op here.
 		noteRedone: () => {},
@@ -236,7 +236,7 @@ function commandFixture({ frame = 8 } = {}) {
 		duplicateSelectedSceneObject: id => { state.objects = [...state.objects, { ...state.objects.find(row => row.id === id), id: 'object-2' }]; },
 		addCharacterWaypoint: (id, position, frame) => ({ waypoint: { frame: frame ?? 12, ...position }, index: 0, warnings: [] }),
 		moveCharacterWaypoint: (id, frame, position) => ({ waypoint: { frame, ...position }, warnings: [] }),
-		clearCharacterWaypoints: () => 1, clearCharacterIkKeys: () => 1,
+		clearCharacterWaypoints: () => 1,
 		fetchImportSource: async () => "data:image/png;base64,AAAA",
 		importAsset: async () => ({ objectId: "object-2", assetId: "img-1" }),
 		saveProject: async () => ({ saved: true, name: "Heist", fileName: "Heist.cclayproject" }),
@@ -373,7 +373,6 @@ const cases = {
 			"foldout brightness": [(s) => s.changeKeyLight("intensity", { intensity: 3 }), (s) => s.changeKeyLight("intensity", { intensity: 3.5 })],
 			"foldout warmth": [(s) => s.changeKeyLight("warmth", { warmth: 0.1 }), (s) => s.changeKeyLight("warmth", { warmth: 0.9 })],
 			"sun puck": [(s) => s.changeKeyLight("puck", { x: 7, y: 8, z: 3 }), (s) => s.changeKeyLight("puck", { x: 9, y: 8, z: 3 })],
-			"move gizmo": [(s) => s.changeKeyLightFromGizmo("__keylight__", { x: 2, y: 5 }), (s) => s.changeKeyLightFromGizmo("__keylight__", { x: 3, y: 6 })],
 		};
 		for (const [name, ticks] of Object.entries(gestures)) {
 			const f = fixture();
@@ -394,16 +393,6 @@ const cases = {
 			f.scope.redoScene();
 			assert.deepEqual(f.scope.keyLight, after, `${name}: redo replays the gesture`);
 		}
-	},
-	"the gizmo keeps the puck's half-height offset"() {
-		const f = fixture();
-		f.scope.changeKeyLightFromGizmo("__keylight__", { x: 2, y: 5, z: -1 });
-		f.scope.endGestureUndo();
-		assert.deepEqual(
-			{ x: f.scope.keyLight.x, y: f.scope.keyLight.y, z: f.scope.keyLight.z },
-			{ x: 2, y: 5.2, z: -1 },
-			"routing the gizmo through the recorder must not change the geometry",
-		);
 	},
 	"Reset light is one entry and undoes"() {
 		const f = fixture();
@@ -520,12 +509,8 @@ const cases = {
 		assert.ok(/run\("run.update", .*intensity: value/.test(lightFoldout), "the Brightness slider previews through the bus");
 		assert.ok(/run\("run.update", .*warmth: value/.test(lightFoldout), "the Warm/Cool slider previews through the bus");
 		assert.ok(/onClick=\{\(\) => run\("stage.setKeyLight"/.test(lightFoldout), "Reset light records");
-		const puck = source.slice(source.indexOf("<KeyLightPuck"), source.indexOf("<KeyLightPuck") + 900);
-		assert.ok(/onChange=\{\(patch\) => changeKeyLight\("puck", patch\)\}/.test(puck), "the sun puck records on its first move");
-		assert.ok(/onDragEnd=\{endGestureUndo\}/.test(puck), "the sun puck closes its gesture with the prop it already accepts");
-		const gizmo = source.slice(source.indexOf("<ObjectGizmo"), source.indexOf("onGroundClick={waypointMode"));
-		assert.ok(/id === "__keylight__" \? changeKeyLightFromGizmo/.test(gizmo), "the gizmo still routes the light through its own writer");
-		assert.ok(/if \(lightGizmoObject\) endGestureUndo\(\);/.test(gizmo), "the light gizmo closes its gesture on drag end");
+		// the sun puck and the object gizmo of the three.js mount went with it: the kernel view's drags are the session's
+		// (native/kernel PORT-BIND.md, lane flip)
 		const transform = readFileSync(new URL('../src/panels/CharacterTransformPanel.jsx', import.meta.url), 'utf8');
 		for (const axis of ["x", "y", "z"]) {
 			assert.ok(new RegExp(`onChange: \\(${axis}\\) => run\\('character.update'`).test(transform), `the ${axis} row records through run`);

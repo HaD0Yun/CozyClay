@@ -4,12 +4,12 @@
 // kinematics, puts each of the 17 joints where the clip has them, on every frame.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { TRACK_RIG, clipTrack } from "../../src/lowvis/studio/take.js";
-import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
-import { placedTake } from "../../src/motion-v4/track/literal.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
-import { fk } from "../../src/motion3/compiler/skeleton.js";
-import { JOINTS, JOINT_COUNT } from "../../src/lowvis/rig17.js";
+import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
+import { encodeRawTrack, decodeRawTrack } from "../../src/kernel/raw-track.js";
+import { placedTake } from "../../src/kernel/motion-kernel.js";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
+import { fk } from "../fixtures/rig-pose.mjs";
+import { JOINTS, JOINT_COUNT } from "./rig-math.mjs";
 
 const clip = JSON.parse(readFileSync(new URL("../../public/lowvis/clips/simple/sit.json", import.meta.url), "utf8"));
 const sk = skeletonFor(TRACK_RIG);

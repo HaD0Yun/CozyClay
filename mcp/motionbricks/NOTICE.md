@@ -9,7 +9,7 @@ Licensed by NVIDIA Corporation under the NVIDIA Open Model Agreement.
 The model is not part of this repository: each user fetches the weights under its terms:
 https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-agreement/
 
-The encode/decode code in `src/motion3/bricks/model-io.js` ports the upstream kernels, which are
+The encode/decode code in `native/kernel/crates/cc-motion/src/v3/bricks/model_io.rs` ports the upstream kernels, which are
 Apache-2.0. No upstream sample motion (BVH) is used or shipped. The demo specs in `demo/` are
 CozyClay's own key poses.
 

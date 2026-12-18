@@ -12,7 +12,7 @@ import { castFixture, proxyCast } from './cast-fixture.mjs';
 import { appFixture } from './app-fixture.mjs';
 import { commandKeys, scopeConflict, isScopeKey } from '../../src/bus-task-scopes.js';
 import { createBusTasks } from '../../src/bus-tasks.js';
-import { skeletonFor } from '../../src/motion3/rigs/index.js';
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
 
 const ok = receipt => { assert.equal(receipt.ok, true, JSON.stringify(receipt)); return receipt; };
 const refused = (receipt, code) => { assert.equal(receipt.ok, false, JSON.stringify(receipt)); assert.equal(receipt.code, code, receipt.message); return receipt; };

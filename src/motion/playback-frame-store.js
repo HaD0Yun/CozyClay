@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { shotIndexAtFrame } from "../cuts.js";
+import { shotIndexAtFrame } from "../kernel/camera-kernel.js";
 
 // The playhead lives here, outside React: playback ticks write it and only the
 // components that show the frame subscribe, so App does not re-render per frame.

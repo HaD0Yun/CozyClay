@@ -1,18 +1,16 @@
-// A character file with another bone convention, built from the repo's own X Bot bind (src/motion3/rigs/x-bot-tpose.json):
-// every bone renamed to its Unreal Engine 5 name (src/motion3/rigs/templates/ue5.json), the figure rescaled to 1.1, Z-up
+// A character file with another bone convention, built from the repo's own X Bot bind (native/kernel/crates/cc-motion/rigs/x-bot-tpose.json):
+// every bone renamed to its Unreal Engine 5 name (native/kernel/crates/cc-motion/rigs/templates/ue5.json), the figure rescaled to 1.1, Z-up
 // centimetres under an armature node that turns it Y-up and scales it 0.01, and each bone's axes turned 90 degrees about
 // its own z; a box skinned to each bone gives it a body. Nothing is downloaded.
-import { readFileSync } from "node:fs";
-import * as THREE from "three";
-import { createSkeleton } from "../../src/motion3/compiler/skeleton.js";
-import { apply, mul, rx, rz, scale, sub, T, quatFromMat } from "../../src/motion3/compiler/math.js";
-import { TEMPLATES } from "../../src/motion3/rigs/templates.js";
+import { Matrix4, Quaternion, Vector3 } from "./three-math.mjs";
+import { skeletonFor, apply, mul, rx, rz, scale, sub, T, quatFromMat } from "./rig-pose.mjs";
+import ue5 from "../../native/kernel/crates/cc-motion/rigs/templates/ue5.json" with { type: "json" };
 
-const REF = createSkeleton(JSON.parse(readFileSync(new URL("../../src/motion3/rigs/x-bot-tpose.json", import.meta.url), "utf8")));
+const REF = skeletonFor("x-bot-tpose");
 const SIDES = ["Left", "Right"];
 /** Canonical bone -> the ue5 template's first name for it. */
 function ue5Names() {
-	const t = TEMPLATES.ue5, names = {}, fill = (n, S) => n.replace(/\{(\w+)\}/g, (_, k) => t.sides[S][k]), pre = (t.prefixes ?? [""])[0];
+	const t = ue5, names = {}, fill = (n, S) => n.replace(/\{(\w+)\}/g, (_, k) => t.sides[S][k]), pre = (t.prefixes ?? [""])[0];
 	for (const [key, list] of Object.entries(t.bones)) {
 		if (key.includes("{Side}")) for (const S of SIDES) names[key.replace("{Side}", S)] = pre + fill(list[0], S);
 		else names[key] = pre + list[0];
@@ -38,15 +36,17 @@ export function buildUe5Glb() {
 		nodes.push({ name: b.name, translation: pb ? apply(T(pb.R), sub(b.P, pb.P)) : b.P, rotation: q(pb ? mul(T(pb.R), b.R) : b.R) });
 	});
 	bones.forEach((b, i) => { (b.parent < 0 ? nodes[1] : nodes[o + b.parent]).children ??= []; (b.parent < 0 ? nodes[1] : nodes[o + b.parent]).children.push(o + i); });
-	// world (Y-up metres) of each joint, through three.js, for the skin's inverse binds and the boxes
-	const objs = nodes.map(n => { const g = new THREE.Object3D(); if (n.translation) g.position.fromArray(n.translation); if (n.rotation) g.quaternion.fromArray(n.rotation); if (n.scale) g.scale.fromArray(n.scale); return g; });
-	nodes.forEach((n, i) => (n.children ?? []).forEach(c => objs[i].add(objs[c])));
-	objs[1].updateMatrixWorld(true);
-	const world = bones.map((_, i) => objs[o + i].matrixWorld), pos = [], joints = [], weights = [], index = [], ibm = [];
+	// world (Y-up metres) of each joint, as Object3D.updateMatrixWorld makes it (parent's world x own), for the skin's
+	// inverse binds and the boxes
+	const local = nodes.map(n => new Matrix4().compose(new Vector3().fromArray(n.translation ?? [0, 0, 0]), new Quaternion(...(n.rotation ?? [0, 0, 0, 1])), new Vector3().fromArray(n.scale ?? [1, 1, 1])));
+	const parentOf = new Map();
+	nodes.forEach((n, i) => (n.children ?? []).forEach(c => parentOf.set(c, i)));
+	const worldOf = i => (parentOf.has(i) ? new Matrix4().multiplyMatrices(worldOf(parentOf.get(i)), local[i]) : local[i]);
+	const world = bones.map((_, i) => worldOf(o + i)), pos = [], joints = [], weights = [], index = [], ibm = [];
 	bones.forEach((b, i) => {
-		const at = new THREE.Vector3().setFromMatrixPosition(world[i]), child = bones.findIndex(c => c.parent === i);
-		const to = child >= 0 ? new THREE.Vector3().setFromMatrixPosition(world[child]) : at.clone().add(new THREE.Vector3(0, 0.02, 0));
-		const lo = at.clone().min(to).subScalar(0.012), hi = at.clone().max(to).addScalar(0.012), base = pos.length / 3;
+		const at = new Vector3().setFromMatrixPosition(world[i]), child = bones.findIndex(c => c.parent === i);
+		const to = child >= 0 ? new Vector3().setFromMatrixPosition(world[child]) : at.clone().add(new Vector3(0, 0.02, 0));
+		const pad = new Vector3(0.012, 0.012, 0.012), lo = at.clone().min(to).sub(pad), hi = at.clone().max(to).add(pad), base = pos.length / 3;
 		for (let c = 0; c < 8; c++) { pos.push(c & 1 ? hi.x : lo.x, c & 2 ? hi.y : lo.y, c & 4 ? hi.z : lo.z); joints.push(i, 0, 0, 0); weights.push(1, 0, 0, 0); }
 		for (const [a, b2, c2, d] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) index.push(base + a, base + b2, base + c2, base + a, base + c2, base + d);
 		ibm.push(...world[i].clone().invert().elements);

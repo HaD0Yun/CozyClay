@@ -4,8 +4,10 @@
 // their own hardcoded macOS path before, which is why none of them could run
 // in CI at all.
 import { existsSync, mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { chromeLaunchFlags } from "../tools/qa-chrome-flags.mjs";
 import { SCENES_STORAGE_KEY, createSceneDocument, serializeSceneDocument } from "../src/scenes.js";
 
 export function resolveChromePath() {
@@ -20,16 +22,24 @@ export function resolveChromePath() {
 	return found;
 }
 
-/** Standard headless-QA argv: an isolated throwaway profile so parallel or
- * dirty runner state can never bleed into a suite. Caller appends its URL. */
-export function chromeArgs(cdpPort) {
-	return [
-		"--headless=new",
-		"--no-first-run",
-		"--no-default-browser-check",
-		`--remote-debugging-port=${cdpPort}`,
-		`--user-data-dir=${mkdtempSync(join(tmpdir(), "cozyclay-live-qa-"))}`,
-	];
+/** Each suite owns one temporary profile. Chrome subprocesses can finish
+ * writing after the parent exits, so retry transient ENOTEMPTY/EBUSY. */
+export function createChromeSession(cdpPort, { render = false } = {}) {
+	const profile = mkdtempSync(join(tmpdir(), "cozyclay-live-qa-"));
+	return {
+		profile,
+		args: [
+			"--headless=new",
+			"--no-first-run",
+			"--no-default-browser-check",
+			"--disable-notifications",
+			...(process.platform === "linux" ? ["--password-store=basic"] : []),
+			...chromeLaunchFlags(render),
+			`--remote-debugging-port=${cdpPort}`,
+			`--user-data-dir=${profile}`,
+		],
+		cleanup: () => rm(profile, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 }),
+	};
 }
 
 /** A new studio scene starts on an empty stage. The live suites drive the

@@ -20,11 +20,11 @@ import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { createTaskBoard, taskHeader, unmetCriteria } from "../bin/agent/studio-tasks.mjs";
 import { createMainTools, doneClaimCorrection, unknownScopeIds } from "../bin/agent/main-agent.mjs";
-import { MAIN_SYSTEM_PROMPT } from "../bin/agent/main-prompt.mjs";
+import { MAIN_SYSTEM_PROMPT, mainSystemPrompt } from "../bin/agent/main-prompt.mjs";
+const COORDINATOR_PROMPT = mainSystemPrompt();
 
 const sessionDir = mkdtempSync(join(tmpdir(), "cozyclay-task-dispatch-"));
 process.env.COZYCLAY_AGENT_SESSIONS_DIR = sessionDir;
-process.env.COZYCLAY_MOTION_ENGINE = "old"; // the coordinator prompt it checks is the old motion engine's (main-prompt.mjs)
 process.on("exit", () => rmSync(sessionDir, { recursive: true, force: true }));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -151,7 +151,7 @@ const { createAgentHandler } = await import("../bin/agent/agent-routes.mjs");
 	const results = context => context.messages.filter(message => message.role === "toolResult").length;
 	const lastUser = context => JSON.stringify([...context.messages].reverse().find(message => message.role === "user") ?? {});
 	const step = async context => {
-		if (getCurrentSystemPrompt(context.messages) === MAIN_SYSTEM_PROMPT) {
+		if (getCurrentSystemPrompt(context.messages) === COORDINATOR_PROMPT) {
 			if (context.messages.at(-1).role === "user" && lastUser(context).includes("Move the cube")) {
 				await mainGate.promise;
 				return fauxAssistantMessage([fauxToolCall("dispatch_task", { title: "cube", instructions: `Move ${cube} to x 1, then x 2.`, scope: [`object:${cube}`] }, { id: `m-${randomUUID()}` })]);

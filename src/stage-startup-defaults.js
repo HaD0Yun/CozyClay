@@ -1,4 +1,3 @@
-import * as THREE from "three";
 import { ko } from "./locale.js";
 import { SHOT_ASPECT_RATIOS } from "./shot.js";
 import {
@@ -60,31 +59,12 @@ const CAST_COLOURS = ["#8fa8c2", "#a9bf98", "#c79aa6", "#c9b7a4"];
 export const defaultCharacterColour = (entry, index) => (entry.model === "x-bot-tpose" && index > 0 ? CAST_COLOURS[(index - 1) % CAST_COLOURS.length] : null);
 // Model/role default for a cast member; a user-picked entry.tint always wins
 // over this at render time.
-export const defaultCharacterTint = (entry, index) => defaultCharacterColour(entry, index) ?? (entry.model === "x-bot-tpose" ? CLAY_X : index === 0 ? CLAY : CLAY_B);
+export const defaultCharacterTint = (entry, index) => (entry.model === "proxy-figure" ? BOX_PERSON_COLOURS[index % BOX_PERSON_COLOURS.length] : null) ?? defaultCharacterColour(entry, index) ?? (entry.model === "x-bot-tpose" ? CLAY_X : index === 0 ? CLAY : CLAY_B);
+// Box persons (box previs) with no tint of their own: one solid colour each by their place in the cast, the first red.
+const BOX_PERSON_COLOURS = ["#c4161c", "#1f4fb4", "#e0b21a", "#2e8b57", "#7b3fa6", "#e07020"];
 
-/**
- * The first editor view should read like a blocking desk, not a security
- * camera at the back of the stage. Keep the selected subject large enough to
- * judge a pose while leaving a little floor around the feet. This is a pure
- * framing helper so the seed and any future reset action share the same
- * distance rule.
- */
-export function editorFrameForSubject(subject) {
-	const scale = Number.isFinite(subject?.scale) && subject.scale > 0 ? subject.scale : 1;
-	const distance = THREE.MathUtils.clamp(3.5 / scale, 2.8, 4.8);
-	const x = subject?.x ?? 0;
-	const z = subject?.z ?? 0;
-	const target = { x, y: 1.05, z };
-	return {
-		target,
-		position: {
-			x: x + distance * 0.62,
-			y: target.y + distance * 0.34,
-			z: z + distance * 0.78,
-		},
-	};
-}
-
+// The first editor view's framing of the selected subject is the viewport's (cc-view camera/stage_canvas_rigs.rs
+// `editor_frame_for_subject`).
 export const DEFAULT_CAMERA_POSITION = { x: 0.97, y: 1.62, z: 2.39 };
 export const REST_BONES = Object.fromEntries(POSE_BONES.map((b) => [b.id, [0, 0, 0]]));
 

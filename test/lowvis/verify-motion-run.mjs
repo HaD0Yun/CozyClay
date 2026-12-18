@@ -7,7 +7,9 @@
 import "./block-figure.mjs"; // the block figure's numbers (figure.js: the launch names the look)
 import assert from "node:assert/strict";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
-import { sceneShapes } from "../../src/lowvis/pi/shapes.mjs";
+import { toldRead } from "../../bin/agent/motion-engine.mjs";
+// the shapes a kept scene carries, as the motion run reads them (the kernel's told.sceneShapes)
+const sceneShapes = async scene => (await toldRead("told.sceneShapes", { scene: scene ?? null })).shapes;
 import { runMotion } from "../../bin/agent/motion-run.mjs";
 import { bodiesOf, bodyFitOf } from "../../bin/agent/motion-fit.mjs";
 import { lookBody } from "../../src/lowvis/studio/figure.js";

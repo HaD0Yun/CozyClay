@@ -1,4 +1,4 @@
-import { cameraKeyWarnings } from '../../camera-direction.js';
+import { cameraKeyWarnings } from '../../kernel/camera-kernel.js';
 import { createShotAuthoringDocument } from '../../shot-authoring.js';
 import { STUDIO_ELEMENTS } from '../../studio-elements.js';
 import { registerElementKind } from '../elements.js';

@@ -1,4 +1,5 @@
-// draft-ghost.js: the agent's latest draft shows as a ghost while it is not installed, looping on its own
+// The draft ghost (cc-view draft_ghost.rs through src/kernel/studio-kernel.js; the switch in view-ghosts.js, the label in
+// qa-label.js): the agent's latest draft shows as a ghost while it is not installed, looping on its own
 // clock at the take's rate; an installed draft fades out; the label names the draft and its QA problems; the
 // viewer's switch is a transient setting. The drawing itself is checked in the browser
 // (scratchpad QA: the ghost on GIZMO_LAYER is absent from captures).
@@ -6,10 +7,13 @@
 // to the window), the ghost of a draft that was never installed fades out instead of looping after the agent stopped.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DRAFT_GHOST_FADE_MS, DRAFT_GHOST_OPACITY, DRAFT_GHOST_STALE_MS, draftGhostShown, draftGhostState, draftLabel, setDraftGhostShown } from '../../src/draft-ghost.js';
+import { DRAFT_GHOST, draftGhostState } from '../../src/kernel/studio-kernel.js';
+import { draftGhostShown, setDraftGhostShown } from '../../src/view-ghosts.js';
 import { clearProgress, draftsOf, endDrafts, latestDraft, publishDraft } from '../../src/agent-progress.js';
 import { objectsFixture } from './objects-fixture.mjs';
-import { qaProblems, qaSay } from '../../src/qa-label.js';
+import { draftLabel, qaProblems, qaSay } from '../../src/qa-label.js';
+
+const { opacityShown: DRAFT_GHOST_OPACITY, fadeMs: DRAFT_GHOST_FADE_MS, staleMs: DRAFT_GHOST_STALE_MS } = DRAFT_GHOST;
 
 const take = (frameCount = 48, fps = 24) => ({ schema: 'cozyclay.take.v3', frameCount, fps });
 

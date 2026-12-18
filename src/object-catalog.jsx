@@ -1,5 +1,5 @@
 import { ko } from "./locale.js";
-import { EMPTY_KIND, OBJECT_MENU_ENTRIES } from "./scene-objects.js";
+import { EMPTY_KIND, OBJECT_MENU_ENTRIES } from "./kernel/doc-store.js";
 
 const GROUP_LABELS_KO = {
 	Primitives: "기본 도형",

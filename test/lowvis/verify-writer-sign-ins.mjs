@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 import { createFakeModel } from "../fixtures/fake-model.mjs";
+import { closeKernel, kernelTool } from "./kernel-clip.mjs";
 
 for (const name of Object.keys(process.env)) if (/_API_KEY$|^CLIPROXY_|^COZYCLAY_MOTION_/.test(name)) delete process.env[name];
 const TMP = mkdtempSync(join(tmpdir(), "writer-sign-ins-"));
@@ -113,11 +114,11 @@ function at(models, id, baseOf) {
 const outDir = () => join(TMP, `run-${++folders}`);
 const written = folder => readdirSync(folder).map(file => readFileSync(join(folder, file), "utf8")).join("\n");
 /** One writer run on a route, as bin/agent/motion-run.mjs hands it to the harness. */
-const write = (route, folder = outDir()) => runScene({ name: "sign-ins", request: "c1 waves.", variant: "studio", model: route.model, effort: route.effort, env: {}, outDir: folder, writer: { models: route.models, model: route.piModel, provider: route.provider, via: route.via, secrets: route.secrets } });
+const write = (route, folder = outDir()) => runScene({ compileTool: kernelTool(), name: "sign-ins", request: "c1 waves.", variant: "studio", model: route.model, effort: route.effort, env: {}, outDir: folder, writer: { models: route.models, model: route.piModel, provider: route.provider, via: route.via, secrets: route.secrets } });
 /** One motion request on a route through runMotion, with an empty Studio scene and the real harness. */
 const motion = (route, folder, env = {}) => runMotion({ words: "c1 waves.", hub: { command: async () => ({}) }, workspaceHandle: "ws", invoke: async () => ({}), env, writer: route, deps: {
 	studioScene: () => ({ scene: { characters: [], props: [], others: [] }, ids: { characters: {}, props: {}, switch: [] } }),
-	runScene: options => runScene({ ...options, outDir: folder }), readClip: () => null, installClip: async () => ({ ok: true }),
+	runScene: options => runScene({ compileTool: kernelTool(), ...options, outDir: folder }), readClip: () => null, installClip: async () => ({ ok: true }),
 } });
 /** What every request of a run must hold: the stored credential, the model, the writer's manual, its one tool. */
 function reached(server, run, { key, model, count = 2 }) {
@@ -238,7 +239,7 @@ function reached(server, run, { key, model, count = 2 }) {
 	const server = await provider({ served: ["claude-opus-5-5"], call: { parts: [text.slice(0, cut), text.slice(cut)], pauseMs: 250 } });
 	signedIn({ credential: ["cliproxy", { type: "api_key", key: "stored-proxy-key", env: { CLIPROXY_BASE_URL: server.base } }] });
 	const route = await writerRoute({ env: {}, models: await registry(), picked: "cliproxy/claude-opus-5-5" }), sent = [], compiled = [];
-	const run = await runScene({ name: "scene-sent", request: "c1 waits by a box.", variant: "studio", model: route.model, effort: route.effort, env: {}, outDir: outDir(), writer: { models: route.models, model: route.piModel, provider: route.provider, via: route.via, secrets: route.secrets }, onSceneSent: ({ scene: got, atMs }) => sent.push({ got, atMs, at: performance.now() }), onCompiled: ({ n }) => compiled.push({ n, at: performance.now() }) });
+	const run = await runScene({ compileTool: kernelTool(), name: "scene-sent", request: "c1 waits by a box.", variant: "studio", model: route.model, effort: route.effort, env: {}, outDir: outDir(), writer: { models: route.models, model: route.piModel, provider: route.provider, via: route.via, secrets: route.secrets }, onSceneSent: ({ scene: got, atMs }) => sent.push({ got, atMs, at: performance.now() }), onCompiled: ({ n }) => compiled.push({ n, at: performance.now() }) });
 	assert.deepEqual([sent.map(s => s.got), compiled.map(c => c.n), run.infraError], [[scene], [1], null], "one hand-over of the scene as sent, then its compile");
 	assert.ok(compiled[0].at - sent[0].at >= 200 && run.firstCompileMs - run.sceneSentMs >= 200 && run.sceneSentMs === sent[0].atMs, `the scene comes while the call still streams: ${run.sceneSentMs} ms, compile ${run.firstCompileMs} ms`);
 	await server.close();
@@ -413,7 +414,7 @@ function reached(server, run, { key, model, count = 2 }) {
 {
 	const server = await provider({ served: ["gpt-6-astra"] }), folder = outDir();
 	Object.assign(process.env, { CLIPROXY_BASE_URL: server.base, CLIPROXY_API_KEY: "environment-key" }); // its provider reads the process's environment
-	const run = await runScene({ name: "sign-ins", request: "c1 waves.", variant: "studio", model: "gpt-6-astra", effort: "medium", env: process.env, outDir: folder });
+	const run = await runScene({ compileTool: kernelTool(), name: "sign-ins", request: "c1 waves.", variant: "studio", model: "gpt-6-astra", effort: "medium", env: process.env, outDir: folder });
 	delete process.env.CLIPROXY_BASE_URL; delete process.env.CLIPROXY_API_KEY;
 	reached(server, run, { key: "environment-key", model: "gpt-6-astra" });
 	assert.deepEqual(run.served.sent, { model: "gpt-6-astra" });
@@ -450,7 +451,7 @@ function reached(server, run, { key, model, count = 2 }) {
 {
 	const fake = createFakeModel(), controller = new AbortController();
 	fake.script([[{ type: "toolCall", id: "ran", name: "motion", arguments: {} }, { type: "toolCall", id: "unrun", name: "motion", arguments: {} }], [{ type: "text", text: REPORT }]]);
-	const run = await runScene({ name: "sign-ins", request: "c1 waves.", variant: "studio", model: "scripted", effort: "medium", env: {}, outDir: outDir(), signal: controller.signal,
+	const run = await runScene({ compileTool: kernelTool(), name: "sign-ins", request: "c1 waves.", variant: "studio", model: "scripted", effort: "medium", env: {}, outDir: outDir(), signal: controller.signal,
 		writer: { models: fake.models, model: fake.models.getModel("faux", "scripted"), provider: "faux", via: "sign-in", secrets: [] },
 		// the Studio is asked for its shapes at the start of a motion call: the Stop lands there, inside the first call
 		shapes: {}, reshape: async () => { controller.abort(); return {}; } });
@@ -459,3 +460,4 @@ function reached(server, run, { key, model, count = 2 }) {
 	assert.equal(fake.calls.length, 1, "the model is not asked again after the Stop");
 	console.log("PASS a run stopped during a motion call: the call the loop skipped is not in the record");
 }
+await closeKernel();

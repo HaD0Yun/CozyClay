@@ -3,27 +3,23 @@
 // `scale` and `tint` (src/scenes.js createCharacterEntry, src/studio-elements.js).
 //  - studioScene reads them into the scene the motion writer gets (src/lowvis/studio/scene.js)
 //  - installClip sets what the clip says through character.add / character.update, and nothing when nothing is said
-//  - the take of a sized body (studio/take.js, motion-v4/track) plays where the clip has its joints, through the real
+//  - the take of a sized body (studio/take.js, kernel/raw-track.js) plays where the clip has its joints, through the real
 //    motion.v4.install; a take of another scale than the character's is refused
 //  - runMotion and the motion tool tell which scale and tint each body got; a later change of an animated character's
 //    scale answers with motionFit.bodies (bin/agent/motion-fit.mjs)
-//  - the block figure is drawn at the character's scale and in its tint (studio/skin-pose.js, looks/block.js)
+//  (the viewer's block figure at a clip body's scale: native/kernel/crates/cc-gpu/tests/looks-as-drawn.rs)
 import "./block-figure.mjs"; // the block figure's numbers (figure.js: the launch names the look)
 import assert from "node:assert/strict";
-import * as THREE from "three";
-import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
-import { serializeClip } from "../../src/lowvis/clip.js";
-import { JOINTS, JOINT_COUNT, REST } from "../../src/lowvis/rig17.js";
+import { clipOf as kernelClip } from "./kernel-clip.mjs";
+import { JOINTS, JOINT_COUNT } from "./rig-math.mjs";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip } from "../../src/lowvis/studio/install.js";
-import { TRACK_RIG, clipTrack } from "../../src/lowvis/studio/take.js";
-import { followBones } from "../../src/lowvis/studio/skin-pose.js";
-import { LOOKS, sizedLook } from "../../src/lowvis/looks/index.js";
-import { encodeRawTrack, decodeRawTrack } from "../../src/motion-v4/track/codec.js";
-import { placedTake, rawOut } from "../../src/motion-v4/track/literal.js";
-import * as motionV4 from "../../src/motion-v4/editor/install-action.js";
-import { takeOut } from "../../src/motion3/physics-frames.js";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
+import { TRACK_RIG, clipTrack } from "../../src/kernel/lowvis-kernel.js";
+import { encodeRawTrack, decodeRawTrack } from "../../src/kernel/raw-track.js";
+import { placedTake } from "../../src/kernel/motion-kernel.js";
+import * as motionV4 from "../../src/commands/motion-v4-install.js";
+import { takeFrames as takeOut } from "../fixtures/rig-pose.mjs";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { createCharacterEntry } from "../../src/scenes.js";
 import { elementByPath } from "../../src/studio-elements.js";
@@ -36,9 +32,9 @@ const errorOf = run => { try { run(); return null; } catch (error) { return erro
 // a clip of the engine: c1 at scale 0.5 in a tint, n as the engine makes a body with nothing said
 const SCENE = { frames: 72, characters: [{ id: "c1", at: [0, 0], heading: 0, scale: 0.5, tint: "#112233" }, { id: "n", at: [1.5, 0.5], heading: 90 }], props: [] };
 const SPEC = { demo: "x", c1: [[0, "walk", { to: [0.4, 0.9] }], [48, "pose", { R: [-0.1, 0.2, 0.15] }]], n: [[0, "idle"], [10, "turn", { heading: 0 }]] };
-const clipOf = scene => JSON.parse(serializeClip(buildClip(structuredClone(SPEC), scene).clip));
+const clipOf = scene => kernelClip(SPEC, scene);
 const CLIP = clipOf(SCENE), PLAIN_CLIP = clipOf({ ...SCENE, characters: SCENE.characters.map(({ scale: _s, tint: _t, ...c }) => c) });
-/** The worst distance (m) between the 17 joints of clip character c and the frames of a take's out (takeOut, rawOut). */
+/** The worst distance (m) between the 17 joints of clip character c and the frames of a take's out (takeOut). */
 function worstOff(out, c, F) {
 	let worst = 0;
 	for (let f = 0; f < F; f++) JOINTS.forEach((joint, j) => {
@@ -103,7 +99,6 @@ function recorder() {
 	const c = CLIP.characters[0], F = CLIP.frameCount, track = clipTrack(CLIP, 0), encoded = encodeRawTrack(track), raw = decodeRawTrack(encoded, sk);
 	assert.equal(raw.scale, 0.5);
 	assert.ok(Math.abs(track.hips[1] * 0.5 - c.pos[1]) < 1e-6, "the track holds the unit skeleton's motion: its hips are the clip's divided by the scale");
-	assert.ok(worstOff(rawOut(raw, []), c, F) < 1e-4, "the track's own frames are the clip's joints");
 	// the placed take, read as the Studio's readers read it (takeOut) for a character standing anywhere
 	const take = placedTake(raw, { position: [1.5, 0, -2], yaw: 40 });
 	assert.equal(take.scale, 0.5);
@@ -194,26 +189,4 @@ function harness({ clip, describe = DESCRIBE }) {
 	console.log("ok motion tool: bodies and bodiesSet in the answer; a `bodiesSet ...` progress line only when the install set a scale or a tint");
 }
 
-// --- the block figure: as large as the character, in its tint ---
-{
-	const s = 0.5, bones = JOINTS.map((name, j) => { const bone = new THREE.Object3D(); bone.name = name; bone.position.set(REST[j][0] * s + 2, REST[j][1] * s, REST[j][2] * s - 1); return bone; });
-	const scene = new THREE.Scene(), body = LOOKS.block({ tint: "#c9b7a4", colour: "#112233" });
-	scene.add(...bones, body.object3D);
-	const undo = followBones(body, bones, s), at = new THREE.Vector3(), size = new THREE.Vector3();
-	scene.updateMatrixWorld();
-	body.object3D.children.forEach((joint, j) => assert.ok(joint.getWorldPosition(at).distanceTo(bones[j].position) < 1e-6, `${JOINTS[j]} of the figure is on its bone`));
-	const tall = new THREE.Box3().setFromObject(body.object3D).getSize(size).y, full = new THREE.Box3().setFromObject(LOOKS.block({}).object3D).getSize(size).y;
-	assert.ok(Math.abs(tall / full - s) < 0.01, `the figure is ${s} times as tall (${tall.toFixed(3)} m of ${full.toFixed(3)} m)`);
-	const colours = look => { const set = new Set(); look.object3D.traverse(node => { if (node.isMesh) set.add(node.material.color.getHexString()); }); return set; };
-	assert.ok(colours(body).has("112233"), "its body has the character's tint");
-	assert.ok(!colours(LOOKS.block({ tint: "#112233" })).has("112233"), "a character with no tint of its own keeps the blockout grey (leaning toward the default tint)");
-	undo();
-	assert.equal(body.object3D.scale.x, 1, "undo gives the look its own size back");
-	// the viewer's look of a clip character: the same, from the clip's arrays
-	const look = sizedLook(LOOKS.block({ colour: CLIP.characters[0].tint }), CLIP.characters[0].scale), c = CLIP.characters[0];
-	look.setPose(c.pos, c.quat, 30);
-	look.object3D.updateMatrixWorld(true);
-	look.object3D.children.forEach((joint, j) => assert.ok(joint.getWorldPosition(at).distanceTo(new THREE.Vector3(...c.pos.slice((30 * JOINT_COUNT + j) * 3, (30 * JOINT_COUNT + j) * 3 + 3))) < 1e-5, `${JOINTS[j]} of the viewer's figure is where the clip has it`));
-	console.log(`ok block figure: on its bones at scale ${s}, ${tall.toFixed(2)} m tall, in the character's tint`);
-}
 console.log("PASS verify-body-studio");

@@ -6,10 +6,11 @@ import "../lowvis/block-figure.mjs"; // the rig's own body: scale 1 of the block
 import { createStudioAppActions } from "../../src/commands/index.js";
 import { SCENE_OBJECTS, CHARACTER } from "./fixtures/cup-scene.mjs";
 import { EXITCAR_SPEC, SCENE_OBJECTS as CAR_OBJECTS, CHARACTER as DRIVER } from "./fixtures/exitcar-scene.mjs";
-import { specIdOf, createSpecStore, SPEC_STORE_SIZE } from "../../src/motion3/spec-store.js";
-import { deltaOf } from "../../src/motion3/delta.js";
-import { specRefusalPath } from "../../src/motion3/schema/fields.js";
-import { MOTION_OUTPUT_BUDGET } from "../../src/motion3/report.js";
+import { specIdOf, createSpecStore, SPEC_STORE_SIZE } from "../../src/kernel/motion-v3.js";
+import { deltaOf } from "../../src/kernel/motion-v3.js";
+import { specRefusalPath } from "../../src/kernel/motion-v3.js";
+// cc-motion v3 report.rs MOTION_OUTPUT_BUDGET
+const MOTION_OUTPUT_BUDGET = 6000;
 import { MOVED_BARE, BASE_REMEASURE, REMEASURE, BASE_PROBES_IN_SPEC, PROBES_IN_SPEC } from "./fixtures/round2-calls.mjs";
 
 let failures = 0;

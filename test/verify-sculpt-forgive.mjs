@@ -2,8 +2,8 @@
 // A recipe slip with one obvious reading is read that way instead of refused: every refusal costs the agent the
 // whole recipe again. Anything ambiguous is still refused.
 import assert from "node:assert/strict";
-import { normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
-import { sculptBuildReport } from "../src/sculpt-report.js";
+import { normalizeSculptRecipe, patchSculptRecipe } from "../src/kernel/sculpt-kernel.js";
+import { sculptBuildReport } from "../src/kernel/sculpt-kernel.js";
 
 const part = extra => ({ id: "a", shape: "box", size: [1, 1, 1], position: [0, 0.5, 0], ...extra });
 const one = extra => normalizeSculptRecipe({ parts: [part(extra)] }).recipe?.parts?.[0] ?? normalizeSculptRecipe({ parts: [part(extra)] }).parts?.[0];

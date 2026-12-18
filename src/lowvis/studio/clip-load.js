@@ -1,7 +1,7 @@
 // Loading a finished lowvis clip into the Studio by name (the QA hook window.__cozyclay.showLowvisClip), and the
-// camera frame that shows the whole clip.
-import * as THREE from "three";
-import { clipBounds, clipUsable } from "../viewer/scene.js";
+// camera frame that shows the whole clip. The clip check and the frame are the kernel's (crate cc-viewport
+// lowvis_studio.rs: the viewer page's clip check of lowvis_viewer.rs, and clipFrame; src/kernel/lowvis-studio.js).
+import { studio } from "../../kernel/lowvis-studio.js";
 
 /** The clip of the motion run <name> (bin/agent/motion-files.mjs: public/lowvis/clips/pi/<name>.json in a checkout, the
  *  run's folder in an installed package, which bin/cozyclay.mjs serves at this address), or null when it is missing or not
@@ -11,14 +11,11 @@ export async function loadLowvisClip(name) {
 	if (!res.ok) return null;
 	try {
 		const clip = JSON.parse(await res.text());
-		return clipUsable(clip) ? clip : null;
+		return studio("lowvis.clipUsable", { clip }) ? clip : null;
 	} catch {
 		return null;
 	}
 }
 
 /** What a camera frames to see the whole clip over all its frames: { target: { x, y, z }, radius } in metres. */
-export function clipFrame(clip) {
-	const box = clipBounds(clip), centre = box.getCenter(new THREE.Vector3());
-	return { target: { x: centre.x, y: centre.y, z: centre.z }, radius: Math.max(1, box.getSize(new THREE.Vector3()).length() / 2) };
-}
+export const clipFrame = clip => studio("lowvis.clipFrame", { clip });

@@ -1,7 +1,7 @@
 // Viewer preferences: transient, like the View menu they mirror.
 import { studioActionDeclaration } from "../studio-actions.js";
 import { STUDIO_TOOL_SCHEMAS } from '../studio-agent-protocol.js';
-import { shotAtFrame } from '../cuts.js';
+import { shotAtFrame } from '../kernel/camera-kernel.js';
 import { fail } from './shared.js';
 import { describeGhosts, setGhostSettings } from '../view-ghosts.js';
 

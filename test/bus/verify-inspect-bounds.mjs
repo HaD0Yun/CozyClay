@@ -3,7 +3,7 @@
 // only, and an empty that groups parts reports the union of their boxes. The per-turn context
 // rows come from the same projection, and an action readback agrees with them.
 import assert from 'node:assert/strict';
-import { Euler, Vector3 } from 'three';
+import { Euler, Vector3 } from '../fixtures/three-math.mjs';
 import { objectsFixture } from './objects-fixture.mjs';
 import { validateStudioSchema, StudioSchemas } from '../../src/studio-agent-protocol.js';
 

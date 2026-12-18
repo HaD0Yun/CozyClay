@@ -1,15 +1,12 @@
 // object.sculpt (docs/sculpt-from-image.md): with `id` it re-sculpts that object in place (one undo), and a
 // non-sculpt object (a cube, a sphere) becomes a sculpt keeping its id, place, turn, scale, path, parent and
 // name; without `id` it creates one. A refused part or edit is left out and reported, the rest lands
-// (sculpt-recipe-partial.js); a call where nothing can land is refused whole.
-import { createSculptObject, normalizeSceneObject, setSceneObjectParent, updateSceneObject, SCULPT_KIND } from '../scene-objects.js';
-import { expandSculptParts, normalizeSculptRecipe, sculptBounds } from '../sculpt-recipe.js';
-import { normalizeSculptRecipeKeeping, patchSculptRecipeKeeping } from '../sculpt-recipe-partial.js';
-import { sculptRefusalPath } from '../sculpt-refusal-path.js';
-import { sculptRefusalExample } from '../sculpt-shape-examples.js';
-import { sculptBuildReport } from '../sculpt-report.js';
+// (the kernel's cc-shape recipe_partial.rs); a call where nothing can land is refused whole.
+import { createSculptObject, normalizeSceneObject, setSceneObjectParent, updateSceneObject, SCULPT_KIND } from '../kernel/doc-store.js';
+import { expandSculptParts, normalizeSculptRecipe, normalizeSculptRecipeKeeping, patchSculptRecipeKeeping, sculptBounds, sculptBuildReport, sculptRefusalExample, sculptRefusalPath, sculptSurfaceReport } from '../kernel/sculpt-kernel.js';
 import { StudioProtocolError } from '../studio-agent-protocol.js';
 import { madeArgs, madeFields } from '../object-made.js';
+import { boxPart } from '../sculpt-box.js';
 
 const argumentFail = (message, path, rule = 'check') => { throw new StudioProtocolError('INVALID_ARGUMENT', message, { path, rule }); };
 const WARNING_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
@@ -23,15 +20,34 @@ function leftOutWarnings(skipped) {
 		return { code: 'PART_REFUSED', ...(item.id && WARNING_ID.test(item.id) ? { id: item.id } : {}), message: text.length > 120 ? `${text.slice(0, 119)}…` : text };
 	});
 }
-/** One warning per value taken in another form than sent (sculpt-recipe.js read): what was used. */
+/** One warning per value taken in another form than sent (the recipe's `read`): what was used. */
 const readWarnings = read => (read ?? []).map(text => ({ code: 'PART_READ', message: text.length > 120 ? `${text.slice(0, 119)}…` : text }));
 
 // Arithmetic the result states, done by the engine when the call asks for it (both off by default: a call that
 // leaves them out lands as before).
 export const SCULPT_FITS = {
+	boxes: { type: 'object', properties: {}, additionalProperties: true, description: 'Instead of recipe or edits, a whole box layout { partId: [width,height,depth,x,bottomY,z,fields?] }. Metres on a 1 mm grid. X,Z are centres. Optional fields like {color, mirror, material} are ordinary box part fields.' },
 	inMetres: { type: 'boolean', description: 'with recipe and the id of an object whose scale is not 1: the recipe is in metres as drawn; the object is set to scale 1, said in the summary' },
 	stand: { type: 'boolean', description: 'every part moves up or down by one amount so the lowest point is the base (y 0), as the box check measures it; said in the summary' },
 };
+
+// Expand once, before partial validation. The same recipe checks, size and
+// contact measurements, receipts, edits and undo apply to either notation.
+function boxRecipe(args) {
+	if (args.recipe !== undefined || args.edits !== undefined) argumentFail('$.args.boxes replaces recipe or edits. Send only one.', '$.args.boxes', 'variant');
+	const entries = Object.entries(args.boxes);
+	if (!entries.length || entries.length > 48) argumentFail('$.args.boxes needs 1 to 48 named boxes.', '$.args.boxes', 'items');
+	const parts = entries.map(([id, row]) => {
+		const fields = row?.[6] ?? {};
+		if (!Array.isArray(row) || row.length < 6 || row.length > 7 || !row.slice(0, 6).every(Number.isFinite)
+			|| (row.length === 7 && (!row[6] || typeof fields !== 'object' || Array.isArray(fields)))
+			|| ['id', 'shape', 'size', 'position'].some(key => Object.hasOwn(fields, key))) {
+			argumentFail('$.args.boxes: use { partId: [width,height,depth,x,bottomY,z,fields?] }. Do not repeat id, shape, size or position in fields.', '$.args.boxes');
+		}
+		return boxPart(id, ...row);
+	});
+	return { version: 1, parts };
+}
 
 /** The recipe moved up or down so its lowest drawn point is y 0: its top-level parts move, the rest go with them. */
 function standing(recipe) {
@@ -51,6 +67,7 @@ function sculptInPlace(target, recipe, rows) {
 
 export function sculptMethod({ owned, objectOf, changed }) {
 	return args => {
+		if (args.boxes !== undefined) args = { ...args, recipe: boxRecipe(args) };
 		const before = owned().read();
 		if ((args.recipe === undefined) === (args.edits === undefined)) argumentFail(`$.args: give exactly one of recipe (a whole recipe { version: 1, parts: [...] }) or edits (part by part, with id)${args.recipe === undefined ? '; neither was sent' : '; both were sent'}.`, '$.args.recipe', 'variant');
 		if (args.edits !== undefined && args.id === undefined) argumentFail('$.args.edits patch an existing sculpt: give its id (an object id whose kind is sculpt), or send a whole recipe without id to make a new one.', '$.args.id', 'missing');
@@ -99,7 +116,9 @@ export function sculptMethod({ owned, objectOf, changed }) {
 		const patched = changedParts && `${changedParts.slice(0, 4).join(', ')}${changedParts.length > 4 ? ` +${changedParts.length - 4}` : ''}`;
 		const core = `${args.id === undefined ? 'Sculpted' : converted ? 'Sculpted in place' : patched ? `Patched ${patched} on` : 'Re-sculpted'} ${String(sculpted.name).slice(0, 40)} (${objectId}): ${parts} parts, ${size}.`;
 		const head = `${core.slice(0, 200 - fits.length)}${fits}${kept}${left}`.slice(0, 200);
-		return { affectedIds: [objectId, ...changed(before).filter(row => row !== objectId)], summary: `${head} ${sculptBuildReport(sculpted.recipe, 239 - head.length)}`.slice(0, 240),
+		// The surface check (see-through parts, plates) follows the 240 characters above whole, only where it applies.
+		const surface = sculptSurfaceReport(sculpted.recipe);
+		return { affectedIds: [objectId, ...changed(before).filter(row => row !== objectId)], summary: `${`${head} ${sculptBuildReport(sculpted.recipe, 239 - head.length)}`.slice(0, 240)}${surface && ` ${surface}`}`,
 			...(refused.skipped.length || refused.read ? { warnings: [...leftOutWarnings(refused.skipped), ...readWarnings(refused.read)] } : {}) };
 	};
 }

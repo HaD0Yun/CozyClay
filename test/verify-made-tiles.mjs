@@ -3,7 +3,7 @@
 // (src/made-tile-payload.js); the drop of a card (src/asset-drop.js, kind "made") through the real bus: a fresh copy
 // beside the scene's objects as ONE undo step, the root selected, the card unchanged; a card that cannot be placed
 // tells why and writes nothing; and the one notice line a save gives (src/made-autosave.js madeSavedLine).
-import { createSceneObject, normalizeSceneObject } from "../src/scene-objects.js";
+import { createSceneObject, normalizeSceneObject } from "../src/kernel/doc-store.js";
 import { madeCardFromRoot } from "../src/made-card-collect.js";
 import { madeCardMatches, madePayload, madeTileKey } from "../src/made-tile-payload.js";
 import { dropAssetAt } from "../src/asset-drop.js";

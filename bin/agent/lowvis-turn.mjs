@@ -21,13 +21,11 @@ export function withLowvisModels(listing) {
 }
 
 /**
- * /agent/models with the motion engines' entries for the engine that is on (motion-engine.mjs): under the old engine the
- * v4 entries and the direct key as before; under the lowvis engine no v4 entry, and the direct key only with
- * COZYCLAY_MOTION_DIRECT=on (the default agent reaches the motion writer through its motion tool).
+ * /agent/models with the direct key only with COZYCLAY_MOTION_DIRECT=on (the default agent reaches the motion writer
+ * through its motion tool).
  */
 export async function withMotionModels(listing, env = process.env) {
-	const { motionEngine, motionDirect } = await import("./motion-engine.mjs");
-	if (motionEngine(env) === "old") return withLowvisModels((await import("./v4/models.mjs")).withV4Models(listing));
+	const { motionDirect } = await import("./motion-engine.mjs");
 	return motionDirect(env) ? withLowvisModels(listing) : listing;
 }
 

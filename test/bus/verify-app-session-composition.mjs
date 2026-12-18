@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appFixture } from './app-fixture.mjs';
 import { objectsFixture } from './objects-fixture.mjs';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 
 const input = { type: 'object', properties: {}, required: [], additionalProperties: false };
 const ok = receipt => { assert.equal(receipt.ok, true, JSON.stringify(receipt)); return receipt; };

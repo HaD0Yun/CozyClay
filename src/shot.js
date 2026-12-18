@@ -1,6 +1,30 @@
-// Pure math + string assembly. No three.js, no React.
-// This file is the entire "brain" of a blocking tool: it turns 3D geometry
-// into film vocabulary, then turns film vocabulary into a prompt.
+// The shot vocabulary the panels and prompts read, and its arithmetic answered by the kernel: the word tables stay
+// here as data; the lens arithmetic is the viewport module's `shot_lens` export and deriveShot, slateLine and
+// composePrompt are its `shot.*` methods (crate cc-viewport, shots.rs, over cc-view's port of this file,
+// camera/shot.rs). Each export keeps the name, arguments and answer of the JS function it replaced.
+import { loadViewWasm } from "./kernel/view-wasm.js";
+import { shot_lens as shotLens } from "./kernel/viewport/cc_viewport.js";
+
+let kernel = null;
+let reason = null;
+
+try {
+	kernel = await loadViewWasm();
+} catch (error) {
+	// no JS answers in its place: every call below throws this reason
+	reason = `the kernel's shot words did not load: ${error?.message ?? error}`;
+}
+
+function shotCall(method, params) {
+	if (!kernel) throw new Error(reason ?? "the kernel's shot words did not load");
+	return kernel.view(method, params);
+}
+
+function lens(kind, value, sensorId, aspectRatio) {
+	if (!kernel) throw new Error(reason ?? "the kernel's shot words did not load");
+	// an id that is not a text and an aspect that is not a number take the defaults, as the JS's checks did
+	return shotLens(kind, value, typeof sensorId === "string" ? sensorId : "", typeof aspectRatio === "number" ? aspectRatio : Number.NaN);
+}
 
 export const SUBJECT_HEIGHT_M = 1.8;
 
@@ -35,8 +59,6 @@ export const SHOT_ASPECT_RATIOS = Object.freeze({
 	// canvas the generated clip will have.
 	"fal 480P": 832 / 480,
 });
-// What the prompt says for an output whose preset label is not a ratio.
-const SHOT_ASPECT_PIXELS = Object.freeze({ "fal 480P": "832x480" });
 
 export function shotAspectRatio(value) {
 	return Object.hasOwn(SHOT_ASPECT_RATIOS, value) ? SHOT_ASPECT_RATIOS[value] : DEFAULT_ASPECT_RATIO;
@@ -44,58 +66,21 @@ export function shotAspectRatio(value) {
 
 /** The vertical gate (mm) the output aspect leaves on the sensor: a narrow
  * output keeps the full height and crops the sides, a wide one crops top and bottom. */
-export function usedSensorHeightMm(sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
-	const sensor = SENSOR_FORMATS[Object.hasOwn(SENSOR_FORMATS, sensorId) ? sensorId : DEFAULT_SENSOR_FORMAT];
-	const aspect = Number.isFinite(aspectRatio) && aspectRatio > 0 ? aspectRatio : DEFAULT_ASPECT_RATIO;
-	return Math.min(sensor.heightMm, sensor.widthMm / aspect);
-}
+export const usedSensorHeightMm = (sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) => lens(0, 0, sensorId, aspectRatio);
 
 /** Focal length (mm) that gives vertical field of view `fovRad` on the used gate. */
-export function fovToFocalMm(fovRad, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
-	return usedSensorHeightMm(sensorId, aspectRatio) / (2 * Math.tan(fovRad / 2));
-}
+export const fovToFocalMm = (fovRad, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) => lens(1, fovRad, sensorId, aspectRatio);
 
 /** Vertical field of view (radians) of a `mm` lens on the used gate; the inverse of fovToFocalMm. */
-export function focalMmToFov(mm, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
-	return 2 * Math.atan(usedSensorHeightMm(sensorId, aspectRatio) / (2 * mm));
-}
+export const focalMmToFov = (mm, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) => lens(2, mm, sensorId, aspectRatio);
 
 // A crew does not carry a 47 mm lens. Reporting the nearest prime from a real
 // set is both more honest and more useful to an image model, which has seen far
 // more captions saying "35mm" than "47mm".
 export const PRIME_SET = [14, 18, 24, 28, 35, 50, 85, 100, 135];
 
-export function nearestPrime(fovRad, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
-	const exact = fovToFocalMm(fovRad, sensorId, aspectRatio);
-	return PRIME_SET.reduce((best, mm) => (Math.abs(mm - exact) < Math.abs(best - exact) ? mm : best));
-}
-
-// screenFraction = subject height / visible frame height at the subject.
-// 1.0 means the figure exactly fills the frame top to bottom.
-const SIZE_TABLE = [
-	[2.8, "extreme close-up", "ultra-realistic skin texture with visible pores and micro-detail, tack-sharp eyes, shallow depth of field"],
-	[1.6, "close-up", "ultra-realistic skin texture and fine facial detail, soft background blur, shallow depth of field"],
-	[1.15, "medium close-up", "natural skin and fabric texture, clear facial detail, shallow depth of field"],
-	[0.8, "medium shot", "balanced detail on the subject and the surrounding space, moderate depth of field"],
-	[0.52, "medium-wide shot", "the full figure with the environment clearly visible, deep focus"],
-	[0.3, "wide shot", "full body in a richly detailed environment, deep focus"],
-	[0, "extreme wide shot", "a small figure within a vast, highly detailed environment, epic sense of scale, deep focus"],
-];
-
-// A crew names the level by where the lens physically sits, not by the angle it
-// subtends: "put it at hip level" is an instruction, "-27 degrees" is not.
-// Thresholds are camera height above the floor, in metres.
-const LEVEL_TABLE = [
-	[2.5, "overhead", "a directly overhead bird's-eye view looking down at the subject"],
-	[1.8, "high angle", "a high angle looking down at the subject"],
-	[1.5, "eye level", "eye level"],
-	[1.25, "chest level", "chest level"],
-	[0.95, "hip level", "a low hip-level angle"],
-	[0.45, "knee level", "a low knee-level angle looking up at the subject"],
-	[Number.NEGATIVE_INFINITY, "ground level", "a dramatic ground-level angle looking up at the subject"],
-];
-
-const pick = (table, value) => table.find(([threshold]) => value >= threshold) ?? table[table.length - 1];
+/** The prime of PRIME_SET nearest the exact focal length of `fovRad`. */
+export const nearestPrime = (fovRad, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) => lens(3, fovRad, sensorId, aspectRatio);
 
 /**
  * Derive film vocabulary from raw scene geometry.
@@ -106,73 +91,11 @@ const pick = (table, value) => table.find(([threshold]) => value >= threshold) ?
  * @param {{sensorId?:string,aspectRatio?:number}} filmback  sensor id and output aspect the lens is measured on
  */
 export function deriveShot(cameraPos, subject, fovRad, height = SUBJECT_HEIGHT_M, filmback = {}) {
-	const sensorId = filmback.sensorId ?? DEFAULT_SENSOR_FORMAT;
-	const aspectRatio = filmback.aspectRatio ?? DEFAULT_ASPECT_RATIO;
-	const dx = cameraPos.x - subject.x;
-	const dz = cameraPos.z - subject.z;
-	const dy = cameraPos.y - FRAMING_PIVOT_Y;
-	const horizontal = Math.hypot(dx, dz);
-	const distance = Math.max(Math.hypot(horizontal, dy), 1e-6);
-
-	// how much of the frame height the subject occupies
-	const screenFraction = height / (2 * distance * Math.tan(fovRad / 2));
-	const [, sizeLabel, sizeContext] = pick(SIZE_TABLE, screenFraction);
-
-	// Level is simply how high off the floor the lens rides.
-	const [, levelLabel, levelPhrase] = pick(LEVEL_TABLE, cameraPos.y);
-	const elevationDeg = (Math.atan2(cameraPos.y - height * 0.94, Math.max(horizontal, 1e-6)) * 180) / Math.PI;
-
-	// Which side of the subject the camera sits on. The sign of the cross product
-	// tells us camera-right from camera-left, which the phrasing needs.
-	const facingRad = (subject.rot * Math.PI) / 180;
-	const facing = { x: Math.sin(facingRad), z: Math.cos(facingRad) };
-	const toCamera = { x: dx / Math.max(horizontal, 1e-6), z: dz / Math.max(horizontal, 1e-6) };
-	const alignment = facing.x * toCamera.x + facing.z * toCamera.z;
-	const side = facing.x * toCamera.z - facing.z * toCamera.x >= 0 ? "right" : "left";
-	const initial = side === "right" ? "R" : "L";
-
-	let viewShort;
-	let viewPhrase;
-	if (alignment > 0.85) {
-		viewShort = "front";
-		viewPhrase = "seen from the front, the face toward the camera";
-	} else if (alignment < -0.85) {
-		viewShort = "back";
-		viewPhrase = "seen from directly behind, the back of the head toward the camera";
-	} else if (alignment > 0.34) {
-		viewShort = `front ¾ ${initial}`;
-		viewPhrase = `a three-quarter front view from the ${side}`;
-	} else if (alignment < -0.34) {
-		viewShort = `rear ¾ ${initial}`;
-		viewPhrase = `a three-quarter rear view from the ${side}`;
-	} else {
-		viewShort = `${side} profile`;
-		viewPhrase = `a ${side}-side profile view`;
-	}
-
-	return {
-		sizeLabel,
-		sizeContext,
-		levelLabel,
-		levelPhrase,
-		viewShort,
-		viewPhrase,
-		focalMm: nearestPrime(fovRad, sensorId, aspectRatio),
-		exactFocalMm: fovToFocalMm(fovRad, sensorId, aspectRatio),
-		sensorId: Object.hasOwn(SENSOR_FORMATS, sensorId) ? SENSOR_FORMATS[sensorId].id : DEFAULT_SENSOR_FORMAT,
-		usedSensorHeightMm: usedSensorHeightMm(sensorId, aspectRatio),
-		distance,
-		screenFraction,
-		elevationDeg,
-	};
+	return shotCall("shot.derive", { cameraPos, subject, fovRad, height, filmback: filmback ?? {} });
 }
 
 /** the burned-in slate line, e.g. "MEDIUM SHOT · FRONT · EYE LEVEL · 45MM" */
-export function slateLine(shot) {
-	return [shot.sizeLabel, shot.viewShort, shot.levelLabel, `${shot.focalMm}mm`]
-		.map((part) => part.toUpperCase())
-		.join(" · ");
-}
+export const slateLine = (shot) => shotCall("shot.slate", { shot });
 
 // `numericLens` models respond to an explicit aperture; `audio` models accept a
 // sound instruction that would be dead weight in a silent image prompt.
@@ -218,9 +141,6 @@ export const CAMERA_MOVES = [
 	CUSTOM_MOVE,
 ];
 
-// The subject count is spelled out up to ten ("Two subjects."), then written in digits.
-const COUNT_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
-
 /**
  * Assemble the final prompt.
  *
@@ -233,65 +153,4 @@ const COUNT_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seve
  * { description, posePhrase } per visible character (#1213). `aspect` is the
  * output preset key (SHOT_ASPECT_RATIOS); without one the prompt names no ratio.
  */
-export function composePrompt({
-	mode = "image",
-	model,
-	shot,
-	subjects = [],
-	environment,
-	style,
-	cameraMove = CAMERA_MOVES[0],
-	customMove = "",
-	hasCharSheet = false,
-	hasEnvSheet = false,
-	aspect,
-}) {
-	// a numeric-lens model wants glass it can reason about; the rest want the word
-	const lens = model?.numericLens ? `${shot.focalMm}mm lens at f/2.2` : `${shot.focalMm}mm lens`;
-
-	const opening =
-		mode === "video"
-			? `Cinematic ${shot.sizeLabel} at ${lens}, ${shot.levelPhrase}, ${shot.viewPhrase}.`
-			: `Photorealistic cinematic film still, ${shot.sizeLabel} at ${lens}, ${shot.levelPhrase}, ${shot.viewPhrase}.`;
-
-	const withPose = ({ description, posePhrase }) => (posePhrase ? `${description}, ${posePhrase}` : description);
-	// An empty list is never sent by a caller; it reads as one neutral subject.
-	const cast = subjects.length ? subjects : [{ description: "a person", posePhrase: "" }];
-
-	let castLine;
-	if (hasCharSheet) {
-		castLine = cast.length === 1
-			? "The subject is the character from the attached character sheet, exactly matching the body pose and placement shown in the blocking frame."
-			: `${cast.length === 2 ? "Both" : "All"} subjects are the characters from the attached character sheet. Each one exactly matches their own body pose and placement shown in the blocking frame.`;
-	} else if (cast.length === 1) {
-		castLine = `Subject: ${withPose(cast[0])}, exactly matching the body pose and placement shown in the blocking frame.`;
-	} else {
-		const listed = cast.map((entry, i) => `Subject ${i + 1}: ${withPose(entry)}.`).join(" ");
-		castLine = `${COUNT_WORDS[cast.length] ?? cast.length} subjects. ${listed} Each subject exactly matches their own body pose and placement shown in the blocking frame.`;
-	}
-
-	// An empty environment or style leaves its words out instead of inventing some.
-	const place = hasEnvSheet
-		? "The setting is the location from the attached environment sheet."
-		: environment?.trim() ? `Environment: ${environment}.` : null;
-	const look = style?.trim() ? `${style}, ${shot.sizeContext}.` : `${shot.sizeContext[0].toUpperCase()}${shot.sizeContext.slice(1)}.`;
-
-	const move = cameraMove === CUSTOM_MOVE ? customMove.trim() || "static, locked-off shot" : cameraMove.toLowerCase();
-
-	const guide =
-		"Use the attached blocking frame ONLY as a camera and staging guide — it fixes the exact framing, this camera angle, the lens, and the subject placement. Its floor grid is a measuring aid that encodes distance and scale: read the subject's depth and size from it, but do NOT draw the grid itself. Replace the entire setting with the described environment and render real people; do NOT reproduce its grey mannequins, grey box set, measurement grid, or flat lighting.";
-
-	const parts = [
-		opening,
-		castLine,
-		place,
-		look,
-		mode === "video" ? `Camera move: ${move}.` : null,
-		guide,
-		model?.flavor ?? null,
-		mode === "video" && (model?.audio || model?.capabilities?.audio) ? "Include natural ambient sound." : null,
-		/^\d+(\.\d+)?:\d+$/.test(aspect ?? "") ? `${aspect}.` : SHOT_ASPECT_PIXELS[aspect] ? `${SHOT_ASPECT_PIXELS[aspect]}.` : null,
-	];
-
-	return parts.filter(Boolean).join(" ");
-}
+export const composePrompt = (args) => shotCall("shot.prompt", { args });

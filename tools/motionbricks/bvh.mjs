@@ -3,8 +3,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { SOMA_JOINTS } from "../../src/motion3/bricks/soma.js";
-import { mul, apply } from "../../src/motion3/compiler/math.js";
+import { bricksKernel } from "../../mcp/motionbricks/bricks-kernel.mjs";
+
+// row-major 3x3 products, the compiler's (cc-motion compiler/math.rs mul, apply)
+const mul = (A, B) => A.map((row, i) => [0, 1, 2].map(j => A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j]));
+const apply = (R, v) => R.map(row => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+
+const { SOMA_JOINTS } = await bricksKernel();
 
 const COMMIT = "54fc563aeaaf819a753d72cc9fdc6713989cdd43";
 export const RAW = `https://raw.githubusercontent.com/NVlabs/motionbricks/${COMMIT}/`, MEDIA = `https://media.githubusercontent.com/media/NVlabs/motionbricks/${COMMIT}/`;

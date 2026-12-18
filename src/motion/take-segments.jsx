@@ -1,11 +1,11 @@
-// The Full-Body strip of the Sequencer as timing segments of the installed take (take-edit.js):
+// The Full-Body strip of the Sequencer as timing segments of the installed take (the kernel's take.edit, rig-kernel.js):
 // Cut at the playhead, drag a segment's amber grip to retime it (wider is slower), drag the
 // outer green grips to trim, right-click a segment to drop it. Each gesture previews here and
-// commits ONE timing command on release (commands/motion-timing.js), so each is one Undo.
+// commits ONE timing command on release (commands/motion.js), so each is one Undo.
 import { useRef, useState } from "react";
 import { ko } from "../locale.js";
 import { frameFromClientX } from "./timeline-coordinates.js";
-import { createTakeEdit, segmentSpeedForFrames, takeEditLayout, TRIM_MIN_FRAMES } from "../motion3/take-edit.js";
+import { createTakeEdit, segmentSpeedForFrames, takeEditLayout, trimMinFrames } from "../kernel/rig-kernel.js";
 
 /** The motion prop the Sequencer draws: frames, label and timing segments of the active
  * character's take, with the timing commands bound to that character. */
@@ -24,8 +24,8 @@ const selectedSegment = (segments, frame) => segments.find(segment => frame >= s
 
 function trimRange(edge, frame, preview, max) {
 	return edge === "start"
-		? { ...preview, start: Math.max(0, Math.min(frame, preview.end - TRIM_MIN_FRAMES)) }
-		: { ...preview, end: Math.min(max, Math.max(frame, preview.start + TRIM_MIN_FRAMES)) };
+		? { ...preview, start: Math.max(0, Math.min(frame, preview.end - trimMinFrames())) }
+		: { ...preview, end: Math.min(max, Math.max(frame, preview.start + trimMinFrames())) };
 }
 
 /** While a speed grip is held the dragged segment shows its would-be width and the segments

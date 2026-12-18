@@ -1,0 +1,67 @@
+{
+  "scene": {
+    "frames": 120,
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          0,
+          0
+        ],
+        "heading": 0
+      }
+    ],
+    "props": []
+  },
+  "spec": {
+    "char_h1": [
+      [
+        0,
+        "idle"
+      ],
+      [
+        20,
+        "kneel",
+        {
+          "over": 40
+        }
+      ],
+      [
+        80,
+        "stand",
+        {
+          "over": 30
+        }
+      ]
+    ]
+  },
+  "world": {
+    "frames": 120,
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          0,
+          0
+        ],
+        "heading": 0,
+        "scale": 0.943
+      }
+    ],
+    "props": []
+  },
+  "studioScene": {
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          0,
+          0
+        ],
+        "heading": 0
+      }
+    ],
+    "props": [],
+    "others": []
+  }
+}

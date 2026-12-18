@@ -5,7 +5,7 @@
 // QA_URL=http://127.0.0.1:5190/app/ npm run qa:browser -- node test/motion3/qa-motion3-objects-browser.mjs
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { skeletonFor } from "../../src/motion3/rigs/index.js";
+import { skeletonFor } from "../fixtures/rig-pose.mjs";
 
 const port = Number(process.env.CDP_PORT || 9222);
 const out = process.env.QA_OUT || "/tmp/cozyclay3-objects";
@@ -61,7 +61,7 @@ assert.ok(compiled?.ok, "motion.compile refused");
 let worst = 0;
 for (const f of [0, 24, 48, 59]) {
 	await evaluate(`window.__cozyclay.setFrame(${f})`);
-	await waitFor(`window.__cclayPropWorld?.[${JSON.stringify(doorId)}]?.frame === ${f}`, 5000);
+	assert.ok(await waitFor(`window.__cclayPropWorld?.[${JSON.stringify(doorId)}]?.frame === ${f}`, 5000), `door not drawn at frame ${f}`);
 	const w = await evaluate(`window.__cclayPropWorld[${JSON.stringify(doorId)}]`);
 	const yaw = 2 * Math.atan2(w.quat.y, w.quat.w) * 180 / Math.PI;
 	const want = f >= 48 ? -70 : null;

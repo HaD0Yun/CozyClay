@@ -1,6 +1,6 @@
 // object.duplicate's `copies` form: many varied copies of one object (a group root brings its whole subtree)
 // placed in ONE write, so one undo takes them all back. Pure: the command reads and writes the objects store.
-import { descendantsOf, updateSceneObject, objectSize, EMPTY_KIND, wrapAngle } from "./scene-objects.js";
+import { descendantsOf, updateSceneObject, EMPTY_KIND, wrapAngle } from "./kernel/doc-store.js"; import { objectSize } from "./object-size.js";
 import { normalizeObjectColor } from "./object-colors.js";
 import { elementByPath } from "./studio-elements.js";
 import { LIGHT_KIND } from "./object-look.js";

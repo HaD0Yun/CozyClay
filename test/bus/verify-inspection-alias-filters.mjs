@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appFixture } from './app-fixture.mjs';
-import { createShot } from '../../src/cuts.js';
+import { createShot } from '../../src/kernel/camera-kernel.js';
 
 test('#495: legacy inspection aliases retain query filtering on the canonical document', () => {
   const f = appFixture();

@@ -1,5 +1,5 @@
 // Sample motions: takes anyone can install with one click, with no agent and no agent server. Each one is a motion spec
-// built from the compiler's own skills (motion3/skills) around the spot and heading the character stands at, so it goes
+// built from the compiler's own skills (the kernel's motion compiler, cc-motion v3 skills) around the spot and heading the character stands at, so it goes
 // through the same motion.compile, QA and install as a take the agent authors. The hosted Studio has no agent server,
 // and this is how a visitor there sees a character move (test/verify-sample-motions.mjs keeps every sample QA-clean).
 //

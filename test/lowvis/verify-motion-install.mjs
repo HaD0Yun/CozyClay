@@ -19,12 +19,10 @@ import { runMotion } from "../../bin/agent/motion-run.mjs";
 import { createServer } from "node:http";
 import { createMotionDoor, turnMotionDoor } from "../../bin/agent/motion-door.mjs";
 import { refitMotion } from "../../bin/agent/motion-refit.mjs";
-import { buildClip } from "../../src/lowvis/engine-simple/engine.js";
-import { serializeClip } from "../../src/lowvis/clip.js";
 import { studioScene } from "../../src/lowvis/studio/scene.js";
 import { installClip, placeSetLater } from "../../src/lowvis/studio/install.js";
-import { eulerXYZ } from "../../src/lowvis/studio/attach.js";
-import { createCompileTool } from "../../src/lowvis/pi/compile-tool.mjs";
+import { eulerXYZ } from "../../src/kernel/lowvis-kernel.js";
+import { clipOf, closeKernel, kernelTool } from "./kernel-clip.mjs";
 import { stoppedNote } from "../../src/workflow/agent-turn.js";
 import { lookBody, takeScaleOf } from "../../src/lowvis/studio/figure.js";
 
@@ -272,7 +270,11 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 2));
 	await new Promise(resolve => proxy.listen(0, "127.0.0.1", resolve));
 	const env = { CLIPROXY_BASE_URL: `http://127.0.0.1:${proxy.address().port}`, CLIPROXY_API_KEY: "test" }, stopped = [];
 	const deps = { studioScene: () => ({ scene: { characters: [{ id: "c1", at: [0, 0], heading: 0 }], props: [], others: [] }, ids: { characters: { c1: "c1" }, props: {}, switch: [] } }), readClip: () => null, installClip: async () => ({ ok: true }),
-		runScene: ({ signal, request }) => new Promise(resolve => signal.addEventListener("abort", () => { stopped.push(/USER'S WORDS[^\n]*\n([^\n]*)/.exec(request)[1]); resolve({ wallMs: 0, compiles: 0, finished: false, endedBy: "stop reason aborted", report: null, missing: null, final: null }); }, { once: true })) };
+		runScene: ({ signal, request }) => new Promise(resolve => {
+			const stop = () => { stopped.push(/USER'S WORDS[^\n]*\n([^\n]*)/.exec(request)[1]); resolve({ wallMs: 0, compiles: 0, finished: false, endedBy: "stop reason aborted", report: null, missing: null, final: null }); };
+			if (signal.aborted) stop();
+			else signal.addEventListener("abort", stop, { once: true });
+		}) };
 	const turn = (sessionId, turnId, extra = {}) => turnMotionDoor({ value: { sessionId, turnId, text: `words of ${turnId}`, context: { host: { workspaceHandle: "ws" } }, ...extra }, env, hub: { command: async () => ({}) },
 		tools: { internal: { invoke: async () => ({}) } }, transaction: { mark: async () => null, rollback: async () => null }, signal: new AbortController().signal, deps });
 	const EDIT = { editNote: "<edited-message>The user edited their last message.</edited-message>" }, RUNNING = /is still being written and nothing of it is installed/;
@@ -320,7 +322,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 2));
 	};
 	const scene = { frames: 72, characters: [{ id: "a", at: [0, 0], heading: 0 }], props: [{ id: "cup", size: [0.08, 0.1, 0.08], at: [0.2, 0.85, 0.25], moves: true }] };
 	const spec = extra => ({ a: [[0, "hold", { prop: "cup", hand: "R" }], [20, "pose", { R: [0.1, 0.45, 0.35], over: 18 }], ...extra] });
-	const write = (sceneOf, specOf) => { const clip = JSON.parse(serializeClip(buildClip(structuredClone({ demo: "x", ...specOf }), sceneOf).clip)); return { clip, final: { clip: "c.json", scene: sceneOf, spec: specOf, frames: 72 } }; };
+	const write = (sceneOf, specOf) => { const clip = clipOf({ demo: "x", ...specOf }, sceneOf); return { clip, final: { clip: "c.json", scene: sceneOf, spec: specOf, frames: 72 } }; };
 	let next = write(scene, spec([])), request = null;
 	const motion = () => runMotion({ words: "x", memoryKey: "conv-r", hub: { command: async () => studio.read() }, workspaceHandle: "ws", env: {}, invoke: studio.invoke,
 		deps: { studioScene, installClip, placeSetLater, eulerXYZ, readClip: () => next.clip, runScene: async options => { request = options.request; return { wallMs: 0, compiles: 1, finished: true, report: "Done.\nMissing: none", missing: "none", final: next.final }; } } });
@@ -353,7 +355,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 2));
 	steps.length = 0;
 	const read = studio.read();
 	read.characters[0].scale = 0.8;
-	const refit = await refitMotion({ hub: { command: async () => read }, workspaceHandle: "ws", invoke: studio.invoke, env: {}, deps: { createCompileTool, installClip, studioScene, readClip: file => JSON.parse(readFileSync(file, "utf8")) } });
+	const refit = await refitMotion({ hub: { command: async () => read }, workspaceHandle: "ws", invoke: studio.invoke, env: {}, deps: { createCompileTool: options => kernelTool()(options), installClip, studioScene, readClip: file => JSON.parse(readFileSync(file, "utf8")) } });
 	assert.equal(refit.refit.length, 1, JSON.stringify(refit));
 	assert.ok(refit.undo?.length > 0, "a refit names its receipts too");
 	assert.equal(steps.filter(([, args]) => [args.objectId, args.id].includes(cup)).length, 0, "a refit leaves the place someone set");
@@ -407,3 +409,4 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 2));
 	assert.equal(takeScaleOf(null, "x-bot-tpose", "cube"), null);
 	console.log("PASS size: the scale a take was made for, per look");
 }
+await closeKernel();

@@ -1,0 +1,7 @@
+{
+  "samples": [
+    { "in": { "args": ["cube"] }, "out": 0.943 },
+    { "in": { "args": ["box"] }, "out": 1 },
+    { "in": { "args": ["block"] }, "out": 1 }
+  ]
+}

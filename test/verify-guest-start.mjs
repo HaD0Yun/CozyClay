@@ -86,8 +86,6 @@ expect("six chapters: basics, build, motion, camera, rail, model", chapters.join
 const tourOrder = [...tourSteps.matchAll(/fromCamera\("[a-z]+", "([a-z]+)"|chapter: "[a-z]+", id: "([a-z-]+)"/g)].map((match) => match[1] ?? match[2]);
 expect("basics on a cube, the agent's building and motion, the camera set up by hand, then the shot stretched and a rail drawn, refined and played, and last the agent's model connected", tourOrder.join(",") === "fly,walk,dolly,orbit,pick,move,photo,motion,camera-mode,shot,look,lens,aspect,length,rail,refine,play,connect,providers", tourOrder.join(","));
 expect("the tour puts one cube on an empty stage for the basics", tutorial.includes('"object.add", { kind: "cube"'));
-const controls = readFileSync(new URL("../src/controls.jsx", import.meta.url), "utf8");
-expect("the fly camera reports look, walk, dolly and orbit", controls.includes('announceNav("walk", key)') && controls.includes("announceNav(kind)") && controls.includes('announceNav("dolly")'));
 for (const selector of [".tl-track.shots .tl-track-add", ".tl-shot-edge.end", ".tl-rail-draw", ".vp-inset", ".dock-shot-look", ".tl-transport .tl-btn.play"]) expect(`a beacon's target is named in the tutorial: ${selector}`, stepsSource.includes(selector));
 const telemetry = readFileSync(new URL("../src/guide-telemetry.js", import.meta.url), "utf8");
 expect("guide telemetry knows the camera tutorial and its eight steps", telemetry.includes('["animation", "camera", "demo", "first_step"]') && telemetry.includes('["1", "2", "3", "4", "5", "6", "7", "8"]'));

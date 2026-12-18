@@ -1,0 +1,61 @@
+[package]
+name = "cc-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "cc_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cozykernel"
+path = "src/main.rs"
+
+[features]
+default = ["studio"]
+studio = ["cc-kernel/studio", "dep:cc-gpu", "dep:cc-viewport", "dep:wgpu"]
+# Opt in only for headless integration tests on runners without a GPU.
+test-software-adapter = ["studio"]
+
+[dependencies]
+cc-doc = { workspace = true }
+cc-kernel = { workspace = true }
+# the Studio's pictures: the document through cc-view's draw list (cc-viewport), drawn by cc-gpu (PORT-BIND.md)
+cc-gpu = { workspace = true, optional = true }
+cc-viewport = { workspace = true, optional = true }
+wgpu = { workspace = true, optional = true }
+
+# measure tools (examples): the rows the kernel tells beside the draw list the pictures draw
+[dev-dependencies]
+cc-measure = { workspace = true }
+cc-view = { workspace = true }
+
+[[example]]
+name = "camera-same"
+required-features = ["studio"]
+
+[[example]]
+name = "effect-drawn"
+required-features = ["studio"]
+
+[[example]]
+name = "picture-swap"
+required-features = ["studio"]
+
+[[example]]
+name = "plan-diagram"
+required-features = ["studio"]
+
+[[example]]
+name = "rows-drawn"
+required-features = ["studio"]
+
+[[test]]
+name = "video"
+required-features = ["studio"]
+
+[[test]]
+name = "video_pipe"
+required-features = ["studio"]

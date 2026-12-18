@@ -9,7 +9,7 @@ export const RENDER_ACTIVITY_KEYS = new Set([
 	"KeyQ",
 	"KeyE",
 ]);
-export const RENDER_ACTIVITY_EVENT = "cozyclay-render-activity";
+const RENDER_ACTIVITY_EVENT = "cozyclay-render-activity";
 
 export function hasContinuousRenderActivity(pointerIds, keyCodes, transient) {
 	return pointerIds.size > 0 || keyCodes.size > 0 || transient;

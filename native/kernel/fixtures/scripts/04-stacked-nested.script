@@ -1,0 +1,16 @@
+# Things stacked with on(), a box inside another, rows from a list, a def, a turned group; a person climbs by pin heights.
+n = 4
+def shelf(y) = box(1.2, 0.04, 0.3, at=(0, y, 0), color=wood)
+rack = group([shelf(0.3 + i * 0.4) for i in range(n)] + [box(0.04, 1.6, 0.3, at=(-0.6, 0, 0)), box(0.04, 1.6, 0.3, at=(0.6, 0, 0))]) | at(-2, 2) | turn(30)
+crate = box(0.6, 0.5, 0.6, at=(1, 1), color=beige)
+lid = box(0.64, 0.04, 0.64, color=brown) | on(crate)
+jar = box(0.12, 0.2, 0.12, color=cyan) | on(lid)
+safe = group(box(0.5, 0.5, 0.5, color=navy), box(0.2, 0.2, 0.2, at=(0, 0.1, 0), color=red)) | at(-1, -1)
+steps = group([box(1.0, 0.18 * (i + 1), 0.3, at=(0, 0, i * 0.3)) for i in range(3)]) | at(3, -2) | color(gray)
+posts = [box(0.1, 1.0, 0.1, at=(-3 + i * 1.5, -3)) for i in range(5) if i != 2]
+ray = person(stand, at=(3, -3.2), face=0)
+  | pin(24, (3, -2.6))
+  | pin(48, (3, -2.3), y=0.18)
+  | pin(72, (3, -2.0), y=0.36)
+  | pin(96, (3, -1.7), y=0.54)
+cam = shot(0, 120, subjects=[ray], size=wide, view=rear_three_quarter)

@@ -3,11 +3,10 @@
 > **This is the old motion engine's guide.** Since 3.3.0 the Studio's Agent panel makes body motion
 > with the `motion` tool: a second model, the motion writer, writes the motion and a deterministic
 > engine builds it (see [`INSTALL_FOR_AGENTS.md`](../INSTALL_FOR_AGENTS.md#4-make-motion)). This guide
-> still holds for `motion.compile` through MCP (`studio_run`) and `cclay live`, and for the Agent
-> panel when the Studio is started with `COZYCLAY_MOTION_ENGINE=old`. A compile is made for the body
-> the character stands as: its scale times the figure look's body (the cube figure, the default, is
-> 0.943 of the rig at scale 1; `COZYCLAY_MOTION_ENGINE=old` draws the block figure, the rig's own
-> body). New characters are X Bot rigs; the Y Bot is no longer offered.
+> still holds for `motion.compile` through MCP (`studio_run`) and `cclay live`. A compile is made for
+> the body the character stands as: its scale times the figure look's body (the cube figure, the
+> default, is 0.943 of the rig at scale 1). New characters are X Bot rigs; the Y Bot is no longer
+> offered.
 
 The agent writes a **motion spec**. The deterministic compiler bakes every frame on the real rig (X Bot or Y Bot), fixes small mechanical errors itself, and QA measures the result. Every QA issue group says what caused it and what to change. The agent edits the spec and compiles again until QA reports nothing. A 730-frame scene compiles in about 150 ms and QA takes about 80 ms, so iterate freely, normally inside one `script` call.
 
@@ -21,6 +20,11 @@ By default `motion.compile` thins redundant free-span keys, and the receipt repo
 4. Apply the hint of the largest group. When a value is a guess (a turn radius, a heading, a height), write it as `{ range: [lo, hi] }` and let the compiler search it. Compile again. Repeat until `qa.ok`.
 5. `motion.compile` with `install: true`. Then do one `verify_result` contact sheet as a visual check: `frames: "beats"` with `views: ["side", "front"]` in a scene with walls. Read `hidden` and `seeThrough` in `visualRefs[0]`.
    To show a take from one still camera: `frame_shot { subjectIds, framing: { intent }, over: "shot" }` frames every pose of the shot, goes farther back on a longer lens or to the mirrored view, and turns away only as far as walls need. Read `checks.held`: `chosenDeg` can differ from `askedDeg`. To show the user something in the viewport: `run_action view.frame { position, lookAt }`; the shot camera does not change.
+   두 인물의 동작을 설치한 뒤 `frame_shot`에서 `subjectIds`에 화면 안쪽 인물 한 명을 넣고 `framing.overShoulderOf`로 앞사람을 지정하면 어깨너머로 촬영한다.
+   반대 컷은 두 인물을 바꾸면 직전 카메라 키와 같은 쪽에서 잡고, `framing.foregroundSide`로 어깨를 보일 쪽을 직접 고를 수도 있다.
+   `medium shot`으로 고정 구도를 잡으면 설치한 동작의 손 높이를 살펴 필요할 때 카메라를 조금 위로 기울이고 `checks.held.aimY`에 조준 높이를 남긴다.
+   `framing.exact`나 `keyAtFrame`을 지정하거나 키가 여러 개면 이 보정을 건너뛴다.
+   하체가 잘리면 전신 검사에 경고가 남으므로 화면에서 얼굴과 손을 확인한다.
 6. Report the QA numbers, `output.fixed` (what the compiler changed for you), what was declared in `checks`, and anything that was not checked.
 
 ## Transition between two poses (free spans): MotionBricks fill (`motion.fill`, opt-in)
@@ -46,7 +50,7 @@ Values from a take with no overlaps: climb, take a box from a table, turn and ca
 
 ### Native mode (opt-in, dev server)
 
-`COZYCLAY_MB_MODE=native` on the dev server (`tools/dev-full.mjs`) switches `motion.fill` and `fill: true` to `src/motion3/bricks/fill-native.js`, which drives the model the way the upstream runtime does: 4 target poses (with velocity) at a key the motion passes through and 1 (a stop) at the last key, engine-style endpoint correction, and dense output keys. `COZYCLAY_MB_TIMING` picks the timing: `exact` (default, authored frames kept, the model's own length comes back as a `timing` warning), `free`, `retime` (each gap takes the model's length and later keys move) or `playground` (one chain, middle keys are guides that come back in `output.fill.guides`, the result installs without repair or thinning). `COZYCLAY_MB_GATE=0` also generates the gaps the default fill leaves to the compiler. A `motion.fill` call that passes `timing` also selects the native fill, with that timing, without `COZYCLAY_MB_MODE`. Without these variables and without `timing`, nothing changes.
+`COZYCLAY_MB_MODE=native` on the dev server (`tools/dev-full.mjs`) switches `motion.fill` and `fill: true` to the native fill (the scene kernel's `bricks.fill`, `native/kernel/crates/cc-motion/src/v3/bricks`), which drives the model the way the upstream runtime does: 4 target poses (with velocity) at a key the motion passes through and 1 (a stop) at the last key, engine-style endpoint correction, and dense output keys. `COZYCLAY_MB_TIMING` picks the timing: `exact` (default, authored frames kept, the model's own length comes back as a `timing` warning), `free`, `retime` (each gap takes the model's length and later keys move) or `playground` (one chain, middle keys are guides that come back in `output.fill.guides`, the result installs without repair or thinning). `COZYCLAY_MB_GATE=0` also generates the gaps the default fill leaves to the compiler. A `motion.fill` call that passes `timing` also selects the native fill, with that timing, without `COZYCLAY_MB_MODE`. Without these variables and without `timing`, nothing changes.
 
 Smart Primitives on a scene object: `node tools/motionbricks/vault.mjs --block x,z,width,depth,height --objects objects.json [--doc jump_0_75m] [--seq OneHandedJump0]` writes a spec that installs as is (`motion.compile` with `repair: false, thin: false`). It places the official SOMA Smart Primitive targets on the block, runs the chain like the upstream runtime (target-pose IK pins included), and corrects block overlaps (QA COLLIDE) and joint pops (QA POP/FLIP) inside the chain so the next step continues from the corrected frames. `node tools/motionbricks/poses.mjs [out.json]` exports the 22 target poses as pose-library entries. Both fetch NVIDIA's sample clips at a pinned commit into `~/.cache/cozyclay/motionbricks/`: they are under the NVIDIA Sample Data Evaluation License (evaluation and testing only) and must not be committed or shipped.
 
@@ -144,7 +148,7 @@ The compiler validates the spec strictly and lists every problem with an exact m
 
 The agent tools do not call `adaptRig` and do not choose a template: a character's rig is adapted when the user imports it in the Studio (`src/character-import.js`), and `motion.compile` registers that adapted rig (`registerCastRigs`) and sends it with each compile job to the worker. This section describes the module API for code that imports it.
 
-A character whose skeleton is not the X Bot's or Y Bot's compiles once it is adapted: `adaptRig(raw, { template? })` (`src/motion3/rigs/adapt.js`) turns `{ units: "cm" | "m", bones: [{ name, parent, localPos, localQuat }] }` into a rig with the canonical Mixamo bones, and `registerRig(id, rig)` (`rigs/index.js`) makes `skeletonFor(id)` answer it. Every skill, pose and spec then compiles on it; write `root` and `foot_*` heights from its `report.measured` (`hipsHeightM`, `ankleHeightM`), not the X Bot's.
+A character whose skeleton is not the X Bot's or Y Bot's compiles once it is adapted: `adaptRig(raw, { template? })` (the kernel's rig adapter: `src/kernel/rig-kernel.js`, crate cc-motion `v3/rigs/adapt.rs`) turns `{ units: "cm" | "m", bones: [{ name, parent, localPos, localQuat }] }` into a rig with the canonical Mixamo bones, and `registerRig(id, rig)` (`rigs/index.js`) makes `skeletonFor(id)` answer it. Every skill, pose and spec then compiles on it; write `root` and `foot_*` heights from its `report.measured` (`hipsHeightM`, `ankleHeightM`), not the X Bot's.
 
 - Templates (`rigs/templates/<id>.json`): `mixamo`, `ue5` (Manny/Quinn, and the UE4 mannequin), `vrm` (VRM 1.0 humanoid names, and `J_Bip_` nodes), `unity-humanoid`, `rigify` (`DEF-`), `cc4` (`CC_Base_`), `daz-genesis8`, `daz-genesis9`. The template is detected from the bone names (`report.detected = { id, score }`); `opts.template` forces it.
 - Rest pose: an A-pose's arms (and every arm, leg and foot's heading) go onto the X Bot's T-pose bind; a foot keeps its own pitch and its toe segment lies level, as the X Bot's does; the spine and head keep the source's posture. A whole-body turn about the vertical, of any angle, goes away (the facing is the mean of the hip and shoulder lines); a pelvis turned against the chest keeps half the twist each way. A Z-up source stands up; twist, roll, IK, metacarpal, face and root bones are skipped (`report.extra`). Bones the source lacks (fingertips, toe ends, a head top, a spine or neck joint, whole fingers) are made up at the X Bot's proportions (`report.missing`).
@@ -161,7 +165,7 @@ A character whose skeleton is not the X Bot's or Y Bot's compiles once it is ada
 
 ## Left to the compiler (#1078)
 
-Write judgment; the compiler fills what follows from it (`src/motion3/auto-spec.js`, `src/motion3/compiler/auto.js`).
+Write judgment; the compiler fills what follows from it (`native/kernel/crates/cc-motion/src/v3/auto_spec.rs`, `native/kernel/crates/cc-motion/src/v3/compiler/auto.rs`).
 
 - **Timing:** a key may give `after: "fast" | "normal" | "slow" | <frames>` instead of `f`; the gap comes from how far its channels move. A key may carry `name`, and any frame field (object keys, `use[].f0`, `when`) may say `"@name"` or `"@name+3"`. `frames` left out is `"auto"`.
 - **Hips:** `root: [x, z]` leaves the height to the compiler: the standing height, lowered by the reach fixes where the feet or a low target need it.

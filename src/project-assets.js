@@ -1,9 +1,19 @@
-// Restores a parsed project's embedded assets (images, meshes, HDRs) into the
-// browser asset store. Shared by the Studio's open flow and the headless
-// launcher (tools/headless-chrome.mjs), so both apply the same closure and
-// content-address checks before a record lands in IndexedDB.
+// Project files and kernel captures share the same image, mesh and HDR references.
 import { verifyEmbeddedAsset } from "./project.js";
-import { openAssetDb, putAsset, referencedAssetIds } from "./scene-assets.js";
+import { getAsset, openAssetDb, putAsset, referencedAssetIds } from "./scene-assets.js";
+
+/** Leave missing records to the manifest so it can identify every missing resource. */
+export async function collectProjectAssets(scenes, { open = openAssetDb, read = getAsset } = {}) {
+	const ids = [...referencedAssetIds(scenes)];
+	if (!ids.length) return [];
+	const db = await open();
+	try {
+		const assets = await Promise.all(ids.map(id => read(db, id)));
+		return assets.filter(Boolean);
+	} finally {
+		db.close();
+	}
+}
 
 /** Returns the ids written; skips and warns about anything it refuses. */
 export async function restoreProjectAssets(project, { open = openAssetDb, put = putAsset } = {}) {

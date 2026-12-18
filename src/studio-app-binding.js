@@ -4,18 +4,19 @@
 import { taskTargetPorts } from "./bus-task-targets.js"; import { TASK_SCOPE_ACTION } from "./bus-tasks.js";
 import { createCommandBus } from "./command-bus.js";
 import { readElementDocument, elementReadback, elementPatchArgs, elementTarget, elementPatchReceipt } from "./commands/elements.js";
-import { physicsKeyStamp } from "./motion/physics-review.js";
-import { shotAtFrame } from "./cuts.js";
-import { isProxyFigure } from "./scenes.js"; import { characterName } from "./character-name.js"; import { standingHeight } from "./lowvis/studio/figure.js";
-import { supportHeightForObject } from "./scene-objects.js";
+import { encodeMotionKeys, motionKeyStamp } from "./kernel/motion-kernel.js";
+import { shotAtFrame } from "./kernel/camera-kernel.js";
+import { isProxyFigure } from "./scenes.js"; import { isSlab, normalizeSceneForm, SLAB_LOOK } from "./scene-form.js"; import { boxFactsOf, withBoxFacts, withFactsRow } from "./box-person-receipts.js"; import { characterName } from "./character-name.js"; import { standingHeight } from "./lowvis/studio/figure.js";
+import { createPhysicsRows, fingerprintRows } from "./studio-physics-rows.js";
 import { studioAssetList } from "./studio-asset-list.js"; import { madeText } from "./object-made.js"; import { readMadeShelfOnce, searchMadeCards } from "./studio-made-assets.js";
-import { buildStudioContext, physicsFingerprintInput, studioEntityCursor, validateStudioCursor } from "./studio-agent-context.js"; import { marksForAgent } from "./context-chips.js";
-import { createStudioCommandJournal, framingChecks, localTransformReadback, placementChecks, sampledFramingResult, studioObjectCatalogue } from "./studio-agent-commands.js";
-import { verifyInstalledTake } from "./studio-agent-motion.js"; import { objectRowBounds } from "./studio-entity-bounds.js"; import { exportFramingInto } from "./studio-export-framing.js";
-import { shotGeometryFacts } from "./studio-geometry-facts.js"; import { boundsOnce } from "./bounds-once.js"; import { KIT_CATALOGUE } from "./kits/index.js";
-import { STUDIO_TOOL_FAMILIES, StudioProtocolError, validateReceipt, validateStudioCommand, validateStudioIdentity, refusalCode } from "./studio-agent-protocol.js";
+import { buildStudioContext, studioEntityCursor, validateStudioCursor } from "./studio-agent-context.js"; import { marksForAgent } from "./context-chips.js";
+import { createStudioCommandJournal, localTransformReadback, studioObjectCatalogue } from "./studio-agent-commands.js";
+import { verifySpatial } from "./studio-spatial-checks.js";
+import { objectRowBounds } from "./studio-entity-bounds.js"; import { exportFramingInto } from "./studio-export-framing.js";
+import { shotGeometryFacts } from "./studio-geometry-facts.js"; import { boundsOnce } from "./bounds-once.js"; import { KIT_CATALOGUE } from "./kernel/doc-store.js";
+import { STUDIO_TOOL_FAMILIES, StudioProtocolError, freezeStudioData, validateReceipt, validateStudioCommand, validateStudioIdentity, refusalCode } from "./studio-agent-protocol.js";
 import { studioVisual, verifyLighting } from "./studio-motion-visual.js"; import { studioRelations, inViewIds } from "./studio-relations.js"; import { createChangeLog } from "./studio-change-log.js"; import { entitiesPage, documentArgs, documentFields } from "./studio-inspect-read.js";
-import { withEffectState } from "./effects/state.js"; import { hdrEnvironmentCatalogue } from "./stage-hdr-library.js"; import { sameJson, sameData } from "./same-json.js";
+import { withEffectState } from "./kernel/stage-kernel.js"; import { hdrEnvironmentCatalogue } from "./stage-hdr-library.js"; import { sameJson, sameData } from "./same-json.js";
 
 // App-owned adapter: the shared command modules remain the only
 // planners and validators. Ports below publish through the native editor stores.
@@ -24,23 +25,12 @@ export function createStudioAppBinding(ports) {
 	readMadeShelfOnce(); // the made cards the context lists and object.add places (studio-made-assets.js)
 	const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 	const identities = new WeakMap(); let identitySequence = 0, tokenSequence = 0;
-	const motionStamps = new Map(), calibrationStamps = new Map();
+	const physicsRows = createPhysicsRows(ports);
 	const identityOf = value => {
 		if (!value || typeof value !== "object") return 0;
 		if (!identities.has(value)) identities.set(value, ++identitySequence);
 		return identities.get(value);
 	};
-	const stableStamp = (stamps, key) => {
-		if (key === null) return 0;
-		if (!stamps.has(key)) stamps.set(key, stamps.size + 1);
-		return stamps.get(key);
-	};
-	const motionContentKey = value => {
-		if (!value || typeof value !== "object") return null;
-		if (typeof value.studioTakeId === "string" && value.studioTakeId) return value.studioTakeId;
-				return `${value.frames ?? 0}:${value.fps ?? 0}`;
-	};
-	const calibrationContentKey = value => value && typeof value === "object" ? JSON.stringify(value) : null;
 	const tokens = new Map(), receipts = new Map(), images = new Map(), changeLog = createChangeLog(); // changeLog: what changed at which revision (inspect_studio since)
 	let owner = null, journal = null, actionBus = null;
 	const domainValues = new Map(), domainRevisions = {};
@@ -58,7 +48,7 @@ export function createStudioAppBinding(ports) {
 		const characters = raw.characters.map(character => {
 			const target = raw.targets.get(character.id);
 			return { ...character, sessionMotion: identityOf(target?.motion),
-				ik: physicsKeyStamp(target?.ikState?.keys ?? new Map()), rig: target?.rig?.uuid ?? null };
+				ik: motionKeyStamp(target?.ikState?.keys ?? new Map()), rig: target?.rig?.uuid ?? null };
 		});
 		// Runtime motion, IK and rig fields are derived from the active editor
 		// buffers, not authored document state. A fresh equivalent buffer object
@@ -80,26 +70,11 @@ export function createStudioAppBinding(ports) {
 			if (previous && !previous.revoked && sameJson(previous.content, content)) previous.content = content;
 			else tokens.set(entry.id, { content, token: `target-${++tokenSequence}`, incarnation: previous?.incarnation ?? crypto.randomUUID() });
 		}
-		const input = { floor: { model: "flat", y: 0 }, frameCount: raw.frameCount,
-			objects: raw.objects.map(o => ({ id: o.id, renderer: o.renderer,
-				position: { x: o.x, y: o.y ?? 0, z: o.z }, rotationDeg: { x: o.rotX ?? 0, y: o.rot ?? 0, z: o.rotZ ?? 0 },
-				scale: { x: o.scaleX, y: o.scaleY, z: o.scaleZ }, footprint: o.footprint, height: o.height,
-				supportY: supportHeightForObject(o), parentId: o.parent ?? null, attachment: o.attach ?? null, path: o.path ?? null, hidden: o.hidden === true })),
-			characters: raw.characters.map(c => {
-				const t = raw.targets.get(c.id), summary = characters.find(row => row.id === c.id);
-				const motionKey = motionContentKey(t?.motion), calibrationKey = calibrationContentKey(t?.motion?.sceneCalibration);
-				return { id: c.id, incarnation: tokens.get(c.id).incarnation, modelId: c.model ?? null,
-					rigId: t?.rig?.uuid ?? null, rigReady: Boolean(t?.rig), hidden: Boolean(c.hidden),
-					position: { x: c.x, y: c.y ?? 0, z: c.z }, yawDeg: c.rot ?? 0, scale: c.scale ?? 1,
-					takeId: t?.motion?.studioTakeId ?? null, sessionMotionId: motionKey ? `motion-${motionKey}` : null,
-					motionRevision: stableStamp(motionStamps, motionKey), calibrationRevision: stableStamp(calibrationStamps, calibrationKey),
-					ikRevision: ports.ikRevision(c.id, summary.ik),
-					waypoints: (c.layer?.waypoints ?? []).map(p => ({ frame: p.frame, position: { x: p.x, y: p.y ?? 0, z: p.z } })) };
-			}) };
+		const input = physicsRows(raw, characters, tokens);
 		// The fingerprint is a pure function of its input; its schema check throws and catches on every alternative it
 		// tries, so it runs only when the input differs from the last refresh.
 		if (!physicsInput || !sameData(input, physicsInput.input)) {
-			const physicalKey = JSON.stringify(physicsFingerprintInput(input));
+			const physicalKey = fingerprintRows(input);
 			if (physicsKey !== undefined && physicsKey !== physicalKey) physicsRevision++;
 			physicsKey = physicalKey; physicsInput = { input }; }
 		const nextViewKey = JSON.stringify([raw.selection, raw.activeCharacterId, raw.selectedShotId, raw.view, raw.camera]);
@@ -131,8 +106,9 @@ export function createStudioAppBinding(ports) {
 				position: { x: c.x, y: c.y ?? 0, z: c.z }, yawDeg: c.rot ?? 0, scale: c.scale ?? 1, ...(standingHeight(c) ? { standingHeightM: standingHeight(c) } : {}), tint: c.tint ?? null, modelId: c.model ?? null,
 				motion: { takeId: t?.motion?.studioTakeId ?? null, frames: t?.motion?.frames ?? 0,
 					ikKeyCount: t?.ikState?.keys.size ?? 0 },
-				capabilities: { rigReady: Boolean(t?.rig), ik: Boolean(t?.rig?.userData?.poseBind), measuredFeet: false },
-				characterKind: isProxyFigure(c) ? "proxy" : "rig", ...(isProxyFigure(c) ? { posture: c.posture ?? "stand" } : {}) };
+				capabilities: { rigReady: Boolean(t?.rig), ik: Boolean(t?.rig?.posable), measuredFeet: false },
+				// look: a box person (scene-form.js), drawn as one box over the body the motion tool solves
+				characterKind: isProxyFigure(c) ? "proxy" : "rig", ...(isProxyFigure(c) ? { posture: c.posture ?? "stand" } : {}), ...(isSlab(c) ? { look: SLAB_LOOK } : {}) };
 		}), ...s.objects.map(o => { const local = localTransformReadback(o, s.objects); return { id: o.id, kind: "object", token: tokens.get(o.id).token, name: o.name || o.id,
 			position: { x: o.x, y: o.y ?? 0, z: o.z }, yawDeg: o.rot ?? 0,
 			rotationDeg: { x: o.rotX ?? 0, y: o.rot ?? 0, z: o.rotZ ?? 0 }, scale: { x: o.scaleX, y: o.scaleY, z: o.scaleZ },
@@ -150,7 +126,8 @@ export function createStudioAppBinding(ports) {
 		return buildStudioContext({ schema: "studio-context-v1", host: { surface: "studio", ...s.host, workspaceHandle: s.workspaceHandle },
 			revision: { scene: s.revision, physics: s.physicsRevision, view: s.viewRevision },
 			units: { distance: "m", angle: "deg", up: "+Y", yawZero: "+Z", yawPositiveToward: "+X", pivot: "base", fps: 24, rangeEnd: "exclusive" },
-			scene: { name: s.sceneName, aspect: s.aspect, floorY: 0, frameCount: s.frameCount, objectCount: s.objects.length, characterCount: s.characters.length, ...(s.castStyle ? { castStyle: s.castStyle } : {}) },
+			// form: the project's (scene-form.js), said when it is "box": absent reads as "human"
+			scene: { name: s.sceneName, aspect: s.aspect, floorY: 0, frameCount: s.frameCount, objectCount: s.objects.length, characterCount: s.characters.length, ...(s.castStyle ? { castStyle: s.castStyle } : {}), ...(normalizeSceneForm(s.sceneForm) === "box" ? { form: "box" } : {}) },
 			// A removed character (the last one, too) is neither selected nor active.
 			selection: ["character", "rig"].includes(s.selection?.kind) && !cast(s.selection.id) ? null : s.selection, activeCharacterId: cast(s.activeCharacterId) ? s.activeCharacterId : null, view: s.view,
 			shot: shot ? { id: shot.id, name: shot.name, range: range(shot), mode: shot.camera?.mode ?? "keys" } : null, camera: s.camera,
@@ -170,6 +147,16 @@ export function createStudioAppBinding(ports) {
 		const s = refresh();
 		return { host: s.host, physicsRevision: s.physicsRevision, floor: { model: "flat", y: 0 }, objects: s.objects, frameCount: s.frameCount,
 			cast: s.characters.map(character => ({ character, ...s.targets.get(character.id) })) };
+	}
+	// The motion check's input (measure.verifyTake): the environment, and each cast member's row, its take as the page
+	// plays it (plain arrays) and its IK keys as the codec writes them.
+	function motionCheckOf(characterId, target, range, playhead) {
+		const env = readEnvironment(), list = value => (value ? Array.from(value) : null);
+		const take = motion => (motion ? { frames: motion.frames, frameCount: motion.frameCount, schema: motion.schema ?? null, bones: motion.bones ?? [], rot: list(motion.rot) ?? [], hips: list(motion.hips) ?? [],
+			objects: Object.fromEntries(Object.entries(motion.objects ?? {}).map(([id, track]) => [id, { pos: list(track?.pos), quat: list(track?.quat), vis: list(track?.vis) }])) } : null);
+		const layer = state => ({ keys: encodeMotionKeys(state?.keys ?? new Map()), tracked: [...(state?.tracked ?? [])] });
+		return { id: crypto.randomUUID(), characterId, playhead, frameCount: env.frameCount, physicsRevision: env.physicsRevision, floor: env.floor, range, protectedFrames: target.protectedFrames ?? [], objects: env.objects,
+			cast: env.cast.map(member => ({ character: member.character, motion: take(member.character.id === characterId ? target.motion : member.motion), ik: layer(member.character.id === characterId ? target.ikState : member.ikState) })) };
 	}
 	function remember(receipt) { if (receipt?.receiptId) receipts.set(receipt.receiptId, receipt); return receipt; }
 	function rejection(request, error, phase = "admission") {
@@ -241,7 +228,8 @@ export function createStudioAppBinding(ports) {
 	function runAction(request, args) {
 		const { name: _name, args: _args, ...options } = request;
 		const result = commandBus().run(args.action, args.args, { ...options, origin: "agent", turnId: request.turnId, taskId: request.taskId, confirmationToken: args.confirmationToken ?? request.confirmationToken });
-		const answer = receipt => receipt.nextHost ? { ...receipt, host: receipt.nextHost } : receipt;
+		// box previs: the receipt carries the capsule figures' facts measured again after the edit (box-person-receipts.js)
+		const before = boxFactsOf(refresh()), answer = receipt => withBoxFacts(receipt.nextHost ? { ...receipt, host: receipt.nextHost } : receipt, before, refresh, validateReceipt);
 		return result?.then ? result.then(answer) : answer(result);
 	}
 	function execute(request) {
@@ -288,17 +276,10 @@ export function createStudioAppBinding(ports) {
 				// and sight lines per shot, the receipt's or targets' shots first (8 at most).
 				const result = { receiptId: receipt?.receiptId ?? null, revision: s.revision, evidenceRevision, stale: evidenceRevision !== s.revision, checks: measured ? { coverage: "current-scene-targets" } : receipt.checks,
 					verification: receipt?.verification ?? null, semanticStatus: "unavailable", visualRefs: [], unsupportedChecks: [], unsupportedReasons: {}, ...(args.checks.includes("framing") ? { geometry: shotGeometryFacts(scene, { first: receipt ? receipt.affectedIds : args.targets, ports: { bounds } }) } : {}) }, reasons = result.unsupportedReasons, verified = [], skipped = [], pending = [];
-				// Lighting is measured from the rendered shot frame (studio-lighting-check.js), never from a receipt.
-				if (args.checks.includes("lighting")) verifyLighting(result, args.targets ?? receipt.affectedIds, scene, measuring);
-				for (const check of args.checks.filter(check => !["motion", "lighting"].includes(check) && measured)) {
-					if (!measured.length) { reasons[check] = "No target is an object or character in the current scene."; continue; }
-					try { result.checks[check] = check === "placement" ? placementChecks(measured, scene, { bounds, takes: s.targets }) : framingChecks(measured, scene, { bounds }); }
-					catch (error) { if (!(error instanceof StudioProtocolError)) throw error; reasons[check] = error.message; }
-				}
-				if (args.checks.includes("framing") && args.range !== undefined && !args.rangeWasDefaulted) {
-					const sampled = sampledFramingResult(args, scene, measuring, s.frameCount, measured, receipt);
-					if (sampled.reason) reasons.framing = sampled.reason; else result.checks.framing = sampled;
-				}
+				// Lighting is measured from the rendered shot frame (studio-lighting-check.js), never from a receipt. The frame is
+				// the kernel's, read back from the GPU: the check settles with the motion checks below and the answer waits for it.
+				if (args.checks.includes("lighting")) pending.push(verifyLighting(result, args.targets ?? receipt.affectedIds, scene, measuring));
+				const checkShotFrames = verifySpatial(args, { result, s, receipt, scene, ports: measuring, measured });
 				if (args.checks.includes("motion") && !receipt?.verification) {
 					const subjects = args.targets ?? receipt.affectedIds.filter(id => s.characters.some(c => c.id === id));
 					if (!subjects.length) skipped.push("The receipt affected no character.");
@@ -306,12 +287,19 @@ export function createStudioAppBinding(ports) {
 						const character = s.characters.find(c => c.id === id), target = s.targets.get(id), name = character ? characterName(character) : id;
 						if (!character) return skipped.push(`${id} is not a character; motion checks a character's take.`);
 						if (!target?.motion) return skipped.push(`${name} has no motion take to check.`);
-						if (!target.rig) return skipped.push(`${name}'s rig is not loaded yet.`);
-						pending.push(verifyInstalledTake({ target: { ...target, character }, environment: readEnvironment(), range: args.range === "whole_clip" ? undefined : args.range, poseCast: ports.poseCast })
-							.then(verification => { verified[index] = verification; }, error => { if (!(error instanceof StudioProtocolError)) throw error; skipped.push(`${name}: ${error.message}`); }));
+						// The check runs on private rigs in the viewport's kernel (crate cc-measure physics.rs); before its session
+						// is open the page has no rig to check on.
+						const answer = ports.verifyTake?.(motionCheckOf(id, target, args.range === "whole_clip" ? null : args.range ?? null, s.view.frame)) ?? null;
+						if (!answer) return skipped.push(`${name}'s rig is not loaded yet.`);
+						if (answer.refused) return skipped.push(`${name}: ${answer.refused.message}`);
+						verified[index] = freezeStudioData(answer);
 					});
 				}
-				if (args.checks.includes("motion")) exportFramingInto(result, { args, s, receipt, scene, ports: measuring }); if (args.visual !== "none") studioVisual(args, { s, receipt, result, images, ports: measuring, scene });
+				if (args.checks.includes("motion")) exportFramingInto(result, { args, s, receipt, scene, ports: measuring });
+				if (args.visual !== "none") {
+					const shown = studioVisual(args, { s, receipt, result, images, ports: measuring, scene, checkShotFrames });
+					if (shown?.then) pending.push(shown);
+				}
 				const finish = () => {
 					const computed = verified.filter(Boolean);
 					if (computed.length) result.verification = computed.length === 1 ? computed[0] : computed;
@@ -320,7 +308,7 @@ export function createStudioAppBinding(ports) {
 					return result;
 				};
 				if (!pending.length) return finish();
-				// Motion evaluation yields between frames: answer when it settles, with the
+				// The lighting check and a closeup answer promises: answer when they settle, with the
 				// same rejection receipt a synchronous failure would journal.
 				return Promise.all(pending).then(finish).catch(error => {
 					const rejected = rejection(request, error);
@@ -364,8 +352,9 @@ export function createStudioAppBinding(ports) {
 			// Stable id order, so an offset cursor survives unrelated edits.
 			// The selection (studio-read-filter.js) narrows the same projection; a call without one answers as it always did.
 			const offset = args.cursor ? validateStudioCursor(args.cursor, c) : 0, limit = command.args.limit;
-			// An effect row also carries its particles at the playhead (src/effects/state.js).
-			return { ...head, ...entitiesPage({ rows: readRows(s), args: command.args, offset, limit, map: row => withEffectState(row, s.view.frame, s.objects), cursorAt: at => studioEntityCursor(c, at), facts: readFacts(s, command.args), log: changeLog }) };
+			// An effect row also carries its particles at the playhead (the viewport module: stage.rs `stage.effectState`).
+			// a capsule figure's row also answers its boxFacts, measured now (box-person-receipts.js)
+			return { ...head, ...entitiesPage({ rows: readRows(s), args: command.args, offset, limit, map: row => withFactsRow(withEffectState(row, s.view.frame, s.objects), s), cursorAt: at => studioEntityCursor(c, at), facts: readFacts(s, command.args), log: changeLog }) };
 		},
 		operate_studio: request => execute({ ...request, name: "operate_studio" }),
 		arrange_objects: request => execute({ ...request, name: "arrange_objects" }),

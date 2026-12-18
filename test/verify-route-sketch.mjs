@@ -3,7 +3,7 @@
 // walk pins it at a constant 1.4 m/s; a note defaults to the pin ±12 frames,
 // clamped to the clip, and survives the scene's layer normalization.
 import assert from "node:assert/strict";
-import { ROUTE_MAX_POINTS, routeFromStroke, walkWaypoints } from "../src/route-sketch.js";
+import { ROUTE_MAX_POINTS, routeFromStroke, walkWaypoints } from "../src/kernel/page-math.js";
 import { NOTE_HALF_RANGE, clampNoteRange, createTimelineNote, normalizeTimelineNotes, noteStillFrames } from "../src/timeline-notes.js";
 import { createCharacterEntry } from "../src/scenes.js";
 

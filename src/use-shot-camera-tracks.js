@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { buildShotCameraTracks, castAimPoint, createShotSubjectBodies, createShotSubjectSampler, shotSubjectTrack } from "./camera-direction.js";
+import { buildShotCameraTracks, castAimPoint, createShotSubjectBodies, createShotSubjectSampler, shotSubjectTrack } from "./kernel/camera-cast.js";
 import { subjectsCenter } from "./shot-subjects.js";
 
 function buildSubjectState({ characters, objects, shots, frameCount, fps, activeId, motion }) {
@@ -24,7 +24,7 @@ export function useShotSubjects({ characters, objects, shots, frameCount, fps, a
 		[characters, objects, subjectShots, frameCount, fps, activeId, motion]);
 }
 
-/** The per-frame follow/rail camera of every shot (camera-direction.js), rebuilt
+/** The per-frame follow/rail camera of every shot (kernel/camera-kernel.js), rebuilt
  * when the shots, the subject's path or the cast a rail aims at change. The
  * subjects' posed bodies at each frame are what a follow camera keeps in frame.
  * A shot whose rail head alone changed keeps its built samples (buildShotCameraTracks reuse). */

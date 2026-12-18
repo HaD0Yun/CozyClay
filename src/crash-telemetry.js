@@ -42,7 +42,7 @@ export function reportGlLost(kind) {
 
 const GL_OUTCOMES = new Set(["restored", "reloaded", "left"]);
 /** The wait bucket from a lost context to its outcome (app:gl_recovery wait). */
-export function glWaitBucket(ms) {
+function glWaitBucket(ms) {
 	if (!Number.isFinite(ms) || ms < 1000) return "lt1s";
 	if (ms < 4000) return "1-4s";
 	return ms < 15000 ? "4-15s" : "gte15s";

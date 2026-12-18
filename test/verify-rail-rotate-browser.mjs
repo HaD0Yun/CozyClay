@@ -11,9 +11,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cameraBrowser } from "./camera-browser-harness.mjs";
 import { SCENES_STORAGE_KEY } from "../src/scenes.js";
-import { buildShotCameraTracks } from "../src/camera-direction.js";
-import { buildRail } from "../src/camera-follow.js";
-import { railTurnAt } from "../src/camera-rail-head.js";
+import { buildShotCameraTracks } from "../src/kernel/camera-cast.js";
+import { buildRail } from "../src/kernel/page-math.js";
+import { railTurnAt } from "../src/kernel/page-camera.js";
 
 const DEG = Math.PI / 180;
 const dir = process.env.QA_EVIDENCE_DIR || "/tmp/rail-rotate-evidence";
@@ -54,7 +54,7 @@ const clickAt = async (point) => {
 };
 // A mark's dot, and points on its rings, in client pixels through the editor camera (the main pane's rect).
 const geometry = (index) => b.evaluate(`(async () => {
-	const { buildRail, railPoint } = await import('/src/camera-follow.js');
+	const { buildRail, railPoint } = await import('/src/kernel/page-math.js');
 	const shot = JSON.parse(localStorage.getItem('${SCENES_STORAGE_KEY}')).scenes[0].shotDocument.shots[0];
 	const cam = window.__cozyclay.editorCam, V = cam.position.constructor, pane = document.querySelector('.vp-main').getBoundingClientRect();
 	cam.updateMatrixWorld();

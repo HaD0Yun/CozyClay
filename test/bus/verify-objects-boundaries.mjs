@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { appFixture } from './app-fixture.mjs';
 import { objectsFixture } from './objects-fixture.mjs';
-import { createSceneObject } from '../../src/scene-objects.js';
+import { createSceneObject } from '../../src/kernel/doc-store.js';
 const native = appFixture();
 try {
   native.scope.appContext.storeDomain('objects').dispose();

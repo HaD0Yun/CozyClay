@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { dot, lookAtCamera, normalize, project, sub, vec } from './plain-math.mjs';
 import { focalMmToFov } from '../src/shot.js';
-import { createSceneObject } from '../src/scene-objects.js';
+import { createSceneObject } from '../src/kernel/doc-store.js';
 import { createCharacterEntry } from '../src/scenes.js';
-import { createShot } from '../src/cuts.js';
+import { createShot } from '../src/kernel/camera-kernel.js';
 import { StudioSchemas, validateStudioSchema } from '../src/studio-agent-protocol.js';
 import { segmentIntersectsAabb, sideOfAxis, shotGeometryFacts, GEOMETRY_FACTS_LIMITS } from '../src/studio-geometry-facts.js';
 
@@ -55,6 +55,30 @@ test('geometry facts: master and both over-the-shoulders sit on one side of the 
   assert.equal(shotGeometryFacts(live.state, { ports: live.ports }).shots[0].cameraSide, 'on-axis');
 });
 
+test('a cut reads the people and the things they carry at its camera frame', () => {
+  const { state, ports, shots } = fixture();
+  state.frame = 7;
+  state.filmback = { sensorId: 'fullFrame', aspectRatio: 16 / 9 };
+  const master = shots[0].cameraKeys[0].framing;
+  state.camera = { position: master.pos, lookAt: { x: 0, y: 1, z: 0 }, focalMm: 35 };
+  shots[1].cameraKeys = [{ frame: 32, framing: master }];
+  state.objects = [{ ...createSceneObject('cube'), id: 'prop', attach: { characterId: 'ben' } }];
+  const bounds = ({ entity, frame }) => {
+    if (entity.id !== 'prop') return ports.bounds({ entity: frame === 32 && entity.id === 'ann' ? { ...entity, x: 0 } : entity });
+    const x = frame === 32 ? 0 : 12;
+    return { min: { x: x - 0.6, y: 0, z: 2 }, max: { x: x + 0.6, y: 2, z: 3 } };
+  };
+  const facts = shotGeometryFacts(state, { ports: { bounds } });
+  validateStudioSchema(StudioSchemas.GeometryFacts, facts);
+  assert.deepEqual(facts.shots.map(shot => shot.frame), [7, 32, 48]);
+  const [now, later] = facts.shots;
+  assert.ok(now.screen[0].x < 0);
+  assert.equal(later.screen[0].x, 0);
+  assert.deepEqual(now.occluders, []);
+  assert.deepEqual(later.occluders, [{ subjectId: 'ann', byObjectId: 'prop' }]);
+  assert.equal(state.frame, 7);
+});
+
 test('geometry facts: an over-the-shoulder across the line breaks the 180-degree rule', () => {
   const { state, ports } = fixture({ otsB: { x: 2, y: 1.6, z: -0.6 } }), facts = shotGeometryFacts(state, { ports });
   assert.deepEqual(facts.shots.map(s => s.cameraSide), ['right', 'right', 'left']);
@@ -94,7 +118,7 @@ test('geometry facts: bounded to the protocol limits', () => {
   validateStudioSchema(StudioSchemas.GeometryFacts, facts);
 });
 
-// shots[].screen: where each subject is on a shot's screen. Every x and depthM is computed again with a three.js camera
+// shots[].screen: where each subject is on a shot's screen. Every x and depthM is computed again with a plain camera
 // built from the camera and lens the shot has: the live camera and its focal length for the shot under the playhead,
 // else the shot's first key and its fovDeg.
 test('geometry facts: screen places equal a camera projection through the lens of the camera the shot has', () => {
@@ -117,17 +141,17 @@ test('geometry facts: screen places equal a camera projection through the lens o
     const state = { frame: n % 2 ? 10 : 60, frameCount: 144, objects: things, characters: cast, shotDocument: { shots }, camera, filmback: { sensorId: 'fullFrame', aspectRatio: aspect } };
     for (const shot of shotGeometryFacts(state, { ports: { bounds } }).shots) {
       const key = shots.find(s => s.id === shot.shotId).cameraKeys[0].framing, under = camera && (state.frame < 48 ? 'shot-a' : 'shot-b') === shot.shotId;
-      const from = under ? camera : { position: key.pos, lookAt: aimOf(key) }, lens = new PerspectiveCamera(under ? focalMmToFov(camera.focalMm, 'fullFrame', aspect) * 180 / Math.PI : key.fovDeg, aspect, 0.01, 10000);
-      lens.position.set(from.position.x, from.position.y, from.position.z); lens.lookAt(from.lookAt.x, from.lookAt.y, from.lookAt.z); lens.updateMatrixWorld(true);
-      const forward = new Vector3(from.lookAt.x - from.position.x, from.lookAt.y - from.position.y, from.lookAt.z - from.position.z).normalize();
+      const from = under ? camera : { position: key.pos, lookAt: aimOf(key) };
+      const lens = lookAtCamera(vec(from.position.x, from.position.y, from.position.z), from.lookAt, under ? focalMmToFov(camera.focalMm, 'fullFrame', aspect) * 180 / Math.PI : key.fovDeg, aspect, 0.01, 10000);
+      const forward = normalize(sub(from.lookAt, from.position));
       assert.deepEqual(shot.screen.map(row => row.id), shot.subjectIds, 'one row per subject of the shot');
       for (const row of shot.screen) {
-        const b = bounds({ entity: [...cast, ...things].find(e => e.id === row.id) }), mid = new Vector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
-        const depth = mid.clone().sub(lens.position).dot(forward);
+        const b = bounds({ entity: [...cast, ...things].find(e => e.id === row.id) }), mid = vec((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+        const depth = dot(sub(mid, lens.position), forward);
         assert.ok(Math.abs(row.depthM - depth) < 0.001, `case ${n} ${shot.shotId} ${row.id}: depthM ${row.depthM} against ${depth}`);
         rows++; if (under) live++; else keyed++;
         if (depth <= 0) { behind++; assert.equal('x' in row, false, 'behind the camera: no x'); continue; }
-        const x = mid.clone().project(lens).x;
+        const x = project(lens, mid).x;
         // two decimals; far off the screen (a subject beside the camera) the projection matrix itself is coarser
         assert.ok(Math.abs(row.x - x) <= 0.0051 + Math.abs(x) * 0.01, `case ${n} ${shot.shotId} ${row.id} ${under ? 'live' : 'key'}: x ${row.x} against ${x}`);
       }

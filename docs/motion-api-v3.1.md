@@ -5,7 +5,7 @@ This file is the contract for the motion API v3.1 lanes. The stub modules repeat
 The wave-0 PR (W0) wires every hot file once. After W0 these files are frozen for the lanes:
 
 - `src/commands/motion3.js`, `src/motion3/pipeline.js`, `src/motion3/qa/index.js`
-- `src/motion3/refs.js`, `src/motion3/json-patch.js`, `src/motion3/report.js`, `src/motion3/qa/severity.js`
+- `src/motion3/refs.js`, `native/kernel/crates/cc-motion/src/v3/json_patch.rs`, `src/motion3/report.js`, `src/motion3/qa/severity.js`
 - `src/motion3/compiler/validate-common.js`, `tools/run-tests.mjs`, this file
 
 ## Ownership
@@ -28,11 +28,11 @@ The wave-0 PR (W0) wires every hot file once. After W0 these files are frozen fo
 | wrist | C18: path grips of keyed thin carries (`grip-choice.js`, `object-keys.js` `holdHook` attach/lead), fit grips (`compiler/grip.js`, the grip hook in `compiler/pose.js` and `compiler/compile.js`, `fit.orient` in `schema/fields.js`/`types.js`, `compiler/validate-parts.js`, reachGrip `args.orient`), `WRIST_COMFORT` (`compiler/arm-orient.js`), `observations.wrist` (`qa/wrist-obs.js`) |
 | elbow | C16 `lean` on aim keys (`key-aim.js` `leanedAims`/`leanPos`, `object-keys.js` `curveOf`, `schema/fields.js`/`types.js`, `compiler/validate-objects.js`), the shoulder's price and the comfort landscape (`compiler/arm-orient.js` `shoulderPrice`/`comfortPrice`/`landscape(..., comfort)`, `compiler/hold.js` `holdCost` opts, `held.comfort`), the grip choice's lean keys (`grip-choice.js` passes the opts), `observations.wrist` elevation/raised (`qa/wrist-obs.js`) |
 
-Paths without a folder are under `src/motion3/`. Every lane test is already registered in `tools/run-tests.mjs` as a placeholder that prints `pending (lane X)`.
+Paths without a folder were under `src/motion3/`; that code is now the kernel's Rust, one module per JS file under `native/kernel/crates/cc-motion/src/v3/` (the same path, `-` as `_`, `.js` as `.rs`). Every lane test is already registered in `tools/run-tests.mjs` as a placeholder that prints `pending (lane X)`.
 
 ## C1. One schema source
 
-`src/motion3/schema/fields.js` holds the field tables. The validator, the skills expander and `motion.describe` read them only from there. Channels, ranges and presets come from `compiler/vocab.js`, `FIX_KEYS` from `fix/index.js`, `QA_LIMITS` from `qa/checks.js` and the skill names (`SKILL_NAMES`) from `skills/index.js`. Do not copy them.
+`schema/fields.rs` holds the field tables. The validator, the skills expander and `motion.describe` read them only from there. Channels, ranges and presets come from `compiler/vocab.js`, `FIX_KEYS` from `fix/index.js`, `QA_LIMITS` from `qa/checks.js` and the skill names (`SKILL_NAMES`) from `skills/index.js`. Do not copy them.
 
 - `SPEC_FIELDS` (now with `goals`), `KEY_FIELDS`, `USE_FIELDS`, `ANCHOR_FIELDS`, `PROP_FIELDS`, `FIT_FIELDS`, `OBJECT_FIELDS`, `WALK_FIELDS`, `CHECK_FIELDS`, `CHECK_ENTRY_FIELDS`, `GOAL_FIELDS`, `PROBE_FIELDS`, `REF_KINDS`, `DESCRIBE_TOPICS`.
 - Every new validation error is `Error("MOTION_SPEC_INVALID: <exact message>")`. `motion3.js` turns it into `INVALID_ARGUMENT`.
@@ -232,7 +232,7 @@ verify_result { "targets": ["char-a"], "checks": ["motion"], "visual": "trace" }
 
 - `frames` defaults to `"even"`, as today.
 - Beats pick, in order: grab and release frames, actions (`actionFrames`: up to 2 scene bodies that start moving, such as a kicked door, and up to 2 limb speed peaks over 2.5 m/s relative to the hips), beat starts, the worstFrame of the top 2 groups, then even fill. Frames within +-3 of a pick are dropped. At most 6, ascending.
-- `frame_shot { framing: { intent }, over: "shot" }` fits one held camera to every pose of the shot (`src/motion3/shot-framing.js`). It tries views near the asked one and its mirror, from farther back on a longer lens, before turning away. `checks.held` answers `{ frames, hidden, outOfFrame, askedDeg, chosenDeg }`. Any framing that holds the shot still answers `checks.held` and a `HELD_SHOT` warning when it misses frames. A named `focalMm` stays that lens.
+- `frame_shot { framing: { intent }, over: "shot" }` fits one held camera to every pose of the shot (`shot_framing.rs`). It tries views near the asked one and its mirror, from farther back on a longer lens, before turning away. `checks.held` answers `{ frames, hidden, outOfFrame, askedDeg, chosenDeg }`. Any framing that holds the shot still answers `checks.held` and a `HELD_SHOT` warning when it misses frames. A named `focalMm` stays that lens.
 - A shot camera sheet of a take names the frames where scene bodies hide at least half of the character's joints: `hidden: [{ f, share, by }]` and a `hint`. The tiles stay what the export shows.
 - `frames` may also be up to 8 timeline frames, `[f, ...]`. They are shown ascending; a frame outside the range is drawn at the range's nearest end and named in `visualRefs[0].adjusted` (C19). 7-8 frames tile 4x2.
 
@@ -246,10 +246,10 @@ verify_result { "targets": ["char-a"], "checks": ["motion"], "visual": "contact_
   "focus": ["object:empty-2", "joint:LeftHand"], "trails": [{ "ref": "object:empty-2", "color": "#d1495b" }] }
 ```
 
-- `views`: 1-2 of `front`, `side`, `three-quarter`, `top` (`src/motion3/views.js`). The character's facing comes from its hip line over the frames. `side` and `three-quarter` look from the side the focus is on (the right when centred). `top` looks straight down, with the character's forward up the image.
+- `views`: 1-2 of `front`, `side`, `three-quarter`, `top` (`views.rs`). The character's facing comes from its hip line over the frames. `side` and `three-quarter` look from the side the focus is on (the right when centred). `top` looks straight down, with the character's forward up the image.
 - Each view stays at one place for every frame. It frames the `focus` refs (default: every joint of the character) and the trail points over those frames. A deep subject moves the camera back until its far side is at most 1.8x as far as its near side, and the lens narrows (35 to 12 degrees) to fill the tile.
 - `focus` and `trail` take a ref or up to 3 (the C2 grammar). A bare `object:<id>` frames the corners of its part boxes. A trail is one dot per frame over the range, so dot spacing shows speed. Dots up to the tile's frame are solid, later ones faint, and the tile's own frame is ringed.
-- A scene body that hides at least 5% of the character's joints, or a focus point, from a view is drawn see-through in that tile and named in `seeThrough: [{ view, frame, objects }]` (`src/motion3/sightline.js`). The test is rays from the camera to the joints against the boxes.
+- A scene body that hides at least 5% of the character's joints, or a focus point, from a view is drawn see-through in that tile and named in `seeThrough: [{ view, frame, objects }]` (`sightline.rs`). The test is rays from the camera to the joints against the boxes.
 - The render poses the frame as the export does, and renders it offscreen from a clone of the shot camera moved to the view. The shot camera and the view are not changed.
 - Tiles are square. One view uses 3x2 (4x2 for 7-8 frames, a strip for 1-3 frames); several views use a column per frame and a row per view. A sheet is at most 1600x900.
 - Refusals: `views`, `focus` or `trail` on a visual other than `contact_sheet`, and `focus` or `trail` without `views`, are INVALID_ARGUMENT. An unknown ref is refused with the C2 message. `views` without a compiled take is TARGET_NOT_READY.
@@ -337,7 +337,7 @@ spec.objects[id] = { "prop": "batGrip", "grab": 30, "release": 90,
 **Blend.** The lead weight is 1 from the first to the last key. Over `KEY_BLEND` = 8 frames before the first key and after the last key it ramps by smoothstep, cut to grab..release. The hand blends from the plain carry: wrist position by lerp, hand rotation by slerp. Nothing jumps; QA finds no POP.
 
 - A frame with weight 0 is bit for bit the take without keys.
-- A carry without keys is bit for bit the take before C14 (`test/motion3/verify-motion3-carried.mjs` pins the hash).
+- A carry without keys is bit for bit the take before C14 (the pin, `test/motion3/verify-motion3-carried.mjs`, was deleted with src/motion3).
 
 **Hand from object** (`compiler/hold.js`, called by `pose.js` after the plain arm, wrist channels and fingers):
 
@@ -555,6 +555,8 @@ spec.objects.cup = { "prop": "cupGrip", "grab": 60, "release": 80, "fall": { "at
 - **Validation.** Free keys outside the take, a fall without `at`, two falls on one frame, `bounce` outside 0..0.6, an unknown `onto`, an unknown fall field (`FALL_FIELDS`), and keys or a fall on a hinge entry are refused with the reason. `motion.describe { topic: "objects" }` lists the free entry; `essentials` shows it as "as carry".
 
 ## Fixture
+
+The fixtures below were deleted with src/motion3; the lines record what they held.
 
 `test/motion3/fixtures/bat-swing.mjs` holds the baseball swing of session 294ac65a (C14): the bat `cylinder`, the plate `cube`, the installed spec `spec-3a5803641a71` and four bat keys.
 

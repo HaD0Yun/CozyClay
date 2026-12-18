@@ -3,7 +3,7 @@
 // guide stays on screen and advances as each of its steps is done. The walk
 // take is compiled in the page because the recording has no signed-in agent;
 // the narration says so.
-import { skeletonFor } from "../../../src/motion3/rigs/index.js";
+import { skeletonFor } from "../../../src/kernel/rig-kernel.js";
 import { castFirstCharacter } from "./cast.mjs";
 
 const skeleton = skeletonFor("y-bot-tpose");

@@ -10,7 +10,6 @@
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "1.32.2",
 		"jpeg-js": "0.4.4",
-		"three": "0.185.1",
 		"ws": "8.21.3",
 		"zod": "4.6.7"
 	}

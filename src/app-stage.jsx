@@ -37,36 +37,7 @@ export {
 	hierarchyIdForIkFocus,
 } from "./stage-labels-ko.js";
 
-export * from "./stage-attach-frames.js";
 
-export { Character, PlaybackCharacter } from "./stage-characters.jsx";
-
-export {
-	ShotRig,
-	MoveRig,
-	FollowCamRig,
-	ShotLookApplier,
-	CameraGlide,
-	EditorCamSeed,
-	RenderLoopController,
-	ViewportLayoutInvalidator,
-} from "./stage-canvas-rigs.jsx";
-
-export {
-	KeyLightPuck,
-	ShotCameraGhost,
-	CameraRailScenePreview,
-	ObjectPathHandles,
-	CraneHandles,
-	ShotPathPreview,
-} from "./stage-editor-gizmos.jsx";
-
-export {
-	MCP_CAPTURE_W,
-	MCP_CAPTURE_H,
-	CaptureRig,
-	captureMcpFrame,
-} from "./stage-capture.jsx";
 export {
 	TIMELINE_FPS,
 	DEFAULT_DURATION_S,

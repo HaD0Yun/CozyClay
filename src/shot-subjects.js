@@ -1,4 +1,4 @@
-import { isEffectivelyHidden } from './scene-objects.js';
+import { isEffectivelyHidden } from './object-hidden.js';
 
 /** Named subjects never silently become another character, even when hidden or removed. */
 export function shotSubjects(shot, characters, activeId, objects = []) {

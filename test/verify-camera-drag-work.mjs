@@ -15,11 +15,11 @@ import assert from "node:assert/strict";
 import { StrictMode, createElement, useEffect } from "react";
 import { sameData, sameJson } from "../src/same-json.js";
 import { createStudioAppBinding } from "../src/studio-app-binding.js";
-import { buildShotCameraTracks, castAimPoint, createShotSubjectBodies, createShotSubjectSampler, shotSubjectTrack } from "../src/camera-direction.js";
+import { buildShotCameraTracks, castAimPoint, createShotSubjectBodies, createShotSubjectSampler, shotSubjectTrack } from "../src/kernel/camera-cast.js";
 import { subjectsCenter } from "../src/shot-subjects.js";
 import { useShotCameraTracks, useShotSubjects } from "../src/use-shot-camera-tracks.js";
-import { skeletonFor } from "../src/motion3/rigs/index.js";
-import { restState, toLocal } from "../src/motion3/compiler/skeleton.js";
+import { skeletonFor } from "./fixtures/rig-pose.mjs";
+import { restState, toLocal } from "./fixtures/rig-pose.mjs";
 
 let seed = 20261122;
 const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; };
@@ -120,7 +120,8 @@ for (let move = 1; move <= 30; move++) {
 }
 bodies = 0;
 build(listOf({ ...rail, head: { yawDeg: 5, pitchDeg: 0 }, followCam: { distance: 4.7 } }), reuse);
-assert.ok(bodies > 0 && bodies <= 48, `a change of the rail shot reframes that shot only (${bodies} bodies)`);
+// the kernel rebuilds the samples; the cast's answers are kept (src/kernel/camera-kernel.js), so no more than that shot's are read
+assert.ok(bodies <= 48, `a change of the rail shot reads no other shot's bodies (${bodies} bodies)`);
 // a field set to undefined is written like a missing one, and read differently (the follow height's default)
 const undefinedReuse = new Map(), unset = listOf({ ...rail, followCam: { height: undefined } });
 build(listOf({ ...rail, followCam: {} }), undefinedReuse);
@@ -156,9 +157,15 @@ for (let step = 0; step < 400; step++) {
 assert.ok(samples > 400 * 60, `the mixed changes compared built cameras (${samples} samples)`);
 
 // the hooks, rendered again and again under a real React root (in StrictMode, as the app runs in development)
-const { createRoot } = await import("@react-three/fiber");
-const root = createRoot({ style: {}, addEventListener() {}, removeEventListener() {} });
-await root.configure({ gl: { render() {}, setSize() {}, setPixelRatio() {}, domElement: { style: {} }, shadowMap: { enabled: false } }, frameloop: "never", size: { width: 64, height: 64, top: 0, left: 0 } });
+// react-dom's root over a container of no document: the hooks render nothing, so the root only needs what react-dom
+// reads of a container and its window (the active element around a commit, the current event's priority)
+const { createRoot } = await import("react-dom/client");
+const fakeWindow = { HTMLIFrameElement: class {} };
+const fakeDocument = { nodeType: 9, defaultView: fakeWindow, activeElement: null, addEventListener() {}, removeEventListener() {} };
+fakeWindow.document = fakeDocument;
+globalThis.window ??= fakeWindow;
+const root = createRoot({ nodeType: 1, tagName: "DIV", nodeName: "DIV", namespaceURI: "http://www.w3.org/1999/xhtml", ownerDocument: fakeDocument, addEventListener() {}, removeEventListener() {} },
+	{ onUncaughtError: (error) => { console.error(error); process.exit(1); } });
 const F = 60, sk = skeletonFor("x-bot-tpose"), rest = toLocal(sk, restState(sk));
 let takeReads = 0;
 const take = (reach) => {

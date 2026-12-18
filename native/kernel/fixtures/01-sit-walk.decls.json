@@ -1,0 +1,208 @@
+{
+  "names": [
+    {
+      "name": "table",
+      "line": 3,
+      "source": "table = box(0.7, 0.74, 0.7, at=(-2.8, -0.3), color=\"#8a5a3c\")",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": -2.8,
+          "y": 0,
+          "z": -0.3
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 0.7,
+            "h": 0.74,
+            "d": 0.7,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": "#8a5a3c"
+          }
+        ]
+      }
+    },
+    {
+      "name": "cup",
+      "line": 4,
+      "source": "cup = box(0.08, 0.1, 0.08) | on(table)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": 0,
+          "y": 0.74,
+          "z": 0
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 0.08,
+            "h": 0.1,
+            "d": 0.08,
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "turn": 0,
+            "color": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a",
+      "line": 5,
+      "source": "a = seat(-2.8, -0.95)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": -2.8,
+          "y": 0,
+          "z": -0.95
+        },
+        "turn": 0,
+        "blocks": [
+          {
+            "w": 0.45,
+            "h": 0.45,
+            "d": 0.45,
+            "x": 0,
+            "y": 0,
+            "z": 0.0025000000000000022,
+            "turn": 0,
+            "color": null
+          },
+          {
+            "w": 0.45,
+            "h": 0.5,
+            "d": 0.06,
+            "x": 0,
+            "y": 0.45,
+            "z": -0.1975,
+            "turn": 0,
+            "color": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "b",
+      "line": 6,
+      "source": "b = seat(-2.8, 0.35, 180)",
+      "value": {
+        "kind": "thing",
+        "at": {
+          "x": -2.8,
+          "y": 0,
+          "z": 0.35
+        },
+        "turn": 180,
+        "blocks": [
+          {
+            "w": 0.45,
+            "h": 0.45,
+            "d": 0.45,
+            "x": 0,
+            "y": 0,
+            "z": 0.0025000000000000022,
+            "turn": 0,
+            "color": null
+          },
+          {
+            "w": 0.45,
+            "h": 0.5,
+            "d": 0.06,
+            "x": 0,
+            "y": 0.45,
+            "z": -0.1975,
+            "turn": 0,
+            "color": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "ana",
+      "line": 7,
+      "source": "ana = person(stand, at=(2, -4), color=blue)\n  | pin(30, (2, -2.4))\n  | pin(116, a, sit, face=0)",
+      "value": {
+        "kind": "person",
+        "posture": "stand",
+        "at": {
+          "x": 2,
+          "z": -4
+        },
+        "face": 0,
+        "color": "#2f6fd0",
+        "scale": null,
+        "pins": [
+          {
+            "frame": 30,
+            "x": 2,
+            "z": -2.4
+          },
+          {
+            "frame": 116,
+            "x": -2.8,
+            "z": -0.95,
+            "posture": "sit",
+            "face": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "ben",
+      "line": 10,
+      "source": "ben = person(sit, at=b, face=180, color=red)",
+      "value": {
+        "kind": "person",
+        "posture": "sit",
+        "at": {
+          "x": -2.8,
+          "z": 0.35
+        },
+        "face": 180,
+        "color": "#d23c32",
+        "scale": null,
+        "pins": []
+      }
+    },
+    {
+      "name": "s1",
+      "line": 11,
+      "source": "s1 = shot(0, 120, subjects=[ana, ben], size=wide)",
+      "value": {
+        "kind": "shot",
+        "start": 0,
+        "end": 120,
+        "subjects": [
+          "ana",
+          "ben"
+        ],
+        "keys": [],
+        "intent": {
+          "size": "wide shot"
+        }
+      }
+    }
+  ],
+  "vars": [],
+  "macros": [
+    "seat"
+  ],
+  "touched": [
+    "table",
+    "cup",
+    "a",
+    "b",
+    "ana",
+    "ben",
+    "s1"
+  ],
+  "deletes": [],
+  "queries": []
+}

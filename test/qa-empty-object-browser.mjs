@@ -11,6 +11,8 @@
 // `QA_URL=http://127.0.0.1:5808/app/ CDP_PORT=9498 node tools/qa-browser.mjs -- node test/qa-empty-object-browser.mjs`
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
+import { cameraExpression, projectExpression } from "./fixtures/kernel-camera.mjs";
+import { propWorldExpression } from "./fixtures/kernel-prop-world.mjs";
 
 const cdpPort = Number(process.env.CDP_PORT || 9498);
 const out = process.env.QA_OUT || "/tmp/empty-object-qa";
@@ -176,11 +178,11 @@ const before = await objects();
 const emptyBefore = before.find((o) => o.id === created.id);
 const cubeBefore = before.find((o) => o.id === cubeId);
 await evaluate(`window.__cozyclay.sceneObject.update({ id: ${JSON.stringify(created.id)}, x: ${emptyBefore.x + 2}, z: ${emptyBefore.z - 1.5} })`);
-const moved = await waitFor("cube carried on stage", () => evaluate(`(() => {
-	const w = window.__cclayPropWorld || {};
-	const c = w[${JSON.stringify(cubeId)}], e = w[${JSON.stringify(created.id)}];
-	return c && e && Math.abs(c.x - ${cubeBefore.x + 2}) < 1e-3 ? { cube: c, empty: e } : null;
-})()`));
+const moved = await waitFor("cube carried on stage", async () => {
+	const w = await evaluate(propWorldExpression([cubeId, created.id]));
+	const c = w[cubeId], e = w[created.id];
+	return c && e && Math.abs(c.x - (cubeBefore.x + 2)) < 1e-3 ? { cube: c, empty: e } : null;
+});
 expect("moving the Empty carries the cube on stage", near(moved.cube.x, cubeBefore.x + 2) && near(moved.cube.z, cubeBefore.z - 1.5) && near(moved.empty.x, emptyBefore.x + 2), JSON.stringify(moved));
 
 /* ------------------------------- pick the Empty by its marker (real click) */
@@ -191,12 +193,11 @@ const frameOnEmpty = async (id) => {
 	await sleep(400);
 	return row;
 };
-const projectEmpty = (row) => evaluate(`(() => {
-	const cam = window.__cozyclay.editorCam; cam.updateMatrixWorld(true);
-	const pane = document.querySelector(".vp-pane.vp-main").getBoundingClientRect();
-	const v = cam.position.clone().set(${row.x}, ${row.y}, ${row.z}).project(cam);
+const projectEmpty = async (row) => {
+	const [v] = await evaluate(projectExpression("editorCam", [{ x: row.x, y: row.y, z: row.z }]));
+	const pane = await evaluate(`(() => { const r = document.querySelector(".vp-pane.vp-main").getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`);
 	return { x: pane.left + (v.x + 1) / 2 * pane.width, y: pane.top + (1 - v.y) / 2 * pane.height };
-})()`);
+};
 const emptyRow = await frameOnEmpty(created.id);
 // selection elsewhere first, so the click has to do the selecting
 await click(propsRow.x, propsRow.y);
@@ -229,23 +230,18 @@ const pixelDiff = (a, b, box) => evaluate(`(async () => {
 
 // Put the Empty right in front of the SHOT camera, so any marker geometry
 // that leaked onto a visible layer would land in the frame.
-await evaluate(`(() => {
-	const cam = window.__cozyclay.shotCam; cam.updateMatrixWorld(true);
-	const dir = cam.getWorldDirection(cam.position.clone());
-	const p = cam.position.clone().addScaledVector(dir, 4);
-	window.__cozyclay.sceneObject.update({ id: ${JSON.stringify(created.id)}, x: p.x, y: Math.max(0, p.y - 0.3), z: p.z });
-})()`);
+{
+	const cam = await evaluate(cameraExpression("shotCam"));
+	const p = cam.position.map((v, i) => v + cam.direction[i] * 4);
+	await evaluate(`window.__cozyclay.sceneObject.update({ id: ${JSON.stringify(created.id)}, x: ${p[0]}, y: ${Math.max(0, p[1] - 0.3)}, z: ${p[2]} })`);
+}
 await evaluate("window.__cozyclay.scrub(0)");
 const placed = await waitFor("empty in front of the shot camera", async () => {
 	const row = (await objects()).find((o) => o.id === created.id);
-	const w = await evaluate(`window.__cclayPropWorld?.[${JSON.stringify(created.id)}] ?? null`);
+	const w = (await evaluate(propWorldExpression([created.id])))[created.id] ?? null;
 	return w && near(w.x, row.x) ? row : null;
 });
-const shotCamCheck = await evaluate(`(() => {
-	const cam = window.__cozyclay.shotCam; cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
-	const v = cam.position.clone().set(${placed.x}, ${placed.y}, ${placed.z}).project(cam);
-	return { x: v.x, y: v.y, z: v.z, layerGizmo: cam.layers.isEnabled(5) };
-})()`);
+const [shotCamCheck] = await evaluate(projectExpression("shotCam", [{ x: placed.x, y: placed.y, z: placed.z }]));
 expect("the Empty stands inside the shot frame", Math.abs(shotCamCheck.x) < 0.9 && Math.abs(shotCamCheck.y) < 0.9 && shotCamCheck.z < 1, JSON.stringify(shotCamCheck));
 
 // Editor view of the same spot: the marker must draw there (proves it exists).
@@ -326,16 +322,17 @@ const target = await evaluate(`(() => {
 	const api = window.__cozyclay.sceneObject; return api.place({ kind: "empty", name: "Drop Target", x: 0, z: 0 }).id;
 })()`);
 await rowFor(`object:${target}`);
-const characterRow = await evaluate(`!!document.querySelector('[data-node-id="characterA"]')`);
+const characterId = await evaluate("window.__cozyclay.characters?.[0]?.id ?? null");
+const characterRow = characterId ? await evaluate(`!!document.querySelector('[data-node-id="character:${characterId}"]')`) : false;
 if (characterRow) {
 	await evaluate(`(() => {
-		const source = document.querySelector('[data-node-id="characterA"]');
+		const source = document.querySelector('[data-node-id="character:${characterId}"]');
 		const dest = document.querySelector('[data-node-id="object:${target}"]');
 		const dataTransfer = new DataTransfer();
 		const fire = (node, type) => node.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
 		fire(source, "dragstart"); fire(dest, "dragenter"); fire(dest, "dragover"); fire(dest, "drop"); fire(source, "dragend");
 	})()`);
-	const adopted = await waitFor("character grouped under the empty", () => evaluate(`window.__cozyclay.charA.parent === ${JSON.stringify(target)} || null`), 8000).catch(() => false);
+	const adopted = await waitFor("character grouped under the empty", () => evaluate(`window.__cozyclay.characters.find((c) => c.id === ${JSON.stringify(characterId)})?.parent === ${JSON.stringify(target)} || null`), 8000).catch(() => false);
 	expect("a character row can be dropped onto an Empty row", adopted === true);
 }
 

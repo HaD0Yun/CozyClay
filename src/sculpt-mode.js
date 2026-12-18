@@ -1,11 +1,10 @@
-// Sculpt mode (#739): the pure parts of the fifth viewport mode. The stage
-// component (sculpt-stage.jsx) and App use these; verify-sculpt-mode pins them.
-import { placementInFront, SCULPT_KIND } from "./scene-objects.js";
+// Sculpt mode (#739): the pure parts of the fifth viewport mode. App and the stage's hooks (use-sculpt-turntable.js,
+// use-sculpt-picture.js) use these; verify-sculpt-mode pins them. The turntable's isolation (the target alone on its
+// own layer) is the kernel's: cc-view scene/sculpt_stage_picture.rs; the framing is the kernel's too (cc-viewport
+// sculpt.rs `sculpt.framing`).
+import { placementInFront, SCULPT_KIND } from "./kernel/doc-store.js";
+import { sculptFramingOf } from "./kernel/sculpt-kernel.js";
 import { effortOptions, modelIsSelectable, readStoredModel } from "./workflow/agent-client.js";
-
-/** The sculpt turntable's render layer. dualview.jsx owns 2-5; nothing else
- * draws on 6, so only the sculpt camera sees the turntable floor and lights. */
-export const SCULPT_LAYER = 6;
 
 /** Front / side / back, as azimuths from the sculpt's own front (+Z turned by
  * its yaw). Side is the subject's own left, sculpt.compare's positive yaw. */
@@ -18,31 +17,10 @@ export function sculptTargetFromSelection(objects, selectedId) {
 	return object?.renderer === SCULPT_KIND ? object.id : null;
 }
 
-/** The object ids the isolated turntable draws: the target and nothing else.
- * Every other object, character and the set stay in their records untouched;
- * they are simply not on the sculpt camera's layer. */
-export function isolatedObjectIds(objects, targetId) {
-	return (objects ?? []).some((row) => row.id === targetId) ? [targetId] : [];
-}
-
 /** Orbit target and camera position that frame `object` (size from
- * objectSize) from one of SCULPT_VIEWS through a `fovDeg` vertical lens. */
-export function sculptFraming(object, size, view = "front", fovDeg = 35) {
-	const height = Math.max(0.05, size?.height ?? 1);
-	const radius = 0.5 * Math.hypot(size?.width ?? 1, height, size?.depth ?? 1);
-	const base = object?.y ?? 0;
-	const target = [object?.x ?? 0, base + height / 2, object?.z ?? 0];
-	const distance = (radius / Math.sin(((fovDeg / 2) * Math.PI) / 180)) * 1.15;
-	const azimuth = (((object?.rot ?? 0) + (SCULPT_VIEWS[view] ?? 0)) * Math.PI) / 180;
-	// A slight look-down reads the volume; level would flatten it to the mask.
-	const lift = distance * 0.18;
-	return {
-		target,
-		position: [target[0] + Math.sin(azimuth) * distance, target[1] + lift, target[2] + Math.cos(azimuth) * distance],
-		radius,
-		floorY: base,
-	};
-}
+ * objectSize) from one of SCULPT_VIEWS through a `fovDeg` vertical lens:
+ * { target, position, radius, floorY }, a slight look-down included. */
+export const sculptFraming = (object, size, view = "front", fovDeg = 35) => sculptFramingOf(object, size, view, fovDeg);
 
 /** Where Place in scene stands the sculpt: on the ground, in front of the
  * scene camera, with the same helper + Add uses. */

@@ -4,7 +4,7 @@
 // is unique within the cast and does not shift when others come and go. The
 // agent's scene context and its name resolver both read this one function.
 import { ko } from "./locale.js";
-import { FIGURE } from "./lowvis/studio/figure.js";
+import { FIGURE } from "./lowvis/studio/figure-launch.js";
 
 // The body labels live here, not in stage-startup-defaults.js (which imports three), so Node-side
 // callers such as the MCP handlers can name a character without loading the stage.

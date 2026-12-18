@@ -1,0 +1,13 @@
+# What the measurement must tell: a walk through a wall, a seated slide off a bench's end, a seat faced the other way,
+# people a wall hides from the camera, a person behind the camera.
+wall = box(3, 2.4, 0.15, at=(0, 0), color=white)
+bench = box(1.6, 0.45, 0.4, at=(-2, 1.5), color=wood)
+sofa = group(box(1.8, 0.42, 0.8), box(1.8, 0.45, 0.15, at=(0, 0.42, -0.33))) | at(2.5, 2) | turn(-90) | color(navy)
+pat = person(stand, at=(-1, -2), face=0, color=yellow)
+  | pin(60, (-1, 2))
+sam = person(sit, at=(-2, 1.5), face=0, color=pink)
+  | pin(48, (-1.3, 1.5))
+  | pin(96, (-0.9, 1.5))
+tom = person(sit, at=(2.5, 2), face=90, color=cyan)
+view = shot(0, 120, subjects=[pat, sam, tom], eye=(0, 1.6, -6), look=(0, 1, 0), lens=24)
+behind = shot(120, 160, subjects=[pat], eye=(0, 1.5, 3), look=(0, 1.2, 6), lens=35)

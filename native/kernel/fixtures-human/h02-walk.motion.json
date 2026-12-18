@@ -1,0 +1,116 @@
+{
+  "scene": {
+    "frames": 168,
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          -1.5,
+          0
+        ],
+        "heading": 90
+      }
+    ],
+    "props": [
+      {
+        "id": "post",
+        "size": [
+          0.2,
+          1.2,
+          0.2
+        ],
+        "at": [
+          0,
+          0.6,
+          0.33
+        ]
+      }
+    ]
+  },
+  "spec": {
+    "char_h1": [
+      [
+        0,
+        "idle"
+      ],
+      [
+        12,
+        "walk",
+        {
+          "to": [
+            1.2,
+            0.6
+          ]
+        }
+      ],
+      [
+        120,
+        "turn",
+        {
+          "heading": 180
+        }
+      ],
+      [
+        150,
+        "idle"
+      ]
+    ]
+  },
+  "world": {
+    "frames": 168,
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          -1.5,
+          0
+        ],
+        "heading": 90,
+        "scale": 0.943
+      }
+    ],
+    "props": [
+      {
+        "id": "post",
+        "size": [
+          0.2,
+          1.2,
+          0.2
+        ],
+        "at": [
+          0,
+          0.6,
+          0.33
+        ]
+      }
+    ]
+  },
+  "studioScene": {
+    "characters": [
+      {
+        "id": "char_h1",
+        "at": [
+          -1.5,
+          0
+        ],
+        "heading": 90
+      }
+    ],
+    "props": [
+      {
+        "id": "post",
+        "size": [
+          0.2,
+          1.2,
+          0.2
+        ],
+        "at": [
+          0,
+          0.6,
+          0.33
+        ]
+      }
+    ],
+    "others": []
+  }
+}

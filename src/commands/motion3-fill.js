@@ -1,14 +1,10 @@
-// motion.fill: MotionBricks generates the transition between two poses (free spans) in each gap between the authored key poses of a spec (src/motion3/bricks/fill.js), then the
+// motion.fill: MotionBricks generates the transition between two poses (free spans) in each gap between the authored key poses of a spec (the scene kernel's bricks.fill, native/kernel cc-motion v3/bricks), then the
 // filled spec runs the motion.compile path (compile, QA, install) and answers as it does. The model runs on onnxruntime-node,
 // so the authored spec goes to the dev server's agent routes (POST /agent/motion-fill, mcp/motionbricks/service.mjs); a static
 // build has no such server and the action says so instead of waiting.
 import { fail, characterOf } from "./shared.js";
-import { specIdOf } from "../motion3/spec-store.js";
-import { MOTION_ACTION_HELP as HELP } from "../motion3/docs.js";
-import { isFillKey } from "../motion3/bricks/fill-src.js";
-import { expandPoses } from "../motion3/poses.js";
-import { skeletonFor } from "../motion3/rigs/index.js";
-import { applyPatch } from "../motion3/json-patch.js";
+import { MOTION_ACTION_HELP as HELP, applyPatch, expandPoses, isFillKey, specIdOf } from "../kernel/motion-v3.js";
+import { skeletonFor } from "../kernel/rig-kernel.js";
 
 const id = { type: "string", minLength: 1 };
 const openObject = { type: "object", properties: {}, required: [], additionalProperties: true };

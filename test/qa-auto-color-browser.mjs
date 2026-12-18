@@ -68,8 +68,8 @@ await addObject("Cube");
 await addObject("Cube");
 expect("two cubes exist (ids cube, cube-2)", await evaluate("[...document.querySelectorAll('.hierarchy-label')].filter(n => n.textContent.startsWith('Cube')).length === 2"));
 
-const GREY_BOX = "#c2c6c8"; // src/scene-objects.js:65 — asserted below before use
-expect("GREY_BOX constant matches the source", await evaluate(`(${JSON.stringify(GREY_BOX)}).length === 7`) && (await import("node:fs")).readFileSync(new URL("../src/scene-objects.js", import.meta.url), "utf8").includes(`GREY_BOX = "${GREY_BOX}"`));
+const GREY_BOX = "#c2c6c8"; // src/object-colors.js — asserted below before use
+expect("GREY_BOX constant matches the source", await evaluate(`(${JSON.stringify(GREY_BOX)}).length === 7`) && (await import("node:fs")).readFileSync(new URL("../src/object-colors.js", import.meta.url), "utf8").includes(`GREY_BOX = "${GREY_BOX}"`));
 expect("mode OFF renders both cubes grey-box", await evaluate(`${sceneColors}.filter(h => h === "${GREY_BOX}").length >= 2`));
 
 // The toggle moved out of the topbar into the viewport bar's View ▾ menu

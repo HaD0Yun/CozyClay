@@ -3,7 +3,7 @@
 // In-page only and per turn: nothing here is saved, undone, exported or sent to the agent. A call's sketch goes
 // when its tool.done arrives (the real objects are in the scene by then, or were refused), and everything goes
 // when the turn ends, fails or is stopped (agent-client.js clears it), so no ghost outlives its turn.
-import { expandSculptParts, normalizeSculptRecipe } from "./sculpt-recipe.js";
+import { expandSculptParts, normalizeSculptRecipe } from "./kernel/sculpt-kernel.js";
 
 const MAX_PARTS = 300;
 const EMPTY = Object.freeze([]);

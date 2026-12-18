@@ -5,7 +5,7 @@
 // Tools stay host-side: built-in tools off, host tools on an SDK MCP server that always denies, so
 // every tool call returns to CozyClay's harness and the result comes back in the next prompt.
 
-import { resolveClaudeCodeExecutable } from "./claude-code-executable.mjs";
+import { claudeSdkUrl, resolveClaudeCodeExecutable } from "./claude-code-executable.mjs";
 import { buildPromptBlocks, buildPromptStream } from "./anthropic-subscription-prompt.mjs";
 import { applyStreamEvent, emptyOutput, mapStopReason, updateUsage } from "./anthropic-subscription-events.mjs";
 import { recordClaudeRateLimit } from "./subscription-usage.mjs";
@@ -124,7 +124,7 @@ async function buildCustomToolServers(sdk, piTools) {
  * is the pi thinking level. `onRateLimit` gets each rate_limit_event's info: how much of the plan is used
  * (subscription-usage.mjs, GET /agent/usage). */
 export function createSubscriptionStream({ loadSdk, resolveExecutable = resolveClaudeCodeExecutable, env = process.env, cwd = process.cwd(), onRateLimit = (info) => recordClaudeRateLimit(info, { env }) } = {}) {
-	const sdkPromise = () => (loadSdk ?? (() => import("@anthropic-ai/claude-agent-sdk")))();
+	const sdkPromise = () => (loadSdk ?? (() => import(claudeSdkUrl().href)))();
 	return function streamAnthropicSubscription(model, context, options = {}) {
 		return (async () => {
 			// pi hands providers a TranscriptContext: the prompt and the tools live in its system messages.
@@ -156,7 +156,8 @@ export function createSubscriptionStream({ loadSdk, resolveExecutable = resolveC
 						throw new Error("No Anthropic subscription credential resolved; sign in with Claude from the agent panel first.");
 					}
 					const sdk = await sdkPromise();
-					const executable = resolveExecutable({ env });
+					const executable = await resolveExecutable({ env, signal: options.signal });
+					options.signal?.throwIfAborted();
 					const piTools = getCurrentTools(context.messages);
 					const mcpServers = await buildCustomToolServers(sdk, piTools);
 					const queryOptions = {

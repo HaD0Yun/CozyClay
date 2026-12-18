@@ -1,6 +1,6 @@
 import { ko } from "../locale.js";
 import { DEFAULT_POSE } from "../poses.js";
-import { FINGER_PRESETS } from "../motion/fingers.js";
+import { FINGER_PRESETS } from "../kernel/motion-kernel.js";
 
 // The Pose panel's reset and the focused hand's finger controls, read off the studio shell.
 export function posePanelControls(shell) {

@@ -31,8 +31,7 @@ import { z } from "zod";
 import { MAX_COMMAND_TIMEOUT_MS } from "./live-hub.mjs";
 import { readMeshFromPath } from "./mesh-file.mjs";
 import { encodePng, readImageFromPath } from "./image-file.mjs";
-import { rankingRow, scoreSculptAgainstReference } from "../src/sculpt-compare.js";
-import { scoreSculptAgainstViews } from "../src/sculpt-views.js";
+import { normalizeSculptRecipe, patchSculptRecipe, rankingRow, scoreSculptAgainstReference, scoreSculptAgainstViews } from "../src/kernel/sculpt-kernel.js";
 import { DEFAULT_POSE } from "../src/poses.js"; import { cameraSubjectId, sendUntilReady } from "../src/mcp-live-retry.js";
 
 import {
@@ -59,18 +58,8 @@ import {
 	readSceneDocument,
 	serializeSceneDocument,
 } from "../src/scenes.js";
-import { normalizeSculptRecipe, patchSculptRecipe } from "../src/sculpt-recipe.js";
-import {
-	OBJECT_LIBRARY,
-	SCULPT_KIND,
-	createSceneObject,
-	createSculptObject,
-	objectSize,
-	removeSceneObject,
-	setSceneObjectParent,
-	updateSceneObject,
-} from "../src/scene-objects.js";
-import { classifyMove, captureFraming, moveSlate } from "../src/camera-move.js";
+import { OBJECT_LIBRARY, SCULPT_KIND, createSceneObject, createSculptObject, removeSceneObject, setSceneObjectParent, updateSceneObject } from "../src/kernel/doc-store.js"; import { objectSize } from "../src/object-size.js";
+import { classifyMove, captureFraming, moveSlate } from "../src/kernel/camera-kernel.js";
 import { readProjectDocument } from "../src/project.js";
 import { characterName, promptDescription } from "../src/character-name.js";
 import { serializeSavedProject, splitSavedCamera } from "./project-camera.mjs";

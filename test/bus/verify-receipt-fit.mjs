@@ -46,10 +46,11 @@ try {
   assert.equal(blob.ok, false);
   assert.equal(blob.code, 'INVALID_RECEIPT');
   assert.match(blob.message, /Receipt exceeds 8 KiB; use a detail cursor\./);
-  answer = { affectedIds: [], summary: 's'.repeat(241), output: { frames: rows(FRAMES) } };
+  // 520: a sculpt's surface check follows its 240 characters (commands/object-sculpt.js)
+  answer = { affectedIds: [], summary: 's'.repeat(521), output: { frames: rows(FRAMES) } };
   const summary = await run();
   assert.equal(summary.ok, false);
-  assert.match(summary.message, /\$\.summary: at most 240 characters/);
+  assert.match(summary.message, /\$\.summary: at most 520 characters/);
   console.log('PASS an output with no list, or another receipt refusal, is refused as before');
 } finally {
   f.bus.dispose();

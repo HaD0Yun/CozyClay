@@ -6,26 +6,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { objectsFixture } from "./bus/objects-fixture.mjs";
-import {
-	EMPTY_KIND,
-	OBJECT_LIBRARY,
-	OBJECT_MENU_ENTRIES,
-	createSceneObject,
-	dropToSurfacePatch,
-	groupUnderNewEmpty,
-	isEmptyObject,
-	loadScene,
-	normalizeSceneObject,
-	objectFootprintBounds,
-	objectSize,
-	serializeScene,
-	setSceneObjectParent,
-	updateSceneObject,
-} from "../src/scene-objects.js";
-import { sceneObjectBlockers } from "../src/motion/collision-blockers.js";
-import { createGroundSampler } from "../src/motion/ground.js";
-import { coplanarDepthRanks } from "../src/coplanar-depth.js";
-import { sceneObjectsAt } from "../src/object-travel.js";
+import { EMPTY_KIND, OBJECT_LIBRARY, OBJECT_MENU_ENTRIES, createSceneObject, dropToSurfacePatch, groupUnderNewEmpty, isEmptyObject, loadScene, normalizeSceneObject, objectFootprintBounds, serializeScene, setSceneObjectParent, updateSceneObject } from "../src/kernel/doc-store.js"; import { objectSize } from "../src/object-size.js";
+import { sceneObjectsAt } from "../src/kernel/camera-kernel.js";
 import { buildHierarchyNodes } from "../src/hierarchy-model.js";
 import { elementByPath } from "../src/studio-elements.js";
 
@@ -107,15 +89,9 @@ await check("normalization round trip keeps an empty, with transform, parent and
 
 /* ------------------------------------------- no geometry contribution ---- */
 
-await check("an empty contributes no blocker, no ground and no support", () => {
+// Its blocker and ground (none) are the motion check's: crate cc-measure, physics.rs and collisions.rs tests.
+await check("an empty has no footprint, so no blocker, no ground and no support", () => {
 	const empty = { ...createSceneObject(EMPTY_KIND, [], { x: 0, z: 0 }), y: 0.5 };
-	assert.deepEqual(sceneObjectBlockers([empty], { library: OBJECT_LIBRARY }), []);
-	const box = cube("box", 3, 0, 3);
-	const blockers = sceneObjectBlockers([empty, box], { library: OBJECT_LIBRARY });
-	assert.deepEqual(blockers.map((row) => row.id), ["obj:box"], "only the cube blocks");
-	const ground = createGroundSampler([empty]);
-	assert.equal(ground.surfaces.length, 0);
-	assert.equal(ground(0, 0), 0, "the floor is the ground under an empty");
 	const b = objectFootprintBounds(empty);
 	assert.ok(b.maxX - b.minX === 0 && b.maxZ - b.minZ === 0 && b.topY === b.baseY);
 });
@@ -129,18 +105,7 @@ await check("an empty is not a drop surface, and is not itself dropped", () => {
 	assert.equal(dropToSurfacePatch(empty, [floor]), null, "dropping an empty is a no-op");
 });
 
-await check("an empty has no coplanar depth rank and does not disturb the parts' ranks", () => {
-	const a = cube("a", 0, 0, 0);
-	const b = cube("b", 0.5, 0, 0, { scaleZ: 0.5 });
-	const base = coplanarDepthRanks([a, b]);
-	assert.equal(base.get("b"), 1);
-	const empty = { ...createSceneObject(EMPTY_KIND, [], { x: 0, z: 0 }), id: "root", y: 1 };
-	const withEmpty = coplanarDepthRanks([empty, a, empty, b].map((row, i) => (i === 2 ? { ...row, id: "root-2" } : row)));
-	assert.equal(withEmpty.has("root"), false);
-	assert.equal(withEmpty.has("root-2"), false);
-	assert.equal(withEmpty.get("b"), 1);
-	assert.equal(coplanarDepthRanks([empty, { ...empty, id: "root-2" }]).size, 0);
-});
+// An empty's coplanar depth rank is the kernel's (cc-view scene/coplanar_depth.rs: the face tables have no empty).
 
 /* ------------------------------------------------ carrying children ---- */
 

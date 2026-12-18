@@ -131,14 +131,11 @@ console.log("PASS a call belongs to the guide of its tool, action, the kind it p
 	// a conversation without a desk is left alone
 	assert.equal(guidesInView("no-such-session", [result("c1", second)]), undefined);
 }
-// the coordinator's turns and the old engine hand none over
+// the coordinator's turns hand none over
 {
 	const { tools } = setup({ main: true });
 	assert.equal((await tools.run_action.handler(sculpt, top())).guide, undefined);
 	assert.equal((await tools.inspect_studio.handler({ scope: "actions", ids: ["guide.build"] }, top())).guide, undefined);
-	const old = setup({ env: { COZYCLAY_MOTION_ENGINE: "old" } });
-	assert.equal(old.tools.run_action, old.raw[0], "old engine: the tool itself");
-	assert.equal((await old.tools.run_action.handler(sculpt, top())).guide, undefined);
 }
 // through the runner (agent-runner.mjs studioView reads each request's view): an answer a wrapper outside throws away after
 // the call ran takes its guide with it, and the next call of the family hands the guide over again, once

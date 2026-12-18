@@ -25,7 +25,7 @@ function parse(path) {
 function stateNames(ast) {
   const names = [];
   walk(ast, node => {
-    if (node.type === 'VariableDeclarator' && node.id.type === 'ArrayPattern'
+    if (node.type === 'VariableDeclarator' && node.id.type === 'ArrayPattern' && node.id.elements[0]
       && ['useState', 'useSemanticState'].includes(node.init?.callee?.name)) names.push(node.id.elements[0].name);
   });
   return names;

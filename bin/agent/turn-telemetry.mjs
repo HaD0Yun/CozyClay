@@ -54,8 +54,9 @@ const FAMILIES = [["claude_opus", /claude.*opus|^opus/], ["claude_sonnet", /clau
 	["claude_other", /claude/], ["gpt", /gpt|^o\d|codex/], ["gemini", /gemini/], ["minimax", /minimax/], ["kimi", /kimi/], ["scripted", /^scripted$/]];
 /** The closed family of a model id ("claude-opus-5-5" -> "claude_opus"), else "other". */
 const modelFamily = id => (typeof id !== "string" ? "other" : FAMILIES.find(([, pattern]) => pattern.test(id.toLowerCase().split("/").at(-1)))?.[0] ?? "other");
-// The motion engine the launch runs (src/lowvis/studio/figure.js oldMotionEngine: "old" only when it says so).
-const engineOf = env => (env?.COZYCLAY_MOTION_ENGINE === "old" ? "old" : "lowvis");
+// The motion engine of every launch: the old engine and its switch are gone, the field keeps its one value so queries
+// over older rows (which may say "old") read on unchanged.
+const ENGINE = "lowvis";
 
 // motion:run_finished of a run no page turn follows when it settles: a task's run (task mode), or a run that outlived
 // the turn that started it. It goes out with a turn of its conversation the page follows (one that runs now, else the
@@ -83,11 +84,11 @@ function reportDetached(conversation, props) {
  * the correlation id owns its frames: a turn without one stays unobserved
  * rather than emitting frames nothing can correlate.
  * value: the turn's envelope (sessionId, task, hidden, main): the page can follow the turn unless it is a task's run or
- * the coordinator's hidden report turn. env: the launch's (its motion engine). carry: where a row of another run goes
+ * the coordinator's hidden report turn. carry: where a row of another run goes
  * out on this turn's stream (follow); the route gives one that only writes the frame, so such a row never counts as
  * this turn's own progress (the coordinator's no-progress guard reads what send sends, studio-task-routes.mjs).
  */
-export function createTurnTelemetry(send, turnId, { value = null, env = process.env, carry = send } = {}) {
+export function createTurnTelemetry(send, turnId, { value = null, carry = send } = {}) {
 	const turnStartedAt = telemetryNow();
 	let applied = false, ended = false, followed = null;
 	const emit = (event, props, toolId) => advisory(() => {
@@ -149,7 +150,7 @@ export function createTurnTelemetry(send, turnId, { value = null, env = process.
 				turn_id: turnId,
 				duration_bucket: bucketMs(telemetryNow() - turnStartedAt),
 				...(outcome !== "succeeded" ? { failure_code: failureCode } : {}),
-				...advisory(() => turnFacts(done, value, env), {}),
+				...advisory(() => turnFacts(done, value), {}),
 			});
 		},
 	};
@@ -161,12 +162,12 @@ export function createTurnTelemetry(send, turnId, { value = null, env = process.
  * tally: tasks queued and ended since the last turn that took them). The cost and the model leave the done frame here
  * unless the turn reports its cost to the panel (a task's run, the coordinator's turn), as before.
  */
-function turnFacts(done, value, env) {
+function turnFacts(done, value) {
 	const usage = done?.usage, model = done?.turnModel, cost = Number.isFinite(done?.cost) ? done.cost : null;
 	if (done && typeof done === "object") { delete done.turnModel; if (!(value?.task || value?.main)) delete done.cost; }
 	const tasks = typeof value?.main?.tally === "function" ? value.main.tally() : null;
 	return {
-		engine: engineOf(env),
+		engine: ENGINE,
 		...(usage ? { tokens_in: tokens(usage.input), tokens_out: tokens(usage.output), tokens_cache_read: tokens(usage.cacheRead) } : {}),
 		...(cost === null ? {} : { cost_cents: cents(cost) }),
 		...(typeof model?.provider === "string" ? { provider: model.provider.slice(0, 64) } : {}),

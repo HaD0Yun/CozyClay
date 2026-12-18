@@ -1,8 +1,8 @@
 // Pose Details section of the Auto Pose tool: model status (loading, ready, failed with retry), the hint of the last
 // solve, whole-pose actions, and per-handle switches (on, held, hold rotation, tolerance) for the selected handle.
+// The handle table and the tolerance bounds are the kernel's (cc-pose poser.rs, `poser.handles` of the viewport module).
 import { ko } from "../../locale.js";
-import { HANDLES } from "../handles.js";
-import { canMove, canTurn, TOLERANCE_MAX, TOLERANCE_MIN } from "./handle-state.js";
+import { loadViewWasm } from "../../kernel/view-wasm.js";
 import { ensurePoserNetwork } from "./model-host.js";
 import { usePoserState } from "./poser-store.js";
 import "./poser.css";
@@ -28,7 +28,11 @@ const HANDLE_NAMES = {
 	leftToes: () => ko("Left toes", "왼발가락", "左脚趾"),
 	rightToes: () => ko("Right toes", "오른발가락", "右脚趾"),
 };
-const IDS = HANDLES.map((h) => h.id).filter((id) => id !== "body");
+const { handles: HANDLE_ROWS, toleranceMin: TOLERANCE_MIN, toleranceMax: TOLERANCE_MAX } = (await loadViewWasm()).view("poser.handles", {});
+const ROWS = new Map(HANDLE_ROWS.map((h) => [h.id, h]));
+const canMove = (id) => !!ROWS.get(id)?.canMove;
+const canTurn = (id) => !!ROWS.get(id)?.canTurn;
+const IDS = HANDLE_ROWS.map((h) => h.id);
 const nameOf = (id) => HANDLE_NAMES[id]();
 // The tolerance slider is logarithmic from 1 mm to 50 cm.
 const LOG_SPAN = Math.log(TOLERANCE_MAX / TOLERANCE_MIN);

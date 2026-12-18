@@ -5,7 +5,6 @@ import { strict as assert } from "node:assert";
 import { buildPromptBlocks } from "../bin/agent/anthropic-subscription-prompt.mjs";
 import { STUDIO_SYSTEM_PROMPT } from "../bin/agent/studio-prompt.mjs";
 import { SUPERVISOR_RUBRIC } from "../bin/agent/supervisor.mjs";
-import { V4_SYSTEM_PROMPT, sceneBrief } from "../bin/agent/v4/prompt.mjs";
 import { floorLiftWarnings } from "../src/studio-support-gap.js";
 
 const checks = [];
@@ -32,13 +31,6 @@ check("the Studio prompt names the 4x2 contact sheet for 7-8 named frames", () =
 
 check("the supervisor rubric's examples use only index-visible actions (object.update is agentHidden)", () => {
 	assert.doesNotMatch(SUPERVISOR_RUBRIC, /"object\.update"/);
-});
-
-check("the v4 prompt names the motion.compile compiler instead of an undefined old engine", () => {
-	const installed = sceneBrief({ character: { id: "c", model: "m", position: [0, 0, 0], yaw: 0 }, installed: { frames: 24, raw: false }, frameCount: 24 });
-	for (const text of [V4_SYSTEM_PROMPT, installed]) assert.doesNotMatch(text, /old.engine/i);
-	assert.match(V4_SYSTEM_PROMPT, /motion\.compile/);
-	assert.match(installed, /motion\.compile/);
 });
 
 check("the FLOOR_LIFT warning a user reads has no rendering jargon and keeps its 120-character cut", () => {

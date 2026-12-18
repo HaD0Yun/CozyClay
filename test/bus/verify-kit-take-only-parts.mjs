@@ -2,9 +2,9 @@
 // The pistol kit's muzzle flash and its light are showOnlyInTake: in a static scene (no take, or a
 // take that does not bind muzzle_vis) they are hidden; a take's muzzle_vis track shows them on its
 // frames. The flag survives the record normalizer and edits, and every other kit part stays as it was.
-import { buildKit, KIT_NAMES } from "../../src/kits/index.js";
-import { normalizeSceneObject, updateSceneObject } from "../../src/scene-objects.js";
-import { sceneObjectsAt, trackShown } from "../../src/object-travel.js";
+import { buildKit, KIT_NAMES } from "../../src/kernel/doc-store.js";
+import { normalizeSceneObject, updateSceneObject } from "../../src/kernel/doc-store.js";
+import { sceneObjectsAt, trackShown } from "../../src/kernel/camera-kernel.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {

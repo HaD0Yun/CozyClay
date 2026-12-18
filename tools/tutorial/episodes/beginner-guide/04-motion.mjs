@@ -1,5 +1,5 @@
 // Chapter 4 · Motion: the agent's sign-in card, a walk take, playback and the lanes.
-import { skeletonFor } from "../../../../src/motion3/rigs/index.js";
+import { skeletonFor } from "../../../../src/kernel/rig-kernel.js";
 import { chapterCard, clear, spot, spots, t } from "./steps.mjs";
 
 // The walk from first-video.mjs, started where the character stands.
