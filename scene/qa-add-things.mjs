@@ -39,9 +39,9 @@ try {
 		assert.equal(new Set(added.map(row => row.position.join())).size, added.length, "none on top of another: " + added.map(row => row.name + " " + row.position).join("; "));
 		const named = await tool("control", { steps: [{ action: "object.add", args: { kind: "cube", placement: { x: 7, z: -7 } } }] });
 		assert.deepEqual(named.objects.at(-1).position, [7, 0, -7], "a place that was asked for is kept");
-		const { id } = named.objects.find(row => row.name.startsWith("Effect") || row.name === "효과");
+		const { id } = (await tool("status")).objects.find(row => row.kind === "effect");
 		await tool("control", { steps: [{ action: "object.update", args: { id, patch: { effect: { preset: "fire" } } } }] });
-		await tool("control", { steps: named.objects.filter(row => !before.has(row.id)).map(row => ({ action: "object.remove", args: { objectId: row.id } })) });
+		await tool("control", { steps: (await tool("status")).objects.filter(row => !before.has(row.id)).map(row => ({ action: "object.remove", args: { objectId: row.id } })) });
 	}
 	console.log("PASS new things land in view, side by side, from the menu and from an agent");
 } finally {

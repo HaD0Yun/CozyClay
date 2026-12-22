@@ -31,7 +31,7 @@ try {
 
 	// An object the user removed is named, not just missing.
 	const without = await control(["object.remove", { objectId: "three-id:cube" }]);
-	assert.deepEqual([without.objects, without.removedByHand.map(row => row.id)], [[], ["three-id:cube"]]);
+	assert.deepEqual([without.removedObjects, without.removedByHand.map(row => row.id)], [["three-id:cube"], ["three-id:cube"]]);
 	assert.match(without.note, /removedByHand.*object\.reset/);
 	assert.equal((await control(["object.reset", { id: "three-id:cube" }])).removedByHand, undefined);
 
