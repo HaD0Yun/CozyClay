@@ -278,6 +278,8 @@ await nameWithHiddenOutliner("Folded Outliner");
 await clickAt(await rectCentre("[data-testid=shell-left-toggle]"));
 const desktop = await evaluate("({ width: innerWidth, height: innerHeight })");
 await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+// The menu moves with the new width: press it where the finished layout puts it.
+await evaluate("new Promise(done => { const laidOut = () => innerWidth === 390 ? requestAnimationFrame(() => requestAnimationFrame(() => done(true))) : addEventListener('resize', laidOut, { once: true }); laidOut(); })");
 await nameWithHiddenOutliner("Narrow window");
 await send("Emulation.setDeviceMetricsOverride", { ...desktop, deviceScaleFactor: 1, mobile: false });
 expect("the desktop outliner is visible before selecting an object", await waitFor("innerWidth === " + desktop.width + " && document.querySelector('.v2-outliner')?.offsetWidth > 0"));
