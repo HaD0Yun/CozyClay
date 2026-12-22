@@ -24,8 +24,8 @@ import * as THREE from "three";
 
 /** Halo brightness per unit of glow intensity. */
 const HALO_GAIN = 0.2;
-/** Radius used for a record with no size of its own (a light, an Empty), metres. */
-const POINT_RADIUS = 0.02;
+/** Radius used for a record that draws nothing (a light, an Empty), metres: a bulb. */
+const POINT_RADIUS = 0.05;
 const noRaycast = () => {};
 const glowStates = new WeakMap();
 
@@ -92,16 +92,29 @@ function clearGlow(group, state) {
 	glowStates.delete(group);
 }
 
+/** What the group draws, measured once for these children: a module's object has no size in its record. */
+function drawnSphere(group, state) {
+	const content = group.children.filter((child) => child !== state.halo);
+	if (state.drawn?.content.length === content.length && content.every((child, i) => child === state.drawn.content[i])) return state.drawn;
+	const box = new THREE.Box3();
+	group.updateWorldMatrix(true, true);
+	forEachGlowMesh(group, (mesh) => box.expandByObject(mesh), () => {});
+	const size = box.getSize(new THREE.Vector3());
+	state.drawn = box.isEmpty() ? { content, centre: new THREE.Vector3(), radius: POINT_RADIUS }
+		: { content, centre: group.worldToLocal(box.getCenter(new THREE.Vector3())), radius: Math.max(size.x, size.y, size.z) / 2 };
+	return state.drawn;
+}
+
 /** The record's centre (local) and its radius (world): half its largest
- * extent, so a sphere's radius is exact; a record with no size (a light, an
- * Empty) counts as POINT_RADIUS. Size comes from the record, the same numbers
- * the selection cage and the plan use. */
-function recordSphere(object, scale) {
+ * extent, so a sphere's radius is exact. Size comes from the record, the same
+ * numbers the selection cage and the plan use, or else from what is drawn. */
+function recordSphere(object, group, state) {
+	const { scale } = group;
 	const width = (object.footprint?.width ?? 0) * Math.abs(scale.x);
 	const height = (object.height ?? 0) * Math.abs(scale.y);
 	const depth = (object.footprint?.depth ?? 0) * Math.abs(scale.z);
 	const radius = Math.max(width, height, depth) / 2;
-	return { centreY: (object.height ?? 0) / 2, radius: radius > 0 ? radius : POINT_RADIUS };
+	return radius > 0 ? { centre: new THREE.Vector3(0, object.height / 2, 0), radius } : drawnSphere(group, state);
 }
 
 /** Apply, update or remove the record's glow for this frame. */
@@ -128,11 +141,11 @@ export function placeObjectGlow(group, object, gain) {
 		material.emissive.set(glow.color);
 		material.emissiveIntensity = strength;
 	});
-	const { centreY, radius } = recordSphere(object, group.scale);
+	const { centre, radius } = recordSphere(object, group, state);
 	const size = 2 * radius * glow.halo * gain;
 	const halo = state.halo;
 	halo.visible = size > 0 && strength > 0;
-	halo.position.set(0, centreY, 0);
+	halo.position.copy(centre);
 	// The sprite inherits the record's scale; divide it out so the halo stays round.
 	halo.scale.set(size / (Math.abs(group.scale.x) || 1), size / (Math.abs(group.scale.y) || 1), 1);
 	halo.material.color.set(glow.color).multiplyScalar(HALO_GAIN * strength);

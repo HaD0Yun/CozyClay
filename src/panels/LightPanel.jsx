@@ -6,8 +6,8 @@ import { STAGE_BACKGROUND } from "../grid-view.js";
 import { useStageTransaction } from "../domains/panel-transactions.js";
 import HdrEnvironmentControls from "./HdrEnvironmentControls.jsx";
 
-const LOOK_LABELS = { studio: ["Studio", "스튜디오"], day: ["Day", "낮"], overcast: ["Overcast", "흐린 날"], golden: ["Golden hour", "골든아워"],
-	dusk: ["Dusk", "해 질 녘"], night: ["Night", "밤"], interior: ["Interior", "실내"], stage: ["Stage spotlight", "무대 조명"] };
+const LOOK_LABELS = { studio: ko("Studio", "스튜디오", "影棚"), day: ko("Day", "낮", "白天"), overcast: ko("Overcast", "흐린 날", "阴天"), golden: ko("Golden hour", "골든아워", "黄金时刻"),
+	dusk: ko("Dusk", "해 질 녘", "黄昏"), night: ko("Night", "밤", "夜晚"), interior: ko("Interior", "실내", "室内"), stage: ko("Stage spotlight", "무대 조명", "舞台聚光") };
 
 /** `sceneLit`: the scene's own code sets its light and sky, so the stage's controls have nothing to act on. */
 export default function LightPanel({ keyLightSelected, keyLight, lighting, sceneLit = false }) {
@@ -21,7 +21,7 @@ export default function LightPanel({ keyLightSelected, keyLight, lighting, scene
 							: ko("Drag the sun in the scene to move the light. Shadows and warmth follow it.", "씬의 해를 드래그해 조명을 옮깁니다. 그림자와 빛의 방향이 따라옵니다.")}</p>
 						<fieldset className="light-stage-controls" disabled={sceneLit}>
 						{lighting && <Field label={ko("Look", "조명 룩")}>
-							<Dropdown value={lighting.preset} ariaLabel={ko("Lighting look", "조명 룩")} options={LIGHTING_PRESETS.map((value) => ({ value, label: ko(...LOOK_LABELS[value]) }))}
+							<Dropdown value={lighting.preset} ariaLabel={ko("Lighting look", "조명 룩")} options={LIGHTING_PRESETS.map((value) => ({ value, label: LOOK_LABELS[value] }))}
 								onChange={(preset) => run("stage.applyLighting", { preset })} />
 						</Field>}
 						<div onPointerUp={commit} onPointerCancel={cancel} onKeyUp={commit} onBlur={commit}>

@@ -147,7 +147,6 @@ export const ZH_SHELL = {
 	"Editor": "编辑器",
 	"Auto colour": "自动颜色",
 	"Give scene objects stable display colours.": "为场景对象提供固定的显示颜色。",
-	"Use a dark reference grid instead of the clay deck.": "使用深色参考网格替代黏土台面。",
 	"Frame all (Home)": "全部适配 (Home)",
 	"Front": "正面",
 	"Side": "侧面",

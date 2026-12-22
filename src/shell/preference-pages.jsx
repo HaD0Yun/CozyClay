@@ -31,7 +31,7 @@ export function preferenceSection(section, props) {
 		case "Viewport":
 			return (
 				<PreferenceSection>
-					<PreferenceRow title={ko("Reference grid", "기준 그리드")} description={ko("Use a dark reference grid instead of the clay deck.", "클레이 데크 대신 어두운 기준 그리드를 사용해요.")}>
+					<PreferenceRow title={ko("Reference grid", "기준 그리드")} description={ko("Show a grid at floor height in the editor. Without it you see the floor the scene has.", "편집기에서 바닥 높이에 그리드를 보여 줘요. 끄면 씬에 있는 바닥만 보여요.", "在编辑器中按地面高度显示网格。关闭后只显示场景自带的地面。")}>
 						<ToggleControl pressed={gridView} onChange={setGridView} label={ko("Reference grid", "기준 그리드")} testid="preferences-grid" />
 					</PreferenceRow>
 					<PreferenceRow
