@@ -8,7 +8,8 @@
 	touch-action: none;
 }
 .review-overlay.active { pointer-events: auto; cursor: crosshair; }
-:root[data-pencil-armed] .viewport canvas { cursor: crosshair; }
+:root[data-pencil-armed] .viewport canvas,
+.app[data-plan-draw] .viewport canvas { cursor: crosshair; }
 .review-pencil-bar {
 	position: absolute;
 	top: 12px;

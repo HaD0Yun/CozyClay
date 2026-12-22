@@ -10,7 +10,7 @@ const characterSpawnX = (count) => Math.min(CHARACTER_BOUNDS.max.x, Math.max(CHA
 export default function AddSceneEntries({ onDone }) {
 	const shell = useStudioShell();
 	if (!shell) return null;
-	const { characters, appContext, runStudioAction, setToast } = shell;
+	const { characters, appContext } = shell;
 	return (
 		<div className="add-object-group">
 			<span className="add-object-heading">{ko("Scene", "장면")}</span>
@@ -28,7 +28,7 @@ export default function AddSceneEntries({ onDone }) {
 				<span>{ko("Import character…", "인물 가져오기…", "导入角色…")}</span>
 			</label>
 			<button type="button" role="menuitem" className="add-object-item" data-add="camera"
-				onClick={() => { addCameraShot({ appContext, runStudioAction, setToast }); onDone?.(); }}
+				onClick={() => { addCameraShot(shell); onDone?.(); }}
 			>
 				<span className="add-object-swatch vp-add-swatch-camera" aria-hidden="true" />
 				<span>{ko("Camera", "카메라")}</span>

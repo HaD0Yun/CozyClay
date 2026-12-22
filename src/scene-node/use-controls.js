@@ -159,6 +159,7 @@ export function useControls(editor, scene, source, resume) {
 		paneLook.current.pitch = angles.pitch;
 		camera.rotation.order = "YXZ";
 		camera.rotation.set(angles.pitch, angles.yaw, 0);
+		editor.view.commitManualCameraFraming();
 	}
 
 	function wholeSceneFrame() {

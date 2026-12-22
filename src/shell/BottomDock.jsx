@@ -10,6 +10,7 @@ import Timeline from "../motion/timeline.jsx";
 import { sceneObjectNameDisplayKo } from "../stage-labels-ko.js";
 
 import { trackFeature } from "../analytics.js";
+import { addCameraShot } from "./add-camera-shot.js";
 import { defaultRailRange } from "../camera-rail-schedule.js";
 import { insertPathMark, pathMarks } from "../object-path.js";
 
@@ -31,6 +32,7 @@ function readDockHeight() {
 }
 
 export default function BottomDock() {
+	const shell = useStudioShell();
 	const liveFrame = useStudioPlaybackFrame();
 	const {
 		craneSelectedIndex,
@@ -50,7 +52,7 @@ export default function BottomDock() {
 		activeCamera, activeShotDuration, changeActiveCamera, cameraRail, previewCameraShot,
 		toggleCameraRailDraw, deleteCameraRail, selectTimelineShot, shotsDomain, runStudioAction,
 		pathPointIndex, setPathPointIndex,
-	} = useStudioShell();
+	} = shell;
 	// Only show the body lanes when editing a pose, or when there's content to edit.
 	const cameraOnly = (!characters.length ||
 		!(ikMode || ikFrames?.length || characters[activeCharIndex]?.layer?.notes?.length));
@@ -241,13 +243,7 @@ export default function BottomDock() {
 			onCameraKeyframeAdd={addCameraKeyframe}
 			onCameraKeyframeMove={moveCameraKeyframe}
 				onCameraKeyframeRemove={removeCameraKeyframe}
-				onCameraBlockSelect={(shotId) => {
-					const selected = shots.find((entry) => entry.id === shotId);
-					if (!selected) throw new Error(`Unknown shots ID: ${shotId}`);
-					setTlFrame(selected.startFrame);
-					setSelectedHierarchyId("camera");
-					if (workflowMode !== "camera") selectWorkflowMode("camera");
-				}}
+				onCameraBlockSelect={selectTimelineShot}
 				onCameraBlockChange={(patch, shotId) => {
 					const nextPatch = patch.mode === "rail" && activeCamera.railFollow?.mode === "off"
 						? { ...patch, railFollow: defaultRailRange(activeShotDuration) }
@@ -260,7 +256,7 @@ export default function BottomDock() {
 					if (patch.mode === "rail" && !cameraRail) {
 						setRailDraw(true);
 						setWorkspaceLayout((current) => ({ ...current, insetCollapsed: false }));
-						setToast(ko("Draw this Camera Block's rail in the Top-View", "탑뷰에서 이 카메라 블록의 레일을 그리세요"));
+						setToast(ko("Draw the selected Shot's rail on the floor, here or in the Top-View", "3D 화면이나 탑뷰의 바닥에 선택한 샷의 레일을 그리세요", "在三维视图或顶视图的地面上绘制所选镜头的轨道"));
 					}
 				}}
 				onCameraPreview={previewCameraShot}
@@ -271,7 +267,7 @@ export default function BottomDock() {
 			onShotRename={shotsDomain.renameTimelineShot}
 			onShotRemove={(shotId) => runStudioAction("shot.remove", { shotId })}
 			onShotDuplicate={(shotId) => runStudioAction("shot.duplicate", { shotId })}
-			onShotCut={() => runStudioAction("shot.create")}
+			onShotCut={() => addCameraShot(shell)}
 			onShotSplit={(shotId) => runStudioAction("shot.split", { shotId })}
 			onShotMove={(shotId, targetFrame) => runStudioAction("shot.reorder", { shotId, startFrame: Math.max(0, Math.round(targetFrame)) })}
 		/>

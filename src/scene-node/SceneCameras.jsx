@@ -64,6 +64,7 @@ export function SceneCameras({ view }) {
 			subjectsAt={(frame) => cameraSubjectsAt(shotAtFrame(shots, frame), frame)} frameRef={propFrameRef}
 			camRef={shotCamRef}
 			look={look}
+			onFramed={commitManualCameraFraming}
 			onMetrics={(p, visible) => updateShotMetrics({ position: p, visible, playing: tlPlaying, setCameraPos, setSubjectVisible, cameraRef: shotCameraPosRef, visibleRef: subjectVisibleRef })}
 		/>
 		<MoveRig

@@ -4,7 +4,7 @@ import { CraneTurnRings } from "../crane-turn-rings.jsx";
 
 export function RailControls(props) {
 	const { preview, showRail, railCurve, activeCamera, craneSelectedIndex, gizmoMode, lookThroughShot, ikMode,
-		posing, followTrack, activeShot, mainPaneRef, editorCamRef, shotsDomain, selectRailMark } = props;
+		posing, followTrack, activeShot, mainPaneRef, editorCamRef, shotsDomain, selectRailMark, railDraw } = props;
 	return <>
 		{!preview && showRail && (
 			<CameraRailScenePreview
@@ -19,7 +19,7 @@ export function RailControls(props) {
 			rail={railCurve}
 			crane={activeCamera.craneHeight}
 			selectedIndex={craneSelectedIndex}
-			enabled={gizmoMode === "rotate" && !preview && !lookThroughShot && !ikMode && !posing && showRail && !!activeCamera.craneHeight}
+			enabled={gizmoMode === "rotate" && !railDraw && !preview && !lookThroughShot && !ikMode && !posing && showRail && !!activeCamera.craneHeight}
 			view={railCurve && craneSelectedIndex != null ? railViewAt(followTrack, activeShot, railCurve, activeCamera.craneHeight?.points?.[craneSelectedIndex]?.t) : null}
 			paneRef={mainPaneRef}
 			camRef={editorCamRef}
@@ -31,7 +31,7 @@ export function RailControls(props) {
 			controlPoints={activeCamera.cameraRail}
 			selectedIndex={craneSelectedIndex}
 			mode={gizmoMode}
-			enabled={!preview && !lookThroughShot && !ikMode && !posing && showRail && !!activeCamera.craneHeight}
+			enabled={!railDraw && !preview && !lookThroughShot && !ikMode && !posing && showRail && !!activeCamera.craneHeight}
 			paneRef={mainPaneRef}
 			camRef={editorCamRef}
 			onSelect={selectRailMark}

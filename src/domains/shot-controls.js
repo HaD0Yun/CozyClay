@@ -1,13 +1,12 @@
 // The document owner supplies the operations that commit an edit.
 import { createCameraBlock } from '../camera-block.js';
 import { craneHeightAt, buildRail, simplifyStroke } from '../camera-follow.js';
-import { defaultRailRange } from '../camera-rail-schedule.js';
 import { railTurnAt } from '../camera-rail-head.js';
 import { trackFeature } from '../analytics.js';
 import { ko } from '../locale.js';
 import { settleUiRefusal } from './ui-refusal.js';
 
-export function shotControls({ appContext, notify, domain, selectedShotId, activeShot, activeCamera, cameraRail, activeShotDuration,
+export function shotControls({ appContext, notify, domain, selectedShotId, activeShot, activeCamera, cameraRail,
     setTlFrame, setMovePlaying, setCraneSelectedIndex, craneSelectedIndex, railDraw, setRailDraw, keepHandFraming }) {
   function changeActiveCamera(patch, shotId = selectedShotId()) {
     if (!shotId) return;
@@ -20,9 +19,9 @@ export function shotControls({ appContext, notify, domain, selectedShotId, activ
   }
   function commitManualCameraFraming() { trackFeature('orbit'); return syncActiveCameraFraming(); }
   function beginCameraFramingGesture() { if (!appContext.shared.ikMode && !appContext.shared.playMode) domain.beginGesture(); }
-  function setShotCameraRail(shotId, points) { return domain.run('shot.setCameraRail', { shotId, points }); }
+  function setShotCameraRail(shotId, points, aim = null) { return domain.run('shot.setCameraRail', { shotId, points, aim }); }
   function clearShotCameraRail(shotId) { return domain.run('shot.clearCameraRail', { shotId }); }
-  function changeCameraRail(points) { const shotId = selectedShotId(); if (shotId) return setShotCameraRail(shotId, points.map(({ x, z }) => ({ x, z }))); }
+  function changeCameraRail(points, aim) { const shotId = selectedShotId(); if (shotId) return setShotCameraRail(shotId, points.map(({ x, z }) => ({ x, z })), aim); }
   function addCameraKeyframe(frame, shotId = selectedShotId()) {
     if (!shotId) return;
     const receipt = domain.run('shot.addKey', { shotId, frame: Math.max(0, Math.round(frame)) });
@@ -89,20 +88,19 @@ export function shotControls({ appContext, notify, domain, selectedShotId, activ
     domain.finishGesture();
     syncActiveCameraFraming();
     const next = !railDraw;
-    if (next && activeCamera.mode !== 'rail' && settleUiRefusal('the rail mode was not set', () => changeActiveCamera({ mode: 'rail', railFollow: activeCamera.railFollow?.mode === 'off' ? defaultRailRange(activeShotDuration) : activeCamera.railFollow }, activeShot.id)) === null) return;
     trackFeature('dolly_rail'); setRailDraw(next);
-    if (next) { appContext.shared.setWorkspaceLayout(current => ({ ...current, insetCollapsed: false })); notify(ko("Draw the selected Shot's rail in the Top-View", '탑뷰에서 선택한 샷의 레일을 그리세요')); }
+    if (next) { appContext.shared.setWorkspaceLayout(current => ({ ...current, insetCollapsed: false })); notify(ko("Draw the selected Shot's rail on the floor, here or in the Top-View", '3D 화면이나 탑뷰의 바닥에 선택한 샷의 레일을 그리세요', '在三维视图或顶视图的地面上绘制所选镜头的轨道')); }
   }
   function deleteCameraRail() {
     if (!cameraRail || !activeShot) return;
     if (settleUiRefusal('the camera rail was not deleted', () => clearShotCameraRail(activeShot.id)) === null) return; setRailDraw(false);
     notify(activeCamera.keyedRail ? ko('Original camera keys restored', '원래 카메라 키를 복원했습니다', '已恢复原摄像机关键帧') : ko('Camera rail deleted — Follow keeps the current distance', '카메라 레일 삭제됨 — 팔로우가 현재 거리를 유지합니다'));
   }
-  function drawCameraRail(stroke) {
+  function drawCameraRail(stroke, aim) {
     const simplified = simplifyStroke(stroke, 0.12);
     if (simplified.length < 2) return;
-    if (settleUiRefusal('the camera rail was not drawn', () => changeCameraRail(simplified)) === null) return;
-    setRailDraw(false);
+    if (settleUiRefusal('the camera rail was not drawn', () => changeCameraRail(simplified, aim)) === null) return;
+    setRailDraw(false); appContext.shared.manualCameraOverrideRef.current = false;
     const curve = buildRail(simplified);
     const length = curve ? curve.length.toFixed(1) : '?'; notify(ko(`Camera rail drawn — ${length} m, ${simplified.length} control points`, `카메라 레일 완성 — ${length} m, 제어점 ${simplified.length}개`, `摄像机轨道已绘制 — ${length} m，${simplified.length} 个控制点`));
   }

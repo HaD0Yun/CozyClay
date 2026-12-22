@@ -2,6 +2,9 @@ import { insertPathMark, strokeToPathPoints, pathMetrics, createObjectPath } fro
 import { ko } from "../locale.js";
 import { simplifyStroke } from "../camera-follow.js";
 import { PlanBoard } from "../planview.jsx";
+import { useThree } from "@react-three/fiber";
+import FloorStroke3D from "../scene-node/FloorStroke3D.jsx";
+import { surfacePointIn } from "../scene-node/surface-pick.js";
 
 export function StagePlan(props) {
 	const { planHostRef, planCamRef, workspaceLayout, setPlanZoom, railDraw, pathDraw,
@@ -10,8 +13,40 @@ export function StagePlan(props) {
 		settleObjects, setSelectedHierarchyId, charKeyToHierarchyId, stageSceneObjects, selectedSceneObjectId,
 		changeSceneObject, beginSceneTransaction, endSceneTransaction, railCurve, routeOwner, pathPointIndex,
 		setPathPointIndex, planPathTokenRef, setToast, motion, subjectTrack, keyLight, shotsDomain, pathTarget,
-		setPathDraw, commitManualCameraFraming } = props;
-	return (
+		setPathDraw, commitManualCameraFraming, activeShot, lookThroughShot, editorCamRef, mainPaneRef, shotOutput } = props;
+	const scene = useThree((state) => state.scene);
+	const drawRail = (stroke) => {
+		// Nobody to follow: the rail holds what the shot had in the middle of its picture.
+		const alone = !cameraSubjects.at(activeShot, activeShot.startFrame).length;
+		const [x, y, z] = alone ? surfacePointIn(scene, shotCamRef.current, { x: 0, y: 0 }) : [];
+		shotsDomain.drawCameraRail(stroke, alone ? { point: { x, y, z } } : null);
+	};
+	const drawPath = (stroke) => {
+		if (!pathTarget) return;
+		// The stroke keeps its shape, as the camera rail's does; the
+		// operator adds the dots they want to hold by double-clicking
+		// the line. The route starts at the height
+		// the object stands at, so a raised body (a chassis on its
+		// wheels, a prop on a table) travels where it is instead of
+		// dropping to the floor; changing height comes later, from
+		// dragging a point in the scene.
+		const height = pathTarget.attach ? 0 : pathTarget.y ?? 0;
+		const points = strokeToPathPoints(stroke, simplifyStroke).map((point) => ({ ...point, y: height }));
+		if (points.length < 2) return;
+		const token = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
+		// A new stroke is a new shape: marks belong to the old one.
+		changeSceneObject(pathTarget.id, { path: { ...(pathTarget.path ?? {}), points, marks: [] } }, token);
+		endSceneTransaction(token, { commit: true });
+		setPathPointIndex(null);
+		setPathDraw(false);
+		const metrics = pathMetrics(createObjectPath({ points }));
+		setToast(ko(`Travel path drawn — ${metrics.length.toFixed(1)} m, ${points.length} points`,
+			`이동 경로를 그렸어요 — ${metrics.length.toFixed(1)} m, 점 ${points.length}개`,
+			`已绘制移动路径 — ${metrics.length.toFixed(1)} 米，${points.length} 个点`));
+	};
+	return (<>
+		<FloorStroke3D armed={railDraw || pathDraw} camRef={lookThroughShot ? shotCamRef : editorCamRef} paneRef={mainPaneRef}
+			shotAspect={lookThroughShot ? shotOutput.aspect : null} onStroke={railDraw ? drawRail : drawPath} />
 		<PlanBoard
 			hostRef={planHostRef}
 			planCamRef={planCamRef}
@@ -75,31 +110,9 @@ export function StagePlan(props) {
 			}}
 			subjectTrack={motion ? subjectTrack : null}
 			keyLight={keyLight}
-			onRailStroke={shotsDomain.drawCameraRail}
-			onPathStroke={(stroke) => {
-				if (!pathTarget) return;
-				// The stroke keeps its shape, as the camera rail's does; the
-				// operator adds the dots they want to hold by double-clicking
-				// the line. The route starts at the height
-				// the object stands at, so a raised body (a chassis on its
-				// wheels, a prop on a table) travels where it is instead of
-				// dropping to the floor; changing height comes later, from
-				// dragging a point in the scene.
-				const height = pathTarget.attach ? 0 : pathTarget.y ?? 0;
-				const points = strokeToPathPoints(stroke, simplifyStroke).map((point) => ({ ...point, y: height }));
-				if (points.length < 2) return;
-				const token = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
-				// A new stroke is a new shape: marks belong to the old one.
-				changeSceneObject(pathTarget.id, { path: { ...(pathTarget.path ?? {}), points, marks: [] } }, token);
-				endSceneTransaction(token, { commit: true });
-				setPathPointIndex(null);
-				setPathDraw(false);
-				const metrics = pathMetrics(createObjectPath({ points }));
-				setToast(ko(`Travel path drawn — ${metrics.length.toFixed(1)} m, ${points.length} points`,
-					`이동 경로를 그렸어요 — ${metrics.length.toFixed(1)} m, 점 ${points.length}개`,
-					`已绘制移动路径 — ${metrics.length.toFixed(1)} 米，${points.length} 个点`));
-			}}
+			onRailStroke={drawRail}
+			onPathStroke={drawPath}
 			onCameraChange={commitManualCameraFraming}
 		/>
-	);
+	</>);
 }

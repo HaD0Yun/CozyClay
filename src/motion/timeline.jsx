@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { frameFromClientX, groupKeyRuns, KEY_RUN_MIN, shotBlockGeometry } from "./timeline-coordinates.js";
+import { useTimelineKeys } from "./use-timeline-keys.js";
 import { createPlaybackClock } from "./playback-clock.js";
 import { startPlaybackRun } from "../playback-telemetry.js";
 
@@ -1135,37 +1136,7 @@ export default function Timeline({
 		return () => { window.clearInterval(id); run.end(); };
 	}, [playing, fps, playbackSpeed]);
 
-	// Space toggles playback, j/k step the playhead
-	// but only when focus is outside interactive native controls: a focused
-	// input/select owns its keys, and Space on a focused button would trigger
-	// the button's native activation on top of the global toggle. Focus on
-	// the body or canvas keeps the shortcuts live.
-	useEffect(() => {
-		function onKey(e) {
-			const el = document.activeElement;
-			const interactive =
-				el &&
-				(el.tagName === "INPUT" ||
-					el.tagName === "TEXTAREA" ||
-					el.tagName === "SELECT" ||
-					el.tagName === "BUTTON" ||
-					el.isContentEditable);
-			if (interactive) return;
-			// Keep physical keys working with an IME and while stepping repeatedly.
-			if (e.repeat && e.code === "Space") return;
-			const h = handlers.current;
-			if (e.code === "Space") {
-				e.preventDefault();
-				h.onPlayToggle?.();
-			} else if (e.code === "KeyJ") {
-				h.onStep?.(1);
-			} else if (e.code === "KeyK") {
-				h.onStep?.(-1);
-			}
-		}
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, []);
+	useTimelineKeys(handlers);
 
 	// Below 1× the surface still fills the viewport; the ruler exposes a wider
 	// virtual frame range instead of physically shrinking into the left edge.
@@ -1328,7 +1299,10 @@ export default function Timeline({
 		if (e.button !== 0 || e.target.closest("button, input")) return;
 		const lane = e.currentTarget.closest(".tl-lane");
 		const rect = lane?.getBoundingClientRect();
-		shotMoveRef.current = { id: shot.id, pointerId: e.pointerId, startClientX: e.clientX, left: rect?.left ?? 0, width: rect?.width ?? 1, targetFrame: shot.startFrame, moved: false };
+		const left = rect?.left ?? 0, width = rect?.width ?? 1;
+		// the block keeps the spot it was grabbed at under the pointer
+		const grab = frameFromClientX(e.clientX, left, width, displayFrameCount, frameCount) - shot.startFrame;
+		shotMoveRef.current = { id: shot.id, pointerId: e.pointerId, startClientX: e.clientX, left, width, grab, targetFrame: shot.startFrame, moved: false };
 		e.currentTarget.setPointerCapture?.(e.pointerId);
 	}
 
@@ -1337,7 +1311,7 @@ export default function Timeline({
 		if (!active || e.pointerId !== active.pointerId) return;
 		if (!active.moved && Math.abs(e.clientX - active.startClientX) < 4) return;
 		active.moved = true;
-		active.targetFrame = frameFromClientX(e.clientX, active.left, active.width, displayFrameCount, frameCount);
+		active.targetFrame = frameFromClientX(e.clientX, active.left, active.width, displayFrameCount, frameCount) - active.grab;
 		setMovingShotId(active.id);
 		e.preventDefault();
 		e.stopPropagation();

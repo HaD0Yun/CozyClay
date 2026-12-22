@@ -99,4 +99,11 @@ const railMoved = reorderShot([railShot], railShot.id, 80, 200)[0];
 assert.equal(railMoved.camera.mode, "rail");
 assert.deepEqual(railMoved.camera.railFollow, railCamera.railFollow, "local Rail schedule travels unchanged");
 
+// A removed shot leaves a gap in the count, never two shots with one name.
+let named = [0, 40, 80].reduce((rows, frame) => addShotAtFrame(rows, frame, 240, framing(0)), []);
+named = addShotAtFrame(removeShot(named, named[0].id), 0, 240, framing(0));
+assert.equal(new Set(named.map((shot) => shot.name)).size, 3, "every new shot has its own name");
+named = cutAtFrame(named, named[0].id, 20, framing(0));
+assert.equal(new Set(named.map((shot) => shot.name)).size, 4, "and so does the second half of a split");
+
 console.log("optional Shot overlay model verified");

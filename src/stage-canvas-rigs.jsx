@@ -13,7 +13,8 @@ import { PRESETS, editorFrameForSubject } from "./stage-startup-defaults.js";
 /** Selection marker for the picked cast member: a Unity-style XYZ tripod
  * plus a ground ring at the feet. X/Z arrows also drag the character on the
  * floor (Y is display-only — characters stand on the deck). */
-export function ShotRig({ preset, nonce, fovDeg, subject, subjectsAt, frameRef, camRef, look, onMetrics, appliedPresetRef, lastPosRef }) {
+export function ShotRig({ preset, nonce, fovDeg, subject, subjectsAt, frameRef, camRef, look, onMetrics, onFramed, appliedPresetRef, lastPosRef }) {
+	const picked = useRef(false);
 	useEffect(() => {
 		const cam = camRef.current;
 		if (!cam) return;
@@ -34,6 +35,8 @@ export function ShotRig({ preset, nonce, fovDeg, subject, subjectsAt, frameRef, 
 			cam.rotation.set(look.current.pitch, look.current.yaw, 0);
 			return;
 		}
+		// the seed of a fresh scene is not the user's framing; a preset or recenter picked later is
+		picked.current = !!appliedPresetRef?.current;
 		if (appliedPresetRef) appliedPresetRef.current = stamp;
 		const p = PRESETS[preset];
 		const az = (p.azimuth * Math.PI) / 180;
@@ -59,6 +62,12 @@ export function ShotRig({ preset, nonce, fovDeg, subject, subjectsAt, frameRef, 
 		cam.fov = fovDeg;
 		cam.updateProjectionMatrix();
 	}, [fovDeg, camRef]);
+	// after the lens above, so the framing it stores carries the preset's own
+	useEffect(() => {
+		if (picked.current) onFramed();
+		picked.current = false;
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [preset, nonce]);
 
 	// A blocking tool must not claim a framing it is not holding, so the subject's
 	// feet and eyes are projected into the frame every tick.
@@ -357,19 +366,5 @@ export function RenderLoopController({ stageRef }) {
 	useEffect(() => {
 		if (stageRef.current) stageRef.current.dataset.actualRenderLoop = frameloop;
 	}, [frameloop, stageRef]);
-	return null;
-}
-
-export function ViewportLayoutInvalidator({ insetX, insetY, insetWidth, insetHeight, hierarchyWidth, sidebarWidth, timelineHeight, planZoom }) {
-	const invalidate = useThree((state) => state.invalidate);
-	useEffect(() => {
-		// The pane frame is regular DOM while its picture is a scissored WebGL
-		// viewport. In demand mode a drag can commit its final DOM position just
-		// after the continuous loop stops, leaving the picture at the previous
-		// coordinates. Redraw now and once more after layout has settled.
-		invalidate();
-		const frame = requestAnimationFrame(invalidate);
-		return () => cancelAnimationFrame(frame);
-	}, [invalidate, insetX, insetY, insetWidth, insetHeight, hierarchyWidth, sidebarWidth, timelineHeight, planZoom]);
 	return null;
 }

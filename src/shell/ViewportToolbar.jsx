@@ -33,7 +33,7 @@ export default function ViewportToolbar() {
 		ikEditTool, setIkEditTool,
 		cameraReadoutAt,
 	} = useStudioShell();
-	const menu = useOverlayMenu(), viewportTools = useViewportTools(), shot = cameraReadoutAt(useStudioPlaybackFrame()).shot ?? sceneShot;
+	const menu = useOverlayMenu(), viewportTools = useViewportTools(), readout = cameraReadoutAt(useStudioPlaybackFrame()), shot = readout.shot ?? sceneShot, lensFov = readout.camera?.fovDeg ?? fovDeg;
 
 	const setAutoColorOn = (next) => {
 		if (next === autoColor) return;
@@ -110,10 +110,10 @@ export default function ViewportToolbar() {
 								min={FOV_MIN}
 								max={FOV_MAX}
 								step="1"
-								value={fovDeg}
+								value={lensFov}
 								onChange={(event) => shotsDomain.changeLens(Number(event.target.value))}
 							/>
-							<output>{Math.round(fovDeg)}°</output>
+							<output>{Math.round(lensFov)}°</output>
 						</label>
 					</div>
 				)}

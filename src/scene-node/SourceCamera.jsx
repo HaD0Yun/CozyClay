@@ -18,6 +18,7 @@ export function SourceCamera({ source, shots, frameRef, camRef, look, setFovDeg,
 		Object.assign(look.current, { yaw: cam.rotation.y, pitch: cam.rotation.x, roll: cam.rotation.z });
 		if (cam.fov === camera.fov) return;
 		cam.fov = camera.fov;
+		setFovDeg(camera.fov);
 		cam.updateProjectionMatrix();
 	});
 	return null;

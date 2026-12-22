@@ -33,6 +33,8 @@
 		display: flex;
 		gap: 4px;
 	}
+	/* The Top-View opens under the panel tabs, not beneath them. */
+	.app[data-shell="glass"] .vp-inset { top: var(--shell-stage-top); }
 	.shell-panel-tabs button {
 		min-height: 28px;
 		padding: 0 12px;

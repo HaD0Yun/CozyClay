@@ -107,6 +107,13 @@ function overlaps(shots, startFrame, endFrame, ignoredShotId = null) {
 	return shots.some((shot) => shot.id !== ignoredShotId && startFrame <= shot.endFrame && endFrame >= shot.startFrame);
 }
 
+/** "Shot N", past the count and past every name still in use (a removed shot leaves a gap in the count). */
+function nextShotName(shots) {
+	let number = shots.length + 1;
+	while (shots.some((shot) => shot.name === `Shot ${number}`)) number += 1;
+	return `Shot ${number}`;
+}
+
 function trimmedShot(source, part) {
 	const keys = sliceKeyedRail(source, part.startFrame, part.endFrame);
 	if (!keys) return part;
@@ -128,7 +135,7 @@ export function cutAtFrame(shots, shotId, frame, currentFraming) {
 		camera: cloneCameraBlock(source.camera),
 	};
 	const outgoingEase = source.cameraKeys.filter((key) => key.frame <= cutFrame).at(-1)?.ease;
-	const downstream = { ...createShot(`Shot ${shots.length + 1}`, cutFrame, source.endFrame, [
+	const downstream = { ...createShot(nextShotName(shots), cutFrame, source.endFrame, [
 		...source.cameraKeys.filter((key) => key.frame >= cutFrame),
 		// the cut frame's key comes last so it replaces a source key on the same frame
 		{ id: createStableItemId("camera-key"), frame: cutFrame, framing: currentFraming, ...(outgoingEase !== undefined ? { ease: outgoingEase } : {}) },
@@ -148,13 +155,13 @@ export function addShotAtFrame(shots, frame, frameCount, currentFraming, duratio
 		const startFrame = freeStart(list, length, count, source.endFrame + 1);
 		if (startFrame === undefined) return list;
 		const keys = currentFraming ? [{ id: createStableItemId("camera-key"), frame: startFrame, framing: currentFraming }] : [];
-		return [...list, createShot(`Shot ${list.length + 1}`, startFrame, startFrame + length - 1, keys)].sort((a, b) => a.startFrame - b.startFrame);
+		return [...list, createShot(nextShotName(list), startFrame, startFrame + length - 1, keys)].sort((a, b) => a.startFrame - b.startFrame);
 	}
 	const nextStart = list.find((shot) => shot.startFrame > target)?.startFrame ?? count;
 	const endFrame = Math.min(count - 1, nextStart - 1, target + Math.max(1, frameNumber(duration, DEFAULT_SHOT_FRAMES)) - 1);
 	if (endFrame < target || overlaps(list, target, endFrame)) return list;
 	const keys = currentFraming ? [{ id: createStableItemId("camera-key"), frame: target, framing: currentFraming }] : [];
-	return [...list, createShot(`Shot ${list.length + 1}`, target, endFrame, keys)].sort((a, b) => a.startFrame - b.startFrame);
+	return [...list, createShot(nextShotName(list), target, endFrame, keys)].sort((a, b) => a.startFrame - b.startFrame);
 }
 
 /** Add Shot when the take has no free time left: the take grows by one default

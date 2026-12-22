@@ -55,7 +55,7 @@ export function useTimeline(editor, scene) {
 		appContext: editor.app,
 		notify: editor.notify, domain: owner,
 		selectedShotId: () => shotAtFrame(owner.read(), playbackFrame())?.id,
-		activeShot, activeCamera, cameraRail, activeShotDuration,
+		activeShot, activeCamera, cameraRail,
 		setTlFrame: at => editor.view.setTlFrame(at), setMovePlaying, setCraneSelectedIndex,
 		craneSelectedIndex, railDraw, setRailDraw, keepHandFraming: capture => capture(),
 	});

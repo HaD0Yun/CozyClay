@@ -10,7 +10,7 @@ function expect(name, condition) {
 const app = ["scene-node/SceneViewport.jsx", "scene-node/SceneEditor.jsx", "scene-node/SceneCameras.jsx",
 	"scene-node/use-controls.js", "shell/BottomDock.jsx", "shell/use-workspace.js", "shell/StudioShell.jsx",
 	"shell/StagePlan.jsx", "shell/OutlinerSlot.jsx", "shell/ViewportPanes.jsx", "shell/DetailsSlot.jsx", "shell/TopBar.jsx", "shell/ViewportToolbar.jsx",
-	"stage-canvas-rigs.jsx", "stage-startup-defaults.js", "stage-characters.jsx"]
+	"stage-canvas-rigs.jsx", "viewport-layout-invalidator.jsx", "stage-startup-defaults.js", "stage-characters.jsx"]
 	.map(file => readFileSync(new URL("../src/" + file, import.meta.url), "utf8")).join("\n");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const planview = readFileSync(new URL("../src/planview.jsx", import.meta.url), "utf8");
@@ -145,7 +145,7 @@ expect("no storyboard CSS gate is left", !modeCss.includes("data-previs-mode"));
 
 // Add > Camera toasts the shot it made (its name and start frame); a refusal leaves the toast to runStudioAction.
 const addCameraShot = readFileSync(new URL("../src/shell/add-camera-shot.js", import.meta.url), "utf8");
-expect("Add > Camera toasts the new shot from its receipt", addCameraShot.includes("affectedIds") && addCameraShot.includes("setToast(") && addCameraShot.includes("startFrame") && readFileSync(new URL("../src/shell/AddSceneEntries.jsx", import.meta.url), "utf8").includes("onClick={() => { addCameraShot({ appContext, runStudioAction, setToast }); onDone?.(); }}") && viewportToolbar.includes("<AddSceneEntries onDone={menu.close} />"));
+expect("Add > Camera toasts the new shot from its receipt", addCameraShot.includes("affectedIds") && addCameraShot.includes("setToast(") && addCameraShot.includes("startFrame") && readFileSync(new URL("../src/shell/AddSceneEntries.jsx", import.meta.url), "utf8").includes("onClick={() => { addCameraShot(shell); onDone?.(); }}") && viewportToolbar.includes("<AddSceneEntries onDone={menu.close} />"));
 
 if (failures) process.exit(1);
 console.log("all resizable workspace checks PASS");

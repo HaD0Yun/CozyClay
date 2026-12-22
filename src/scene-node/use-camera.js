@@ -192,7 +192,7 @@ export function useCamera(view) {
 			const angle = target.rot * Math.PI / 180;
 			const followCam = followFramingFromCamera(cam.position, pitch, target, row.camera.followCam.aimHeight, { x: Math.sin(angle), z: Math.cos(angle) });
 			changeActiveCamera({ followCam }, shotId);
-		}
+		} else if (row.camera.mode === "keys") runStudioAction("shot.setFraming", { shotId });
 	}
 	return {
 		WORLD: source?.world ?? DEFAULT_WORLD, cameraPos, setCameraPos, subjectVisible, setSubjectVisible, subjectVisibleRef,

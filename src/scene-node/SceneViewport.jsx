@@ -9,7 +9,8 @@ import { isEffectivelyHidden } from "../scene-objects.js";
 import { ko } from "../locale.js";
 import { Canvas, useThree } from "@react-three/fiber";
 import { ContextLossGuard, GlRecoveryNotice } from "../gl-context-recovery.jsx";
-import { RenderLoopController, ViewportLayoutInvalidator } from "../stage-canvas-rigs.jsx";
+import { RenderLoopController } from "../stage-canvas-rigs.jsx";
+import { ViewportLayoutInvalidator } from "../viewport-layout-invalidator.jsx";
 import { KeyLightPuck, ObjectPathHandles } from "../stage-editor-gizmos.jsx";
 import { CaptureRig } from "../stage-capture.jsx";
 import { StageAtmosphere, StageLights, Room } from "../room.jsx";
@@ -103,7 +104,7 @@ export default function SceneViewport({ view }) {
 					/>
 					<SceneCameras view={view} />
 					<SceneCast view={view} />
-					<Pencil3D camRef={lookThroughShot ? shotCamRef : editorCamRef} />
+					<Pencil3D camRef={lookThroughShot ? shotCamRef : editorCamRef} paneRef={mainPaneRef} shotAspect={lookThroughShot ? shotOutput.aspect : null} />
 					<StagePlan {...view} />
 					<ObjectGizmo
 						object={cameraGizmoObject ?? lightGizmoObject ?? (selectedSceneObject && !isEffectivelyHidden(selectedSceneObject, sceneObjects, characters) ? gizmoSceneObject : null)}
@@ -114,6 +115,7 @@ export default function SceneViewport({ view }) {
 						paneRef={mainPaneRef}
 						camRef={lookThroughShot ? shotCamRef : editorCamRef}
 						shotAspect={lookThroughShot ? shotOutput.aspect : null}
+						claimPointer={() => view.railDraw || view.pathDraw}
 						onChange={(id, patch, token) => (id === "__shotcam__" ? changeShotCameraFromGizmo(id, patch) : id === "__keylight__" ? changeKeyLightFromGizmo(id, patch) : changeSceneObject(id, patch, token))}
 						onDragStart={(...args) => (cameraGizmoObject || lightGizmoObject ? undefined : beginSceneTransaction(...args))}
 						onDragEnd={(...args) => {

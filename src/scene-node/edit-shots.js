@@ -25,12 +25,12 @@ function refit(document) {
 	return fitted;
 }
 
-function drawRail(row, points) {
+function drawRail(row, points, aim) {
 	const block = createCameraBlock(row.camera);
 	const railFollow = railFollowForNewGeometry(block.railFollow, row.endFrame - row.startFrame + 1);
 	const start = row.startFrame + (railFollow?.startFrame ?? 0);
 	const end = row.startFrame + (railFollow?.endFrame ?? row.endFrame - row.startFrame);
-	const camera = updateCameraBlock(block, { mode: "rail", railFollow, cameraRail: points,
+	const camera = updateCameraBlock(block, { mode: "rail", railFollow, cameraRail: points, aim: block.aim ?? aim,
 		dollyTiming: JSON.stringify(block.cameraRail) === JSON.stringify(points) ? block.dollyTiming : null });
 	const cameraKeys = block.keyedRail ? row.cameraKeys : row.cameraKeys.filter(key => key.frame < start || key.frame > end);
 	return { ...row, camera, cameraKeys };
@@ -41,7 +41,7 @@ function keyAt(row, key) {
 	return { ...old, id: old?.id ?? createStableItemId("camera-key"), ...key };
 }
 
-export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg, setTlFrame }) {
+export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg, setTlFrame, manualCameraOverrideRef }) {
 	const read = () => timelineOf(editor.scene());
 	const write = update => {
 		editor.edit(scene => {
@@ -56,7 +56,10 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 		const next = { ...doc, shots };
 		return fit ? refit(next) : next;
 	});
-	const patch = (id, fn) => change(rows => rows.map(row => row.id === id ? fn(row) : row));
+	const patch = (id, fn) => change(rows => {
+		const next = rows.map(row => row.id === id ? fn(row) : row);
+		return next.some((row, index) => row !== rows[index]) ? next : rows;
+	});
 	return {
 		"shot.create"() {
 			const { shots, frameCount } = read(), framing = captureCurrentFraming();
@@ -80,7 +83,7 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 		}, true),
 		"shot.set": ({ id, set }) => patch(id, row => ({ ...row, ...set })),
 		"shot.setCamera": ({ shotId, patch: fields }) => patch(shotId, row => ({ ...row, camera: updateCameraBlock(row.camera, fields) })),
-		"shot.setCameraRail": ({ shotId, points }) => patch(shotId, row => drawRail(row, points)),
+		"shot.setCameraRail": ({ shotId, points, aim = null }) => patch(shotId, row => drawRail(row, points, aim)),
 		"shot.clearCameraRail": ({ shotId }) => patch(shotId, row => ({ ...row, camera: removeCameraRail(row.camera) })),
 		"shot.setOptics": ({ shotId, optics }) => patch(shotId, row => ({ ...row, optics: repairOptics(optics) })),
 		"shot.setReview": ({ shotId, review }) => patch(shotId, row => ({ ...row, review: repairReview(review, row) })),
@@ -91,11 +94,22 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 			const key = keyAt(row, { frame, framing: captureCurrentFraming() });
 			return { ...row, cameraKeys: [...row.cameraKeys.filter(k => k.frame !== frame), key].sort((a, b) => a.frame - b.frame) };
 		}),
+		// A hand framing is the key under the playhead, or the only key of a still shot. Between the keys of a move it is
+		// held until the next scrub: the + in the key strip records it there.
+		"shot.setFraming": ({ shotId }) => patch(shotId, row => {
+			const keys = row.cameraKeys, frame = playbackFrame(), framing = captureCurrentFraming();
+			const at = keys.some(key => key.frame === frame) ? frame : keys.length > 1 ? null : keys[0]?.frame ?? row.startFrame;
+			const old = keys.find(key => key.frame === at);
+			if (at === null || old && JSON.stringify(old.framing) === JSON.stringify(framing)) return row;
+			return { ...row, cameraKeys: [...keys.filter(key => key !== old), keyAt(row, { frame: at, framing })].sort((a, b) => a.frame - b.frame) };
+		}),
 		"shot.moveKey": ({ shotId, keyId, frame }) => patch(shotId, row => ({ ...row,
 			cameraKeys: moveCameraKey(row.cameraKeys, keyId, Math.max(row.startFrame, Math.min(row.endFrame, frame))) })),
 		"shot.removeKey": ({ shotId, keyId }) => patch(shotId, row => ({ ...row, cameraKeys: removeCameraKey(row.cameraKeys, keyId) })),
 		"shot.setTimeline"({ frameCount }) {
-			write(doc => refit({ ...doc, frameCount }));
+			const shots = read().shots, kept = shots.filter(shot => shot.startFrame < frameCount), lost = shots.length - kept.length;
+			write(doc => refit({ ...doc, frameCount, shots: kept }));
+			if (lost) editor.notify(ko(`${lost} shot(s) past the new end removed. Undo brings them back.`, `새 길이 밖의 샷 ${lost}개를 지웠어요. 실행 취소하면 돌아옵니다.`, `已移除超出新长度的 ${lost} 个镜头，撤销即可恢复。`));
 			if (playbackFrame() >= frameCount) setTlFrame(frameCount - 1);
 		},
 		"shot.setLens"({ fovDeg }) {
@@ -103,6 +117,8 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 			const focal = fovToFocalMm(fovDeg * Math.PI / 180, filmback.sensorId, filmback.aspectRatio);
 			if (subject) patch(subject.id, shot => shotWithLens(shot, frame, fovDeg, focal));
 			setFovDeg(fovDeg);
+			// no shot here: the lens is held like a flown framing, for the shot that is added from it
+			if (!subject) manualCameraOverrideRef.current = true;
 		},
 	};
 }
