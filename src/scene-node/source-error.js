@@ -27,16 +27,17 @@ const emptySubscribe = () => () => {};
 const emptySnapshot = () => null;
 
 export function createRuntimeErrors(revision) {
-	let last = null, failedFrame;
-	const reported = new Set(), listeners = new Set();
+	let last = null, lastKey = null, failedFrame;
+	const listeners = new Set();
 	const emit = () => { for (const fn of listeners) fn(); };
 	function record(error, frame) {
 		const issue = sourceFailure(error, revision);
 		const key = issue.error + "@" + (issue.sourceAt?.join(":") ?? "");
-		if (reported.has(key)) return;
-		reported.add(key);
+		if (last && lastKey === key && last.frame === frame) return;
+		const sameShown = last !== null && lastKey === key;
 		last = { ...issue, frame, text: formatSourceError(issue) };
-		emit();
+		lastKey = key;
+		if (!sameShown) emit();
 	}
 	return {
 		record,
@@ -47,6 +48,7 @@ export function createRuntimeErrors(revision) {
 			try {
 				source.seek(frame);
 				failedFrame = undefined;
+				if (last) { last = null; lastKey = null; emit(); }
 				return true;
 			} catch (error) {
 				failedFrame = frame;

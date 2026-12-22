@@ -81,7 +81,8 @@ function describeCut(shot, isByHand) {
 
 export function describe(view) {
 	const frame = playbackFrame();
-	const runtimeError = view.source?.runtimeErrors?.current();
+	const currentError = view.source?.runtimeErrors?.current();
+	const runtimeError = currentError && (currentError.frame === undefined || currentError.frame === frame) ? currentError : null;
 	const module = view.source?.template.scenes[0], own = module?.shotDocument.shots ?? [];
 	const byHand = view.source ? view.shots.filter(shot => !fromModule(shot, own)) : [];
 	const { fields, removed } = handEdits(view.sceneObjects, module?.objects ?? []);

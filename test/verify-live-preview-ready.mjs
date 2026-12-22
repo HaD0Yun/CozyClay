@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { livePreview } from "../src/scene-node/live-preview.js";
 import { createRuntimeErrors } from "../src/scene-node/source-error.js";
+import { setPlaybackFrame } from "../src/motion/playback-frame-store.js";
 
 // Prove that livePreview waits boundedly for React's <SceneCameras> / <CaptureRig>
 // refs instead of failing immediately with "Shot camera is not ready.", cancels
@@ -252,17 +253,28 @@ livePreview("rev-0", "", async () => {}, () => currentEditor);
 	// Playback through further failing frames does not re-notify the same error.
 	assert.equal(runtimeErrors.seek(fakeSource, 196), false);
 	assert.equal(notifications, 1);
-	// Scrubbing back to a working frame still renders cleanly.
-	assert.equal(runtimeErrors.seek(fakeSource, 50), true);
-	unsub();
-
+	// On the failing frame, scene_status exposes the runtime error with source location.
 	const harness = makeView({ readyAfterTicks: 0, mountAfterTicks: 0, useReadyFlag: true });
 	harness.editor.view.source.runtimeErrors = runtimeErrors;
 	currentEditor = harness.editor;
+	setPlaybackFrame(196);
 	sendMessage({ id: "req-6", action: "status", revision: rev });
 	const badStatus = await waitForReply("req-6");
 	assert.equal(badStatus.error, "late boom");
 	assert.deepEqual(badStatus.sourceAt, [8, 44]);
+	// Scrubbing back to a working frame clears the late-frame error.
+	assert.equal(runtimeErrors.seek(fakeSource, 50), true);
+	assert.equal(runtimeErrors.current(), null);
+	setPlaybackFrame(50);
+	sendMessage({ id: "req-6b", action: "status", revision: rev });
+	const healthyStatus = await waitForReply("req-6b");
+	assert.equal(healthyStatus.error, undefined);
+	assert.equal(healthyStatus.sourceAt, undefined);
+	// Returning to a failing frame reports the error again.
+	assert.equal(runtimeErrors.seek(fakeSource, 195), false);
+	assert.equal(runtimeErrors.current().error, "late boom");
+	setPlaybackFrame(0);
+	unsub();
 
 	// Fixed revision clears the reported runtime error on scene_status.
 	const fixedHarness = makeView({ readyAfterTicks: 0, mountAfterTicks: 0, useReadyFlag: true });
