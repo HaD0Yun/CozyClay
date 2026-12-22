@@ -712,22 +712,6 @@
 .app[data-shell="glass"] .v2-outliner .hierarchy-toggle:not(.placeholder) { display: flex; align-items: center; justify-content: center; color: var(--text-3); }
 .app[data-shell="glass"] .v2-outliner .hierarchy-toggle:not(.placeholder)::before { width: 10px; height: 10px; margin: 0; -webkit-mask-size: 10px; mask-size: 10px; }
 
-/* Shot card while the main view looks through it: the slot holds a quiet
-   note instead of a hole onto the stage, and the footer button is Exit. */
-.app[data-shell="glass"] .dock-shot-frame { display: flex; align-items: center; justify-content: center; }
-.app[data-shell="glass"][data-shot-look] .dock-shot-frame {
-	border-radius: 10px;
-	background: var(--field-fill);
-	box-shadow: inset 0 0 0 1px var(--hairline);
-}
-.app[data-shell="glass"] .dock-shot-live {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--text-2);
-	font: 500 12px var(--sans);
-}
-.app[data-shell="glass"] .dock-shot-live svg { width: 14px; height: 14px; stroke: var(--select); }
 .app[data-shell="glass"] .dock-shot-look[data-active="true"] {
 	gap: 8px;
 	padding: 0 6px 0 12px;

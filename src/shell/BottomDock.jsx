@@ -304,17 +304,7 @@ function ShotCard() {
 				<span className="dock-shot-title">{ko("Shot Camera", "샷 카메라")}</span>
 				<LensScrub fovDeg={shot?.focalMm && shot.usedSensorHeightMm ? (2 * Math.atan(shot.usedSensorHeightMm / (2 * shot.focalMm)) * 180) / Math.PI : fovDeg} sensorHeightMm={shot?.usedSensorHeightMm} shotsDomain={shotsDomain} disabled={!shot} />
 			</header>
-			{/* While the main view looks through this camera the card has nothing
-			    of its own to show (the preview pass is off): it says where the
-			    picture went instead of leaving a hole onto the stage. */}
-			<div className="dock-shot-frame" aria-hidden={!lookThroughShot || undefined}>
-				{lookThroughShot && (
-					<span className="dock-shot-live">
-						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 8S4 3.75 8 3.75 14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8z M8 6.25a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 1 1 0-3.5z" /></svg>
-						{ko("Viewing in the main view", "메인 뷰에서 보는 중")}
-					</span>
-				)}
-			</div>
+			<div className="dock-shot-frame" aria-hidden="true" />
 			<div className="dock-shot-ratios" role="radiogroup" aria-label={ko("Shot aspect ratio", "샷 화면 비율")}>
 				{CARD_RATIOS.map((entry) => (
 					<button

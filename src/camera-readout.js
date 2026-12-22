@@ -1,6 +1,6 @@
 import { sampleAt } from "./sample-at.js";
 import { shotAtFrame } from "./cuts.js";
-import { deriveShot, SUBJECT_HEIGHT_M } from "./shot.js";
+import { deriveShot, fovToFocalMm, SUBJECT_HEIGHT_M } from "./shot.js";
 
 export function sampleCameraReadout({ scene, shots, frame }) {
 	const camera = sampleAt(scene, shotAtFrame(shots, frame), frame).camera;
@@ -25,6 +25,8 @@ function cameraReadoutAt({ scene, shots, frame, filmback, subjectAt, fallback })
 	};
 }
 
-export function createCameraReadout({ scene, shots, filmback, subjectAt, fallback }) {
+// Where no shot covers the frame the camera is the live one: its own lens too, not the prime nearest to it.
+export function createCameraReadout({ scene, shots, filmback, subjectAt, fallback: live }) {
+	const fallback = live && { ...live, shot: { ...live.shot, focalMm: readoutMm(fovToFocalMm((scene.fovDeg * Math.PI) / 180, filmback?.sensorId, filmback?.aspectRatio)) } };
 	return frame => cameraReadoutAt({ scene, shots, frame, filmback, subjectAt, fallback });
 }

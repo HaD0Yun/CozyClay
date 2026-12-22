@@ -86,10 +86,6 @@
 		mask-repeat: no-repeat;
 		mask-composite: exclude;
 	}
-	.app[data-shell="glass"][data-shot-look] .studio-dock-slot::before {
-		-webkit-mask-size: 100% 100%, 0 0;
-		mask-size: 100% 100%, 0 0;
-	}
 	.app[data-shell="glass"] .studio-dock-slot > .bottom-window {
 		border-radius: inherit;
 		overflow: hidden;

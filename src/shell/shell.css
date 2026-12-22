@@ -303,7 +303,6 @@
 		-webkit-mask-composite: xor;
 		mask-composite: exclude;
 	}
-	.app[data-shot-look] .workspace::after { --shell-shot-w: 0px; --shell-shot-h: 0px; }
 	/* Look through: the panels and the frame mask cover the canvas outside the
 	   open stage, and inside it the tool rails (44px, a gutter off each side,
 	   glass.css) and the top-centre exit pill (styles.css) float over it. The

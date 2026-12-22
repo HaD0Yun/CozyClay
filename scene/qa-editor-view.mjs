@@ -60,6 +60,8 @@ try {
 		await shows("First");
 		await picture(`first-${width}`);
 		await b.sample(apart, "value < 0.01");
+		// No shot covers the frame: the card reads the module camera's own lens, not the prime nearest to it (28).
+		await b.sample("document.querySelector('.dock-lens-scrub').textContent", "value.includes('27.8')");
 		writeFileSync(file, revision("Second", 3));
 		await shows("Second");
 		await b.sample(apart, "value < 0.01");
@@ -80,6 +82,12 @@ try {
 		await open();
 		await shows("Third");
 		await b.sample(apart, "value < 0.01");
+		// The shot's picture stays on its card while the big view looks through it.
+		await b.click(".dock-shot-look");
+		await b.waitFor("document.querySelector('.app').dataset.shotLook && document.querySelector('.vp-shot-preview').offsetWidth > 60");
+		await picture(`look-${width}`);
+		await b.click(".dock-shot-look");
+		await b.waitFor("!document.querySelector('.app').dataset.shotLook");
 
 		// The user moves the view: it stays there through a save and a reload.
 		const { x, y } = await b.centre("#stage");
