@@ -29,7 +29,8 @@ export function useTimeline(editor, scene) {
 	const [railDraw, setRailDraw] = useState(false);
 	const [stoppedFrame, setStoppedFrame] = useState(playbackFrame);
 	const frameCountRef = useRef(tlFrameCount), propFrameRef = useRef(stoppedFrame);
-	const frame = usePlaybackFrameState({ frameCount: tlFrameCount, setReactFrame: setStoppedFrame, shots });
+	// The length as it is now, also before the render that shows a timeline that just grew.
+	const frame = usePlaybackFrameState({ getFrameCount: () => owner.state().frameCount || 240, setReactFrame: setStoppedFrame, shots });
 	const tlFrame = tlPlaying ? playbackFrame() : stoppedFrame;
 	const { activeShot, activeShotIdx } = frame;
 	const activeCamera = createCameraBlock(activeShot?.camera);

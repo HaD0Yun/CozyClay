@@ -7,7 +7,7 @@ import { repairOptics } from "../camera-optics.js";
 import { repairReview } from "../shot-review.js";
 import { createStableItemId } from "../stable-items.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
-import { shotWithLens } from "../shot-lens.js";
+import { keyTakesEdit, shotWithLens } from "../shot-lens.js";
 import { fovToFocalMm } from "../shot.js";
 import { ko } from "../locale.js";
 import { sameJson } from "../same-json.js";
@@ -116,11 +116,11 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 			const key = keyAt(row, { frame, framing: captureCurrentFraming() });
 			return { ...row, cameraKeys: [...row.cameraKeys.filter(k => k.frame !== frame), key].sort((a, b) => a.frame - b.frame) };
 		}),
-		// A hand framing is every key of a shot that stands still, or the key under the playhead of a move. Between the keys of a move it is
-		// held until the next scrub: the + in the key strip records it there.
+		// A hand framing is every key of a shot that stands still, or the key under the playhead (keyTakesEdit). Between the keys of a move
+		// it is held until the next scrub: the + in the key strip records it there.
 		"shot.setFraming": ({ shotId }) => patch(shotId, row => {
 			const keys = row.cameraKeys, frame = playbackFrame(), framing = captureCurrentFraming();
-			if (keys.length > 1 && keys.every(key => sameJson(key.framing, keys[0].framing))) {
+			if (keys.length > 1 && !keyTakesEdit(keys, frame, key => key.framing) && keys.every(key => sameJson(key.framing, keys[0].framing))) {
 				return sameJson(keys[0].framing, framing) ? row : { ...row, cameraKeys: keys.map(key => ({ ...key, framing })) };
 			}
 			const at = keys.some(key => key.frame === frame) ? frame : keys.length > 1 ? null : keys[0]?.frame ?? row.startFrame;
