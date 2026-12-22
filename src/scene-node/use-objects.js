@@ -132,9 +132,19 @@ export function useObjects(editor, view) {
 			"object.update": ({ id, patch }) => changeSceneObject(id, patch), "object.duplicate": duplicate,
 			"object.add": ({ kind, placement, text }) => insertObject(createSceneObject(kind, read(), placement, text), placement ?? {}),
 			"objects.replace": ({ objects }) => change(() => objects),
-			"object.sculpt": ({ recipe, name, placement }) => insertObject(createSculptObject({ recipe, name }, read(), placement).object, placement ?? {}),
-			"object.remove": ({ objectId }) => deleteSceneObject(objectId),
-			"object.detach": ({ objectId }) => attach(objectId, null),
+			"object.sculpt": ({ recipe, name, placement }) => {
+				const made = createSculptObject({ recipe, name }, read(), placement);
+				if (made.error) throw new Error(made.error);
+				return insertObject(made.object, placement ?? {});
+			},
+			"object.remove": ({ objectId }) => {
+				if (!read().some(row => row.id === objectId)) return { refusedEn: "Object not found." };
+				deleteSceneObject(objectId);
+			},
+			"object.detach": ({ objectId }) => {
+				if (!read().find(row => row.id === objectId)?.attach) return { refusedEn: "Object is not attached to a character." };
+				attach(objectId, null);
+			},
 			"object.group": ({ children, parent }) => group(children, parent),
 			"object.ungroup": ({ children }) => group(children, null),
 		},

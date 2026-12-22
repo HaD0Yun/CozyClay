@@ -15,6 +15,7 @@ import { useWorkspace } from "../shell/use-workspace.js";
 import { characterIdFromHierarchyId } from "../hierarchy-model.js";
 import { applyLightingRecipe, createKeyLight, normalizeLighting } from "../stage-lighting.js";
 import { distanceToShow, openStageRect } from "./open-stage.js";
+import { sameJson } from "../same-json.js";
 
 export function useControls(editor, scene, source, resume, storage) {
 	const { stage, objects: sceneObjects } = scene, { shotAspect: shotAspectKey, sensorId, characters, keyLight } = stage;
@@ -217,7 +218,11 @@ export function useControls(editor, scene, source, resume, storage) {
 		}
 		else frameAll();
 	}
-	const setStage = args => editor.stage(() => args);
+	const setStage = fn => editor.edit(row => {
+		const patch = typeof fn === "function" ? fn(row.stage) : fn;
+		if (!patch || Object.entries(patch).every(([k, v]) => sameJson(row.stage[k], v))) return row;
+		return { ...row, stage: { ...row.stage, ...patch } };
+	});
 	return {
 		...stage, ...workspace, workspaceLayout, setWorkspaceLayout, shotOutput, shotAspectKey, filmback,
 		workflowMode, setWorkflowMode, selectWorkflowMode, lookThroughShot, setLookThroughShot, enterShotLook, exitShotLook: exitPreview, exitPreview,
@@ -233,15 +238,15 @@ export function useControls(editor, scene, source, resume, storage) {
 		guideMode, gridView, setGridView, sketch, setSketch, autoColor, setAutoColor, partColoursChoice, partColoursEnabled, partColoursMode, viewLooksActive,
 		actions: {
 			"stage.setFilmback": setStage, "stage.setStyle": setStage, "stage.setEnvironment": setStage,
-			"stage.setKeyLight": ({ keyLight }) => changeKeyLight("field", keyLight),
-			"stage.applyLighting": ({ preset }) => editor.stage(before => applyLightingRecipe(before, preset)),
-			"stage.set": ({ lighting }) => editor.stage(before => ({ lighting: normalizeLighting({ ...before.lighting, ...lighting }) })),
-			"view.setPartColours": ({ mode }) => choosePartColours(mode),
-			"view.setGuideMode": ({ mode }) => { if (GUIDE_MODES.includes(mode)) setGuideMode(mode); },
-			"view.setGridView": ({ enabled }) => setGridView(Boolean(enabled)),
-			"view.setAutoColor": ({ enabled }) => setAutoColor(Boolean(enabled)),
-			"view.setLookThrough": ({ enabled }) => enabled ? enterShotLook() : exitPreview(),
-			"view.setInset": ({ collapsed }) => workspace.setInsetCollapsed(collapsed),
+			"stage.setKeyLight": ({ keyLight }) => { if (!sameJson(editor.scene().stage.keyLight, createKeyLight({ ...editor.scene().stage.keyLight, ...keyLight }))) changeKeyLight("field", keyLight); },
+			"stage.applyLighting": ({ preset, keep }) => setStage(before => applyLightingRecipe(before, preset, keep)),
+			"stage.set": ({ lighting }) => setStage(before => ({ lighting: normalizeLighting({ ...before.lighting, ...lighting }) })),
+			"view.setPartColours": ({ mode }) => partColoursChoice === mode ? { refusedEn: `Part colours already set to ${mode}.` } : choosePartColours(mode),
+			"view.setGuideMode": ({ mode }) => !GUIDE_MODES.includes(mode) ? undefined : guideMode === mode ? { refusedEn: `Guide mode already set to ${mode}.` } : setGuideMode(mode),
+			"view.setGridView": ({ enabled }) => gridView === Boolean(enabled) ? { refusedEn: `Reference Grid is already ${enabled ? "on" : "off"}.` } : setGridView(Boolean(enabled)),
+			"view.setAutoColor": ({ enabled }) => autoColor === Boolean(enabled) ? { refusedEn: `Auto Color is already ${enabled ? "on" : "off"}.` } : setAutoColor(Boolean(enabled)),
+			"view.setLookThrough": ({ enabled }) => lookThroughShot === Boolean(enabled) ? { refusedEn: `Look through shot is already ${enabled ? "on" : "off"}.` } : (enabled ? enterShotLook() : exitPreview()),
+			"view.setInset": ({ collapsed }) => workspaceLayout.insetCollapsed === Boolean(collapsed) ? { refusedEn: `Inset viewport is already ${collapsed ? "collapsed" : "expanded"}.` } : workspace.setInsetCollapsed(Boolean(collapsed)),
 			"view.select": ({ shotId }) => editor.view.selectTimelineShot(shotId),
 		},
 	};

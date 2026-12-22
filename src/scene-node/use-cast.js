@@ -12,6 +12,7 @@ import { placementAt } from "../root-path.js";
 import { shotAtFrame } from "../cuts.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { proxyRefusal } from "../character-kind.js";
+import { sameJson } from "../same-json.js";
 import { land } from "./landing.js";
 
 const selectablePoses = [DEFAULT_POSE];
@@ -123,10 +124,21 @@ export function useSceneCast(editor, view) {
 		spawnCharacter: (model, x, z) => add({ character: { model: model ?? NEW_CHARACTER_MODEL, x, z } }).characterId,
 		actions: {
 			"cast.replace": ({ characters }) => editor.stage(() => ({ characters: characters.map((row, index) => createCharacterEntry(row, index)) })),
-			"character.add": ({ character = {} } = {}) => add({ character }), "character.remove": ({ characterId }) => removeCharacter(characterId), "character.update": owner.transform,
-			"character.setPose": ({ characterId, pose, clearMotion }) => owner.update(characterId, {
-				pose: typeof pose === "object" ? pose : DEFAULT_POSE, ...(clearMotion ? { ikEdits: null } : {}),
-			}),
+			"character.add": ({ character = {} } = {}) => add({ character }),
+			"character.remove": ({ characterId }) => {
+				if (!owner.read().some(entry => entry.id === characterId)) return { refusedEn: "Character not found." };
+				removeCharacter(characterId);
+			},
+			"character.update": owner.transform,
+			"character.setPose": ({ characterId, pose, clearMotion }) => {
+				const nextPose = typeof pose === "object" && pose !== null ? pose : DEFAULT_POSE;
+				owner.update(characterId, entry => {
+					const patch = {};
+					if (!sameJson(entry.pose, nextPose)) patch.pose = nextPose;
+					if (clearMotion && entry.ikEdits) patch.ikEdits = null;
+					return Object.keys(patch).length ? patch : null;
+				});
+			},
 		},
 	};
 }

@@ -58,14 +58,21 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 		return fit ? refit(next) : next;
 	});
 	// A step that found no room says so to whoever asked; a drag passes over it in silence.
-	const fitted = (reason, update, fit) => {
+	const fitted = (en, koText, zhText, update, fit) => {
 		const before = read().shots;
 		change(update, fit);
-		return read().shots === before ? { refused: reason } : undefined;
+		return read().shots === before ? { refused: ko(en, koText, zhText), refusedEn: en } : undefined;
 	};
-	const occupied = ko("The shot is there already, or another shot is in those frames", "이미 그 자리이거나 다른 샷이 그 구간에 있어요", "镜头已在该处，或该区间已有其他镜头");
+	const occupiedEn = "The shot is there already, or another shot is in those frames";
+	const occupiedKo = "이미 그 자리이거나 다른 샷이 그 구간에 있어요";
+	const occupiedZh = "镜头已在该处，或该区间已有其他镜头";
+	const failLocalized = (code, en, koText, zhText) => Object.assign(new Error(ko(en, koText, zhText)), { code });
 	const patch = (id, fn) => change(rows => {
-		const next = rows.map(row => row.id === id ? fn(row) : row);
+		const next = rows.map(row => {
+			if (row.id !== id) return row;
+			const updated = fn(row);
+			return updated === row || sameJson(updated, row) ? row : updated;
+		});
 		return next.some((row, index) => row !== rows[index]) ? next : rows;
 	});
 	return {
@@ -76,11 +83,11 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 			const length = range && range.endFrameExclusive - start;
 			if (range && !(Number.isInteger(start) && Number.isInteger(length) && start >= 0 && length > 0 && start + length <= frameCount
 				&& shots.every(shot => shot.endFrame < start || shot.startFrame >= start + length))) {
-				throw new Error(ko("A new shot needs free frames inside the timeline", "새 샷은 타임라인 안의 빈 구간에만 만들 수 있어요", "新镜头需要时间轴内的空闲帧"));
+				throw failLocalized("SHOT_RANGE_OCCUPIED", "A new shot needs free frames inside the timeline", "새 샷은 타임라인 안의 빈 구간에만 만들 수 있어요", "新镜头需要时间轴内的空闲帧");
 			}
 			const next = addShotAtFrame(shots, start, frameCount, framing, length ?? undefined);
 			const added = next !== shots ? { shots: next } : appendShotGrowingTake(shots, frameCount, framing, 28800);
-			if (!added) throw new Error(ko("Timeline is full", "타임라인이 가득 찼어요", "时间轴已满"));
+			if (!added) throw failLocalized("TIMELINE_FULL", "Timeline is full", "타임라인이 가득 찼어요", "时间轴已满");
 			let made = added.shots.find(shot => !shots.some(old => old.id === shot.id));
 			if (source?.camera?.isPerspectiveCamera && !manualCameraOverrideRef.current && (range || !shotAtFrame(shots, start))) {
 				const { cameraKeys, camera } = source.sampleShot(made.name, made.startFrame, made.endFrame);
@@ -93,12 +100,12 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 			if (added.frameCount) setTlFrame(made.startFrame);
 			return { affectedIds: [made.id] };
 		},
-		"shot.split": ({ shotId }) => fitted(ko("Move the playhead inside the shot, past its first frame", "플레이헤드를 샷 안쪽, 첫 프레임 뒤로 옮기세요", "请将播放头移到镜头内首帧之后"), rows => cutAtFrame(rows, shotId, playbackFrame(), captureCurrentFraming()), true),
-		"shot.duplicate": ({ shotId }) => fitted(ko("No free interval fits this shot", "이 샷이 들어갈 빈 구간이 없어요", "没有可容纳此镜头的空白区间"), (rows, count) => duplicateShot(rows, shotId, count)),
+		"shot.split": ({ shotId }) => fitted("Move the playhead inside the shot, past its first frame", "플레이헤드를 샷 안쪽, 첫 프레임 뒤로 옮기세요", "请将播放头移到镜头内首帧之后", rows => cutAtFrame(rows, shotId, playbackFrame(), captureCurrentFraming()), true),
+		"shot.duplicate": ({ shotId }) => fitted("No free interval fits this shot", "이 샷이 들어갈 빈 구간이 없어요", "没有可容纳此镜头的空白区间", (rows, count) => duplicateShot(rows, shotId, count)),
 		"shot.remove": ({ shotId }) => change(rows => removeShot(rows, shotId)),
-		"shot.reorder": ({ shotId, startFrame }) => fitted(occupied, (rows, count) => reorderShot(rows, shotId, startFrame, count)),
-		"shot.rename": ({ shotId, name }) => change(rows => renameShot(rows, shotId, name)),
-		"shot.setRange": ({ shotId, range }) => fitted(occupied, (rows, count) => {
+		"shot.reorder": ({ shotId, startFrame }) => fitted(occupiedEn, occupiedKo, occupiedZh, (rows, count) => reorderShot(rows, shotId, startFrame, count)),
+		"shot.rename": ({ shotId, name }) => change(rows => rows.find(row => row.id === shotId)?.name === name.trim() ? rows : renameShot(rows, shotId, name)),
+		"shot.setRange": ({ shotId, range }) => fitted(occupiedEn, occupiedKo, occupiedZh, (rows, count) => {
 			const edges = [["start", range.startFrame], ["end", range.endFrameExclusive - 1]];
 			if (range.startFrame > rows.find(row => row.id === shotId)?.endFrame) edges.reverse();
 			return edges.reduce((list, [edge, frame]) => resizeShot(list, shotId, edge, frame, count), rows);
@@ -132,6 +139,7 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 			cameraKeys: moveCameraKey(row.cameraKeys, keyId, Math.max(row.startFrame, Math.min(row.endFrame, frame))) })),
 		"shot.removeKey": ({ shotId, keyId }) => patch(shotId, row => ({ ...row, cameraKeys: removeCameraKey(row.cameraKeys, keyId) })),
 		"shot.setTimeline"({ frameCount }) {
+			if (frameCount === read().frameCount) return { refusedEn: `Timeline is already ${frameCount} frames.` };
 			const shots = read().shots, kept = shots.filter(shot => shot.startFrame < frameCount), lost = shots.length - kept.length;
 			write(doc => refit({ ...doc, frameCount, shots: kept }));
 			if (lost) editor.notify(ko(`${lost} shot(s) past the new end removed. Undo brings them back.`, `새 길이 밖의 샷 ${lost}개를 지웠어요. 실행 취소하면 돌아옵니다.`, `已移除超出新长度的 ${lost} 个镜头，撤销即可恢复。`));

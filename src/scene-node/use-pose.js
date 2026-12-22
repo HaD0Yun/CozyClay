@@ -14,6 +14,7 @@ import { bodyScale } from "../lowvis/studio/figure.js";
 import { chooseIkEntryPose } from "../ik-camera.js";
 import { forwardFrom, aimAt } from "../controls.jsx";
 import { proxyRefusal } from "../character-kind.js";
+import { sameJson } from "../same-json.js";
 import { ko } from "../locale.js";
 import { distanceToShow, openStageRect } from "./open-stage.js";
 
@@ -233,7 +234,27 @@ export function usePose(editor, view) {
 			return moveKey({ characterId: activeId, from, to });
 		},
 		applyPendingIkEdit, cancelPendingIkEdit,
-		actions: { "ik.setKey": setKey, "ik.removeKey": removeKey, "ik.moveKey": moveKey,
-			"character.clearIkKeys": ({ characterId }) => write(characterId, []) },
+		actions: {
+			"ik.setKey": ({ characterId, frame, tracks }) => {
+				const prev = layer(characterId).ikKeys.find(row => row.frame === frame);
+				if (prev && sameJson(prev.tracks, { ...prev.tracks, ...tracks })) return { refusedEn: `Frame ${frame} already has those pose tracks.` };
+				setKey({ characterId, frame, tracks });
+			},
+			"ik.removeKey": ({ characterId, frame }) => {
+				if (!layer(characterId).ikKeys.some(row => row.frame === frame)) return { refusedEn: `No pose key at frame ${frame}.` };
+				removeKey({ characterId, frame });
+			},
+			"ik.moveKey": ({ characterId, from, to }) => {
+				const keys = layer(characterId).ikKeys;
+				if (from === to) return { refusedEn: "Source and target frames are the same." };
+				if (!keys.some(row => row.frame === from)) return { refusedEn: `No pose key at frame ${from}.` };
+				if (keys.some(row => row.frame === to)) return { refusedEn: `A pose key already exists at frame ${to}.` };
+				return moveKey({ characterId, from, to });
+			},
+			"character.clearIkKeys": ({ characterId }) => {
+				if (!layer(characterId).ikKeys.length) return { refusedEn: "Character has no pose keys to clear." };
+				write(characterId, []);
+			},
+		},
 	};
 }
