@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { createSketchColors } from "./sketch.js";
 import { createShotSurround } from "./shot-surround.js";
 import ViewportToolbar from "../shell/ViewportToolbar.jsx";
@@ -51,6 +51,8 @@ export default function SceneViewport({ view }) {
 		changeKeyLightFromGizmo, changeSceneObject, beginSceneTransaction, endSceneTransaction, charKeyToHierarchyId,
 		routeOwner, pathPointIndex, setPathPointIndex, pathDragTokenRef, captureRef, insetPaneRef, shotPreviewRef,
 		planCamRef, poserCamRef, activeShot, webGlAvailable } = view;
+	// A page out of sight gets no ResizeObserver call, and the canvas starts only once it has a size: have it measured.
+	useEffect(() => { if (document.hidden) window.dispatchEvent(new Event("resize")); }, [glRecovery.epoch]);
 	return (
 		<div className="viewport" data-drop={viewportDrop.over ? "over" : undefined} {...viewportDrop.handlers}>
 		<ViewportToolbar />
