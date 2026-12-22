@@ -90,7 +90,8 @@
 		max-width: 50%;
 	}
 	.app[data-shell="glass"] .vp-look-through-exit { top: calc(var(--shell-stage-top) + 8px); }
-	.app[data-shell="glass"] .vp-overlay-rail {
+	/* A scrolling rail clips the menus that open beside it, so it scrolls only while none is open. */
+	.app[data-shell="glass"] .vp-overlay-rail:not(:has([aria-expanded="true"])) {
 		max-height: calc(100dvh - var(--shell-center-bottom) - 6px);
 		overflow-y: auto;
 		overflow-x: hidden;
