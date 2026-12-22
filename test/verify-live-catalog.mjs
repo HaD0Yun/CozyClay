@@ -7,7 +7,7 @@ import { join } from "node:path";
 const dir = mkdtempSync(join(tmpdir(), "cozyclay-live-catalog-"));
 process.env.COZYCLAY_CONFIG_DIR = dir;
 process.env.COZYCLAY_CODEX_AUTH_FILE = join(dir, "codex-auth.json");
-const { createLiveCatalog } = await import("../bin/agent/live-catalog.mjs");
+const { addLiveModels, createLiveCatalog, liveCatalog } = await import("../bin/agent/live-catalog.mjs");
 const { createModels, listAgentModels, resolveModel } = await import("../bin/agent/providers.mjs");
 
 const shipped = await createModels({ env: {}, catalog: null });
@@ -52,4 +52,19 @@ const cold = await createModels({ env: {}, catalog: createLiveCatalog({ fetchImp
 assert.equal((await listAgentModels({ models: cold, env: {} })).providers.find((entry) => entry.id === "anthropic").models.length, shipped.getModels("anthropic").length);
 console.warn = warn;
 console.log("PASS an unchanged, unreachable or failing catalogue keeps the list there is");
+
+let served = [base];
+const own = { id: "anthropic", getModels: () => served };
+addLiveModels({ getProviders: () => [own], setProvider: () => {} }, catalog);
+assert.ok(!own.getModels().some((model) => model.id === "served-later"));
+served = [base, { ...base, id: "served-later" }];
+assert.deepEqual(["served-later", "claude-next-9"].map((id) => own.getModels().some((model) => model.id === id)), [true, true]);
+console.log("PASS a provider that reads its own list again shows it, the catalogue's models still after it");
+
+const opted = process.env.COZYCLAY_LIVE_CATALOG;
+process.env.COZYCLAY_LIVE_CATALOG = "0";
+assert.equal(liveCatalog({}), null);
+assert.ok(liveCatalog({ COZYCLAY_LIVE_CATALOG: "1" }));
+if (opted === undefined) delete process.env.COZYCLAY_LIVE_CATALOG; else process.env.COZYCLAY_LIVE_CATALOG = opted;
+console.log("PASS the process's opt-out holds for a registry built with an environment of its own");
 rmSync(dir, { recursive: true, force: true });

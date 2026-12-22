@@ -48,10 +48,13 @@ export function createLiveCatalog({ fetchImpl = (...args) => globalThis.fetch(..
 function withLiveModels(provider, catalog) {
 	if (OWN_LIST.has(provider.id)) return provider;
 	const ownModels = provider.getModels.bind(provider);
-	let merged = null, seen = -1;
+	let merged = null, seen = -1, own = null;
 	provider.getModels = () => {
-		if (seen === catalog.version) return merged;
-		const own = ownModels(), known = new Set(own.map((model) => model.id)), places = new Map(own.map((model) => [place(model), model]));
+		// a provider that reads its list from a server answers a new one after it
+		const current = ownModels();
+		if (seen === catalog.version && own === current) return merged;
+		own = current;
+		const known = new Set(own.map((model) => model.id)), places = new Map(own.map((model) => [place(model), model]));
 		const added = catalog.models(provider.id).filter((model) => !known.has(model.id) && places.has(place(model))).map((model) => {
 			const { headers: _, ...rest } = model, { headers } = places.get(place(model));
 			const fallbacks = model.compat?.allowedFallbackModels?.map((fallback) => ({ ...fallback, provider: provider.id }));
@@ -68,7 +71,7 @@ const shared = createLiveCatalog();
 const catalogs = new WeakMap();
 
 /** The catalogue a registry is built with; COZYCLAY_LIVE_CATALOG=0 keeps to the models pi ships (the tests). */
-export const liveCatalog = (env) => (env.COZYCLAY_LIVE_CATALOG === "0" ? null : shared);
+export const liveCatalog = (env) => ((env.COZYCLAY_LIVE_CATALOG ?? process.env.COZYCLAY_LIVE_CATALOG) === "0" ? null : shared);
 export const refreshLiveModels = (models) => catalogs.get(models)?.refresh();
 
 export function addLiveModels(models, catalog) {
