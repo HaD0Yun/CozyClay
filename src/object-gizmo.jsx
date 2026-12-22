@@ -519,7 +519,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 		const onDown = (event) => {
 			// Plain left only. Alt+left orbits, middle pans, right flies — those
 			// belong to the camera and must pass straight through.
-			if (event.button !== 0 || event.altKey || event.target !== gl.domElement) return;
+			if (event.button !== 0 || event.altKey || event.target !== gl.domElement || viewportTools().annotate) return;
 			// A mode that owns this press outranks selection entirely. This
 			// window-capture listener runs BEFORE any listener below the window
 			// (capture descends root-first), so without this yield the line-edit

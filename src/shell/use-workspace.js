@@ -60,12 +60,15 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 		if (e.button !== 0) return;
 		e.preventDefault();
 		e.stopPropagation();
+		const target = e.currentTarget;
+		const pointerId = e.pointerId;
+		try { target.setPointerCapture?.(pointerId); } catch { /* pointer capture optional */ }
 		const startX = e.clientX;
 		const startY = e.clientY;
-		const shell = e.currentTarget.closest(".app");
+		const shell = target.closest(".app");
 		const sidebarWidth = shell.querySelector(".studio-right-column").getBoundingClientRect().width;
 		const leftWidth = shell.querySelector(".studio-left-column")?.getBoundingClientRect().width ?? 0;
-		const hierarchyHeight = shell.querySelector(".hierarchy-left").getBoundingClientRect().height;
+		const hierarchyHeight = shell.querySelector(".hierarchy-left")?.getBoundingClientRect().height ?? 0;
 		const mainHeight = shell.querySelector(".workspace").getBoundingClientRect().height;
 		const dockHeight = shell.querySelector(".bottom-window").getBoundingClientRect().height;
 		const cameraWidth = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--shell-camera-width")) || 340;
@@ -74,30 +77,31 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 			const dy = ev.clientY - startY;
 			setWorkspaceLayout((current) => {
 				if (kind === "left") {
-					return { ...current, shellLeftWidth: Math.max(150, Math.min(window.innerWidth * 0.3, leftWidth + dx)) };
+					return { ...current, shellLeftWidth: Math.round(Math.max(140, Math.min(window.innerWidth * 0.35, leftWidth + dx))) };
 				}
 				if (kind === "camera") {
-					return { ...current, shellCameraWidth: Math.max(240, Math.min(560, cameraWidth - dx)) };
+					return { ...current, shellCameraWidth: Math.round(Math.max(220, Math.min(560, cameraWidth - dx))) };
 				}
 				if (kind === "sidebar") {
 					return {
 						...current,
-						shellSidebarWidth: Math.max(280, Math.min(window.innerWidth * 0.5, sidebarWidth - dx)),
+						shellSidebarWidth: Math.round(Math.max(180, Math.min(window.innerWidth * 0.5, sidebarWidth - dx))),
 					};
 				}
 				if (kind === "hierarchy") {
 					return {
 						...current,
-						shellOutlinerHeight: Math.max(120, Math.min(mainHeight - 120, hierarchyHeight + dy)),
+						shellOutlinerHeight: Math.round(Math.max(120, Math.min(mainHeight - 120, hierarchyHeight + dy))),
 					};
 				}
 				return {
 					...current,
-					shellDockHeight: Math.max(110, Math.min(window.innerHeight * 0.58, dockHeight - dy)),
+					shellDockHeight: Math.round(Math.max(110, Math.min(window.innerHeight * 0.58, dockHeight - dy))),
 				};
 			});
 		};
 		const onUp = () => {
+			try { target.releasePointerCapture?.(pointerId); } catch { /* already released */ }
 			document.body.classList.remove("is-resizing", `resize-${kind}`);
 			window.removeEventListener("pointermove", onMove);
 			window.removeEventListener("pointerup", onUp);

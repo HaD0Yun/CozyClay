@@ -12,7 +12,7 @@ import { trackFeature } from "../analytics.js";
 import { poseTools } from "./pose-tools.js"; import { clickTool } from "../control-hints.js";
 import { GUIDE_LABELS, nextGuideMode } from "../shot-guides.js";
 import AddSceneEntries from "./AddSceneEntries.jsx";
-import { toggleViewportTool, useViewportTools } from "../viewport-tools.js";
+import { toggleViewportTool, useViewportTools } from "../viewport-tools.js"; import PencilCell from "./PencilCell.jsx";
 import "./viewport.css";
 
 // The gizmo's snap increments (TRANSLATE_SNAP / ROTATE_SNAP in
@@ -192,7 +192,7 @@ export default function ViewportToolbar() {
 							<RailIcon name={tool.id} />
 							<span className="vp-tool-letter">{tool.key}</span>
 						</button>
-					))}
+					))}<PencilCell />
 				</div>
 				{valueGroup && (
 					<>

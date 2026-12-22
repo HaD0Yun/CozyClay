@@ -1,63 +1,38 @@
-import { useEffect, useRef } from "react";
-import { useStudioShell } from "./shell/studio-shell-context.js";
-import { emptyReview, reviewAtFrame } from "./shot-review.js";
-import { useViewportTools } from "./viewport-tools.js";
-
-function paint(canvas, annotations, draft) {
-	const rect = canvas.getBoundingClientRect(), ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
-	const width = Math.max(1, Math.round(rect.width * ratio)), height = Math.max(1, Math.round(rect.height * ratio));
-	if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-	const context = canvas.getContext("2d");
-	context.clearRect(0, 0, width, height);
-	context.lineCap = "round"; context.lineJoin = "round"; context.lineWidth = 3 * ratio;
-	for (const stroke of [...annotations, ...(draft ? [draft] : [])]) {
-		if (stroke.points.length < 2) continue;
-		context.strokeStyle = stroke.color;
-		context.beginPath();
-		stroke.points.forEach(([x, y], index) => index ? context.lineTo(x * width, y * height) : context.moveTo(x * width, y * height));
-		context.stroke();
-	}
-}
+import { useEffect } from "react";
+import { toggleViewportTool, useViewportTools } from "./viewport-tools.js";
+import { clearPencilStrokes, PENCIL_COLORS, setPencilColor, undoPencilStroke, usePencilState } from "./scene-node/pencil-store.js";
+import { ko } from "./locale.js";
 
 export default function ReviewOverlay() {
-	const { activeShot, tlFrame, runStudioAction } = useStudioShell();
 	const { annotate } = useViewportTools();
-	const canvasRef = useRef(null), draftRef = useRef(null);
-	const strokes = reviewAtFrame(activeShot?.review ?? emptyReview(), tlFrame).annotations;
+	const { strokes, color } = usePencilState();
 	useEffect(() => {
-		const canvas = canvasRef.current;
-		if (!canvas) return undefined;
-		const redraw = () => paint(canvas, strokes, draftRef.current);
-		redraw();
-		const observer = new ResizeObserver(redraw);
-		observer.observe(canvas);
-		return () => observer.disconnect();
-	}, [strokes, activeShot?.id, tlFrame, annotate]);
-	const point = event => {
-		const rect = event.currentTarget.getBoundingClientRect();
-		return [Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)), Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))];
-	};
-	if (!activeShot) return null;
-	return <canvas ref={canvasRef} className={"review-overlay" + (annotate ? " active" : "")} data-testid="review-overlay"
-		onPointerDown={event => {
-			if (!annotate || event.button !== 0) return;
-			event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId);
-			const next = { id: `stroke-${crypto.randomUUID()}`, frame: tlFrame, color: "#ffbf47", points: [point(event)] };
-			draftRef.current = next;
-		}}
-		onPointerMove={event => {
-			if (!draftRef.current || !annotate) return;
-			const next = { ...draftRef.current, points: [...draftRef.current.points, point(event)] };
-			draftRef.current = next; paint(canvasRef.current, strokes, next);
-		}}
-		onPointerUp={event => {
-			const finished = draftRef.current;
-			draftRef.current = null;
-			if (!finished) return;
-			event.currentTarget.releasePointerCapture(event.pointerId);
-			if (finished.points.length < 2) return;
-			runStudioAction("shot.setReview", { shotId: activeShot.id, review: { ...(activeShot.review ?? emptyReview()), annotations: [...activeShot.review?.annotations ?? [], finished] } });
-		}}
-		onPointerCancel={() => { draftRef.current = null; paint(canvasRef.current, strokes, null); }}
-	/>;
+		if (!annotate) return undefined;
+		const onKey = (event) => {
+			if (event.target?.closest?.("input, textarea, select, [contenteditable]")) return;
+			if (event.key === "Escape") {
+				event.preventDefault();
+				toggleViewportTool("annotate");
+			} else if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "z" && strokes.length) {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				undoPencilStroke();
+			}
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [annotate, strokes.length]);
+	if (!annotate) return null;
+	return (
+		<div className="review-pencil-bar" data-testid="review-pencil-bar" role="toolbar" aria-label={ko("Pencil tools", "펜슬 도구")}>
+			{PENCIL_COLORS.map((swatch) => (
+				<button key={swatch} type="button" className={"review-pencil-swatch" + (color === swatch ? " active" : "")}
+					aria-label={swatch} aria-pressed={color === swatch} style={{ background: swatch }} onClick={() => setPencilColor(swatch)} />
+			))}
+			<span className="review-pencil-sep" aria-hidden="true" />
+			<button type="button" className="review-pencil-btn" disabled={!strokes.length} onClick={undoPencilStroke}>{ko("Undo", "되돌리기")}</button>
+			<button type="button" className="review-pencil-btn" disabled={!strokes.length} onClick={clearPencilStrokes}>{ko("Clear", "지우기")}</button>
+			<button type="button" className="review-pencil-btn done" onClick={() => toggleViewportTool("annotate")}>{ko("Done", "완료")}</button>
+		</div>
+	);
 }

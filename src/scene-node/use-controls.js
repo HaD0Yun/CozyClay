@@ -29,8 +29,8 @@ export function useControls(editor, scene, source, resume) {
 	const [lookThroughShot, setLookThroughShot] = useState(resume?.lookThroughShot ?? false);
 	const [gizmoMode, setGizmoMode] = useState("move"), [snapEnabled, setSnapEnabled] = useState(true);
 	const [autoColor, setAutoColor] = useState(loadAutoColor);
-	const [sketch, setSketch] = useState(readSketch);
-	useEffect(() => saveSketch(sketch), [sketch]);
+	const [sketch, setSketch] = useState(() => readSketch(source?.startup?.storage));
+	useEffect(() => saveSketch(sketch, source?.startup?.storage), [sketch, source?.startup?.storage]);
 	const [partColoursEnabled, setPartColoursEnabled] = useState(false), [partColoursMode, setPartColoursMode] = useState("shaded");
 	const [activeId, setActiveId] = useState(null);
 	const selectedSceneObjectId = sceneObjectIdFromHierarchy(selectedHierarchyId);
@@ -47,10 +47,10 @@ export function useControls(editor, scene, source, resume) {
 	useEffect(() => {
 		writeStoredGuideMode(preferences, guideMode);
 	}, [guideMode]);
-	const [gridView, setGridView] = useState(() => readStoredGridView(preferences));
+	const [gridView, setGridView] = useState(() => Boolean(source?.grid) || readStoredGridView(preferences));
 	useEffect(() => {
-		writeStoredGridView(preferences, gridView);
-	}, [gridView]);
+		if (!source?.grid) writeStoredGridView(preferences, gridView);
+	}, [gridView, source?.grid]);
 	const [camGlide, setCamGlide] = useState(null);
 	const filmback = useMemo(
 		() => ({ sensorId, aspectRatio: shotOutput.aspect }),

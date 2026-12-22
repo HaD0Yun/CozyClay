@@ -20,6 +20,7 @@ import { StagePlan } from "../shell/StagePlan.jsx";
 import { RailControls } from "../shell/RailControls.jsx";
 import { SceneCameras } from "./SceneCameras.jsx";
 import { SceneCast } from "./SceneCast.jsx";
+import Pencil3D from "./Pencil3D.jsx";
 
 function SketchFinish({ settings, source }) {
 	const readStage = useThree(state => state.get);
@@ -102,6 +103,7 @@ export default function SceneViewport({ view }) {
 					/>
 					<SceneCameras view={view} />
 					<SceneCast view={view} />
+					<Pencil3D camRef={lookThroughShot ? shotCamRef : editorCamRef} />
 					<StagePlan {...view} />
 					<ObjectGizmo
 						object={cameraGizmoObject ?? lightGizmoObject ?? (selectedSceneObject && !isEffectivelyHidden(selectedSceneObject, sceneObjects, characters) ? gizmoSceneObject : null)}

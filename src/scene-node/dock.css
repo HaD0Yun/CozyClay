@@ -1,5 +1,5 @@
 .app[data-shell="glass"]:has(.v2-dock[data-camera-only]) {
-	--shell-dock-default: clamp(176px, 20dvh, 216px);
+	--shell-dock-default: clamp(168px, 18.4dvh, 188px);
 }
 /* The 3.3.7 shot card reserves 84px below its preview. Compress the header
    first on short docks so the preview and the stage mask still line up. */

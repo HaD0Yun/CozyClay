@@ -47,15 +47,32 @@
 	.shell-panel-tabs button:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
 	.app[data-shell="glass"] :is(.studio-left-column, .studio-right-column) {
 		display: none;
+		flex-direction: column;
 		top: auto;
 		left: var(--shell-gap);
 		right: var(--shell-gap);
 		bottom: calc(var(--shell-dock) + var(--shell-dock-bottom) + var(--shell-gap));
 		width: auto;
 		height: var(--shell-panel-height);
+		min-height: 0;
+		overflow: hidden;
 	}
 	.app[data-shell="glass"][data-narrow-panel="outliner"] .studio-left-column,
-	.app[data-shell="glass"][data-narrow-panel="details"] .studio-right-column { display: flex; }
+	.app[data-shell="glass"][data-narrow-panel="details"] .studio-right-column {
+		display: flex;
+		overflow: hidden;
+	}
+	.app[data-shell="glass"] .studio-right-column > .inspector-sidebar,
+	.app[data-shell="glass"] .studio-right-column .inspector-pane,
+	.app[data-shell="glass"] .studio-left-column .shell-left-body {
+		min-height: 0;
+		overflow: hidden;
+	}
+	.app[data-shell="glass"] .studio-right-column .inspector-scroll,
+	.app[data-shell="glass"] .studio-left-column .hierarchy-list {
+		min-height: 0;
+		overflow-y: auto;
+	}
 	.app[data-shell="glass"][data-left-collapsed] .studio-left-column {
 		background: var(--glass-panel);
 		box-shadow: var(--panel-shadow);

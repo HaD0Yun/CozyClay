@@ -319,11 +319,8 @@ export default function MenuBar() {
 						aria-haspopup="menu"
 						aria-expanded={exportMenuOpen}
 						title={ko("Hold Alt for more formats", "Alt를 누르면 다른 형식도 표시합니다", "按住 Alt 查看更多格式")}
-						onClick={(event) => {
-							exportShotIdRef.current = null;
-							setExportEvery(event.altKey);
-							setExportMenuOpen((value) => !value);
-						}}
+						onMouseEnter={(e) => { exportShotIdRef.current = null; setExportEvery(e.altKey); setExportMenuOpen(true); }}
+						onClick={(e) => { exportShotIdRef.current = null; setExportEvery(e.altKey); setExportMenuOpen((v) => !v); }}
 					>
 						<span className="menubar-item-label">{ko("Export", "내보내기")}</span>
 						<span className="menubar-item-sub" aria-hidden="true">▸</span>

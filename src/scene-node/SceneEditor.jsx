@@ -18,6 +18,7 @@ import { useExports } from "./use-exports.js";
 import { useCapture } from "./use-capture.js";
 import * as noteActions from "./markers.js";
 import { useInput } from "./use-input.js";
+import { useShotDeleteKey } from "./use-shot-delete-key.js";
 import { shotActions } from "./edit-shots.js";
 import SceneViewport from "./SceneViewport.jsx";
 import "../previs.css";
@@ -63,6 +64,7 @@ function Workspace({ editor, project, scene, source, files, children }) {
 		});
 	});
 	useInput(editor);
+	useShotDeleteKey(view.shots, editor.perform);
 	const skins = view.characterViews.filter(entry => entry.model === NEW_CHARACTER_MODEL && view.rigs[entry.id]).length;
 	const app = useMemo(() => editor.forCast(cast.castDomain), [editor, cast.castDomain]);
 	return <AppContext.Provider value={app}><StudioShellContext.Provider value={view}>

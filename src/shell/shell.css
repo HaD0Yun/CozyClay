@@ -10,7 +10,7 @@
 		--shell-right-default: 252px;
 		--shell-dock: var(--shell-dock-height, var(--shell-dock-default));
 		/* Timeline lanes share the available body height (timeline-notes.css). */
-		--shell-dock-default: 220px;
+		--shell-dock-default: 184px;
 		/* The shot card never takes more than 36 % of the dock, so the
 		   Sequencer keeps room on narrow windows. */
 		--shell-camera: min(var(--shell-camera-width, 340px), calc((100vw - var(--shell-center-left) - var(--shell-center-right)) * .36));
@@ -237,15 +237,15 @@
 	.app .shell-left-splitter {
 		top: var(--shell-gap);
 		bottom: var(--shell-center-bottom);
-		left: calc(var(--shell-gap) + var(--shell-left));
-		width: var(--shell-gap);
+		left: calc(var(--shell-gap) + var(--shell-left) - 4px);
+		width: max(var(--shell-gap), 10px);
 		cursor: col-resize;
 	}
 	.app .shell-sidebar-splitter {
 		top: var(--shell-gap);
 		bottom: var(--shell-gap);
-		right: calc(var(--shell-gap) + var(--shell-right));
-		width: var(--shell-gap);
+		right: calc(var(--shell-gap) + var(--shell-right) - 4px);
+		width: max(var(--shell-gap), 10px);
 		cursor: col-resize;
 	}
 	.app .shell-camera-splitter {
