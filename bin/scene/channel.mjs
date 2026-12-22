@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { watch, watchFile, unwatchFile } from "node:fs";
-import { basename, dirname } from "node:path";
+import { createWriteStream, mkdirSync, renameSync, rmSync, watch, watchFile, unwatchFile } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { readScene } from "./file.mjs";
+
+const EXPORT_TIMEOUT_MS = 15 * 60_000;
+const ACTIONS = ["status", "capture", "measure", "control", "export"];
 
 function json(res, status, value) {
 	res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -20,8 +24,9 @@ async function body(req, limit) {
 
 const send = (client, data) => client.write("data: " + JSON.stringify(data) + "\n\n");
 
-// The HTTP surface can only report editor state and sample a shot. Code changes
-// are local filesystem operations outside the browser. No HTTP write/eval API.
+// The HTTP surface reports editor state, samples a shot, runs the editor's own
+// undoable controls and takes the video it exports. Code changes are local
+// filesystem operations outside the browser. No HTTP eval API.
 export function sceneChannel(file) {
 	const clients = new Set(), pending = new Map(), heartbeats = new Set();
 	let watcher, timer;
@@ -72,7 +77,7 @@ export function sceneChannel(file) {
 		catch (error) { send(res, { error: error.message }); }
 	}
 	function inquire(res, query) {
-		if (!["status", "capture", "measure"].includes(query?.action)) return json(res, 400, { error: "Unknown scene query." });
+		if (!ACTIONS.includes(query?.action)) return json(res, 400, { error: "Unknown scene query." });
 		const disk = readScene(file);
 		if (query.scope !== disk.scope) return json(res, 409, { error: "This preview serves a different file. Check --file and --port." });
 		if (query.revision !== disk.revision) return json(res, 409, { error: "The scene file changed. Read the source again." });
@@ -85,15 +90,33 @@ export function sceneChannel(file) {
 			pending.delete(id);
 			if (!res.destroyed) json(res, status, result);
 		}
-		const timer = setTimeout(() => finish(408, { error: "The editor did not respond in time." }), 10000);
-		pending.set(id, { client, finish });
-		send(client, { id, action: query.action, frame: query.frame, frames: query.frames, inspect: query.inspect, revision: disk.revision });
+		const timer = setTimeout(() => finish(408, { error: "The editor did not respond in time." }), query.action === "export" ? EXPORT_TIMEOUT_MS : 10000);
+		pending.set(id, { client, finish, action: query.action });
+		const { action, frame, frames, inspect, steps, shotId, height } = query;
+		send(client, { id, action, frame, frames, inspect, steps, shotId, height, revision: disk.revision });
+	}
+	// The editor sends the video it exported for a pending request. It lands in "exports" beside the module.
+	async function receive(req, res, id) {
+		const entry = pending.get(id);
+		if (entry?.action !== "export" || req.method !== "POST" || req.headers["content-type"] !== "video/mp4") return json(res, 404, {});
+		const folder = join(dirname(file), "exports"), video = join(folder, id + ".mp4"), temp = video + ".tmp";
+		try {
+			mkdirSync(folder, { recursive: true });
+			await pipeline(req, createWriteStream(temp, { flags: "wx" }));
+			renameSync(temp, video);
+			entry.file = video;
+			json(res, 200, {});
+		} catch (error) {
+			rmSync(temp, { force: true });
+			json(res, 400, { error: error.message });
+		}
 	}
 	const handler = async (req, res, path) => {
 		const { origin, host } = req.headers;
 		const browser = origin === "http://" + host && req.headers["sec-fetch-site"] !== "cross-site";
 		if (path === "/scene/events" && req.method === "GET" &&
 			(browser || (!origin && req.headers["sec-fetch-site"] === "same-origin"))) return subscribe(req, res);
+		if (path === "/scene/export" && browser) return receive(req, res, new URL(req.url, origin).searchParams.get("id"));
 		if (req.method !== "POST" || req.headers["content-type"] !== "application/json") return json(res, 405, {});
 		try {
 			if (path === "/scene/query" && !origin && !req.headers["sec-fetch-site"]) return inquire(res, await body(req, 16384));
@@ -101,7 +124,7 @@ export function sceneChannel(file) {
 				const data = await body(req, 6 * 1024 * 1024);
 				const entry = pending.get(data.id);
 				if (!entry) return json(res, 404, {});
-				entry.finish(200, { ...data.result, connected: true });
+				entry.finish(200, { ...data.result, ...(entry.file ? { file: entry.file } : {}), connected: true });
 				return json(res, 200, {});
 			}
 			json(res, 403, {});

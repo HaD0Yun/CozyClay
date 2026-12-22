@@ -25,7 +25,8 @@ export function useExports(view) {
 			withExportFrame: (frame, render) => view.withExportFrame(frame, render, recRef.current?.capture ?? captureRef.current),
 		});
 	}
-	function exportVideo({ scope, shotId, output }) {
+	// toCaller: the finished video goes to who asked (scene_export), not to the user's downloads.
+	function exportVideo({ scope, shotId, output, toCaller = false }) {
 		const selected = shotId ? shots.find(shot => shot.id === shotId) : activeShot;
 		if (scope === "shot" && !selected) throw new Error(ko("Select a shot", "샷을 선택하세요", "选择镜头"));
 		const { executeExportRequest, runShotExport, videoRange } = tools();
@@ -35,7 +36,8 @@ export function useExports(view) {
 			throw new RangeError("Invalid video dimensions");
 		}
 		const size = output && { width: output.width - output.width % 2, height: output.height - output.height % 2 };
-		return executeExportRequest(exportRequest("video", job => runShotExport(range, job), { output: size }));
+		return executeExportRequest(exportRequest("video", job => runShotExport({ ...range, download: !toCaller }, job),
+			{ output: size, external: toCaller, download: !toCaller }));
 	}
 	function exportReferenceVideo() {
 		if (!shots.length || recRef.current) return null;

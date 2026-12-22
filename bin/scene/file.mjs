@@ -54,7 +54,8 @@ export async function commitScene(file, args, validate = checkSyntax, prepare) {
 	const source = args.source ?? (prepare ? prepare(before, args).source : replaceSource(before.source, args.edits ?? [args]));
 	if (typeof source !== "string" || !source.trim()) throw new Error("Expected non-empty JavaScript source.");
 	checkSize(Buffer.byteLength(source));
-	await validate(source);
+	try { await validate(source); }
+	catch (error) { throw prepare?.keep(before.revision, source, error) ?? error; }
 	if (source === before.source) return { revision: before.revision, changed: false };
 
 	const lock = file + ".cozyclay-lock", temp = file + "." + randomUUID() + ".tmp";

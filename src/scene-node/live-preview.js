@@ -4,6 +4,8 @@ import { thumbnailSize } from "./filmstrip.js";
 import { shotInspector } from "./shot-inspection.js";
 import { pencilState } from "./pencil-store.js";
 import { sourceFailure } from "./source-error.js";
+import { fromModule } from "./source-update.js";
+import { control } from "./agent-control.js";
 
 function samplePencilPoints(points, limit = 32) {
 	if (!Array.isArray(points) || !points.length) return [];
@@ -18,6 +20,8 @@ function samplePencilPoints(points, limit = 32) {
 function describe(view) {
 	const strokes = pencilState().strokes;
 	const runtimeError = view.source?.runtimeErrors?.current();
+	const own = view.source?.template.scenes[0].shotDocument.shots ?? [];
+	const byHand = view.source ? view.shots.filter(shot => !fromModule(shot, own)) : [];
 	return {
 		active: !!view.source, title: view.projectName, sceneId: view.activeSceneId,
 		frame: playbackFrame(), frames: view.tlFrameCount, fps: view.tlFps, selected: view.selectedHierarchyId,
@@ -26,8 +30,9 @@ function describe(view) {
 			rotation: [row.rotX, row.rot, row.rotZ], scale: [row.scaleX, row.scaleY, row.scaleZ],
 		})),
 		characters: view.characters.map(row => ({ id: row.id, name: row.name, poseKeys: row.ikEdits?.keys?.length ?? 0 })),
-		cuts: view.shots.map(shot => ({ name: shot.name, start: shot.startFrame, end: shot.endFrame,
+		cuts: view.shots.map(shot => ({ id: shot.id, name: shot.name, ...(byHand.includes(shot) ? { byHand: true } : {}), start: shot.startFrame, end: shot.endFrame,
 			keys: shot.cameraKeys?.length ?? 0, rail: !!shot.camera?.cameraRail })),
+		...(byHand.length ? { note: "Cuts marked byHand were made or changed in the editor. Their frames show that camera and not the module's. scene_control with shot.reset puts the module's cuts and camera back." } : {}),
 		...(strokes.length ? { pencil: strokes.map((s) => ({ id: s.id, color: s.color, points: samplePencilPoints(s.points) })) } : {}),
 		...(runtimeError ? { error: runtimeError.error, ...(runtimeError.sourceAt ? { sourceAt: runtimeError.sourceAt } : {}) } : {}),
 	};
@@ -99,6 +104,17 @@ async function capture(session, { frame = playbackFrame(), frames, inspect, acti
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 50));
 
+async function exportVideo(editor, { id, shotId, height = 720 }) {
+	const { view } = editor;
+	if (view.recState !== "idle") throw new Error("Wait for the current export to finish.");
+	if (shotId && !view.shots.some(shot => shot.id === shotId)) throw new Error("No such shot. The IDs are in scene_status.");
+	const output = { width: Math.round(height * view.shotOutput.aspect), height };
+	const { blob, frameCount } = await editor.actions["export.shotVideo"]({ scope: shotId ? "shot" : "scene", shotId, output, toCaller: true });
+	const reply = await fetch("./export?id=" + encodeURIComponent(id), { method: "POST", headers: { "Content-Type": "video/mp4" }, body: blob });
+	if (!reply.ok) throw new Error((await reply.json()).error || "The video could not be saved.");
+	return { ...output, width: output.width - output.width % 2, height: height - height % 2, frames: frameCount, fps: view.tlFps, seconds: frameCount / view.tlFps };
+}
+
 // A query may beat the file watcher. Both carry a revision, and share the
 // same in-flight import. A stale import may never replace a more recent one.
 export function livePreview(initial, refresh, session, saveEdits) {
@@ -131,6 +147,11 @@ export function livePreview(initial, refresh, session, saveEdits) {
 			if (!view) throw new Error("Editor not ready.");
 			if (!view.source || view.source.detached) return { revision, active: false, error: "Select the source scene in the editor first." };
 			if (action === "capture") return { revision, ...await capture(session, message, isLatest) };
+			if (action === "export") return { revision, ...await exportVideo(session(), message) };
+			if (action === "control") {
+				const result = await control(session(), message.steps, pause);
+				return { revision, ...result, ...(result.done ? describe(session().view) : {}) };
+			}
 			if (action === "measure") {
 				const measured = await capture(session, message, isLatest);
 				const strokes = pencilState().strokes;

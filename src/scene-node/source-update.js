@@ -14,6 +14,8 @@ const cameraSignature = shot => signature({
 });
 const sameRange = (a, b) => a?.startFrame === b?.startFrame && a.endFrame === b.endFrame;
 const overlaps = (a, b) => a.startFrame <= b.endFrame && a.endFrame >= b.startFrame;
+/** Whether the module has this shot as it is: its frames and its camera. */
+export const fromModule = (shot, moduleShots) => moduleShots.some(row => sameRange(row, shot) && cameraSignature(row) === cameraSignature(shot));
 const roots = objects => new Map(objects.map(row => [row.id, row]));
 const authoredFields = ["name", "x", "y", "z"];
 const MAX_FRAME_COUNT = 28800;

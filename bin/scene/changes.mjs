@@ -57,11 +57,25 @@ export function replaceSource(source, edits) {
 // literal on retry, including overlaps between the repaired and retained edits.
 export function createEditSession() {
 	let pending;
-	return function prepare({ source, revision }, args) {
+	const token = () => randomBytes(6).toString("hex");
+	// A module that did not load is kept too: its author corrects that version instead of writing it again.
+	prepare.keep = (revision, source, error) => {
+		pending = { revision, token: token(), source };
+		error.message += '\nYour version is kept. Send scene_edit with this same revision, retry:"' + pending.token +
+			'" and only the edits that correct it. They apply to your version.';
+		return error;
+	};
+	return prepare;
+	function prepare({ source, revision }, args) {
 		let edits = args.edits ?? [args];
 		if (args.retry !== undefined) {
 			if (!pending || args.retry !== pending.token || pending.revision !== revision) {
 				throw new Error("Expired edit retry. Send the full batch against the current revision.");
+			}
+			if (pending.source !== undefined) {
+				const corrected = replaceSource(pending.source, edits);
+				pending = undefined;
+				return { source: corrected, edits };
 			}
 			if (!args.edits || edits.length !== pending.missed.length) {
 				throw new Error("Retry needs exactly " + pending.missed.length + " corrected edits.");
@@ -74,15 +88,14 @@ export function createEditSession() {
 		try { return { source: replaceSource(source, edits), edits }; }
 		catch (error) {
 			if (error.missed && JSON.stringify(edits).length <= 1024 * 1024) {
-				const token = randomBytes(6).toString("hex");
 				const numbers = error.missed.map(i => i + 1).join(", ");
-				pending = { revision, token, edits: structuredClone(edits), missed: error.missed.slice() };
-				error.message += '\nSame revision. Send retry:"' + token + '" and edits for ONLY ' + numbers +
+				pending = { revision, token: token(), edits: structuredClone(edits), missed: error.missed.slice() };
+				error.message += '\nSame revision. Send retry:"' + pending.token + '" and edits for ONLY ' + numbers +
 					" in that order. All other matches will be rechecked.";
 			}
 			throw error;
 		}
-	};
+	}
 }
 
 // A small read should not send the surrounding geometry buffers or shaders

@@ -16,6 +16,8 @@ const usage = `cclay-scene <command> [--file scene/content.js] [--port 5196]
   write --revision HASH   read the full replacement JavaScript from stdin
   status [--inspect NAME --frames 0,24,48]   editor state or geometry only
   capture --out shot.jpg [--frame 48 | --frames 0,24,48,72]
+  control                 read {"steps":[{"action":"shot.reset"},...]} from stdin: the editor's own controls ({} lists them)
+  export [--height 720 --shot ID]   the film as an MP4 file, through the open editor
   --inspect NAME          measure a named root in each shot (repeat for more)
   edit and write also accept --frames 0,24,48,72 --out review.jpg
   config [--serve]        print MCP client settings for this file and port
@@ -40,16 +42,16 @@ function parse(argv) {
 		file: { type: "string" }, port: { type: "string" }, revision: { type: "string" },
 		frame: { type: "string" }, out: { type: "string" }, serve: { type: "boolean" },
 		frames: { type: "string" }, find: { type: "string" }, context: { type: "string" },
-		inspect: { type: "string", multiple: true },
+		inspect: { type: "string", multiple: true }, height: { type: "string" }, shot: { type: "string" },
 		help: { type: "boolean", short: "h" },
 	} });
 	if (values.help || !positionals.length) return null;
 	const [action] = positionals;
-	if (positionals.length !== 1 || !["init", "serve", "read", "edit", "write", "status", "capture", "config", "mcp"].includes(action)) {
+	if (positionals.length !== 1 || !["init", "serve", "read", "edit", "write", "status", "capture", "control", "export", "config", "mcp"].includes(action)) {
 		throw new Error(usage);
 	}
 	const review = ["frames", "inspect", "out"];
-	const specific = { read: ["find", "context"], status: ["frames", "inspect"], capture: ["frame", ...review], edit: ["revision", ...review], write: ["revision", ...review], config: ["serve"], mcp: ["serve"] };
+	const specific = { read: ["find", "context"], status: ["frames", "inspect"], export: ["height", "shot"], capture: ["frame", ...review], edit: ["revision", ...review], write: ["revision", ...review], config: ["serve"], mcp: ["serve"] };
 	for (const key of Object.keys(values)) {
 		if (!["file", "port", ...(specific[action] ?? [])].includes(key)) throw new Error("Unexpected option: --" + key);
 	}
@@ -100,6 +102,9 @@ async function execute(options) {
 		const data = await input();
 		args = action === "edit" ? { ...JSON.parse(data), revision } : { source: data, revision };
 	}
+	if (action === "control") args = JSON.parse(await input());
+	if (options.height !== undefined) args.height = Number(options.height);
+	if (options.shot !== undefined) args.shotId = options.shot;
 	if (options.frame !== undefined) args.frame = Number(options.frame);
 	if (options.inspect) args.inspect = options.inspect;
 	if (options.frames !== undefined) {

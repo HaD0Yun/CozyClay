@@ -9,6 +9,8 @@ const frame = { type: "integer", minimum: 0, maximum: 28799 };
 const inspect = { type: "array", items: { ...find, maxLength: 256 }, minItems: 1, maxItems: 8,
 	description: "Root names or editor IDs. Append /childName or /0 for a part. Get world bounds and normalized screen centers (top left 0,0) at each frame. Measures bounds, not occlusion." };
 const frames = { type: "array", items: frame, minItems: 1, maxItems: 8, description: "Optional zero-based 24 fps frames in row-major order, returned as one JPEG." };
+const steps = { type: "array", minItems: 1, maxItems: 32, items: { type: "object", required: ["action"], additionalProperties: false,
+	properties: { action: find, args: { type: "object", additionalProperties: true, description: "The action's own fields." } } } };
 const edits = {
 	type: "array", minItems: 1, maxItems: 64,
 	items: { anyOf: [
@@ -18,7 +20,7 @@ const edits = {
 };
 const spec = (name, description, properties = {}, required = Object.keys(properties)) => ({
 	name: "scene_" + name, description, inputSchema: { type: "object", properties, required, additionalProperties: false },
-	annotations: { readOnlyHint: !["edit", "write"].includes(name), openWorldHint: false },
+	annotations: { readOnlyHint: !["edit", "write", "control", "export"].includes(name), openWorldHint: false },
 });
 export const shading = "Optional: studio(intensity) reflections, sky(horizon,zenith,ground) gradient, shadows(directionalLight,casters,receivers), contactShadow(parent,rx,rz,opacity). material(color,{grain,grainScale,mottle,...opts}) relief 0..1, frequency or [x,y,z], second pigment. Use soft:true only for translucent effects like dust. Omit soft on solids.";
 export const draft = "Use native Three.js. Anchor the action at the requested frames. Derive interacting parts from shared points so they meet exactly. Model the subject's construction and fine details. Repeat parts with variation. Light for texture, reflections, depth and grounding. export default ({THREE:T,scene,group,mesh,rand})=>{...;return {cuts:[0,...],frame(f){...},shot(f,i,u){return [x,y,z,tx,ty,tz,fov,roll]}}}. 24 fps, 240 frames by default. Independent shot, cuts start at listed frames, i from 0, u=0..1, vertical fov degrees, roll radians. Automatic rails. group({id,name},parent=scene,x,y,z) or group(name), mesh(parent,geometry,material,x,y,z,sx,sy,sz), rand() seeded at build. Optional: span(mesh,a,b) fits Y ends to points. track(f,[[frame,value],...]) smooth scalar/vector keys. tube(points,radiusOrFn) and surface(cols,rows,(u,v)=>[x,y,z]) return geometry with update(points or fn). orbit(center,[w,h,d],yaw,pitch,fov=35) fits bounds from +Z, yaw and pitch radians.";
@@ -29,7 +31,11 @@ export const tools = [
 		{ revision, find, replace: text, edits, retry, frames, inspect }, ["revision"]),
 	spec("write", "Replace trusted preview JS. " + draft + " Keep scene id and root.userData.cozyId stable through renames. Or return {id,title,scene,camera,frames,fps,cuts,frame(f),cameraFrame(f,cut)}. Optional renderer, label, geometry(key,factory). " + shading,
 		{ revision, source: find, frames, inspect }, ["revision", "source"]),
-	spec("status", "Get scene revision, objects, camera cuts, 3D pencil strokes (world-space [x,y,z] points in metres), and errors. With inspect, measure just those roots at frames or the playhead without rendering images. Open the URL when disconnected.", { frames, inspect }, []),
+	spec("status", "Get scene revision, objects, camera cuts (byHand: made or changed in the editor, not by the module), 3D pencil strokes (world-space [x,y,z] points in metres), and errors. With inspect, measure just those roots at frames or the playhead without rendering images. Open the URL when disconnected.", { frames, inspect }, []),
+	spec("control", "Use the editor's own controls, on what the user sees and edits by hand, in order. The user can undo each step. Shots: shot.reset {} (the module's own cuts and camera again, instead of shots made or changed in the editor), shot.remove {shotId}, shot.rename {shotId,name}, shot.setRange {shotId,range:{startFrame,endFrameExclusive}}, shot.split {shotId} at the playhead, shot.setCameraRail {shotId,points:[{x,z}]}, shot.clearCameraRail {shotId}. Objects: object.reset {id?} (as the module has them), object.update {id,patch:{x,y,z,rot,rotX,rotZ,scaleX,scaleY,scaleZ,hidden}}, object.remove {objectId}. Picture: stage.setFilmback {shotAspect:\"16:9\"}. View: playhead {frame}, view.select {shotId}. undo {}, redo {}. IDs are in scene_status. Without steps: the names of all actions. What the scene itself should be belongs in the module, with scene_edit.",
+		{ steps }, []),
+	spec("export", "Export the scene through its shot camera as an MP4 video, the whole length or one shot. Takes about as long as the film plays.",
+		{ shotId: find, height: { type: "integer", minimum: 240, maximum: 2160, description: "Lines of the picture, 720 by default." } }, []),
 	spec("capture", "Shot JPEG at frame or contact sheet of frames. Defaults to the playhead. Does not move the playhead.", { frame, frames, inspect }, []),
 ];
 
@@ -40,6 +46,7 @@ function validate(field, value, key = "arguments") {
 	}
 	if (field.type === "object") {
 		if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected an object: " + key);
+		if (field.additionalProperties) return;
 		for (const name of Object.keys(value)) {
 			if (!Object.hasOwn(field.properties, name)) throw new Error("Unknown argument: " + name);
 			validate(field.properties[name], value[name], name);
@@ -73,6 +80,8 @@ function sceneExcerpt(source, at) {
 	return "";
 }
 
+const EXPORT_TIMEOUT_MS = 15 * 60_000;
+
 async function query({ file, port, hostSecret }, action, args) {
 	const { scope, revision, source } = readScene(file);
 	const base = "http://127.0.0.1:" + port + "/scene/";
@@ -80,8 +89,9 @@ async function query({ file, port, hostSecret }, action, args) {
 	try {
 		reply = await fetch(base + "query", {
 			method: "POST", headers: { "Content-Type": "application/json", ...(hostSecret && { "x-cozyclay-host": hostSecret }) },
-			signal: AbortSignal.timeout(12000), redirect: "error",
-			body: JSON.stringify({ scope, revision, action, frame: args.frame, frames: args.frames, inspect: args.inspect }),
+			signal: AbortSignal.timeout(action === "export" ? EXPORT_TIMEOUT_MS : 12000), redirect: "error",
+			body: JSON.stringify({ scope, revision, action, frame: args.frame, frames: args.frames, inspect: args.inspect,
+				steps: args.steps, shotId: args.shotId, height: args.height }),
 		});
 	} catch (error) {
 		if (error.cause?.code === "ECONNREFUSED" && action !== "capture") {
@@ -100,6 +110,10 @@ async function query({ file, port, hostSecret }, action, args) {
 	if (action === "capture") {
 		if (!result.connected) throw new Error("Open " + base + " before requesting a frame.");
 		if (result.error || !result.image || result.revision !== revision) throw new Error(result.error || "Preview is still updating.");
+	}
+	if (action === "control" || action === "export") {
+		if (!result.connected) throw new Error("Open " + base + " first: the editor does this.");
+		if (result.error) throw new Error(result.error);
 	}
 	if (action === "measure" && result.connected && (!result.measurements || result.revision !== revision)) {
 		throw new Error(result.error || "Preview is still updating.");
@@ -137,8 +151,10 @@ export async function runTool(options, name, args = {}) {
 		// Only an explicit failure to load this exact revision can undo our
 		// write. A disconnected renderer or a newer save must always win.
 		if (change.changed && preview.rejected && preview.revision === change.revision) {
-			await commitScene(options.file, { revision: change.revision, source: previous }, options.validate);
-			throw new Error("Preview rejected the update. Restored the previous file. " + preview.error);
+			const { source } = readScene(options.file);
+			const { revision } = await commitScene(options.file, { revision: change.revision, source: previous }, options.validate);
+			const error = new Error("Preview rejected the update. Restored the previous file. " + preview.error);
+			throw options.prepare?.keep(revision, source, error) ?? error;
 		}
 		if (preview.revision !== change.revision) return { ...change, preview: { error: "A newer edit has replaced this revision." } };
 		if (args.frames) {

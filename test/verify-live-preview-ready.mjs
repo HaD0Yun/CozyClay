@@ -84,8 +84,10 @@ function makeView({ readyAfterTicks = 0, mountAfterTicks = 0, useReadyFlag = tru
 	scene.updateMatrixWorld(true);
 	camera.updateMatrixWorld(true);
 
+	const shots = [{ name: "Shot 1", startFrame: 0, endFrame: 119, cameraKeys: [], camera: {} }];
 	const source = {
 		detached: false,
+		template: { scenes: [{ shotDocument: { shots } }] },
 		identities: { roots: [{ name: "Cube", id: "three-Cube" }] },
 		instances: { rootFor: id => (id === "three-Cube" ? cube : null) },
 		get mounted() {
@@ -132,7 +134,7 @@ function makeView({ readyAfterTicks = 0, mountAfterTicks = 0, useReadyFlag = tru
 				selectedHierarchyId: null,
 				sceneObjects: [{ id: "three-Cube", name: "Cube", hidden: false, x: 0, y: 0, z: 0, rotX: 0, rot: 0, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1 }],
 				characters: [],
-				shots: [{ name: "Shot 1", startFrame: 0, endFrame: 119, cameraKeys: [], camera: {} }],
+				shots,
 				recState: "idle",
 				shotPreview,
 			},

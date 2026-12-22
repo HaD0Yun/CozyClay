@@ -49,7 +49,7 @@ export function scenePreview(file, defaultScene = false, sceneId = null) {
 				(defaultScene ? ' data-default' : '') + '></head>');
 		},
 		handle(req, res, path) {
-			if (["/scene/events", "/scene/query", "/scene/reply"].includes(path)) {
+			if (["/scene/events", "/scene/query", "/scene/reply", "/scene/export"].includes(path)) {
 				void channel(req, res, path);
 				return true;
 			}

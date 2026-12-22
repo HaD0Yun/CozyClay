@@ -64,7 +64,7 @@ try {
 	assert.ok(command("config", ["--serve"]).mcpServers["cozyclay-scene"].args.includes("--serve"));
 	await client.connect(new StdioClientTransport({ ...settings, cwd: temp }));
 	const list = (await client.listTools()).tools;
-	assert.deepEqual(list.map(t => t.name), ["scene_read", "scene_edit", "scene_write", "scene_status", "scene_capture"]);
+	assert.deepEqual(list.map(t => t.name), ["scene_read", "scene_edit", "scene_write", "scene_status", "scene_control", "scene_export", "scene_capture"]);
 	assert.deepEqual(parse(await call("read")), initial);
 	const excerpt = parse(await call("read", { find: "Cube", context: 0 }));
 	assert.deepEqual(excerpt, command("read", ["--find", "Cube", "--context", "0"]));
