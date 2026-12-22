@@ -1,19 +1,22 @@
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
 import { HIERARCHY_INSPECTOR_TITLES } from "../stage-labels-ko.js";
+import { useStudioShell } from "../shell/studio-shell-context.js";
 import FingerPanel from "./FingerPanel.jsx";
 import "./pose.css";
 
 export default function RigControlPanel({
- isRigSelection, rigSelection, ikChains, ikFocus, footSnap, ikMode, poseObjectOpacity = 0.2, setPoseObjectOpacity,
+ isRigSelection, rigSelection, ikChains, ikFocus, footSnap, bodyContact, ikMode, poseObjectOpacity = 0.2, setPoseObjectOpacity,
  motion, ikEditTool, onResetPose, fingerPanel = null,
 }) {
+ const shell = useStudioShell();
+ const floorContact = bodyContact ?? shell?.bodyContact ?? true;
  return <Foldout hidden={!isRigSelection} title={ko("Pose", "포즈")}>
   <div className="pose-details" data-testid="pose-details">
    <section className="pose-section">
     <h4>{ko("Pose", "포즈")}</h4>
     <div className="pose-row"><span>{ko("Foot lock", "발 고정")}</span><b>{footSnap ? ko("On", "켜짐") : ko("Off", "꺼짐")}</b></div>
-    <div className="pose-row"><span>{ko("Body contact", "몸 접촉")}</span><b>{ikChains ? ko("Ready", "준비됨") : ko("Unavailable", "사용 불가")}</b></div>
+    <div className="pose-row"><span>{ko("Body contact", "바닥 접촉", "身体接触")}</span><b>{!ikChains ? ko("Unavailable", "사용 불가") : floorContact ? ko("On", "켜짐", "开") : ko("Off", "꺼짐", "关")}</b></div>
     <div className="pose-row"><span>{ko("Influence", "영향")}</span><b>{ikFocus ?? ko("All", "전체")}</b></div>
     {setPoseObjectOpacity && <div className="pose-row pose-object-opacity">
      <span>{ko("Object opacity", "오브젝트 투명도")}</span>

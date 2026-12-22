@@ -1,5 +1,7 @@
+import * as THREE from "three";
 import {
 	MID_TRACKS,
+	solveIk,
 	solveEffectorSwing,
 	ikPlantFeet,
 	solveHipsTranslateToFloor,
@@ -9,14 +11,106 @@ import {
 	applyBodyContact,
 } from "../motion/ik.js";
 import { chainsChangedBy, clampDragTarget, ikDragTouch, solveDragTarget } from "../motion/ik-drag.js";
-import { fingersOf, solveFingerGesture } from "../motion/fingers.js";
+import { fingersOf, fingerTip, solveFingerGesture } from "../motion/fingers.js";
+
+const probePos = new THREE.Vector3();
+const liftTarget = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
+// Pitch a planted ankle upward so its toes stay above floorY without unplanting the ankle.
+function levelPlantedFoot(chain, floorY = 0) {
+	const end = chain?.bones[2];
+	if (!end?.parent) return false;
+	const ankle = end.getWorldPosition(new THREE.Vector3());
+	if (ankle.y <= floorY + 1e-4) return false;
+	let changed = false;
+	for (let pass = 0; pass < 3; pass += 1) {
+		let lowest = null;
+		end.traverse((node) => {
+			if (node === end || !node.isBone) return;
+			node.getWorldPosition(probePos);
+			if (probePos.y < floorY - 1e-4 && (!lowest || probePos.y < lowest.y)) lowest = probePos.clone();
+		});
+		if (!lowest) break;
+		const v = lowest.sub(ankle), len = v.length();
+		if (len < 1e-4) break;
+		const axis = v.clone().cross(UP);
+		if (axis.lengthSq() < 1e-10) break;
+		const angle = Math.asin(Math.min(1, (ankle.y - (ankle.y + v.y)) / len)) - Math.asin(Math.min(1, (ankle.y - floorY) / len));
+		if (angle <= 1e-5) break;
+		const delta = new THREE.Quaternion().setFromAxisAngle(axis.normalize(), angle);
+		const parentQ = end.parent.getWorldQuaternion(new THREE.Quaternion());
+		const worldQ = end.getWorldQuaternion(new THREE.Quaternion());
+		end.quaternion.copy(parentQ.invert()).multiply(delta).multiply(worldQ);
+		end.updateMatrixWorld(true);
+		changed = true;
+	}
+	return changed;
+}
+
+// Deepest penetration below floorY across the wrist/ankle and every child bone (fingertips, toes).
+// Bind-pose contactHeights only measure T-pose palm/foot thickness, not hanging fingers or pitched toes.
+function extremityPenetration(chain, fkJoints, floorY = 0) {
+	const end = chain.bones[2];
+	const endKey = chain.track.side + (chain.track.kind === "arm" ? "Hand" : "Foot");
+	const endHeight = chain.contactHeights?.[endKey] ?? 0;
+	end.getWorldPosition(probePos);
+	let pen = floorY + endHeight - probePos.y;
+	end.traverse((node) => {
+		if (node === end || !node.isBone) return;
+		node.getWorldPosition(probePos);
+		pen = Math.max(pen, floorY - probePos.y);
+	});
+	if (chain.track.kind === "arm") {
+		for (const finger of fingersOf(fkJoints).values()) {
+			if (finger.side !== chain.track.side || finger.tip) continue;
+			fingerTip(finger, probePos);
+			pen = Math.max(pen, floorY - probePos.y);
+		}
+	}
+	return pen;
+}
+
+// Lift a hand/foot effector until every child bone clears the floor; re-solve in passes because
+// bending the elbow/knee tilts the forearm/shin and its child hand/foot.
+function liftExtremityAboveFloor(chain, fkJoints, floorY = 0) {
+	if (!chain) return false;
+	let changed = false;
+	for (let pass = 0; pass < 6; pass += 1) {
+		const pen = extremityPenetration(chain, fkJoints, floorY);
+		if (pen <= 1e-4) break;
+		chain.bones[2].getWorldPosition(liftTarget);
+		liftTarget.y += pen;
+		solveIk(chain, liftTarget, { exactHinge: true });
+		changed = true;
+	}
+	return changed;
+}
+
+function liftAllExtremities(ikChains, ikFkJoints, touch, { skipFeet = false } = {}) {
+	if (!ikChains) return;
+	for (const [id, chain] of ikChains) {
+		let changed = false;
+		if (skipFeet && chain.track.kind === "leg") changed = levelPlantedFoot(chain, 0);
+		if (liftExtremityAboveFloor(chain, ikFkJoints, 0)) changed = true;
+		if (changed) touch(id);
+	}
+}
 
 // Only the handle solver is shared. Each editor owns its own preview and undo policy.
 export function solveHandle({ state, record, kind, trackId, targetWorld, input, bodyContact, footSnap, bodyDrag, open }) {
 	const { chains: ikChains, fkJoints: ikFkJoints } = state;
 	const touch = id => ikDragTouch(state, record, id);
 	const clamp = () => clampDragTarget({ kind, trackId, targetWorld, bodyContact, chains: ikChains, record, bypass: input?.bypass, open });
-	if (kind === "finger") return solveFingerGesture(fingersOf(ikFkJoints)?.get(trackId), targetWorld, touch);
+	if (kind === "finger") {
+		const finger = fingersOf(ikFkJoints)?.get(trackId);
+		solveFingerGesture(finger, targetWorld, touch);
+		if (bodyContact && finger && ikChains) {
+			const handId = `${finger.side.toLowerCase()}Hand`;
+			if (liftExtremityAboveFloor(ikChains.get(handId), ikFkJoints, 0)) touch(handId);
+		}
+		return;
+	}
 	if (kind === "chain") {
 		const chain = ikChains?.get(trackId);
 		if (!chain) return;
@@ -24,6 +118,9 @@ export function solveHandle({ state, record, kind, trackId, targetWorld, input, 
 		const clampedTarget = clamp();
 		state.targets.set(trackId, clampedTarget.clone());
 		solveDragTarget(kind, chain, clampedTarget);
+		if (bodyContact && liftExtremityAboveFloor(chain, ikFkJoints, 0)) {
+			state.targets.set(trackId, chain.bones[2].getWorldPosition(new THREE.Vector3()));
+		}
 		return;
 	}
 	if (kind === "mid") {
@@ -32,6 +129,7 @@ export function solveHandle({ state, record, kind, trackId, targetWorld, input, 
 		if (!chain) return;
 		touch(chain.track.id);
 		solveDragTarget(kind, chain, clamp());
+		if (bodyContact) liftExtremityAboveFloor(chain, ikFkJoints, 0);
 		return;
 	}
 	// Effector swing: the rotation ring on a focused hand/foot. Rotates
@@ -42,6 +140,7 @@ export function solveHandle({ state, record, kind, trackId, targetWorld, input, 
 		if (!chain || !targetWorld?.axis) return;
 		touch(trackId);
 		solveEffectorSwing(chain, targetWorld.axis, targetWorld.angle, targetWorld.startQuat, targetWorld.startParentQuat);
+		if (bodyContact) liftExtremityAboveFloor(chain, ikFkJoints, 0);
 		return;
 	}
 	// Body root (hips): arrow drags translate ({ worldDelta, startLocalPos
@@ -70,6 +169,7 @@ export function solveHandle({ state, record, kind, trackId, targetWorld, input, 
 		}
 		if (bodyContact && ikChains) {
 			for (const id of chainsChangedBy(ikChains, () => applyBodyContact(ikChains, ikFkJoints, 0, { skipFeet: footSnap }))) touch(id);
+			liftAllExtremities(ikChains, ikFkJoints, touch, { skipFeet: footSnap });
 		}
 		return;
 	}
@@ -79,4 +179,8 @@ export function solveHandle({ state, record, kind, trackId, targetWorld, input, 
 	if (!joint || !targetWorld?.axis) return;
 	touch(trackId);
 	solveSwingAngle(joint, targetWorld.axis, targetWorld.angle, targetWorld.startQuat, targetWorld.startParentQuat);
+	if (bodyContact && ikChains) {
+		for (const id of chainsChangedBy(ikChains, () => applyBodyContact(ikChains, ikFkJoints, 0))) touch(id);
+		liftAllExtremities(ikChains, ikFkJoints, touch);
+	}
 }
