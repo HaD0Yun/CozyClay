@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { MIN_STAGE_WIDTH, clampSidePanelWidth } from "../src/shell/use-workspace.js";
 
 let failures = 0;
 function expect(name, condition) {
@@ -146,6 +147,23 @@ expect("no storyboard CSS gate is left", !modeCss.includes("data-previs-mode"));
 // Add > Camera toasts the shot it made (its name and start frame); a refusal leaves the toast to runStudioAction.
 const addCameraShot = readFileSync(new URL("../src/shell/add-camera-shot.js", import.meta.url), "utf8");
 expect("Add > Camera toasts the new shot from its receipt", addCameraShot.includes("affectedIds") && addCameraShot.includes("setToast(") && addCameraShot.includes("startFrame") && readFileSync(new URL("../src/shell/AddSceneEntries.jsx", import.meta.url), "utf8").includes("onClick={() => { addCameraShot({ appContext, runStudioAction, setToast }); onDone?.(); }}") && viewportToolbar.includes("<AddSceneEntries onDone={menu.close} />"));
+
+// Dragging both side panels inward preserves MIN_STAGE_WIDTH between them.
+for (const windowWidth of [1100, 1440]) {
+	const leftFirst = clampSidePanelWidth({ kind: "left", proposed: 999, sidebarWidth: 230, windowWidth, gap: 3 });
+	const rightAfterLeft = clampSidePanelWidth({ kind: "sidebar", proposed: 999, leftWidth: leftFirst, windowWidth, gap: 3 });
+	expect(`side clamps at ${windowWidth}px keep at least ${MIN_STAGE_WIDTH}px stage (left first)`, windowWidth - leftFirst - rightAfterLeft - 12 >= MIN_STAGE_WIDTH);
+	const rightFirst = clampSidePanelWidth({ kind: "sidebar", proposed: 999, leftWidth: 174, windowWidth, gap: 3 });
+	const leftAfterRight = clampSidePanelWidth({ kind: "left", proposed: 999, sidebarWidth: rightFirst, windowWidth, gap: 3 });
+	expect(`side clamps at ${windowWidth}px keep at least ${MIN_STAGE_WIDTH}px stage (right first)`, windowWidth - leftAfterRight - rightFirst - 12 >= MIN_STAGE_WIDTH);
+}
+const collapsedRight = clampSidePanelWidth({ kind: "sidebar", proposed: 999, leftWidth: 385, windowWidth: 1100, leftCollapsed: true, gap: 3 });
+expect("collapsed left column frees its width for the right sidebar clamp", collapsedRight === 550);
+
+const shellCss = shellSource("../src/shell/shell.css");
+const narrowCss = shellSource("../src/shell/narrow.css");
+expect("shell.css reserves minimum stage width and sizes shot card off the dock width", shellCss.includes("--shell-stage-min:") && shellCss.includes("calc((100vw - var(--shell-gap) - var(--shell-center-right)) * .36)"));
+expect("narrow.css keeps the tool rail reachable without hiding its scrollbar", narrowCss.includes("[data-narrow-panel] .vp-overlay-rail") && narrowCss.includes("scrollbar-width: thin") && !narrowCss.includes("scrollbar-width: none"));
 
 if (failures) process.exit(1);
 console.log("all resizable workspace checks PASS");

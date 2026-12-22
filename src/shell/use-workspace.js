@@ -1,6 +1,19 @@
 import { useRef, useState, useEffect } from "react";
 import { WORKSPACE_LAYOUT_KEY } from "../stage-startup-defaults.js";
 
+export const MIN_STAGE_WIDTH = 440;
+
+export function clampSidePanelWidth({ kind, proposed, leftWidth = 0, sidebarWidth = 0, windowWidth, leftCollapsed = false, gap = 3 }) {
+	const reserved = MIN_STAGE_WIDTH + gap * 4;
+	if (kind === "left") {
+		const max = Math.max(140, Math.min(windowWidth * 0.35, windowWidth - sidebarWidth - reserved));
+		return Math.round(Math.max(140, Math.min(max, proposed)));
+	}
+	const other = leftCollapsed ? 0 : leftWidth;
+	const max = Math.max(180, Math.min(windowWidth * 0.5, windowWidth - other - reserved));
+	return Math.round(Math.max(180, Math.min(max, proposed)));
+}
+
 export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, runStudioAction }) {
 	const stageRef = useRef();
 	const mainPaneRef = useRef();
@@ -72,12 +85,14 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 		const mainHeight = shell.querySelector(".workspace").getBoundingClientRect().height;
 		const dockHeight = shell.querySelector(".bottom-window").getBoundingClientRect().height;
 		const cameraWidth = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--shell-camera-width")) || 340;
+		const leftCollapsed = shell.hasAttribute("data-left-collapsed");
+		const gap = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--shell-gap")) || 3;
 		const onMove = (ev) => {
 			const dx = ev.clientX - startX;
 			const dy = ev.clientY - startY;
 			setWorkspaceLayout((current) => {
 				if (kind === "left") {
-					return { ...current, shellLeftWidth: Math.round(Math.max(140, Math.min(window.innerWidth * 0.35, leftWidth + dx))) };
+					return { ...current, shellLeftWidth: clampSidePanelWidth({ kind, proposed: leftWidth + dx, sidebarWidth, windowWidth: window.innerWidth, gap }) };
 				}
 				if (kind === "camera") {
 					return { ...current, shellCameraWidth: Math.round(Math.max(220, Math.min(560, cameraWidth - dx))) };
@@ -85,7 +100,7 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 				if (kind === "sidebar") {
 					return {
 						...current,
-						shellSidebarWidth: Math.round(Math.max(180, Math.min(window.innerWidth * 0.5, sidebarWidth - dx))),
+						shellSidebarWidth: clampSidePanelWidth({ kind, proposed: sidebarWidth - dx, leftWidth, windowWidth: window.innerWidth, leftCollapsed, gap }),
 					};
 				}
 				if (kind === "hierarchy") {

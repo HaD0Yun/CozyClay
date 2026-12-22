@@ -90,12 +90,49 @@
 		max-width: 50%;
 	}
 	.app[data-shell="glass"] .vp-look-through-exit { top: calc(var(--shell-stage-top) + 8px); }
-	/* A scrolling rail clips the menus that open beside it, so it scrolls only while none is open. */
+	/* A scrolling rail clips the menus that open beside it, so it scrolls only while none is open.
+	   Keep a visible thin scrollbar whenever the rail overflows so scrollability is never hidden. */
 	.app[data-shell="glass"] .vp-overlay-rail:not(:has([aria-expanded="true"])) {
-		max-height: calc(100dvh - var(--shell-center-bottom) - 6px);
+		max-height: calc(100dvh - var(--shell-center-bottom) - var(--tool-top, 11px) - 4px);
 		overflow-y: auto;
 		overflow-x: hidden;
-		scrollbar-width: none;
+		scrollbar-width: thin;
+		scrollbar-color: var(--text-3, #636369) transparent;
+	}
+	/* With a narrow panel open, split the two tool groups into two compact columns
+	   so every control stays visible and clickable without guessing a hidden scroll. */
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail {
+		flex-direction: row;
+		align-items: flex-start;
+		width: auto;
+		padding: 2px 3px;
+		gap: 2px;
+	}
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail > .vp-overlay-right {
+		margin-top: 0;
+		padding-left: 2px;
+		border-top: 0;
+		border-left: 1px solid var(--row-divider, rgba(127, 127, 127, .2));
+	}
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail :is(.vp-pill:not(.vp-view-pill), .vp-tool-key, .vp-value, .vp-pill-segment, .vp-speed),
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail button:not(:where(.vp-menu *)),
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-overlay-right .view-menu-wrap > button,
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-overlay-right .vp-view-pill .vp-pill-segment {
+		width: 21px;
+		min-width: 21px;
+		height: 21px;
+		min-height: 21px;
+	}
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail > .vp-overlay-left,
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail > .vp-overlay-right {
+		width: 23px;
+		gap: 1px;
+	}
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-toolbar-divider {
+		margin: 1px 0;
+	}
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-overlay-right .vp-menu {
+		right: calc(100% + 32px);
 	}
 }
 

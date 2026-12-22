@@ -233,10 +233,19 @@
 	overflow: hidden;
 }
 
+.v2-outliner .hierarchy-row-wrap:hover .hierarchy-eye,
+.v2-outliner .hierarchy-eye[data-hidden="true"],
 .v2-outliner .hierarchy-eye:focus-visible {
 	flex-basis: var(--outliner-eye-width, 24px);
 	width: var(--outliner-eye-width, 24px);
 	opacity: 1;
+}
+
+.v2-outliner .hierarchy-eye:hover {
+	color: var(--text-1, #e4e4e7);
+}
+
+.v2-outliner .hierarchy-eye:focus-visible {
 	outline: var(--outliner-border-width, 1px) solid var(--select, #e8a33d);
 }
 

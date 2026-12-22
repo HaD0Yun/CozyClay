@@ -135,10 +135,10 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 	// --shell-dock): the dock's glass hole grows at once, and without a new
 	// frame it shows whatever the canvas last drew there.
 	useEffect(() => {
-		const card = shotPreviewRef?.current;
-		if (!card || typeof ResizeObserver === "undefined") return undefined;
+		const targets = typeof ResizeObserver === "undefined" ? [] : [shotPreviewRef?.current, document.querySelector(".studio-left-column"), document.querySelector(".studio-right-column")].filter(Boolean);
+		if (!targets.length) return undefined;
 		const observer = new ResizeObserver(() => invalidate());
-		observer.observe(card);
+		for (const el of targets) observer.observe(el);
 		return () => observer.disconnect();
 	}, [shotPreviewRef, invalidate]);
 	const { gl, scene, size } = useThree();
