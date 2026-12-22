@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
+  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ja.md">日本語</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
@@ -26,7 +26,7 @@
   <a href="#快速開始"><b>安裝 CozyClay</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
   <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
-  <a href="CHANGELOG.md">更新紀錄</a>
+  <a href="../../CHANGELOG.md">更新紀錄</a>
 </p>
 
 > **本儲存庫是開源的 3D Studio** (在瀏覽器中搭場景、擺姿勢、設定鏡位與剪接點).
@@ -34,23 +34,23 @@
 > Desktop 的問題、錯誤與 Early Access: **[請加入 Discord](https://discord.gg/CDKmnABgMk)**.
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+  <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="docs/images/readme-hero.gif" alt="左：在 CozyClay 3.3 裡排好的夜間追逐戲。右：據此生成的 Seedance 2.5 成片。" width="100%"></a>
+  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="左：在 CozyClay 3.3 裡排好的夜間追逐戲。右：據此生成的 Seedance 2.5 成片。" width="100%"></a>
   <br>
   <sub><b>左：</b>CozyClay 3.3 預演。<b>右：</b>據此生成的 Seedance 2.5 成片。</sub>
 </p>
 
 <table>
   <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-stones.gif" alt="踩石過河：上為預演，下為 Seedance 2.5 成片" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-wheelbarrow.gif" alt="推車上坡：上為預演，下為 Seedance 2.5 成片" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-subway.gif" alt="地鐵霹靂舞：上為預演，下為 Seedance 2.5 成片" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="踩石過河：上為預演，下為 Seedance 2.5 成片" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="推車上坡：上為預演，下為 Seedance 2.5 成片" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="地鐵霹靂舞：上為預演，下為 Seedance 2.5 成片" width="100%"></a></td>
   </tr>
   <tr>
     <td align="center"><sub>踩石過河</sub></td>
@@ -83,17 +83,17 @@ AI 影片每生成一次都要花錢，一次沒中就得再付一次。
 <table>
   <tr>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-stage.gif" alt="Stage：代理搭出的小鎮廣場" width="100%"><br>
+      <img src="../../docs/images/readme/step-stage.gif" alt="Stage：代理搭出的小鎮廣場" width="100%"><br>
       <b>1. Stage</b><br>
       搭場景、定演員。告訴代理這裡有什麼，或自己擺方塊：建築、道具、燈光和方塊人演員。
     </td>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-move.gif" alt="Move：快遞員把包裹遞給麵包師傅" width="100%"><br>
+      <img src="../../docs/images/readme/step-move.gif" alt="Move：快遞員把包裹遞給麵包師傅" width="100%"><br>
       <b>2. Move</b><br>
       用一句話說清楚發生什麼事。代理把它變成動作，檢查腳是否踩穩、手是否握住拿著的東西，再放到時間軸上。道具會跟著演員一起動。
     </td>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-shoot.gif" alt="Shoot：一條時間軸上的三個鏡頭" width="100%"><br>
+      <img src="../../docs/images/readme/step-shoot.gif" alt="Shoot：一條時間軸上的三個鏡頭" width="100%"><br>
       <b>3. Shoot</b><br>
       決定觀眾看到什麼。在時間軸上加鏡頭，鋪一條讓攝影機沿著走的軌道，或讓它跟著某位演員，再透過鏡頭逐一構圖。
     </td>
@@ -115,7 +115,7 @@ AI 影片每生成一次都要花錢，一次沒中就得再付一次。
 reference 匯出會把人偶藏起來，只保留鏡頭、剪接和走位調度，讓模型用自己自然的動作來演這場戲。
 
 <p align="center">
-  <img src="docs/images/readme/ref-3way.gif" alt="同一鏡頭的預演、AI video reference 與 Seedance 2.5 成片" width="100%">
+  <img src="../../docs/images/readme/ref-3way.gif" alt="同一鏡頭的預演、AI video reference 與 Seedance 2.5 成片" width="100%">
   <br>
   <sub><b>預演</b> 在 CozyClay 裡完成 Stage、Move 和 Shoot · <b>AI video reference</b> 每四格一格輕度馬賽克，中間是流動的模糊 · <b>Seedance 2.5 成片</b> 同樣的鏡頭、同樣的剪接，人偶換成了真人</sub>
 </p>
@@ -123,7 +123,7 @@ reference 匯出會把人偶藏起來，只保留鏡頭、剪接和走位調度�
 - **AI video reference（zip）。** 包含參考影片、寫明每個鏡頭運鏡與剪接點的 `prompt.txt`，以及資料形式的場景。搭場景的那個代理會寫下每個鏡頭裡發生什麼、在什麼時候發生。
 - **一切都能復原。** 每一次編輯，包括代理做的每個變更，都是一步復原。
 
-3.3 的完整內容請見[更新紀錄](CHANGELOG.md)。
+3.3 的完整內容請見[更新紀錄](../../CHANGELOG.md)。
 
 ## 用 AI 導戲：你看著，代理搭場景
 
@@ -155,7 +155,7 @@ GPU、Python，也不用下載模型。Studio 會在 `http://127.0.0.1:5180/app/
 - [CozyClay for Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe)（如果 Windows 顯示「Windows 已保護您的電腦」，請點「其他資訊」，再點「仍要執行」）
 
 > **想讓 AI 代理幫你安裝？** 把這個儲存庫連結交給它。安裝說明在
-> [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)。
+> [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)。
 
 <details>
 <summary><b>更新</b></summary>
@@ -189,7 +189,7 @@ npm run dev     # http://127.0.0.1:5180/app/
 npm test
 ```
 
-貢獻規則在 [`AGENTS.md`](AGENTS.md)。請向 `main` 提出拉取請求。第一次貢獻的人請在自己的拉取請求下留言，簽署 [CLA](CLA.md)。
+貢獻規則在 [`AGENTS.md`](../../AGENTS.md)。請向 `main` 提出拉取請求。第一次貢獻的人請在自己的拉取請求下留言，簽署 [CLA](../../CLA.md)。
 
 </details>
 
@@ -206,20 +206,19 @@ npm test
 
 | 閱讀 | 內容 |
 | --- | --- |
-| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | 寫給 AI 代理的安裝、執行與連線說明 |
-| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`、模型供應商、工作階段 |
-| [`mcp/README.md`](mcp/README.md) | MCP 工具與即時協定 |
-| [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | 每個控制項及其位置 |
-| [`docs/privacy.md`](docs/privacy.md) | 匿名遙測及關閉方式（`cclay telemetry off`） |
+| [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) | 寫給 AI 代理的安裝、執行與連線說明 |
+| [`docs/agent-cli.md`](../../docs/agent-cli.md) | `cclay live`、模型供應商、工作階段 |
+| [`mcp/README.md`](../../mcp/README.md) | MCP 工具與即時協定 |
+| [`docs/studio-ui-ia.md`](../../docs/studio-ui-ia.md) | 每個控制項及其位置 |
+| [`docs/privacy.md`](../../docs/privacy.md) | 匿名遙測及關閉方式（`cclay telemetry off`） |
 
 ## 代理技能
 
-本儲存庫在 [`.agents/plugins/`](.agents/plugins/marketplace.json) 下附帶一個不綁定特定代理的外掛市集：包括瀏覽器預演（走位調度、擺姿勢、鏡頭、剪接）和從程式設計代理操控 CozyClay MCP 的技能，還有一個執行 `npx -y cozyclay mcp` 的 `.mcp.json`。
+本儲存庫在 [`.agents/plugins/`](../../.agents/plugins/marketplace.json) 下附帶一個不綁定特定代理的外掛市集：包括瀏覽器預演（走位調度、擺姿勢、鏡頭、剪接）和從程式設計代理操控 CozyClay MCP 的技能，還有一個執行 `npx -y cozyclay mcp` 的 `.mcp.json`。
 
-在支援 `.agents/plugins` 的代理裡，把本儲存庫加為外掛市集，再從中安裝 `cozyclay` 外掛。對於讀取 Claude Code 或 Codex 清單的主機，同一個外掛也放在 [`plugins/cozyclay`](plugins/cozyclay)（例如 `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`）。適用於任何代理的詳細安裝與執行說明仍在 [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)。
+在支援 `.agents/plugins` 的代理裡，把本儲存庫加為外掛市集，再從中安裝 `cozyclay` 外掛。對於讀取 Claude Code 或 Codex 清單的主機，同一個外掛也放在 [`plugins/cozyclay`](../../plugins/cozyclay)（例如 `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`）。適用於任何代理的詳細安裝與執行說明仍在 [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)。
 
 ## License
 
-AGPL-3.0-or-later。請見 [`LICENSE`](LICENSE)、[`LICENSING.md`](LICENSING.md) 和
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。由 [NomaDamas](https://github.com/NomaDamas) 的
-[Doyun](https://github.com/HaD0Yun) 製作。
+AGPL-3.0-or-later。請見 [`LICENSE`](../../LICENSE)、[`LICENSING.md`](../../LICENSING.md) 和
+[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)。由 [Doyun Ha](https://github.com/HaD0Yun) 製作。

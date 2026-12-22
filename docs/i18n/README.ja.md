@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
+  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <b>日本語</b> ·
   <a href="README.zh-CN.md">简体中文</a> ·
@@ -26,7 +26,7 @@
   <a href="#クイックスタート"><b>CozyClayをインストール</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
   <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
-  <a href="CHANGELOG.md">変更履歴</a>
+  <a href="../../CHANGELOG.md">変更履歴</a>
 </p>
 
 > **このリポジトリはオープンソースの 3D Studio です** (ブラウザでブロッキング、ポーズ、カメラ、カット).
@@ -34,23 +34,23 @@
 > Desktop の質問、不具合、Early Access: **[Discord へどうぞ](https://discord.gg/CDKmnABgMk)**.
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+  <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="docs/images/readme-hero.gif" alt="左：CozyClay 3.3で組んだ夜の追跡シーン。右：それをもとに作ったSeedance 2.5のテイク。" width="100%"></a>
+  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="左：CozyClay 3.3で組んだ夜の追跡シーン。右：それをもとに作ったSeedance 2.5のテイク。" width="100%"></a>
   <br>
   <sub><b>左：</b>CozyClay 3.3のプリビズ。<b>右：</b>それをもとに作ったSeedance 2.5のテイク。</sub>
 </p>
 
 <table>
   <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-stones.gif" alt="飛び石：上がプリビズ、下がSeedance 2.5のテイク" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-wheelbarrow.gif" alt="手押し車とスロープ：上がプリビズ、下がSeedance 2.5のテイク" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-subway.gif" alt="地下鉄のブレイクダンス：上がプリビズ、下がSeedance 2.5のテイク" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="飛び石：上がプリビズ、下がSeedance 2.5のテイク" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="手押し車とスロープ：上がプリビズ、下がSeedance 2.5のテイク" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="地下鉄のブレイクダンス：上がプリビズ、下がSeedance 2.5のテイク" width="100%"></a></td>
   </tr>
   <tr>
     <td align="center"><sub>飛び石</sub></td>
@@ -83,17 +83,17 @@ AI動画は1テイクごとにお金がかかり、一度外せばまた払う�
 <table>
   <tr>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-stage.gif" alt="Stage：エージェントが作った町の広場" width="100%"><br>
+      <img src="../../docs/images/readme/step-stage.gif" alt="Stage：エージェントが作った町の広場" width="100%"><br>
       <b>1. Stage</b><br>
       場所とキャストを作ります。何があるかをエージェントに伝えるか、自分でブロックを置きます。建物、小道具、ライト、キューブ人形の役者。
     </td>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-move.gif" alt="Move：配達員がパン屋に小包を渡す" width="100%"><br>
+      <img src="../../docs/images/readme/step-move.gif" alt="Move：配達員がパン屋に小包を渡す" width="100%"><br>
       <b>2. Move</b><br>
       何が起きるかを一文で伝えます。エージェントがそれを動きに変え、足が地面に着いたままか、手が持ち物から離れていないかを確かめてタイムラインに置きます。小道具も役者と一緒に動きます。
     </td>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-shoot.gif" alt="Shoot：1本のタイムラインに3つのショット" width="100%"><br>
+      <img src="../../docs/images/readme/step-shoot.gif" alt="Shoot：1本のタイムラインに3つのショット" width="100%"><br>
       <b>3. Shoot</b><br>
       観客に何を見せるかを決めます。タイムラインにショットを足し、カメラが走るレールを敷くか役者を追わせ、レンズ越しに覗いて一つずつフレーミングします。
     </td>
@@ -115,7 +115,7 @@ AI動画は1テイクごとにお金がかかり、一度外せばまた払う�
 reference の書き出しは人形を隠し、カメラ、カット、ブロッキングだけを残すので、モデルは自分の自然な動きでシーンを演じます。
 
 <p align="center">
-  <img src="docs/images/readme/ref-3way.gif" alt="同じショットのプリビズ、AI video reference、Seedance 2.5のテイク" width="100%">
+  <img src="../../docs/images/readme/ref-3way.gif" alt="同じショットのプリビズ、AI video reference、Seedance 2.5のテイク" width="100%">
   <br>
   <sub><b>プリビズ</b> CozyClayでStage、Move、Shootしたもの · <b>AI video reference</b> 4フレームに1枚の軽いモザイク、その間は動くブラー · <b>Seedance 2.5のテイク</b> 同じカメラ、同じカット、マネキンの代わりに人</sub>
 </p>
@@ -123,7 +123,7 @@ reference の書き出しは人形を隠し、カメラ、カット、ブロッ�
 - **AI video reference（zip）。** リファレンス動画、各ショットのカメラの動きとカットを書いた `prompt.txt`、そしてデータとしてのシーン。シーンを作ったエージェントが、各ショットで何がいつ起きるかを書きます。
 - **何でも元に戻せる。** エージェントによる変更を含め、すべての編集が1回のアンドゥで戻せます。
 
-3.3の変更はすべて[変更履歴](CHANGELOG.md)にあります。
+3.3の変更はすべて[変更履歴](../../CHANGELOG.md)にあります。
 
 ## AIで演出する：見ている前でエージェントがシーンを作る
 
@@ -155,7 +155,7 @@ npx cozyclay
 - [CozyClay for Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe)（「WindowsによってPCが保護されました」と表示されたら、「詳細情報」→「実行」を選んでください）
 
 > **AIエージェントにセットアップを任せますか？** このリポジトリのリンクを渡してください。手順は
-> [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) にあります。
+> [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) にあります。
 
 <details>
 <summary><b>アップデート</b></summary>
@@ -189,7 +189,7 @@ npm run dev     # http://127.0.0.1:5180/app/
 npm test
 ```
 
-コントリビューションのルールは [`AGENTS.md`](AGENTS.md) にあります。プルリクエストは `main` に向けて作成してください。初めてのコントリビューターは、プルリクエストにコメントして [CLA](CLA.md) に署名してください。
+コントリビューションのルールは [`AGENTS.md`](../../AGENTS.md) にあります。プルリクエストは `main` に向けて作成してください。初めてのコントリビューターは、プルリクエストにコメントして [CLA](../../CLA.md) に署名してください。
 
 </details>
 
@@ -206,20 +206,19 @@ npm test
 
 | 読む | 内容 |
 | --- | --- |
-| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | AIエージェント向けに書いたインストール・実行・接続の手順 |
-| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`、モデルプロバイダー、セッション |
-| [`mcp/README.md`](mcp/README.md) | MCPツールとライブプロトコル |
-| [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | すべてのコントロールとその場所 |
-| [`docs/privacy.md`](docs/privacy.md) | 匿名テレメトリとその無効化（`cclay telemetry off`） |
+| [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) | AIエージェント向けに書いたインストール・実行・接続の手順 |
+| [`docs/agent-cli.md`](../../docs/agent-cli.md) | `cclay live`、モデルプロバイダー、セッション |
+| [`mcp/README.md`](../../mcp/README.md) | MCPツールとライブプロトコル |
+| [`docs/studio-ui-ia.md`](../../docs/studio-ui-ia.md) | すべてのコントロールとその場所 |
+| [`docs/privacy.md`](../../docs/privacy.md) | 匿名テレメトリとその無効化（`cclay telemetry off`） |
 
 ## エージェントスキル
 
-このリポジトリは [`.agents/plugins/`](.agents/plugins/marketplace.json) にエージェント非依存のプラグインマーケットプレイスを同梱しています。ブラウザでのプリビズ（ブロッキング、ポーズ、カメラ、カット）と、コーディングエージェントからCozyClay MCPを操作するためのスキルに加え、`npx -y cozyclay mcp` を実行する `.mcp.json` も入っています。
+このリポジトリは [`.agents/plugins/`](../../.agents/plugins/marketplace.json) にエージェント非依存のプラグインマーケットプレイスを同梱しています。ブラウザでのプリビズ（ブロッキング、ポーズ、カメラ、カット）と、コーディングエージェントからCozyClay MCPを操作するためのスキルに加え、`npx -y cozyclay mcp` を実行する `.mcp.json` も入っています。
 
-`.agents/plugins` に対応したエージェントでは、このリポジトリをマーケットプレイスとして追加し、そこから `cozyclay` プラグインをインストールしてください。Claude CodeやCodexのマニフェストを読むホスト向けには、同じプラグインが [`plugins/cozyclay`](plugins/cozyclay) にあります（例：`/plugin install cozyclay --marketplace HaD0Yun/CozyClay`）。どのエージェントでも使える詳しいインストール・実行の手順は、引き続き [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) にあります。
+`.agents/plugins` に対応したエージェントでは、このリポジトリをマーケットプレイスとして追加し、そこから `cozyclay` プラグインをインストールしてください。Claude CodeやCodexのマニフェストを読むホスト向けには、同じプラグインが [`plugins/cozyclay`](../../plugins/cozyclay) にあります（例：`/plugin install cozyclay --marketplace HaD0Yun/CozyClay`）。どのエージェントでも使える詳しいインストール・実行の手順は、引き続き [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) にあります。
 
 ## License
 
-AGPL-3.0-or-later。[`LICENSE`](LICENSE)、[`LICENSING.md`](LICENSING.md)、
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) を参照してください。[NomaDamas](https://github.com/NomaDamas) の
-[Doyun](https://github.com/HaD0Yun) が作っています。
+AGPL-3.0-or-later。[`LICENSE`](../../LICENSE)、[`LICENSING.md`](../../LICENSING.md)、
+[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) を参照してください。[Doyun Ha](https://github.com/HaD0Yun) が作っています。

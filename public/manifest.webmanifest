@@ -1,7 +1,7 @@
 {
 	"id": "/app/",
-	"name": "Cozy Clay",
-	"short_name": "Cozy Clay",
+	"name": "CozyClay",
+	"short_name": "CozyClay",
 	"description": "Browser-based 3D staging studio: block a scene, pose characters, and author camera moves.",
 	"lang": "en",
 	"start_url": "/app/",

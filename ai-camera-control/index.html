@@ -3,9 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Camera control for AI video: why prompting an angle keeps drifting, what Seedance, Veo and Kling actually accept, and how blocking the shot in 3D first gives you the same camera on every take." />
+    <meta name="description" content="Why AI video camera prompts drift across takes, what Seedance, Veo and Kling accept, and how 3D previs blocking gives you the same camera every time." />
     <meta name="theme-color" content="#232323" />
     <link rel="canonical" href="https://cozyclay.org/ai-camera-control/" />
+    <link rel="alternate" type="text/markdown" href="https://cozyclay.org/ai-camera-control/index.md" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="icon" href="/favicon.ico" sizes="48x48 96x96 192x192" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -23,32 +24,66 @@
     <meta name="twitter:description" content="Why camera prompts drift between takes, and how blocking the angle, lens and dolly in 3D first gets you the same shot every time." />
     <meta name="twitter:image" content="https://cozyclay.org/media/cozyclay-demo-poster.jpg" />
 
-    <title>Camera control for AI video — block the shot, don't describe it</title>
+    <title>AI video camera control: block the shot in 3D · CozyClay</title>
 
 
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "Article",
-        "headline": "Camera control for AI video: block the shot instead of describing it",
-        "description": "Why camera prompts drift between takes, and how blocking the angle, lens and dolly in 3D first gets you the same shot every time.",
-        "image": "https://cozyclay.org/media/cozyclay-demo-poster.jpg",
-        "mainEntityOfPage": "https://cozyclay.org/ai-camera-control/",
-        "datePublished": "2026-08-15",
-        "dateModified": "2026-09-10",
-        "author": {
-          "@type": "Organization",
-          "name": "CozyClay",
-          "url": "https://cozyclay.org/"
-        },
-        "publisher": {
-          "@type": "Organization",
-          "name": "CozyClay",
-          "logo": {
-            "@type": "ImageObject",
-            "url": "https://cozyclay.org/media/cozyclay-logo.png"
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://cozyclay.org/#organization",
+            "name": "CozyClay",
+            "url": "https://cozyclay.org/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://cozyclay.org/media/cozyclay-logo.png"
+            },
+            "founder": {
+              "@type": "Person",
+              "name": "Doyun Ha",
+              "url": "https://github.com/HaD0Yun"
+            },
+            "sameAs": [
+              "https://github.com/HaD0Yun/CozyClay",
+              "https://www.npmjs.com/package/cozyclay",
+              "https://discord.gg/CDKmnABgMk",
+              "https://x.com/Yun_HDY",
+              "https://www.threads.net/@d0yunha"
+            ]
+          },
+          {
+            "@type": "Article",
+            "@id": "https://cozyclay.org/ai-camera-control/#article",
+            "headline": "Camera control for AI video: block the shot instead of describing it",
+            "description": "Why AI video camera prompts drift across takes, what Seedance, Veo and Kling accept, and how 3D previs blocking gives you the same camera every time.",
+            "image": "https://cozyclay.org/media/cozyclay-demo-poster.jpg",
+            "mainEntityOfPage": "https://cozyclay.org/ai-camera-control/",
+            "datePublished": "2026-08-15",
+            "dateModified": "2026-12-22",
+            "author": { "@id": "https://cozyclay.org/#organization" },
+            "publisher": { "@id": "https://cozyclay.org/#organization" }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "@id": "https://cozyclay.org/ai-camera-control/#breadcrumb",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Home",
+                "item": "https://cozyclay.org/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "name": "Camera control for AI video",
+                "item": "https://cozyclay.org/ai-camera-control/"
+              }
+            ]
           }
-        }
+        ]
       }
     </script>
 
@@ -168,7 +203,9 @@
       <div class="wrap">
         <a class="brand" href="/">CozyClay</a>
         <nav>
-          <a href="/app/">Try it</a>
+          <a href="/studio/">3D Studio</a>
+          <a href="/app/">Open web studio</a>
+          <a href="/compare/">Compare</a>
           <a href="/greybox-to-video/">Greybox to video</a>
           <a href="/previs-software/">Previs software</a>
           <a href="/seedance-camera-control/">Seedance</a>
@@ -307,7 +344,9 @@
         </p>
 
         <div class="cta">
-          <a class="btn primary" href="/">What CozyClay does</a>
+          <a class="btn primary" href="/studio/">Explore CozyClay Studio</a>
+          <a class="btn ghost" href="/app/">Open web studio</a>
+          <a class="btn ghost" href="/compare/">Compare tools</a>
           <a class="btn ghost" href="https://github.com/HaD0Yun/CozyClay">View on GitHub</a>
         </div>
         <p class="note">
@@ -366,8 +405,11 @@
       <div class="wrap">
         <p>
           <a href="/">CozyClay</a> ·
+          <a href="/studio/">3D Studio</a> ·
+          <a href="/compare/">Compare</a> ·
           <a href="https://github.com/HaD0Yun/CozyClay">GitHub</a> ·
-          <a href="https://www.npmjs.com/package/cozyclay">npm</a>
+          <a href="https://www.npmjs.com/package/cozyclay">npm</a> ·
+          <a href="/privacy/">Privacy</a>
         </p>
         <p>
           CozyClay is not affiliated with or endorsed by NVIDIA, Unity Technologies, ByteDance,

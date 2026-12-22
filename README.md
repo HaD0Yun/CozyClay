@@ -4,15 +4,15 @@
 
 <p align="center">
   <b>English</b> ·
-  <a href="README.ko.md">한국어</a> ·
-  <a href="README.ja.md">日本語</a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="README.zh-TW.md">繁體中文</a> ·
-  <a href="README.es.md">Español</a> ·
-  <a href="README.fr.md">Français</a> ·
-  <a href="README.de.md">Deutsch</a> ·
-  <a href="README.pt-BR.md">Português (BR)</a> ·
-  <a href="README.ru.md">Русский</a>
+  <a href="docs/i18n/README.ko.md">한국어</a> ·
+  <a href="docs/i18n/README.ja.md">日本語</a> ·
+  <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
+  <a href="docs/i18n/README.zh-TW.md">繁體中文</a> ·
+  <a href="docs/i18n/README.es.md">Español</a> ·
+  <a href="docs/i18n/README.fr.md">Français</a> ·
+  <a href="docs/i18n/README.de.md">Deutsch</a> ·
+  <a href="docs/i18n/README.pt-BR.md">Português (BR)</a> ·
+  <a href="docs/i18n/README.ru.md">Русский</a>
 </p>
 
 <h1 align="center">Block the shot in 3D, then generate it</h1>
@@ -150,7 +150,7 @@ npx cozyclay
 That is the whole install. You need Node.js 22.19 or newer and a Chromium browser. You do not need
 a GPU, Python or a model download. The studio opens at `http://127.0.0.1:5180/app/`.
 
-**Never used a terminal?** Download the app instead. The first start downloads CozyClay and can take a few minutes.
+**Never used a terminal?** Download CozyClay Studio installers (open source 3D Studio for macOS and Windows; separate from CozyClay Desktop Mac Early Access). The first start downloads CozyClay and can take a few minutes.
 
 - [CozyClay for macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) (Apple silicon and Intel, macOS 12 or later)
 - [CozyClay for Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) (if Windows shows "Windows protected your PC", choose More info, then Run anyway)
@@ -222,5 +222,4 @@ In agents that support `.agents/plugins`, add this repository as a marketplace a
 ## License
 
 AGPL-3.0-or-later. See [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md) and
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Made by [Doyun](https://github.com/HaD0Yun) at
-[NomaDamas](https://github.com/NomaDamas).
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Made by [Doyun Ha](https://github.com/HaD0Yun).

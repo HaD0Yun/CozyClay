@@ -7,7 +7,7 @@ const pass = (message) => {
 };
 
 const manifest = JSON.parse(readFileSync("public/manifest.webmanifest", "utf8"));
-assert.equal(manifest.name, "Cozy Clay");
+assert.equal(manifest.name, "CozyClay");
 assert.equal(manifest.start_url, "/app/");
 assert.equal(manifest.scope, "/app/");
 assert.equal(manifest.display, "standalone");

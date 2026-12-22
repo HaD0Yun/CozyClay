@@ -1,22 +1,51 @@
 # CozyClay
 
-> CozyClay Desktop for Mac brings existing AI video subscriptions, storyboards and generated clips onto one canvas. Early access is limited to 200 people.
+> CozyClay Desktop for Mac brings existing AI video subscriptions, storyboards and generated clips onto one canvas with zero credit markup. CozyClay Studio is our free, open-source 3D previs editor in the browser.
+
+## Key facts (checked 2026-12-22)
+
+- **Products**: **CozyClay Desktop** (local Mac canvas for AI video workflows, early access limited to 200 creators via Discord `#early-access`; Windows planned later) and **CozyClay Studio** (free, open-source browser 3D previs editor, AGPL-3.0, install via `npx cozyclay`).
+- **Billing model**: CozyClay Desktop does not resell AI video credits. Creators sign in to their existing subscriptions (Artlist, Kling, Runway, Higgsfield, and more) in Desktop's built-in browser; each service's own plan and limits apply.
+- **3D previs workflow**: Block a set with primitives, pose characters with bone-level control, author camera moves and cuts on a timeline, and export a first frame or mosaic-and-blur AI video reference clip for Seedance, Kling, or Veo.
+- **Creator**: Doyun Ha (`https://github.com/HaD0Yun`).
+- **Full reference**: [llms-full.txt](https://cozyclay.org/llms-full.txt)
+
+## When CozyClay fits
+
+- You already pay for one or more AI video subscriptions (Artlist, Kling, Runway, Higgsfield) and want one local Mac canvas for references, character sheets, storyboards, and takes without paying a second credit markup.
+- You need repeatable camera angles, lens consistency, or cut continuity across shots by blocking scenes in 3D before generating video.
+- You want a free, open-source, browser-based 3D previs tool (`npx cozyclay`) that an AI agent can also drive over MCP or `cclay live`.
+
+## When another tool fits better
+
+- You need a Windows desktop canvas today (CozyClay Desktop is Mac-only in early access; CozyClay Studio runs on Windows in any Chromium browser).
+- You want a single cloud-hosted credit wallet with no separate accounts on Artlist, Kling, Runway, or Higgsfield.
+- You need final-pixel 3D rendering, sculpted hero assets, or full DCC rigging rather than fast greybox/toon previsualization (use Blender or Unreal Engine).
 
 ## CozyClay Studio
 
-Free, open source previs (previsualization) software that runs in a Chromium browser. Block a scene with primitives, pose characters, author camera moves and cuts on a timeline, then hand the same shot to an AI video model (Seedance, Kling, Veo) as a first frame or a reference clip. AGPL-3.0. Install: `npx cozyclay`.
+Free, open source previs (previsualization) software that runs in a Chromium browser. Block a scene with primitives, pose characters with bone-level control, author camera moves and cuts on a timeline, then hand the same shot to an AI video model (Seedance, Kling, Veo) as a first frame or a reference clip. AGPL-3.0. Install: `npx cozyclay`.
 
 ## Pages
 
-- [Home](https://cozyclay.org/): Desktop overview, launch film and workflow.
-- [Mac early access](https://auth.cozyclay.org/download): check access and get the installer.
+- [Home](https://cozyclay.org/): CozyClay Desktop overview, launch film, workflow, and Mac early access (join Discord `#early-access`).
+- [AI video canvas](https://cozyclay.org/ai-video-canvas/): How one local Mac canvas keeps references, storyboards, and takes from your own subscriptions connected.
 - [Studio](https://cozyclay.org/studio/): 3D previs reels, install and quick start.
 - [Open Studio](https://cozyclay.org/app/): in-browser 3D editor.
+- [AI video cost calculator](https://cozyclay.org/tools/ai-video-cost-calculator/): Compare bringing your own subscriptions vs buying resold platform credits.
+- [Compare CozyClay](https://cozyclay.org/compare/): Overview of how CozyClay compares to AI video canvases and 3D previs tools.
+- [CozyClay vs Higgsfield](https://cozyclay.org/compare/cozyclay-vs-higgsfield/): BYO subscriptions on a local canvas vs Higgsfield's credit-bundled web studio.
+- [CozyClay vs Krea](https://cozyclay.org/compare/cozyclay-vs-krea/): Local storyboard canvas + 3D previs vs Krea's cloud node canvas.
+- [CozyClay vs Flora](https://cozyclay.org/compare/cozyclay-vs-flora/): Local Mac workflow with your own accounts vs Flora's cloud infinite canvas.
+- [CozyClay vs Nomi](https://cozyclay.org/compare/cozyclay-vs-nomi/): Built-in browser for existing web plans + 3D previs vs Nomi's open-source BYOK API desktop canvas.
+- [CozyClay vs Previs Pro](https://cozyclay.org/compare/cozyclay-vs-previs-pro/): Free open-source browser 3D previs with AI video reference export vs paid iOS/Mac previs.
+- [CozyClay vs Blender for previs](https://cozyclay.org/compare/cozyclay-vs-blender-for-previs/): Fast browser blocking and AI video reference export vs full 3D DCC setup.
 - [Greybox to AI video](https://cozyclay.org/greybox-to-video/): why a grey blockout is the most reliable input to a video model, and the block-then-generate workflow.
 - [Previs software compared](https://cozyclay.org/previs-software/): free, open source and browser-based previs tools side by side.
 - [Seedance 2.5 camera control](https://cozyclay.org/seedance-camera-control/): getting the same camera every take with a reference clip instead of camera prompts.
 - [Camera control for AI video](https://cozyclay.org/ai-camera-control/): why camera prompts drift and what the models actually accept.
 - [Privacy](https://cozyclay.org/privacy/): analytics and telemetry disclosure.
+- [Full LLM reference](https://cozyclay.org/llms-full.txt): extended machine-readable documentation.
 
 ## Agent loop
 

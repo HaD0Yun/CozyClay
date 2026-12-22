@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
+  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ja.md">日本語</a> ·
   <b>简体中文</b> ·
@@ -26,7 +26,7 @@
   <a href="#快速开始"><b>安装 CozyClay</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
   <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
-  <a href="CHANGELOG.md">更新日志</a>
+  <a href="../../CHANGELOG.md">更新日志</a>
 </p>
 
 > **本仓库是开源的 3D Studio** (在浏览器中搭场景、摆姿势、设置机位和剪辑点).
@@ -34,23 +34,23 @@
 > Desktop 的问题、Bug 和 Early Access: **[请加入 Discord](https://discord.gg/CDKmnABgMk)**.
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+  <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="docs/images/readme-hero.gif" alt="左：在 CozyClay 3.3 里排好的夜间追逐戏。右：据此生成的 Seedance 2.5 成片。" width="100%"></a>
+  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="左：在 CozyClay 3.3 里排好的夜间追逐戏。右：据此生成的 Seedance 2.5 成片。" width="100%"></a>
   <br>
   <sub><b>左：</b>CozyClay 3.3 预演。<b>右：</b>据此生成的 Seedance 2.5 成片。</sub>
 </p>
 
 <table>
   <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-stones.gif" alt="踩石过河：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-wheelbarrow.gif" alt="推车上坡：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-subway.gif" alt="地铁霹雳舞：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="踩石过河：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="推车上坡：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="地铁霹雳舞：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
   </tr>
   <tr>
     <td align="center"><sub>踩石过河</sub></td>
@@ -83,17 +83,17 @@ AI 视频每生成一条都要花钱，一次没中就得再付一次。
 <table>
   <tr>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-stage.gif" alt="Stage：智能体搭出的小镇广场" width="100%"><br>
+      <img src="../../docs/images/readme/step-stage.gif" alt="Stage：智能体搭出的小镇广场" width="100%"><br>
       <b>1. Stage</b><br>
       搭场景、定演员。告诉智能体这里有什么，或者自己摆方块：建筑、道具、灯光和方块人演员。
     </td>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-move.gif" alt="Move：快递员把包裹递给面包师" width="100%"><br>
+      <img src="../../docs/images/readme/step-move.gif" alt="Move：快递员把包裹递给面包师" width="100%"><br>
       <b>2. Move</b><br>
       用一句话说清发生了什么。智能体把它变成动作，检查脚是否踩稳、手是否握住所拿的东西，再放到时间线上。道具会跟着演员一起动。
     </td>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-shoot.gif" alt="Shoot：一条时间线上的三个镜头" width="100%"><br>
+      <img src="../../docs/images/readme/step-shoot.gif" alt="Shoot：一条时间线上的三个镜头" width="100%"><br>
       <b>3. Shoot</b><br>
       决定观众看到什么。在时间线上加镜头，铺一条让摄像机沿着走的轨道，或者让它跟住某个演员，再透过镜头逐个构图。
     </td>
@@ -115,7 +115,7 @@ AI 视频每生成一条都要花钱，一次没中就得再付一次。
 reference 导出会把人偶藏起来，只保留镜头、剪辑和调度，让模型用自己自然的动作来演这场戏。
 
 <p align="center">
-  <img src="docs/images/readme/ref-3way.gif" alt="同一镜头的预演、AI video reference 和 Seedance 2.5 成片" width="100%">
+  <img src="../../docs/images/readme/ref-3way.gif" alt="同一镜头的预演、AI video reference 和 Seedance 2.5 成片" width="100%">
   <br>
   <sub><b>预演</b> 在 CozyClay 里完成 Stage、Move 和 Shoot · <b>AI video reference</b> 每四帧一帧轻度马赛克，中间是流动的模糊 · <b>Seedance 2.5 成片</b> 同样的镜头、同样的剪辑，人偶换成了真人</sub>
 </p>
@@ -123,7 +123,7 @@ reference 导出会把人偶藏起来，只保留镜头、剪辑和调度，让�
 - **AI video reference（zip）。** 包含参考视频、写明每个镜头运镜和剪辑点的 `prompt.txt`，以及数据形式的场景。搭场景的那个智能体会写下每个镜头里发生什么、在什么时候发生。
 - **一切都能撤销。** 每一次编辑，包括智能体做的每个改动，都是一步撤销。
 
-3.3 的全部内容见[更新日志](CHANGELOG.md)。
+3.3 的全部内容见[更新日志](../../CHANGELOG.md)。
 
 ## 用 AI 导戏：你看着，智能体搭场景
 
@@ -155,7 +155,7 @@ GPU、Python，也不用下载模型。Studio 会在 `http://127.0.0.1:5180/app/
 - [CozyClay for Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe)（如果 Windows 提示“Windows 已保护你的电脑”，点“更多信息”，再点“仍要运行”）
 
 > **想让 AI 智能体帮你装？** 把这个仓库链接给它。安装说明在
-> [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)。
+> [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)。
 
 <details>
 <summary><b>更新</b></summary>
@@ -189,7 +189,7 @@ npm run dev     # http://127.0.0.1:5180/app/
 npm test
 ```
 
-贡献规则在 [`AGENTS.md`](AGENTS.md)。请向 `main` 提交拉取请求。首次贡献者请在自己的拉取请求下留言，签署 [CLA](CLA.md)。
+贡献规则在 [`AGENTS.md`](../../AGENTS.md)。请向 `main` 提交拉取请求。首次贡献者请在自己的拉取请求下留言，签署 [CLA](../../CLA.md)。
 
 </details>
 
@@ -206,20 +206,19 @@ npm test
 
 | 阅读 | 内容 |
 | --- | --- |
-| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | 写给 AI 智能体的安装、运行和连接说明 |
-| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`、模型提供方、会话 |
-| [`mcp/README.md`](mcp/README.md) | MCP 工具与实时协议 |
-| [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | 每个控件及其位置 |
-| [`docs/privacy.md`](docs/privacy.md) | 匿名遥测及关闭方法（`cclay telemetry off`） |
+| [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) | 写给 AI 智能体的安装、运行和连接说明 |
+| [`docs/agent-cli.md`](../../docs/agent-cli.md) | `cclay live`、模型提供方、会话 |
+| [`mcp/README.md`](../../mcp/README.md) | MCP 工具与实时协议 |
+| [`docs/studio-ui-ia.md`](../../docs/studio-ui-ia.md) | 每个控件及其位置 |
+| [`docs/privacy.md`](../../docs/privacy.md) | 匿名遥测及关闭方法（`cclay telemetry off`） |
 
 ## 智能体技能
 
-本仓库在 [`.agents/plugins/`](.agents/plugins/marketplace.json) 下附带一个与智能体无关的插件市场：包括浏览器预演（调度、摆姿势、镜头、剪辑）和从编程智能体操控 CozyClay MCP 的技能，还有一个运行 `npx -y cozyclay mcp` 的 `.mcp.json`。
+本仓库在 [`.agents/plugins/`](../../.agents/plugins/marketplace.json) 下附带一个与智能体无关的插件市场：包括浏览器预演（调度、摆姿势、镜头、剪辑）和从编程智能体操控 CozyClay MCP 的技能，还有一个运行 `npx -y cozyclay mcp` 的 `.mcp.json`。
 
-在支持 `.agents/plugins` 的智能体里，把本仓库添加为插件市场，然后从中安装 `cozyclay` 插件。对于读取 Claude Code 或 Codex 清单的宿主，同一个插件也放在 [`plugins/cozyclay`](plugins/cozyclay)（例如 `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`）。适用于任何智能体的详细安装和运行说明仍在 [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)。
+在支持 `.agents/plugins` 的智能体里，把本仓库添加为插件市场，然后从中安装 `cozyclay` 插件。对于读取 Claude Code 或 Codex 清单的宿主，同一个插件也放在 [`plugins/cozyclay`](../../plugins/cozyclay)（例如 `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`）。适用于任何智能体的详细安装和运行说明仍在 [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)。
 
 ## License
 
-AGPL-3.0-or-later。参见 [`LICENSE`](LICENSE)、[`LICENSING.md`](LICENSING.md) 和
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。由 [NomaDamas](https://github.com/NomaDamas) 的
-[Doyun](https://github.com/HaD0Yun) 制作。
+AGPL-3.0-or-later。参见 [`LICENSE`](../../LICENSE)、[`LICENSING.md`](../../LICENSING.md) 和
+[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)。由 [Doyun Ha](https://github.com/HaD0Yun) 制作。

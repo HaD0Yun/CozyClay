@@ -7,8 +7,10 @@
   <meta name="description" content="Plan shots, organize references and use your existing AI video subscriptions in one Mac app. Join our Discord for Mac early access, limited to 200 creators.">
   <meta name="theme-color" content="#ece7e1">
   <link rel="canonical" href="https://cozyclay.org/">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="icon" href="/favicon.ico">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="alternate" type="text/markdown" href="https://cozyclay.org/llms.txt">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="CozyClay">
   <meta property="og:title" content="CozyClay Desktop · Your AI video tools on one canvas">
@@ -24,7 +26,69 @@
   <meta name="twitter:description" content="Plan shots, organize references and use your existing AI video subscriptions in one Mac app. Join our Discord for Mac early access, limited to 200 creators.">
   <meta name="twitter:image" content="https://cozyclay.org/media/desktop-share.jpg?v=2">
   <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"CozyClay Desktop","operatingSystem":"macOS","applicationCategory":"MultimediaApplication","url":"https://cozyclay.org/","description":"Plan shots, organize references and use your existing AI video subscriptions in one Mac app. Join our Discord for Mac early access, limited to 200 creators.","image":"https://cozyclay.org/media/desktop-share.jpg?v=2"}
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://cozyclay.org/#organization",
+          "name": "CozyClay",
+          "url": "https://cozyclay.org/",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://cozyclay.org/media/cozyclay-logo.png"
+          },
+          "founder": {
+            "@type": "Person",
+            "name": "Doyun Ha",
+            "url": "https://github.com/HaD0Yun"
+          },
+          "sameAs": [
+            "https://github.com/HaD0Yun/CozyClay",
+            "https://www.npmjs.com/package/cozyclay",
+            "https://discord.gg/CDKmnABgMk",
+            "https://x.com/Yun_HDY",
+            "https://www.threads.net/@d0yunha"
+          ]
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://cozyclay.org/#website",
+          "name": "CozyClay",
+          "url": "https://cozyclay.org/",
+          "publisher": { "@id": "https://cozyclay.org/#organization" }
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://cozyclay.org/#desktop-app",
+          "name": "CozyClay Desktop",
+          "operatingSystem": "macOS",
+          "applicationCategory": "MultimediaApplication",
+          "url": "https://cozyclay.org/",
+          "description": "Plan shots, organize references and use your existing AI video subscriptions in one Mac app. Join our Discord for Mac early access, limited to 200 creators.",
+          "image": "https://cozyclay.org/media/desktop-share.jpg?v=2",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD",
+            "availability": "https://schema.org/LimitedAvailability"
+          },
+          "publisher": { "@id": "https://cozyclay.org/#organization" },
+          "creator": { "@id": "https://cozyclay.org/#organization" }
+        },
+        {
+          "@type": "VideoObject",
+          "@id": "https://cozyclay.org/#launch-film",
+          "name": "CozyClay Desktop Launch Film",
+          "description": "A 65-second look at CozyClay Desktop: planning a shot on one canvas, generating a character sheet, storyboarding frames, and bringing takes back from existing AI video subscriptions.",
+          "thumbnailUrl": "https://cozyclay.org/media/desktop-watch.webp",
+          "contentUrl": "https://cozyclay.org/media/desktop-intro.mp4",
+          "uploadDate": "2026-12-12T00:00:00Z",
+          "duration": "PT1M5S",
+          "creator": { "@id": "https://cozyclay.org/#organization" }
+        }
+      ]
+    }
   </script>
   <script>
     // Keep shared Studio and install links working, including the launch attribution.
@@ -95,6 +159,77 @@
       </div>
       <div class="services"><h3>Keep your subscriptions.</h3><p>Sign in to sites like <strong>Higgsfield</strong>, <strong>Kling</strong>, <strong>Runway</strong> and <strong>Artlist</strong> in Desktop’s browser. Each service’s own plan and credit limits still apply.</p></div>
     </section>
+    <section class="editorial wrap" id="compare">
+      <div class="editorial-block">
+        <div class="editorial-head">
+          <p class="kicker">Why one canvas</p>
+          <h2>No extra credit <em>markup.</em></h2>
+          <p class="editorial-copy">Keep the AI video plans you already pay for instead of buying a second pool of bundled credits.</p>
+          <p class="editorial-links"><a href="/compare/">Compare AI video canvases →</a><a href="/tools/ai-video-cost-calculator/">Estimate subscription cost →</a></p>
+        </div>
+        <div class="table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col"></th>
+                <th scope="col">CozyClay Desktop</th>
+                <th scope="col">Credit-reselling web canvases <small>(Higgsfield, Krea, Flora)</small></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Billing model</th>
+                <td>Uses your existing subscriptions directly; no CozyClay credit markup</td>
+                <td>Monthly platform plan plus metered credits per generation</td>
+              </tr>
+              <tr>
+                <th scope="row">Accounts &amp; subscriptions</th>
+                <td>Sign in to Artlist, Kling, Runway, Higgsfield, and more inside the built-in browser</td>
+                <td>Locked to the models and tiers resold inside that vendor’s wallet</td>
+              </tr>
+              <tr>
+                <th scope="row">Storyboard &amp; references</th>
+                <td>Local Mac canvas linking character sheets, storyboard frames, and takes</td>
+                <td>Cloud boards tied to one platform account and session</td>
+              </tr>
+              <tr>
+                <th scope="row">3D camera blocking</th>
+                <td>Pairs with free open-source <a href="/studio/">CozyClay Studio</a> for bone-level pose and camera references</td>
+                <td>Text prompts or 2D image inputs without a 3D previs stage</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="editorial-block faq-block" id="faq">
+        <div class="editorial-head">
+          <p class="kicker">Questions</p>
+          <h2>Common <em>questions.</em></h2>
+        </div>
+        <div class="faq-list">
+          <details>
+            <summary>What is CozyClay Desktop vs CozyClay Studio?</summary>
+            <p>CozyClay Desktop is a Mac app that brings your AI video subscriptions, character sheets, storyboards, and generated clips onto one canvas. <a href="/studio/">CozyClay Studio</a> is our free, open-source 3D previs editor in the browser for blocking scenes, posing characters, and exporting camera references.</p>
+          </details>
+          <details>
+            <summary>Do I have to buy CozyClay credits, or can I use my existing Artlist, Kling, Runway, and Higgsfield accounts?</summary>
+            <p>You do not buy CozyClay credits. Sign in to your existing Artlist, Kling, Runway, Higgsfield, or other web video accounts in Desktop’s built-in browser and bring each generated take straight back to the canvas.</p>
+          </details>
+          <details>
+            <summary>Does CozyClay Desktop work on Windows?</summary>
+            <p>Desktop early access is currently Mac only, with Windows planned later. If you are on Windows today, you can already run <a href="/studio/">CozyClay Studio</a> locally or in any Chromium browser.</p>
+          </details>
+          <details>
+            <summary>How does 3D previs connect to Seedance, Kling, and Veo?</summary>
+            <p>Block the set, character poses, camera move, and cuts in <a href="/studio/">CozyClay Studio</a>, then export a first frame or mosaic-and-blur reference video. Hand that reference to Seedance, Kling, or Veo so the model keeps your framing and camera path instead of guessing from text.</p>
+          </details>
+          <details>
+            <summary>How do I join Mac early access?</summary>
+            <p>Join our Discord server and open the <strong>#early-access</strong> channel for the Mac installer and setup guide. Early access is limited to 200 creators.</p>
+          </details>
+        </div>
+      </div>
+    </section>
     <section class="closing" id="access">
       <picture>
         <source media="(max-width: 720px)" srcset="/media/desktop-mobile.webp">
@@ -106,6 +241,6 @@
       </div>
     </section>
   </main>
-  <footer><a class="brand" href="/"><img src="/media/cozyclay-mark-frog.png" width="38" height="38" alt="">CozyClay</a><nav aria-label="Footer"><a href="/studio/">3D Studio</a><a href="/studio/#install">Install Studio</a><a href="https://github.com/HaD0Yun/CozyClay" aria-label="CozyClay on GitHub"><svg width="22" height="22" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> GitHub <span class="gh-stars" hidden></span></a><a href="https://discord.gg/CDKmnABgMk">Discord</a><a href="/privacy/">Privacy</a></nav></footer>
+  <footer><a class="brand" href="/"><img src="/media/cozyclay-mark-frog.png" width="38" height="38" alt="">CozyClay</a><nav aria-label="Footer"><a href="/studio/">3D Studio</a><a href="/studio/#install">Install Studio</a><a href="/compare/">Compare</a><a href="/ai-video-canvas/">AI Video Canvas</a><a href="/tools/ai-video-cost-calculator/">Cost Calculator</a><a href="/greybox-to-video/">Greybox to Video</a><a href="/seedance-camera-control/">Seedance Camera</a><a href="https://github.com/HaD0Yun/CozyClay" aria-label="CozyClay on GitHub"><svg width="22" height="22" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> GitHub <span class="gh-stars" hidden></span></a><a href="https://discord.gg/CDKmnABgMk">Discord</a><a href="/privacy/">Privacy</a></nav></footer>
 </body>
 </html>

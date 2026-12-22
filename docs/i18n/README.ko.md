@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
+  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <b>한국어</b> ·
   <a href="README.ja.md">日本語</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
@@ -26,7 +26,7 @@
   <a href="#빠른-시작"><b>CozyClay 설치</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
   <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
-  <a href="CHANGELOG.md">변경 내역</a>
+  <a href="../../CHANGELOG.md">변경 내역</a>
 </p>
 
 > **이 저장소는 오픈소스 3D Studio입니다** (브라우저에서 블로킹, 포즈, 카메라, 컷).
@@ -34,23 +34,23 @@
 > Desktop 질문, 버그, Early Access: **[Discord로 와 주세요](https://discord.gg/CDKmnABgMk)**.
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+  <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="docs/images/readme-hero.gif" alt="왼쪽: CozyClay 3.3에서 짠 밤의 추격 장면. 오른쪽: 그것으로 만든 Seedance 2.5 테이크." width="100%"></a>
+  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="왼쪽: CozyClay 3.3에서 짠 밤의 추격 장면. 오른쪽: 그것으로 만든 Seedance 2.5 테이크." width="100%"></a>
   <br>
   <sub><b>왼쪽:</b> CozyClay 3.3 프리비즈. <b>오른쪽:</b> 그것으로 만든 Seedance 2.5 테이크.</sub>
 </p>
 
 <table>
   <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-stones.gif" alt="징검다리: 위는 프리비즈, 아래는 Seedance 2.5 테이크" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-wheelbarrow.gif" alt="외바퀴 수레 경사로: 위는 프리비즈, 아래는 Seedance 2.5 테이크" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-subway.gif" alt="지하철 브레이크댄스: 위는 프리비즈, 아래는 Seedance 2.5 테이크" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="징검다리: 위는 프리비즈, 아래는 Seedance 2.5 테이크" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="외바퀴 수레 경사로: 위는 프리비즈, 아래는 Seedance 2.5 테이크" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="지하철 브레이크댄스: 위는 프리비즈, 아래는 Seedance 2.5 테이크" width="100%"></a></td>
   </tr>
   <tr>
     <td align="center"><sub>징검다리</sub></td>
@@ -83,17 +83,17 @@ AI 영상은 테이크마다 돈이 들고, 한 번 빗나가면 다시 내야 �
 <table>
   <tr>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-stage.gif" alt="Stage: 에이전트가 지은 마을 광장" width="100%"><br>
+      <img src="../../docs/images/readme/step-stage.gif" alt="Stage: 에이전트가 지은 마을 광장" width="100%"><br>
       <b>1. Stage</b><br>
       공간과 출연진을 만듭니다. 무엇이 있는지 에이전트에게 말하거나 블록을 직접 놓습니다. 건물, 소품, 조명, 큐브 인형 배우.
     </td>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-move.gif" alt="Move: 배달원이 제빵사에게 소포를 건넨다" width="100%"><br>
+      <img src="../../docs/images/readme/step-move.gif" alt="Move: 배달원이 제빵사에게 소포를 건넨다" width="100%"><br>
       <b>2. Move</b><br>
       무슨 일이 일어나는지 한 문장으로 말합니다. 에이전트가 그걸 모션으로 바꾸고, 발이 땅에 붙어 있는지, 손이 쥔 물건에서 떨어지지 않는지 확인한 뒤 타임라인에 올립니다. 소품은 배우와 함께 움직입니다.
     </td>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-shoot.gif" alt="Shoot: 타임라인 하나에 샷 세 개" width="100%"><br>
+      <img src="../../docs/images/readme/step-shoot.gif" alt="Shoot: 타임라인 하나에 샷 세 개" width="100%"><br>
       <b>3. Shoot</b><br>
       관객이 무엇을 볼지 정합니다. 타임라인에 샷을 더하고, 카메라가 탈 레일을 깔거나 배우를 따라가게 하고, 렌즈로 들여다보며 샷마다 구도를 잡습니다.
     </td>
@@ -116,7 +116,7 @@ reference 내보내기는 인형을 가리고 카메라, 컷, 블로킹만 남�
 자연스러운 움직임으로 연기합니다.
 
 <p align="center">
-  <img src="docs/images/readme/ref-3way.gif" alt="같은 샷의 프리비즈, AI 영상 레퍼런스, Seedance 2.5 테이크" width="100%">
+  <img src="../../docs/images/readme/ref-3way.gif" alt="같은 샷의 프리비즈, AI 영상 레퍼런스, Seedance 2.5 테이크" width="100%">
   <br>
   <sub><b>프리비즈</b> CozyClay에서 stage, move, shoot · <b>AI 영상 레퍼런스</b> 네 프레임에 한 번 옅은 모자이크, 그 사이는 움직이는 블러 · <b>Seedance 2.5 테이크</b> 같은 카메라, 같은 컷, 마네킹 대신 사람</sub>
 </p>
@@ -124,7 +124,7 @@ reference 내보내기는 인형을 가리고 카메라, 컷, 블로킹만 남�
 - **AI video reference (zip).** 레퍼런스 영상, 샷마다 카메라 움직임과 컷을 적은 `prompt.txt`, 그리고 데이터로 된 장면. 장면을 지은 에이전트가 샷마다 무슨 일이 언제 일어나는지 씁니다.
 - **무엇이든 실행 취소.** 에이전트가 한 변경 하나하나까지, 모든 편집이 실행 취소 한 단계입니다.
 
-3.3의 전체 내용은 [변경 내역](CHANGELOG.md)에 있습니다.
+3.3의 전체 내용은 [변경 내역](../../CHANGELOG.md)에 있습니다.
 
 ## AI로 연출하기: 지켜보는 동안 에이전트가 장면을 짓습니다
 
@@ -156,7 +156,7 @@ npx cozyclay
 - [Windows용 CozyClay](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) (Windows가 "Windows의 PC 보호" 창을 띄우면 추가 정보, 실행을 차례로 누르세요)
 
 > **AI 에이전트에게 설치를 맡기시나요?** 이 저장소 링크를 건네세요. 안내는
-> [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)에 있습니다.
+> [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)에 있습니다.
 
 <details>
 <summary><b>업데이트</b></summary>
@@ -190,7 +190,7 @@ npm run dev     # http://127.0.0.1:5180/app/
 npm test
 ```
 
-기여 규칙은 [`AGENTS.md`](AGENTS.md)에 있습니다. 풀 리퀘스트는 `main`으로 여세요. 처음 기여하는 분은 풀 리퀘스트에 댓글을 달아 [CLA](CLA.md)에 서명합니다.
+기여 규칙은 [`AGENTS.md`](../../AGENTS.md)에 있습니다. 풀 리퀘스트는 `main`으로 여세요. 처음 기여하는 분은 풀 리퀘스트에 댓글을 달아 [CLA](../../CLA.md)에 서명합니다.
 
 </details>
 
@@ -207,20 +207,19 @@ npm test
 
 | 문서 | 내용 |
 | --- | --- |
-| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | AI 에이전트를 위해 쓴 설치·실행·연결 안내 |
-| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, 모델 제공자, 세션 |
-| [`mcp/README.md`](mcp/README.md) | MCP 도구와 라이브 프로토콜 |
-| [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | 모든 컨트롤과 그 위치 |
-| [`docs/privacy.md`](docs/privacy.md) | 익명 텔레메트리와 끄는 방법(`cclay telemetry off`) |
+| [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) | AI 에이전트를 위해 쓴 설치·실행·연결 안내 |
+| [`docs/agent-cli.md`](../../docs/agent-cli.md) | `cclay live`, 모델 제공자, 세션 |
+| [`mcp/README.md`](../../mcp/README.md) | MCP 도구와 라이브 프로토콜 |
+| [`docs/studio-ui-ia.md`](../../docs/studio-ui-ia.md) | 모든 컨트롤과 그 위치 |
+| [`docs/privacy.md`](../../docs/privacy.md) | 익명 텔레메트리와 끄는 방법(`cclay telemetry off`) |
 
 ## 에이전트 스킬
 
-이 저장소는 [`.agents/plugins/`](.agents/plugins/marketplace.json) 아래에 에이전트를 가리지 않는 플러그인 마켓플레이스를 담고 있습니다. 브라우저 프리비즈(블로킹, 포즈, 카메라, 컷)용 스킬, 코딩 에이전트에서 CozyClay MCP를 조종하는 스킬, 그리고 `npx -y cozyclay mcp`를 실행하는 `.mcp.json`이 들어 있습니다.
+이 저장소는 [`.agents/plugins/`](../../.agents/plugins/marketplace.json) 아래에 에이전트를 가리지 않는 플러그인 마켓플레이스를 담고 있습니다. 브라우저 프리비즈(블로킹, 포즈, 카메라, 컷)용 스킬, 코딩 에이전트에서 CozyClay MCP를 조종하는 스킬, 그리고 `npx -y cozyclay mcp`를 실행하는 `.mcp.json`이 들어 있습니다.
 
-`.agents/plugins`를 지원하는 에이전트에서는 이 저장소를 마켓플레이스로 추가하고 거기서 `cozyclay` 플러그인을 설치하세요. Claude Code나 Codex 매니페스트를 읽는 호스트를 위해 같은 플러그인이 [`plugins/cozyclay`](plugins/cozyclay)에도 있습니다(예: `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`). 어떤 에이전트든 자세한 설치·실행 안내는 [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)에 있습니다.
+`.agents/plugins`를 지원하는 에이전트에서는 이 저장소를 마켓플레이스로 추가하고 거기서 `cozyclay` 플러그인을 설치하세요. Claude Code나 Codex 매니페스트를 읽는 호스트를 위해 같은 플러그인이 [`plugins/cozyclay`](../../plugins/cozyclay)에도 있습니다(예: `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`). 어떤 에이전트든 자세한 설치·실행 안내는 [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)에 있습니다.
 
 ## License
 
-AGPL-3.0-or-later. [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md),
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)를 보세요. 만든 사람: [Doyun](https://github.com/HaD0Yun),
-[NomaDamas](https://github.com/NomaDamas) 소속.
+AGPL-3.0-or-later. [`LICENSE`](../../LICENSE), [`LICENSING.md`](../../LICENSING.md),
+[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)를 보세요. 만든 사람: [Doyun Ha](https://github.com/HaD0Yun).
