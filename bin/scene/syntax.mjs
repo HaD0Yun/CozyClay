@@ -6,6 +6,8 @@ import vm from "node:vm";
 export function checkSyntax(source) {
 	const checked = spawnSync(process.execPath, ["--input-type=module", "--check"], {
 		input: source, encoding: "utf8", timeout: 5000, windowsHide: true,
+		// Inside an Electron host the executable is Electron, which acts as Node only when told to.
+		...(process.versions.electron && { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }),
 	});
 	if (checked.error) throw checked.error;
 	if (checked.status !== 0) throw new Error(checked.stderr.trim().slice(0, 1200) || "Invalid JavaScript");

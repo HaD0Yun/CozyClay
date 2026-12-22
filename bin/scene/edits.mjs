@@ -36,6 +36,8 @@ export function readEdits(sceneFile) {
 	}
 }
 
+export const removeEdits = (sceneFile) => rmSync(editsFile(sceneFile), { force: true });
+
 // The folder must exist: a scene deleted outside the app must not come back as a folder that holds only edits.
 export function writeEdits(sceneFile, text) {
 	if (parseEntries(text).status !== "valid") throw new TypeError("Invalid scene edits.");

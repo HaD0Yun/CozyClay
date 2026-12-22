@@ -1,9 +1,10 @@
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHostGate, takeHostSecret } from "../host-secret.mjs";
-import { readScene } from "./file.mjs";
+import { readScene, resetScene } from "./file.mjs";
 import { sceneChannel } from "./channel.mjs";
 import { MAX_EDITS_BYTES, readEdits, writeEdits } from "./edits.mjs";
 
@@ -74,10 +75,18 @@ export function serveScene({ port, file, sceneId = null, defaultScene, hostSecre
 	const index = resolve(dist, "scene/index.html");
 	if (!statSync(index, { throwIfNoEntry: false })?.isFile()) throw new Error("Scene editor not built. Run npm run build:scene first.");
 	readScene(file);
-	let preview = scenePreview(file, defaultScene, sceneId);
-	// Where each scene a host named is now. A page that is going away still saves to its own scene, also after the
-	// host moved that scene's folder.
-	const scenes = new Map(sceneId ? [[sceneId, file]] : []);
+	// Where each scene a host named is now, by the key its page saves with. A page that is going away still saves to
+	// its own scene, also after the host moved that scene's folder. A scene that starts over gets a new key, so the
+	// old page's last save finds no scene instead of bringing the old edits back.
+	const scenes = new Map(), keys = new Map();
+	function keyFor(id, at, fresh = false) {
+		if (!id) return null;
+		if (fresh) scenes.delete(keys.get(id));
+		if (fresh || !keys.has(id)) keys.set(id, randomUUID());
+		scenes.set(keys.get(id), at);
+		return keys.get(id);
+	}
+	let preview = scenePreview(file, defaultScene, keyFor(sceneId, file));
 	const handleEdits = async (req, res) => {
 		const { origin, host } = req.headers;
 		if (req.headers["sec-fetch-site"] === "cross-site" || (origin && origin !== "http://" + host)) return replyJson(res, 403, { error: "Forbidden origin." });
@@ -101,13 +110,16 @@ export function serveScene({ port, file, sceneId = null, defaultScene, hostSecre
 			const parsed = JSON.parse(await readBody(req, 8192));
 			if (!parsed || typeof parsed.file !== "string" || !parsed.file.trim()) throw new Error("Expected a scene file path.");
 			if (parsed.id !== undefined && (typeof parsed.id !== "string" || !parsed.id)) throw new Error("Expected a scene id.");
-			const nextFile = resolve(parsed.file);
-			const info = readScene(nextFile);
+			const nextFile = resolve(parsed.file), fresh = parsed.fresh === true;
+			if (!fresh) readScene(nextFile);
 			// The scene may only have moved, so its place is known before the open editor saves.
-			if (parsed.id) scenes.set(parsed.id, nextFile);
+			const key = keyFor(parsed.id, nextFile, fresh);
 			const prev = preview, kept = await prev.save();
-			if (kept.error) return reply(409, { error: kept.error });
-			preview = scenePreview(nextFile, false, parsed.id);
+			// A scene that starts over, or whose folder is gone, has nothing left to keep.
+			if (kept.error && !fresh && !kept.gone) return reply(409, { error: kept.error });
+			if (fresh) resetScene(nextFile);
+			const info = readScene(nextFile);
+			preview = scenePreview(nextFile, false, key);
 			prev.close();
 			reply(200, { ok: true, scope: info.scope, revision: info.revision });
 		} catch (error) { reply(400, { error: error.message }); }

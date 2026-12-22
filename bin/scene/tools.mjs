@@ -107,6 +107,11 @@ async function query({ file, port, hostSecret }, action, args) {
 	return { ...result, serving: true, url: base };
 }
 
+export async function captureScene(options) {
+	const { image } = await query(options, "capture", {});
+	return Buffer.from(image, "base64");
+}
+
 export async function runTool(options, name, args = {}) {
 	const schema = tools.find(tool => tool.name === name)?.inputSchema;
 	if (!schema) throw new Error("Unknown scene tool: " + name);

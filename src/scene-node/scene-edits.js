@@ -32,7 +32,7 @@ export async function openSceneEdits(id, oldScope, onError) {
 			try {
 				const saved = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body,
 					keepalive: new Blob([body]).size < KEEPALIVE_LIMIT });
-				if (!saved.ok) throw new Error((await saved.json()).error);
+				if (!saved.ok) throw Object.assign(new Error((await saved.json()).error), { gone: [404, 410].includes(saved.status) });
 			} catch (error) {
 				// Keep the change for the next save instead of retrying in a loop.
 				dirty = true;

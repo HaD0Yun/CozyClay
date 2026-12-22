@@ -4,6 +4,7 @@ import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, 
 import { dirname, extname, resolve } from "node:path";
 import { replaceSource } from "./changes.mjs";
 import { checkSyntax } from "./syntax.mjs";
+import { removeEdits } from "./edits.mjs";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const digest = data => createHash("sha256").update(data).digest("hex");
@@ -19,6 +20,18 @@ export function initScene(file) {
 	mkdirSync(dirname(file), { recursive: true });
 	writeFileSync(file, starter, { flag: "wx" });
 	return readScene(file);
+}
+
+// Back to the starter, hand edits included. The rename leaves a connected preview no moment without a file.
+export function resetScene(file) {
+	checkPath(file);
+	mkdirSync(dirname(file), { recursive: true });
+	const temp = file + "." + randomUUID() + ".tmp";
+	try {
+		writeFileSync(temp, starter, { flag: "wx" });
+		renameSync(temp, file);
+	} finally { rmSync(temp, { force: true }); }
+	removeEdits(file);
 }
 
 export function readScene(file) {

@@ -134,7 +134,7 @@ export function livePreview(initial, refresh, session, saveEdits) {
 		const { action, revision, frames } = message;
 		if (action === "save") {
 			try { await saveEdits(); return { saved: true }; }
-			catch (error) { return { error: error.message }; }
+			catch (error) { return { error: error.message, gone: error.gone === true }; }
 		}
 		const isLatest = () => revision === current;
 		try {
