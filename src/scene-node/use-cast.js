@@ -123,7 +123,7 @@ export function useSceneCast(editor, view) {
 		spawnCharacter: (model, x, z) => add({ character: { model: model ?? NEW_CHARACTER_MODEL, x, z } }).characterId,
 		actions: {
 			"cast.replace": ({ characters }) => editor.stage(() => ({ characters: characters.map((row, index) => createCharacterEntry(row, index)) })),
-			"character.add": add, "character.remove": ({ characterId }) => removeCharacter(characterId), "character.update": owner.transform,
+			"character.add": ({ character = {} } = {}) => add({ character }), "character.remove": ({ characterId }) => removeCharacter(characterId), "character.update": owner.transform,
 			"character.setPose": ({ characterId, pose, clearMotion }) => owner.update(characterId, {
 				pose: typeof pose === "object" ? pose : DEFAULT_POSE, ...(clearMotion ? { ikEdits: null } : {}),
 			}),

@@ -6,7 +6,7 @@ import { characterRowId, parseRigNodeId, characterRowExists } from "../hierarchy
 import { readAutoColor, writeAutoColor } from "../auto-color.js";
 import { readSketch, saveSketch } from "./sketch.js";
 import { sceneObjectIdFromHierarchy, isEffectivelyHidden } from "../scene-objects.js";
-import { readStoredGuideMode, writeStoredGuideMode } from "../shot-guides.js";
+import { GUIDE_MODES, readStoredGuideMode, writeStoredGuideMode } from "../shot-guides.js";
 import { readStoredGridView, writeStoredGridView } from "../grid-view.js";
 import { isProxyFigure } from "../scenes.js";
 import { forwardFrom, aimAt } from "../controls.jsx";
@@ -237,7 +237,10 @@ export function useControls(editor, scene, source, resume, storage) {
 			"stage.applyLighting": ({ preset }) => editor.stage(before => applyLightingRecipe(before, preset)),
 			"stage.set": ({ lighting }) => editor.stage(before => ({ lighting: normalizeLighting({ ...before.lighting, ...lighting }) })),
 			"view.setPartColours": ({ mode }) => choosePartColours(mode),
-			"view.setGuideMode": ({ mode }) => setGuideMode(mode),
+			"view.setGuideMode": ({ mode }) => { if (GUIDE_MODES.includes(mode)) setGuideMode(mode); },
+			"view.setGridView": ({ enabled }) => setGridView(Boolean(enabled)),
+			"view.setAutoColor": ({ enabled }) => setAutoColor(Boolean(enabled)),
+			"view.setLookThrough": ({ enabled }) => enabled ? enterShotLook() : exitPreview(),
 			"view.setInset": ({ collapsed }) => workspace.setInsetCollapsed(collapsed),
 			"view.select": ({ shotId }) => editor.view.selectTimelineShot(shotId),
 		},

@@ -1,8 +1,7 @@
 // The editor's own controls for an agent (scene_control): the actions behind its buttons, through the same undo history.
 import { ko } from "../locale.js";
-
-// Files and projects stay the user's: an agent has the module and scene_export for those.
-const usersOwn = /^(?:project|asset|export|run)\./;
+import { actionTable, validateAgentStep } from "./agent-actions.js";
+import { timelineOf } from "./edit-shots.js";
 
 const moduleScene = editor => {
 	const { source } = editor.view, template = source.template.scenes[0];
@@ -32,14 +31,25 @@ const extra = {
 	},
 };
 
+function validationContext(editor) {
+	const scene = editor.scene();
+	return {
+		frames: editor.view.tlFrameCount,
+		objects: scene.objects ?? [],
+		characters: scene.stage?.characters ?? [],
+		shots: timelineOf(scene).shots ?? [],
+		moduleObjects: editor.view.source?.template.scenes[0]?.objects ?? [],
+	};
+}
+
 export async function control(editor, steps, pause) {
-	const names = [...Object.keys(extra), ...Object.keys(editor.actions).filter(name => !usersOwn.test(name))].sort();
-	if (!steps) return { actions: names };
+	if (!steps) return { actions: actionTable() };
 	const done = [];
 	for (const { action, args = {} } of steps) {
 		const at = "Step " + (done.length + 1) + " (" + action + "): ";
 		const kept = done.length ? " The steps before it stand." : "";
-		if (!names.includes(action)) throw new Error(at + "no such action." + kept + " Actions: " + names.join(", "));
+		try { validateAgentStep(action, args, validationContext(editor), kept); }
+		catch (error) { throw new Error(at + error.message, { cause: error }); }
 		const document = editor.read(), view = editor.view;
 		let refused;
 		if (extra[action]) {

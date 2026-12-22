@@ -130,7 +130,7 @@ export function useObjects(editor, view) {
 		attachTargetLabel: ({ characterId, bone }) => [characterName(characters.find(row => row.id === characterId)), bone].filter(Boolean).join(" · "),
 		actions: {
 			"object.update": ({ id, patch }) => changeSceneObject(id, patch), "object.duplicate": duplicate,
-			"object.add": addObject,
+			"object.add": ({ kind, placement, text }) => insertObject(createSceneObject(kind, read(), placement, text), placement ?? {}),
 			"objects.replace": ({ objects }) => change(() => objects),
 			"object.sculpt": ({ recipe, name, placement }) => insertObject(createSculptObject({ recipe, name }, read(), placement).object, placement ?? {}),
 			"object.remove": ({ objectId }) => deleteSceneObject(objectId),
