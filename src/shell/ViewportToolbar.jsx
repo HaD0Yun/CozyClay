@@ -7,7 +7,6 @@ import { PRESETS, SHOT_ASPECT_PRESETS } from "../stage-startup-defaults.js";
 import { CAMERA_PRESETS } from "../camera-move.js";
 import { PRIME_SET } from "../shot.js";
 import { CatalogueEntries } from "../object-catalog.jsx";
-import { saveAutoColor } from "../auto-color.js";
 import { trackFeature } from "../analytics.js";
 import { poseTools } from "./pose-tools.js"; import { clickTool } from "../control-hints.js";
 import { GUIDE_LABELS, nextGuideMode } from "../shot-guides.js";
@@ -37,7 +36,6 @@ export default function ViewportToolbar() {
 
 	const setAutoColorOn = (next) => {
 		if (next === autoColor) return;
-		saveAutoColor(next);
 		trackFeature("auto_color");
 		setAutoColor(next);
 	};

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { SCENES_STORAGE_KEY, createSceneDocument, serializeSceneDocument } from "../scenes.js";
 import { DEFAULT_CAST_STYLE, readProjectFile, rememberRecentProject, requestHandlePermission, storeProjectSession } from "../project.js";
 import { decodeProject, saveProject } from "./project-files.js";
@@ -10,9 +10,10 @@ import { pickProjectToOpen } from "../project-open-file.js";
 import { WORKSPACE_LAYOUT_KEY } from "../stage-startup-defaults.js";
 import { playbackFrame, setPlaybackFrame } from "../motion/playback-frame-store.js";
 import { ko } from "../locale.js";
+import { sameJson } from "../same-json.js";
 import { createSession } from "./session.js";
 import { untitledProject } from "./source-session.js";
-import { rememberPaneView } from "./pane-view.js";
+import { paneView, rememberPaneView } from "./pane-view.js";
 
 function useLocalCopy(editor, blocked, storage) {
 	useEffect(() => {
@@ -28,7 +29,7 @@ function useLocalCopy(editor, blocked, storage) {
 		const unsubscribe = editor.store.subscribe(() => { clearTimeout(timer); timer = setTimeout(save, 130); });
 		const suspend = () => {
 			save();
-			rememberPaneView(storage, editor.view, playbackFrame());
+			rememberPaneView(storage, paneView(editor.view, playbackFrame()));
 		};
 		const hide = () => { if (document.hidden) suspend(); };
 		window.addEventListener("pagehide", suspend);
@@ -44,9 +45,9 @@ function useLocalCopy(editor, blocked, storage) {
 	}, [editor, blocked, storage]);
 }
 
-function session(document, project, handle = null, embedded = null) {
+function session(document, project, handle = null, embedded = null, apart = false) {
 	const editor = createSession(document);
-	return { editor, project, handle, embedded, baseline: editor.read(), key: crypto.randomUUID() };
+	return { editor, project, handle, embedded, apart, baseline: editor.read(), key: crypto.randomUUID() };
 }
 
 export function useProject(live) {
@@ -56,9 +57,10 @@ export function useProject(live) {
 		...session(startup.document, { name: live.title, castStyle: DEFAULT_CAST_STYLE, ...startup.session }),
 		resume: startup.view,
 	}));
-	const { editor, project, handle, baseline, key, embedded } = loaded;
+	const { editor, project, handle, baseline, key, embedded, apart } = loaded;
 	const source = embedded ?? live;
-	const blocked = startup.saveBlocked || !!embedded;
+	// A new project beside the scene a folder belongs to is kept by File > Save. The folder keeps its own scene.
+	const blocked = startup.saveBlocked || !!embedded || apart;
 	const { slices: { project: document } } = useSyncExternalStore(editor.store.subscribe, editor.store.getSnapshot);
 	const hostProjects = hasHostProjectFiles();
 	const [projectSaveState, setState] = useState("saved");
@@ -72,19 +74,19 @@ export function useProject(live) {
 	}
 	useLocalCopy(editor, blocked, storage);
 	useEffect(() => () => embedded?.retire(embedded, editor), [embedded, editor]);
-	const projectDirty = baseline !== document;
+	const projectDirty = useMemo(() => baseline !== document && !sameJson(baseline, document), [baseline, document]);
 	function canReplace() {
 		return editor.read() === baseline || window.confirm(ko("Discard unsaved changes?", "저장하지 않은 변경 사항을 버릴까요?", "放弃未保存的更改？"));
 	}
-	function install(next, doc, target, { pinned = null, naming = false } = {}) {
-		const replacement = session(doc, next, target, pinned);
+	function install(next, doc, target, { pinned = null, naming = false, apart = false } = {}) {
+		const replacement = session(doc, next, target, pinned, apart);
 		editor.finish();
 		editor.notify("");
 		if (next.workspaceLayout) {
 			try { localStorage.setItem(WORKSPACE_LAYOUT_KEY, JSON.stringify(next.workspaceLayout)); }
 			catch { /* The session can still open with its default layout. */ }
 		}
-		if (!startup.saveBlocked && !pinned) storeProjectSession(next.name, next, storage);
+		if (!startup.saveBlocked && !pinned && !apart) storeProjectSession(next.name, next, storage);
 		setPlaybackFrame(0);
 		setState("saved");
 		setManifest(resourceManifest({ ...next, scenesDocument: doc }));
@@ -158,7 +160,7 @@ export function useProject(live) {
 		if (hostProjects || busy.current || !canReplace()) return;
 		const name = untitledProject();
 		const scenesDocument = createSceneDocument();
-		install({ name, castStyle: DEFAULT_CAST_STYLE, scenesDocument }, scenesDocument, null, { naming: true });
+		install({ name, castStyle: DEFAULT_CAST_STYLE, scenesDocument }, scenesDocument, null, { naming: true, apart: !!storage.flush });
 	}
 	function finishNaming(value) {
 		const name = value.trim() || project.name;
@@ -174,10 +176,10 @@ export function useProject(live) {
 		editor.store.rebase("project", update);
 		const rename = !handle && project.name === source.title;
 		if (rename && !blocked) storeProjectSession(title, project, storage);
-		setLoaded({ ...loaded, baseline: projectDirty || handle ? baseline : editor.read(),
+		setLoaded({ ...loaded, baseline: handle ? baseline : projectDirty ? update(baseline) : editor.read(),
 			project: rename ? { ...project, name: title } : project });
 	}
-	return { editor, key, document, actions, refresh, busy, embedded, source, resume: loaded.resume,
+	return { editor, key, document, actions, refresh, busy, embedded, source, storage: blocked ? null : storage, resume: loaded.resume,
 		fields: { projectName: project.name, castStyle: project.castStyle, projectDirty, hostProjects,
 			projectSaveState, projectManifest, finishNaming: loaded.naming ? finishNaming : null,
 			saveStatus: { state: projectSaveState, text, dirty: projectDirty, name: project.name } },

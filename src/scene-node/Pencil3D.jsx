@@ -3,14 +3,13 @@ import { useThree } from "@react-three/fiber";
 import { Line } from "@react-three/drei";
 import { pointerNdc, surfacePointIn } from "./surface-pick.js";
 import { useViewportTools } from "../viewport-tools.js";
-import { addPencilStroke, pencilState, usePencilState } from "./pencil-store.js";
+import { pencilColor } from "./pencil-store.js";
 
 const STEP_PX = 4;
 
-export default function Pencil3D({ camRef, paneRef, shotAspect = null }) {
+export default function Pencil3D({ camRef, paneRef, shotAspect = null, strokes, run }) {
 	const { gl, scene, invalidate } = useThree();
 	const { annotate } = useViewportTools();
-	const { strokes } = usePencilState();
 	const [live, setLive] = useState(null);
 
 	useEffect(() => {
@@ -44,9 +43,7 @@ export default function Pencil3D({ camRef, paneRef, shotAspect = null }) {
 			window.removeEventListener("pointercancel", onCancel, true);
 			setLive(null);
 			invalidate();
-			if (done && done.points.length >= 2) {
-				addPencilStroke({ id: `pencil-${crypto.randomUUID()}`, color: done.color, points: done.points });
-			}
+			if (done && done.points.length >= 2) run("pencil.add", done);
 		};
 		const onUp = (event) => {
 			if (!drawing) return;
@@ -68,7 +65,7 @@ export default function Pencil3D({ camRef, paneRef, shotAspect = null }) {
 			if (!pt) return;
 			event.preventDefault();
 			event.stopPropagation();
-			drawing = { color: pencilState().color, points: [pt], lastX: event.clientX, lastY: event.clientY };
+			drawing = { color: pencilColor(), points: [pt], lastX: event.clientX, lastY: event.clientY };
 			window.addEventListener("pointermove", onMove, true);
 			window.addEventListener("pointerup", onUp, true);
 			window.addEventListener("pointercancel", onCancel, true);
@@ -79,7 +76,7 @@ export default function Pencil3D({ camRef, paneRef, shotAspect = null }) {
 			canvas.removeEventListener("pointerdown", onDown, true);
 			onCancel();
 		};
-	}, [annotate, gl, scene, camRef, paneRef, shotAspect, invalidate]);
+	}, [annotate, gl, scene, camRef, paneRef, shotAspect, invalidate, run]);
 
 	useEffect(() => { invalidate(); }, [strokes, invalidate]);
 

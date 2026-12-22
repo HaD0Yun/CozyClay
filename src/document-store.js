@@ -2,6 +2,7 @@
 // across stores; neither this store nor its callers restore native snapshots.
 import { createHistory, pushHistory, undoHistory, redoHistory } from './history.js';
 import { StudioProtocolError } from './studio-error-codes.js';
+import { sameJson } from './same-json.js';
 import { copyAuthoredIntent, deepFreeze } from './store/authored-intent.js';
 
 const fail = (code, message) => { throw new StudioProtocolError(code, message); };
@@ -92,7 +93,12 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
       if (next === before) return entry;
       return { ...entry, snapshot: freeze({ ...entry.snapshot, [domain]: copy(next) }) };
     }
-    history = { present: transform(history.present), past: history.past.map(transform), future: history.future.map(transform) };
+    // A step that only touched what the new source took away has nothing left to undo.
+    const same = (a, b) => a.snapshot[domain] !== b.snapshot[domain] && sameJson(a.snapshot, b.snapshot);
+    const present = transform(history.present);
+    const past = history.past.map(transform).filter((entry, i, rows) => !same(entry, rows[i + 1] ?? present));
+    const future = history.future.map(transform).filter((entry, i, rows) => !same(entry, rows[i - 1] ?? present));
+    history = { present, past, future };
     publish(history.present.snapshot);
   }
   // The oldest snapshot has no retained pre-image. Its id cannot promise Undo.

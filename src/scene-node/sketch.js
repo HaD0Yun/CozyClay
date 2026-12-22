@@ -4,7 +4,7 @@ const key = "cozyclay.scene-sketch.v1";
 
 export function readSketch(storage) {
 	try {
-		const saved = JSON.parse((storage ?? globalThis.localStorage).getItem(key));
+		const saved = JSON.parse(storage.getItem(key));
 		if (Number.isFinite(saved?.width) && saved.width >= .5 && saved.width <= 2.5) {
 			const paint = Number.isFinite(saved.paint) && saved.paint >= 0 && saved.paint <= 1 ? saved.paint : 0;
 			return { enabled: saved.enabled === true, width: saved.width, paint };
@@ -14,7 +14,7 @@ export function readSketch(storage) {
 }
 
 export function saveSketch(sketch, storage) {
-	try { (storage ?? globalThis.localStorage).setItem(key, JSON.stringify(sketch)); } catch { /* Session only. */ }
+	try { storage.setItem(key, JSON.stringify(sketch)); } catch { /* Session only. */ }
 }
 
 // Keep the surface paint and pattern, without lights, reflections or fog.

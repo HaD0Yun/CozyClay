@@ -4,7 +4,7 @@
 // wiring pins hold the mode to what it promises: display-only, cutouts
 // excluded, persisted under its own key, one toggle.
 import { readFileSync } from "node:fs";
-import { AUTO_COLOR_KEY, autoColorHex, hashObjectId } from "../src/auto-color.js";
+import { autoColorHex, hashObjectId, readAutoColor, writeAutoColor } from "../src/auto-color.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {
@@ -57,7 +57,9 @@ expect(
 	app.includes("if (object.renderer === CUTOUT_KIND) return object;") &&
 		app.includes("autoColor: autoColorHex(object.id)"),
 );
-expect("the toggle persists under its own key", app.includes("saveAutoColor(") && AUTO_COLOR_KEY === "cozyclay.auto-color.v1");
+const kept = new Map(), store = { getItem: (name) => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value) };
+writeAutoColor(store, true);
+expect("the toggle is kept with its scene, and another scene has its own", readAutoColor(store) && !readAutoColor({ getItem: () => null }) && !readAutoColor(null));
 // The toggle lives in the viewport bar's View menu (#194); it kept its class
 // and its aria-pressed contract through the move.
 expect(

@@ -3,7 +3,7 @@ import { SHOT_ASPECT_PRESETS, loadWorkspaceLayout } from "../stage-startup-defau
 import { RIG_HIERARCHY_FOCUS } from "../stage-labels-ko.js";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { characterRowId, parseRigNodeId, characterRowExists } from "../hierarchy-model.js";
-import { loadAutoColor } from "../auto-color.js";
+import { readAutoColor, writeAutoColor } from "../auto-color.js";
 import { readSketch, saveSketch } from "./sketch.js";
 import { sceneObjectIdFromHierarchy, isEffectivelyHidden } from "../scene-objects.js";
 import { readStoredGuideMode, writeStoredGuideMode } from "../shot-guides.js";
@@ -15,7 +15,7 @@ import { useWorkspace } from "../shell/use-workspace.js";
 import { characterIdFromHierarchyId } from "../hierarchy-model.js";
 import { applyLightingRecipe, createKeyLight, normalizeLighting } from "../stage-lighting.js";
 
-export function useControls(editor, scene, source, resume) {
+export function useControls(editor, scene, source, resume, storage) {
 	const { stage, objects: sceneObjects } = scene, { shotAspect: shotAspectKey, sensorId, characters, keyLight } = stage;
 	const shotOutput = SHOT_ASPECT_PRESETS[shotAspectKey] ?? SHOT_ASPECT_PRESETS["16:9"];
 	const [workspaceLayout, setWorkspaceLayout] = useState(loadWorkspaceLayout);
@@ -28,9 +28,11 @@ export function useControls(editor, scene, source, resume) {
 	if (mode !== workflowMode) setWorkflowMode(workflowMode);
 	const [lookThroughShot, setLookThroughShot] = useState(resume?.lookThroughShot ?? false);
 	const [gizmoMode, setGizmoMode] = useState("move"), [snapEnabled, setSnapEnabled] = useState(true);
-	const [autoColor, setAutoColor] = useState(loadAutoColor);
-	const [sketch, setSketch] = useState(() => readSketch(source?.startup?.storage));
-	useEffect(() => saveSketch(sketch, source?.startup?.storage), [sketch, source?.startup?.storage]);
+	// How the scene is drawn is kept with the scene: it shows in pictures and videos too.
+	const [autoColor, setAutoColor] = useState(() => readAutoColor(storage));
+	useEffect(() => writeAutoColor(storage, autoColor), [autoColor, storage]);
+	const [sketch, setSketch] = useState(() => readSketch(storage));
+	useEffect(() => saveSketch(sketch, storage), [sketch, storage]);
 	const [partColoursEnabled, setPartColoursEnabled] = useState(false), [partColoursMode, setPartColoursMode] = useState("shaded");
 	const [activeId, setActiveId] = useState(null);
 	const selectedSceneObjectId = sceneObjectIdFromHierarchy(selectedHierarchyId);
@@ -48,10 +50,11 @@ export function useControls(editor, scene, source, resume) {
 		writeStoredGuideMode(preferences, guideMode);
 	}, [guideMode]);
 	const gridAsked = Boolean(source?.grid);
-	const [gridView, showGridView] = useState(() => readStoredGridView(preferences, gridAsked));
+	const [grids, showGrid] = useState({});
+	const gridView = grids[gridAsked] ?? readStoredGridView(preferences, gridAsked);
 	const setGridView = (next) => {
 		const on = typeof next === "function" ? next(gridView) : next;
-		showGridView(on);
+		showGrid({ ...grids, [gridAsked]: on });
 		writeStoredGridView(preferences, on, gridAsked);
 	};
 	const [camGlide, setCamGlide] = useState(null);

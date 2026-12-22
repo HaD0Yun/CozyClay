@@ -145,7 +145,7 @@ async function saveEdits() {
 async function start() {
 	if (!host) return refresh(null, () => true);
 	if (host.dataset.scene) scope = await openSceneEdits(host.dataset.scene, scope, error => session.current?.editor.notify(error.message));
-	livePreview(host.content, refresh, () => session.current?.editor, saveEdits);
+	livePreview(host.content, host.dataset.scene ?? "", refresh, () => session.current?.editor, saveEdits);
 }
 start().catch(error => {
 	console.error(error);

@@ -12,6 +12,15 @@ const cameraSignature = shot => signature({
 	review: shot.review,
 	subjectIds: shot.subjectIds,
 });
+// A lens the user chose is apart from the camera's way: the module may still move the camera under it.
+const lensOf = shot => {
+	const [first, ...rest] = (shot.cameraKeys ?? []).map(key => key.framing.fovDeg);
+	return rest.every(fov => fov === first) ? first : undefined;
+};
+const waySignature = shot => signature({ camera: { ...shot.camera, focalMm: null }, optics: shot.optics, review: shot.review, subjectIds: shot.subjectIds,
+	cameraKeys: shot.cameraKeys?.map(key => ({ ...key, framing: { ...key.framing, fovDeg: 0 } })) });
+const withLens = (shot, from) => ({ ...shot, camera: updateCameraBlock(shot.camera, { focalMm: from.camera?.focalMm ?? null }),
+	cameraKeys: shot.cameraKeys.map(key => ({ ...key, framing: { ...key.framing, fovDeg: lensOf(from) } })) });
 const sameRange = (a, b) => a?.startFrame === b?.startFrame && a.endFrame === b.endFrame;
 const overlaps = (a, b) => a.startFrame <= b.endFrame && a.endFrame >= b.startFrame;
 /** Whether the module has this shot as it is: its frames and its camera. */
@@ -21,15 +30,15 @@ const authoredFields = ["name", "x", "y", "z"];
 const MAX_FRAME_COUNT = 28800;
 
 // Save just the defaults needed for a three-way merge after a closed-tab edit.
-export function sourceDefaults({ id, name, objects, shotDocument }) {
+export function sourceDefaults({ id, name, objects, shotDocument, stage }) {
 	const { frameCount, shots } = shotDocument;
-	return { id, name, objects: objects.map(({ id, name, x, y, z }) => ({ id, name, x, y, z })),
+	return { id, name, shotAspect: stage.shotAspect, objects: objects.map(({ id, name, x, y, z }) => ({ id, name, x, y, z })),
 		frameCount, cuts: shots.map(shot => ({ startFrame: shot.startFrame, endFrame: shot.endFrame, data: signature(shot) })) };
 }
 
 function parseCut(cut) {
 	const parsed = JSON.parse(cut.data);
-	return { ...parsed, startFrame: cut.startFrame, endFrame: cut.endFrame, cam: cameraSignature(parsed) };
+	return { ...parsed, startFrame: cut.startFrame, endFrame: cut.endFrame, cam: cameraSignature(parsed), way: waySignature(parsed) };
 }
 
 function retimeShot(shot, startFrame, endFrame) {
@@ -66,6 +75,7 @@ function mergeCut(existing, prev, fresh) {
 		if (sameRange(existing, fresh) && name === existing.name && cameraSignature(fresh) === prev.cam) return existing;
 		return { ...fresh, id: existing.id, name };
 	}
+	if (waySignature(existing) === prev.way && lensOf(existing) !== undefined) return { ...withLens(fresh, existing), id: existing.id, name };
 	const base = retimeShot(existing, fresh.startFrame, fresh.endFrame);
 	return base === existing && name === existing.name ? existing : { ...base, name };
 }
@@ -74,6 +84,12 @@ function matchPreviousCuts(nextShots, matched) {
 	const byNext = new Map(), usedPrev = new Set();
 	for (const [pi, pair] of matched) {
 		const ni = nextShots.findIndex((n, idx) => !byNext.has(idx) && sameRange(n, pair.prev));
+		if (ni >= 0) { byNext.set(ni, pair); usedPrev.add(pi); }
+	}
+	const only = (name, rows) => rows.filter(row => row.name === name).length === 1;
+	for (const [pi, pair] of matched) {
+		if (usedPrev.has(pi) || !only(pair.prev.name, nextShots)) continue;
+		const ni = nextShots.findIndex((n, idx) => !byNext.has(idx) && n.name === pair.prev.name);
 		if (ni >= 0) { byNext.set(ni, pair); usedPrev.add(pi); }
 	}
 	for (const [pi, pair] of matched) {
@@ -117,7 +133,8 @@ function cameraEdits(current, previous, next) {
 			blockedNext.push(fresh);
 			continue;
 		}
-		if (deletedPrev.some(prev => overlaps(prev, fresh))) continue;
+		// A cut the user deleted stays away. Another cut in its frames is a new one.
+		if (deletedPrev.some(prev => overlaps(prev, fresh) && (prev.name === fresh.name || sameRange(prev, fresh)))) continue;
 		const pair = pairs.get(i);
 		if (pair) {
 			usedExisting.add(pair.shot);
@@ -173,11 +190,17 @@ export function sourceUpdate(previous, next) {
 		}
 		const present = new Set(objects.map(row => row.id));
 		for (const row of added) if (!present.has(row.id)) { objects.push(row); present.add(row.id); }
-		// A hand-made child remains available when its former source parent goes away.
-		const repaired = objects.map(row => row.parent && before.has(row.parent) && !present.has(row.parent) ? { ...row, parent: null } : row);
+		// What was made by hand remains when the source object it hung on goes away. A copy of that object has nothing left to draw.
+		const gone = id => id && before.has(id) && !present.has(id);
+		const letGo = row => gone(row.parent) ? { ...row, parent: null } : row;
+		const repaired = objects.filter(row => !gone(row.sourceRoot)).map(letGo);
+		const aspect = (previous.shotAspect ?? scene.stage.shotAspect) === scene.stage.shotAspect ? next.stage.shotAspect : scene.stage.shotAspect;
+		const held = scene.stage.characters.some(row => gone(row.parent));
+		const stage = held || aspect !== scene.stage.shotAspect
+			? { ...scene.stage, shotAspect: aspect, characters: held ? scene.stage.characters.map(letGo) : scene.stage.characters } : scene.stage;
 		const shotDocument = cameraEdits(scene.shotDocument, previous, next.shotDocument);
-		const unchanged = scene.id === next.id && scene.name === name && shotDocument === scene.shotDocument && sameJson(repaired, scene.objects);
-		const result = unchanged ? scene : { ...scene, name, id: next.id, objects: repaired, shotDocument };
+		const unchanged = scene.id === next.id && scene.name === name && shotDocument === scene.shotDocument && stage === scene.stage && sameJson(repaired, scene.objects);
+		const result = unchanged ? scene : { ...scene, name, id: next.id, objects: repaired, shotDocument, stage };
 		memo.set(scene, result);
 		return result;
 	}
@@ -188,5 +211,15 @@ export function sourceUpdate(previous, next) {
 		if (source === updated) return doc;
 		return { ...doc, activeSceneId: doc.activeSceneId === previous.id ? next.id : doc.activeSceneId,
 			scenes: doc.scenes.map(row => row === source ? updated : row) };
+	};
+}
+
+const handFields = ["name", "x", "y", "z", "rotX", "rot", "rotZ", "scaleX", "scaleY", "scaleZ", "hidden"];
+/** What the user's own edits hold against the module: the fields of its objects, and its objects they removed. */
+export function handEdits(objects, moduleObjects) {
+	const now = roots(objects);
+	return {
+		fields: new Map(moduleObjects.map(row => [row.id, now.has(row.id) ? handFields.filter(field => now.get(row.id)[field] !== row[field]) : []])),
+		removed: moduleObjects.filter(row => !now.has(row.id)).map(({ id, name }) => ({ id, name })),
 	};
 }

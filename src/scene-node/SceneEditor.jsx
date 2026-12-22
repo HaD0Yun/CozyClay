@@ -20,7 +20,7 @@ import * as noteActions from "./markers.js";
 import { useInput } from "./use-input.js";
 import { useShotDeleteKey } from "./use-shot-delete-key.js";
 import { shotActions } from "./edit-shots.js";
-import { bindPencilStrokes } from "./pencil-store.js";
+import { pencilActions } from "./pencil-store.js";
 import { useRuntimeError } from "./source-error.js";
 import { ko } from "../locale.js";
 import SceneViewport from "./SceneViewport.jsx";
@@ -35,11 +35,6 @@ export default function SceneEditor({ source: live, ref }) {
 	const scene = activeScene(project.scenes, project.activeSceneId);
 	const [toast, setToast] = useState(live.startup.toast);
 	useEffect(() => editor.subscribeToasts(event => setToast(event.uiMessage)), [editor]);
-	const pencilStorage = files.embedded ? null : live.startup.storage;
-	const pencilReadOnly = live.startup.saveBlocked || !!files.embedded;
-	useLayoutEffect(() => {
-		bindPencilStrokes(pencilStorage, scene.id, { readOnly: pencilReadOnly });
-	}, [pencilStorage, scene.id, pencilReadOnly]);
 	const activeSource = source.applies(scene.id, scene.objects) ? source : null;
 	const runtimeError = useRuntimeError(activeSource);
 	const [dismissedError, setDismissedError] = useState(null);
@@ -55,12 +50,13 @@ export default function SceneEditor({ source: live, ref }) {
 }
 
 function Workspace({ editor, project, scene, source, files, children }) {
-	const controls = useControls(editor, scene, source, files.resume?.sceneId === scene.id ? files.resume : null);
+	const controls = useControls(editor, scene, source, editor.leftViews.get(scene.id) ?? (files.resume?.sceneId === scene.id ? files.resume : null), files.storage);
 	const timeline = useTimeline(editor, scene);
 	const shared = {
 		...editor.scenes, ...controls, ...timeline, source, noteActions, appContext: editor.app, scenes: project.scenes, activeSceneId: scene.id,
 		glRecovery: useGlRecovery(), webGlAvailable: useWebGlAvailable(),
 		runStudioAction: editor.perform, setToast: editor.notify,
+		pencil: scene.pencil ?? empty,
 		waypoints: controls.activeChar.layer?.waypoints ?? empty,
 		...files.fields,
 	};
@@ -75,7 +71,7 @@ function Workspace({ editor, project, scene, source, files, children }) {
 	const view = { ...stage, ...capture, ...assets, ...output };
 	useLayoutEffect(() => {
 		editor.bind(view, {
-			...files.actions, ...assets.actions, ...output.actions, ...controls.actions, ...cast.actions, ...objects.actions, ...pose.actions, ...shotActions(editor, view),
+			...files.actions, ...assets.actions, ...output.actions, ...controls.actions, ...cast.actions, ...objects.actions, ...pose.actions, ...shotActions(editor, view), ...pencilActions(editor),
 			"shot.captureCamera": view.captureCamera, "shot.frame": ({ preset }) => view.applyPreset(preset),
 		});
 	});

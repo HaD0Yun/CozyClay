@@ -23,12 +23,14 @@ export async function openSceneEdits(id, oldScope, onError) {
 	const { status, entries } = await response.json();
 	const values = new Map(Object.entries(entries));
 	const readOnly = status === "future";
-	let dirty = false, saving = null;
+	const unsaved = new Set();
+	let saving = null;
 
 	async function write() {
-		while (dirty) {
-			dirty = false;
-			const body = JSON.stringify({ version: VERSION, entries: Object.fromEntries(values) });
+		while (unsaved.size) {
+			const names = [...unsaved];
+			unsaved.clear();
+			const body = JSON.stringify({ version: VERSION, entries: Object.fromEntries(names.map(name => [name, values.get(name)])) });
 			try {
 				const send = keepalive => fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive });
 				// The browser's keepalive budget is shared with requests that just ended: a refused one goes without it.
@@ -36,7 +38,7 @@ export async function openSceneEdits(id, oldScope, onError) {
 				if (!saved.ok) throw Object.assign(new Error((await saved.json()).error), { gone: [404, 410].includes(saved.status) });
 			} catch (error) {
 				// Keep the change for the next save instead of retrying in a loop.
-				dirty = true;
+				for (const name of names) unsaved.add(name);
 				throw error;
 			}
 		}
@@ -49,16 +51,19 @@ export async function openSceneEdits(id, oldScope, onError) {
 	const save = () => { flush().catch(onError); };
 
 	if (status === "absent") {
-		for (const [name, value] of browserEntries(oldScope)) values.set(name, value);
-		if (values.size) { dirty = true; save(); }
+		for (const [name, value] of browserEntries(oldScope)) {
+			values.set(name, value);
+			unsaved.add(name);
+		}
+		if (unsaved.size) save();
 	}
 	return {
-		readOnly, flush,
+		readOnly, flush, damaged: status === "damaged",
 		getItem: name => values.get(name) ?? null,
 		setItem(name, value) {
 			if (values.get(name) === value) return;
 			values.set(name, value);
-			dirty = true;
+			unsaved.add(name);
 			save();
 		},
 	};

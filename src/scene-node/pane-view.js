@@ -24,13 +24,16 @@ export function readPaneView(storage, scene) {
 	} catch { return null; }
 }
 
-export function rememberPaneView(storage, view, frame) {
+/** Where the user is in the scene now: the frame, and the big view's place and target. */
+export function paneView(view, frame) {
 	const camera = view?.editorCamRef.current;
-	if (!camera || !view.activeSceneId) return;
-	const position = camera.position;
-	const target = camera.getWorldDirection(position.clone()).add(position);
-	try {
-		storage.setItem(key, JSON.stringify({ sceneId: view.activeSceneId, frame, position, target,
-			lookThroughShot: view.lookThroughShot, auto: isAuto(camera) }));
-	} catch { /* Losing the working view must not prevent saving a project. */ }
+	if (!camera || !view.activeSceneId) return null;
+	const position = camera.position.clone(), target = camera.getWorldDirection(position.clone()).add(position);
+	return { sceneId: view.activeSceneId, frame, position, target, lookThroughShot: view.lookThroughShot, auto: isAuto(camera) };
+}
+
+export function rememberPaneView(storage, view) {
+	if (!view) return;
+	try { storage.setItem(key, JSON.stringify(view)); }
+	catch { /* Losing the working view must not prevent saving a project. */ }
 }

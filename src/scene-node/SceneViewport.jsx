@@ -108,7 +108,8 @@ export default function SceneViewport({ view }) {
 					/>
 					<SceneCameras view={view} />
 					<SceneCast view={view} />
-					<Pencil3D camRef={lookThroughShot ? shotCamRef : editorCamRef} paneRef={mainPaneRef} shotAspect={lookThroughShot ? shotOutput.aspect : null} />
+					<Pencil3D camRef={lookThroughShot ? shotCamRef : editorCamRef} paneRef={mainPaneRef} shotAspect={lookThroughShot ? shotOutput.aspect : null}
+						strokes={view.pencil} run={view.runStudioAction} />
 					<Ruler3D camRef={lookThroughShot ? shotCamRef : editorCamRef} paneRef={mainPaneRef} shotAspect={lookThroughShot ? shotOutput.aspect : null} />
 					<StagePlan {...view} />
 					<ObjectGizmo

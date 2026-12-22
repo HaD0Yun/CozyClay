@@ -38,12 +38,16 @@ export function readEdits(sceneFile) {
 
 export const removeEdits = (sceneFile) => rmSync(editsFile(sceneFile), { force: true });
 
+// A page sends the entries it changed. The others stay as they are: two pages may show one scene.
 // The folder must exist: a scene deleted outside the app must not come back as a folder that holds only edits.
 export function writeEdits(sceneFile, text) {
-	if (parseEntries(text).status !== "valid") throw new TypeError("Invalid scene edits.");
+	const given = parseEntries(text);
+	if (given.status !== "valid") throw new TypeError("Invalid scene edits.");
+	const kept = readEdits(sceneFile);
+	if (kept.status === "future") throw new Error("These edits were saved by a newer CozyClay.");
 	const file = editsFile(sceneFile), temp = file + "." + randomUUID() + ".tmp";
 	try {
-		writeFileSync(temp, text, { flag: "wx" });
+		writeFileSync(temp, JSON.stringify({ version: VERSION, entries: { ...kept.entries, ...given.entries } }), { flag: "wx" });
 		renameSync(temp, file);
 	} finally { rmSync(temp, { force: true }); }
 }

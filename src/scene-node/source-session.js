@@ -9,7 +9,7 @@ import { setPlaybackFrame } from "../motion/playback-frame-store.js";
 import { sourceUpdate } from "./source-update.js";
 import { hasHostProjectFiles } from "../host-project-files.js";
 import { readPaneView } from "./pane-view.js";
-import { bindPencilStrokes } from "./pencil-store.js";
+import { withOldStrokes } from "./pencil-store.js";
 
 const key = "cozyclay.scene-source.v1";
 const studioKeys = [SCENES_STORAGE_KEY, ...LEGACY_SCENES_STORAGE_KEYS, LEGACY_SCENE_STORAGE_KEY];
@@ -42,8 +42,8 @@ function loadSaved(storage) {
 		if (status === "future") {
 			return { saveBlocked: true, toast: ko("Saved scenes were written by a newer CozyClay — they have been left untouched and this session will not save", "저장된 장면은 더 최신 CozyClay에서 만들어졌어요. 이 세션에서는 건드리지 않고 저장도 하지 않습니다.") };
 		}
-		if (status === "absent") return { saveBlocked: false };
-		if (status === "corrupt") {
+		if (status === "absent" && !storage.damaged) return { saveBlocked: false };
+		if (status === "corrupt" || storage.damaged) {
 			return { saveBlocked: false, toast: ko("Saved scenes were unreadable — starting fresh; your previous scenes were kept for recovery", "저장된 장면을 읽을 수 없어 새로 시작합니다. 이전 장면은 복구용으로 보관했어요.", "无法读取已保存的场景 — 将重新开始；之前的场景已保留以便恢复。") };
 		}
 		return {
@@ -94,8 +94,8 @@ export function openSource(source, scope, defaultScene = false) {
 	startup.session = startup.saveBlocked ? null : loadProjectSession(storage);
 	if (blank && !startup.session) startup.session = { name: untitledProject() };
 	source.localizeDefaults(startup.document, startup.session);
+	if (!startup.saveBlocked) startup.document = withOldStrokes(startup.document, storage);
 	const doc = startup.document, active = doc.scenes.find(s => s.id === doc.activeSceneId);
-	bindPencilStrokes(storage, active?.id ?? null, { readOnly: startup.saveBlocked });
 	if (active && !startup.saveBlocked) startup.view = readPaneView(storage, active);
 	setPlaybackFrame(startup.view?.frame ?? (active && source.applies(active.id, active.objects) ? source.poster : 0));
 	return startup;

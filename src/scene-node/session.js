@@ -3,7 +3,8 @@
 import { ko, isKo } from "../locale.js";
 import { createDocumentStore } from "../document-store.js";
 import { shotAtFrame } from "../cuts.js";
-import { playbackFrame } from "../motion/playback-frame-store.js";
+import { playbackFrame, setPlaybackFrame } from "../motion/playback-frame-store.js";
+import { paneView } from "./pane-view.js";
 import { activeScene, addScene, duplicateScene, removeScene, renameScene } from "../scenes.js";
 
 export function createSession(initial) {
@@ -50,9 +51,16 @@ export function createSession(initial) {
 	function stage(update) {
 		edit(row => ({ ...row, stage: { ...row.stage, ...update(row.stage) } }));
 	}
+	// Another scene opens at the frame and in the view it was left in.
+	const leftViews = new Map();
 	function select(scenes, id) {
 		finish();
-		if (scenes.some(row => row.id === id)) change(doc => ({ ...doc, scenes, activeSceneId: id }));
+		if (!scenes.some(row => row.id === id)) return;
+		if (id !== read().activeSceneId) {
+			leftViews.set(read().activeSceneId, paneView(editor.view, playbackFrame()));
+			setPlaybackFrame(leftViews.get(id)?.frame ?? 0);
+		}
+		change(doc => ({ ...doc, scenes, activeSceneId: id }));
 	}
 	const index = id => read().scenes.findIndex(row => row.id === id);
 	const scenes = {
@@ -117,7 +125,7 @@ export function createSession(initial) {
 		return done;
 	}
 	const editor = {
-		store, read, scene, edit, stage, change, begin, finish, notify, scenes, perform,
+		leftViews, store, read, scene, edit, stage, change, begin, finish, notify, scenes, perform,
 		get editing() { return pressed || !!gesture; },
 		startPointer: () => { pressed = true; },
 		beginPointer: () => { if (pressed && !gesture) begin(null, { pointer: true }); },

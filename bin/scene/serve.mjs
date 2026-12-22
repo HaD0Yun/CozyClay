@@ -31,24 +31,32 @@ function replyJson(res, status, data) {
 
 const attribute = value => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
+// The scenes that come with CozyClay are nobody's own: hand edits of them stay in the browser, not in the package.
+const bundledScene = resolve(dist, "scene/content.js"), exampleScene = fileURLToPath(new URL("../../scene/content.js", import.meta.url));
+const ownScene = file => ![bundledScene, exampleScene].includes(resolve(file));
+
 // Vite and the installed launcher must serve the exact bytes whose hash the
 // editor requested. A rename between the HTML and module requests yields 409.
 export function scenePreview(file, defaultScene = false, sceneId = null) {
 	const channel = sceneChannel(file);
-	const bundled = file === resolve(dist, "scene/content.js");
-	const example = file === fileURLToPath(new URL("../../scene/content.js", import.meta.url));
 	return {
 		close() { channel.close(); },
 		save: () => channel.save(),
 		inject(html) {
 			const { revision, scope } = readScene(file);
-			const storageKey = bundled ? "bundled" : example ? "" : scope;
+			const storageKey = file === bundledScene ? "bundled" : file === exampleScene ? "" : scope;
 			return html.replace("</head>",
 				'<meta name="cozyclay-scene" content="' + revision + '" data-scope="' + storageKey + '"' +
 				(sceneId ? ' data-scene="' + attribute(sceneId) + '"' : '') +
 				(defaultScene ? ' data-default' : '') + '></head>');
 		},
 		handle(req, res, path) {
+			// A page of the scene before this one asks again when its channel ends. It must not take this scene for its own:
+			// 204 tells its EventSource to stop.
+			if (path === "/scene/events" && (new URL(req.url, "http://127.0.0.1").searchParams.get("scene") ?? sceneId ?? "") !== (sceneId ?? "")) {
+				res.writeHead(204).end();
+				return true;
+			}
 			if (["/scene/events", "/scene/query", "/scene/reply", "/scene/export"].includes(path)) {
 				void channel(req, res, path);
 				return true;
@@ -86,7 +94,8 @@ export function serveScene({ port, file, sceneId = null, defaultScene, hostSecre
 		scenes.set(keys.get(id), at);
 		return keys.get(id);
 	}
-	let preview = scenePreview(file, defaultScene, keyFor(sceneId, file));
+	const idOf = (id, at) => id || (ownScene(at) ? at : null);
+	let preview = scenePreview(file, defaultScene, keyFor(idOf(sceneId, file), file));
 	const handleEdits = async (req, res) => {
 		const { origin, host } = req.headers;
 		if (req.headers["sec-fetch-site"] === "cross-site" || (origin && origin !== "http://" + host)) return replyJson(res, 403, { error: "Forbidden origin." });
@@ -113,7 +122,7 @@ export function serveScene({ port, file, sceneId = null, defaultScene, hostSecre
 			const nextFile = resolve(parsed.file), fresh = parsed.fresh === true;
 			if (!fresh) readScene(nextFile);
 			// The scene may only have moved, so its place is known before the open editor saves.
-			const key = keyFor(parsed.id, nextFile, fresh);
+			const key = keyFor(idOf(parsed.id, nextFile), nextFile, fresh);
 			const prev = preview, kept = await prev.save();
 			// A scene that starts over, or whose folder is gone, has nothing left to keep.
 			if (kept.error && !fresh && !kept.gone) return reply(409, { error: kept.error });

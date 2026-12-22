@@ -134,6 +134,7 @@ function makeView({ readyAfterTicks = 0, mountAfterTicks = 0, useReadyFlag = tru
 				selectedHierarchyId: null,
 				sceneObjects: [{ id: "three-Cube", name: "Cube", hidden: false, x: 0, y: 0, z: 0, rotX: 0, rot: 0, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1 }],
 				characters: [],
+				pencil: [],
 				shots,
 				recState: "idle",
 				shotPreview,
@@ -143,7 +144,7 @@ function makeView({ readyAfterTicks = 0, mountAfterTicks = 0, useReadyFlag = tru
 }
 
 let currentEditor = null;
-livePreview("rev-0", async () => {}, () => currentEditor);
+livePreview("rev-0", "", async () => {}, () => currentEditor);
 
 // 1. scene_write / status with frames waits when source.mounted is true but
 // shotPreview.ready() is false for several ticks, without leaking targets.

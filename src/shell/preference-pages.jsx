@@ -1,4 +1,3 @@
-import { saveAutoColor } from "../auto-color.js";
 import { ko } from "../locale.js";
 import ReadonlyHotkeys from "./ReadonlyHotkeys.jsx";
 import ExportFolderPreference from "./ExportFolderPreference.jsx";
@@ -24,7 +23,7 @@ export function preferenceSection(section, props) {
 					</PreferenceSection>
 					<PreferenceSection title={ko("Editor", "에디터")}>
 						<PreferenceRow title={ko("Auto colour", "자동 색")} description={ko("Give scene objects stable display colours.", "씬 오브젝트에 고정된 표시 색을 사용해요.")}>
-							<ToggleControl pressed={autoColor} onChange={(value) => { setAutoColor(value); saveAutoColor(value); }} label={ko("Auto colour", "자동 색")} testid="preferences-auto-color" />
+							<ToggleControl pressed={autoColor} onChange={setAutoColor} label={ko("Auto colour", "자동 색")} testid="preferences-auto-color" />
 						</PreferenceRow>
 					</PreferenceSection>
 				</>

@@ -17,6 +17,7 @@ import { createShotAuthoringDocument } from "../shot-authoring.js";
 import { createSceneObject, EMPTY_KIND, sceneObjectHierarchyId } from "../scene-objects.js";
 import { TIMELINE_FPS } from "../timeline-defaults.js";
 import { WORLD } from "../world-scale.js";
+import { SHOT_ASPECT_PRESETS } from "../stage-startup-defaults.js";
 import { starterCamera, starterView } from "../../bin/scene/starter.mjs";
 
 // The source owns animation below each root. A Studio transform lives above
@@ -29,6 +30,12 @@ function bindRoot(root, id) {
 	const record = { ...createSceneObject(EMPTY_KIND), id, name: root.userData.label || root.name,
 		x: pivot.x, y: pivot.y, z: pivot.z };
 	return { record, content };
+}
+
+// The picture format a module's camera asks for. 1 is what Three.js gives a camera nobody set one for.
+function aspectOf(camera) {
+	if (!camera?.isPerspectiveCamera || camera.aspect === 1) return undefined;
+	return Object.keys(SHOT_ASPECT_PRESETS).find(name => Math.abs(SHOT_ASPECT_PRESETS[name].aspect / camera.aspect - 1) < 0.02);
 }
 
 function cameraKey(camera, frame) {
@@ -136,7 +143,7 @@ function buildSource(factory, locale, resources, previous) {
 		const shots = camera?.isPerspectiveCamera ? cuts.map((cut, index) => sampleCut(cut, index)) : [];
 		document.activeSceneId = sceneId;
 		Object.assign(document.scenes[0], {
-			id: sceneId, name: title, stage: createSceneStage({ floor: false }),
+			id: sceneId, name: title, stage: createSceneStage({ floor: false, shotAspect: aspectOf(camera) }),
 			objects: [...bindings.values()].map(({ record }) => ({ ...record })),
 			shotDocument: createShotAuthoringDocument({ frameCount, shots }),
 		});
