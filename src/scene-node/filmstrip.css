@@ -90,7 +90,7 @@
 	font-variant-numeric: tabular-nums;
 }
 .v2-sequencer .tl-shot-block .tl-shot-name-input {
-	min-width: 0;
+	min-width: 112px;
 	margin: 0 8px;
 	height: var(--cut-title);
 	padding: 0 4px;

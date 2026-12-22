@@ -252,7 +252,8 @@
 	.app .shell-camera-splitter {
 		top: 0;
 		bottom: 0;
-		right: calc(var(--shell-camera) - 6px);
+		/* All of it on the preview's side: the last frames of the timeline end at the seam. */
+		right: calc(var(--shell-camera) - 14px);
 		width: 12px;
 		cursor: col-resize;
 	}
