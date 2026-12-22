@@ -145,6 +145,10 @@ export function useControls(editor, scene, source, resume, storage) {
 		if (focus && ikMode) editor.view.setIkFocus(focus);
 	}
 	function frameWorldTarget(target, reach) {
+		if (ikMode) {
+			editor.view.framePoseCamera?.(target, reach);
+			return;
+		}
 		const camera = (lookThroughShot ? shotCamRef : editorCamRef).current;
 		const paneLook = lookThroughShot ? look : editorLook;
 		if (!camera) return;

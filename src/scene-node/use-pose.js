@@ -12,12 +12,62 @@ import { playbackFrame } from "../motion/playback-frame-store.js";
 import { Vector3 } from "three";
 import { bodyScale } from "../lowvis/studio/figure.js";
 import { chooseIkEntryPose } from "../ik-camera.js";
+import { forwardFrom, aimAt } from "../controls.jsx";
 import { proxyRefusal } from "../character-kind.js";
 import { ko } from "../locale.js";
 
 const noKeys = [];
 const emptyRig = createIkState();
 const autoKeySetting = "cozyclay.pose-auto-key";
+const UP = new Vector3(0, 1, 0);
+
+function openStageRect() {
+	const rectOf = s => document.querySelector(s)?.getBoundingClientRect();
+	const canvas = rectOf(".vp-main");
+	if (!canvas || canvas.width < 2 || canvas.height < 2) return null;
+	const shown = r => Boolean(r && r.width > 0 && r.height > 0), edge = (r, k, f) => shown(r) ? r[k] : f;
+	const topbar = rectOf(".topbar"), leftCol = rectOf(".studio-left-column"), rightCol = rectOf(".studio-right-column"), dock = rectOf(".studio-dock-slot");
+	const top = Math.max(canvas.top, edge(topbar, "bottom", canvas.top));
+	const sheet = r => shown(r) && r.width > canvas.width * 0.5 && r.top > top;
+	const left = Math.max(canvas.left, !sheet(leftCol) ? edge(leftCol, "right", canvas.left) : canvas.left);
+	const right = Math.min(canvas.right, !sheet(rightCol) ? edge(rightCol, "left", canvas.right) : canvas.right);
+	const bottom = Math.min(canvas.bottom, edge(dock, "top", canvas.bottom), sheet(leftCol) ? leftCol.top : Infinity, sheet(rightCol) ? rightCol.top : Infinity);
+	return right - left >= 50 && bottom - top >= 50 ? { left, top, right, bottom, width: right - left, height: bottom - top, canvas } : null;
+}
+
+function poseFrameDistance(camera, halfHeight, halfWidth, open) {
+	const tanHalf = Math.tan(camera.fov * Math.PI / 360);
+	const canvasW = open?.canvas.width ?? window.innerWidth, canvasH = open?.canvas.height ?? window.innerHeight;
+	const aspect = canvasW > 0 && canvasH > 0 ? canvasW / canvasH : (camera.aspect || 1);
+	return Math.max((halfHeight / tanHalf) * (canvasH / (0.72 * (open?.height ?? canvasH))), (halfWidth / (tanHalf * aspect)) * (canvasW / (0.72 * (open?.width ?? canvasW))));
+}
+
+function figureWellInView(camera, at, baseY, size, open) {
+	if (!open) return false;
+	camera.updateMatrixWorld(true);
+	const tanHalf = Math.tan(camera.fov * Math.PI / 360), { width: canvasW, height: canvasH } = open.canvas, aspect = canvasW / canvasH;
+	const cx = (open.left + open.right) / 2, cy = (open.top + open.bottom) / 2;
+	const project = world => {
+		const local = world.clone().applyMatrix4(camera.matrixWorldInverse);
+		if (local.z >= -0.3 * size) return null;
+		return { x: cx + (local.x / (-local.z * tanHalf * aspect)) * (canvasW / 2), y: cy - (local.y / (-local.z * tanHalf)) * (canvasH / 2) };
+	};
+	const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(0.45 * size);
+	const mid = new Vector3(at.x, baseY + 0.95 * size, at.z);
+	const pts = [new Vector3(at.x, baseY, at.z), new Vector3(at.x, baseY + 1.85 * size, at.z), mid.clone().add(right), mid.clone().sub(right)].map(project);
+	const padX = open.width * 0.08, padRight = Math.max(padX, 52), padY = open.height * 0.06;
+	if (pts.some(p => !p || p.x < open.left + padX || p.x > open.right - padRight || p.y < open.top + padY || p.y > open.bottom - padY)) return false;
+	const heightPx = pts[0].y - pts[1].y;
+	return heightPx >= open.height * 0.22 && heightPx <= open.height * 0.85;
+}
+
+function aimPoseCamera(camera, lookRef, target) {
+	const { yaw, pitch } = aimAt(camera.position, target);
+	Object.assign(lookRef.current, { yaw, pitch });
+	camera.rotation.order = "YXZ";
+	camera.rotation.set(pitch, yaw, 0);
+	camera.updateMatrixWorld(true);
+}
 
 function usePoseCamera(view) {
 	const { activeChar, ikMode, poserCamRef, poserLook, editorCamRef, shotCamRef, lookThroughShot, setTlPlaying } = view;
@@ -33,19 +83,17 @@ function usePoseCamera(view) {
 			camera.position.copy(pose.position);
 			camera.quaternion.copy(pose.quaternion);
 			camera.rotation.order = "YXZ";
-			// Large scenes can put the whole rig under a single handle. Frame it in
-			// the pose view only, leaving both the shot and the editor untouched.
-			const size = bodyScale(activeChar);
+			// Frame the whole figure in the open pose viewport whenever it sits off-edge, clipped, too small or behind the camera.
+			const size = bodyScale(activeChar), baseY = activeChar.y ?? 0;
 			const at = placementOf(activeChar, activeChar.ikEdits?.keys, playbackFrame());
-			const center = new Vector3(at.x, (activeChar.y ?? 0) + 0.95 * size, at.z);
-			const reach = 1.4 * size / Math.tan(camera.fov * Math.PI / 360);
-			camera.updateMatrixWorld(true);
-			const visible = center.clone().applyMatrix4(camera.matrixWorldInverse);
-			if (!rememberedPose && (camera.position.distanceTo(center) > reach * 2 || visible.z >= 0)) {
-				camera.position.copy(center).add(new Vector3(0.26, 0.15, 1).normalize().multiplyScalar(reach));
-				camera.lookAt(center);
-			}
-			Object.assign(poserLook.current, { yaw: camera.rotation.y, pitch: camera.rotation.x });
+			const center = new Vector3(at.x, baseY + 0.95 * size, at.z);
+			const open = openStageRect();
+			if (!figureWellInView(camera, at, baseY, size, open)) {
+				const reach = poseFrameDistance(camera, 0.95 * size, 0.55 * size, open);
+				const dir = new Vector3(0.26, 0.15, 1).normalize().applyAxisAngle(UP, ((at.rot ?? 0) * Math.PI) / 180);
+				camera.position.copy(center).addScaledVector(dir, reach);
+				aimPoseCamera(camera, poserLook, center);
+			} else Object.assign(poserLook.current, { yaw: camera.rotation.y, pitch: camera.rotation.x });
 		}
 		const cache = memory.current;
 		return () => { cache.set(activeChar.id, { position: camera.position.clone(), quaternion: camera.quaternion.clone(), ...poserLook.current }); };
@@ -179,9 +227,22 @@ export function usePose(editor, view) {
 		if (ikChains) pose.keyAll(activeId, tlFrame, placementOf(activeChar, frames, tlFrame));
 		else editor.notify(proxyRefusal(activeChar, "pose") ?? ko("The character rig is not loaded.", "인물 리그를 불러오는 중입니다.", "角色的骨骼尚未加载。"));
 	}
+	function framePoseCamera(target, reach) {
+		const camera = view.poserCamRef.current;
+		if (!camera) return;
+		const open = openStageRect(), size = bodyScale(activeChar), baseY = activeChar.y ?? 0;
+		const at = placementOf(activeChar, activeChar.ikEdits?.keys, playbackFrame());
+		const aim = activeChar.id ? new Vector3(at.x, baseY + 0.95 * size, at.z) : new Vector3(target.x, target.y, target.z);
+		const distance = activeChar.id ? poseFrameDistance(camera, 0.95 * size, 0.55 * size, open) : poseFrameDistance(camera, reach * 0.55, reach * 0.55, open);
+		const back = forwardFrom(view.poserLook.current.yaw, view.poserLook.current.pitch).multiplyScalar(-distance);
+		camera.position.set(aim.x + back.x, Math.max(aim.y + back.y, 0.3), aim.z + back.z);
+		aimPoseCamera(camera, view.poserLook, aim);
+		setTick(value => value + 1);
+		window.dispatchEvent(new Event("cozyclay:editor-framed"));
+	}
 	const [ikEditTool, setIkEditTool] = useState("ik");
 	return {
-		poseAt, ikState: state, ikStatesRef: { current: states }, ikStateRef: { current: state }, ikChains, ikFkJoints, ikFrames, ikTick,
+		poseAt, framePoseCamera, ikState: state, ikStatesRef: { current: states }, ikStateRef: { current: state }, ikChains, ikFkJoints, ikFrames, ikTick,
 		poseDomain: { ...pose, project, layer, documentStore: editor.store,
 			read: () => castDomain.read().map(entry => ({ id: entry.id, ikKeys: entry.ikEdits?.keys ?? noKeys })), run: editor.perform, edit: editor.perform }, ikFocus, setIkFocus, focusIkHandle,
 		footSnap, setFootSnap, bodyContact, setBodyContact, autoKey, setAutoKey, poseObjectOpacity, setPoseObjectOpacity,
