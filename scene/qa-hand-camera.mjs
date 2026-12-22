@@ -72,16 +72,17 @@ try {
 		assert.ok(far(await at(39), tail) < 1e-3, size + " the rail survives a reopen");
 	}
 
-	// A framing set by hand is the shot's framing: it is still there after a scrub.
+	// A framing set by hand is the shot's framing, as far out as an object may stand: it is still there after a scrub.
 	await open(1440, 900);
 	await b.click(".tl-track-add.cut");
 	await b.waitFor("document.querySelector('[data-testid=camera-transform] input')");
 	const before = await at(0);
 	await b.click("[data-testid=camera-transform] input");
-	await b.send("Input.insertText", { text: "1" });
+	await b.send("Input.insertText", { text: "85" });
 	await press("\r", "Enter", 13);
 	await b.sample(`${first}?.cameraKeys[0].framing.pos.x`, `Math.abs(value - ${before.x}) > .1`);
 	const set = await at(0);
+	assert.equal(set.x, 85, "a camera may stand 85 m out");
 	await at(100);
 	assert.ok(far(await at(0), set) < 1e-3 && far(set, before) > .1, "the typed camera position holds");
 	// Looking through the shot, the pencil draws under the pointer: the picture is a letterboxed frame there.

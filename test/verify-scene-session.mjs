@@ -59,19 +59,24 @@ assert.equal(keys().length, 1);
 undoScene();
 assert.equal(keys()[1].frame, 11);
 
-// A hand framing is stored on the shot's only key, and between the keys of a move it is left to the user to key.
+// A hand framing is stored on every key of a shot that stands still, and between the keys of a move it is left to the user to key.
 const keysOf = () => shots()[1].cameraKeys, second = shots()[1].id;
 fovDeg = 33;
 setPlaybackFrame(20);
 run("shot.setFraming", { shotId: second });
 assert.deepEqual(keysOf().map(key => [key.frame, key.framing.fovDeg]), [[12, 33]]);
 run("shot.addKey", { shotId: second, frame: 30 });
+fovDeg = 36;
+run("shot.setFraming", { shotId: second });
+assert.deepEqual(keysOf().map(key => [key.frame, key.framing.fovDeg]), [[12, 36], [30, 36]], "a still shot does not start to drift");
+fovDeg = 33;
+run("shot.addKey", { shotId: second, frame: 30 });
 fovDeg = 44;
 run("shot.setFraming", { shotId: second });
-assert.deepEqual(keysOf().map(key => key.framing.fovDeg), [33, 33]);
+assert.deepEqual(keysOf().map(key => key.framing.fovDeg), [36, 33]);
 setPlaybackFrame(30);
 run("shot.setFraming", { shotId: second });
-assert.deepEqual(keysOf().map(key => key.framing.fovDeg), [33, 44]);
+assert.deepEqual(keysOf().map(key => key.framing.fovDeg), [36, 44]);
 
 // A shorter timeline trims the shot it cuts through and removes the ones past its end, as one undo step.
 const layout = () => shots().map(s => [s.startFrame, s.endFrame]), before = layout();

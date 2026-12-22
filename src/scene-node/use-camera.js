@@ -63,9 +63,11 @@ export function useCamera(view) {
 	function setShotCameraTransform(patch) {
 		const cam = shotCamRef.current;
 		if (!cam) return;
-		if (patch.x !== undefined) cam.position.x = THREE.MathUtils.clamp(patch.x, -30, 30);
+		// as far as an object may stand, or as far as the scene's own camera already does
+		const within = axis => { const reach = Math.max(DEFAULT_WORLD.position, Math.abs(cam.position[axis])); return THREE.MathUtils.clamp(patch[axis], -reach, reach); };
+		if (patch.x !== undefined) cam.position.x = within("x");
 		if (patch.y !== undefined) cam.position.y = Math.max(0.12, patch.y);
-		if (patch.z !== undefined) cam.position.z = THREE.MathUtils.clamp(patch.z, -30, 30);
+		if (patch.z !== undefined) cam.position.z = within("z");
 		if (patch.rot !== undefined) look.current.yaw = THREE.MathUtils.degToRad(patch.rot);
 		if (patch.rotX !== undefined) look.current.pitch = THREE.MathUtils.clamp(THREE.MathUtils.degToRad(patch.rotX), -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
 		if (patch.rot !== undefined || patch.rotX !== undefined) setCameraLookTick((tick) => tick + 1);
