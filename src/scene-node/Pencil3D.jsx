@@ -19,7 +19,7 @@ export default function Pencil3D({ camRef, paneRef, shotAspect = null }) {
 		if (!annotate) return undefined;
 
 		const pickWorldPoint = (event) => {
-			const camera = camRef?.current, at = camera && pointerNdc(event, canvas, paneRef?.current, shotAspect);
+			const camera = camRef?.current, at = camera && pointerNdc(event, camera, canvas, paneRef?.current, shotAspect);
 			return at ? surfacePointIn(scene, camera, at) : null;
 		};
 

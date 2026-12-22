@@ -21,7 +21,7 @@ export default function Ruler3D({ camRef, paneRef, shotAspect = null }) {
 		const canvas = gl.domElement;
 		const onDown = (event) => {
 			if (event.button !== 0 || event.altKey || event.target !== canvas) return;
-			const camera = camRef.current, at = camera && pointerNdc(event, canvas, paneRef.current, shotAspect);
+			const camera = camRef.current, at = camera && pointerNdc(event, camera, canvas, paneRef.current, shotAspect);
 			const point = at && surfacePointIn(scene, camera, at);
 			if (!point) return;
 			event.preventDefault();

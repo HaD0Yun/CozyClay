@@ -12,12 +12,17 @@ const isEditorMark = (node) => {
 	return false;
 };
 
-/** The pointer in the picture the user sees: the whole canvas, or the letterboxed shot frame of `pane` (dualview.jsx). */
-export function pointerNdc(event, canvas, pane, shotAspect) {
+/** The pointer in the picture the user sees through `camera`: the whole canvas, or the letterboxed shot frame of `pane` (dualview.jsx). */
+export function pointerNdc(event, camera, canvas, pane, shotAspect) {
 	const bounds = (shotAspect && pane ? pane : canvas).getBoundingClientRect();
 	const full = { x: bounds.left, y: bounds.top, w: bounds.width, h: bounds.height };
 	const rect = shotAspect ? fitAspect(full, shotAspect) : full;
 	if (rect.w <= 0 || rect.h <= 0) return null;
+	// between frames the shot camera may hold the canvas's own aspect, not the one it is drawn with
+	if (shotAspect && camera.aspect !== shotAspect) {
+		camera.aspect = shotAspect;
+		camera.updateProjectionMatrix();
+	}
 	return { x: ((event.clientX - rect.x) / rect.w) * 2 - 1, y: 1 - ((event.clientY - rect.y) / rect.h) * 2 };
 }
 

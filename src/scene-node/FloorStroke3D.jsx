@@ -15,7 +15,7 @@ export default function FloorStroke3D({ armed, camRef, paneRef, shotAspect = nul
 		if (!armed) return undefined;
 		const canvas = gl.domElement;
 		const floorAt = (event) => {
-			const camera = camRef.current, at = camera && pointerNdc(event, canvas, paneRef.current, shotAspect);
+			const camera = camRef.current, at = camera && pointerNdc(event, camera, canvas, paneRef.current, shotAspect);
 			return at ? floorPointIn(camera, at) : null;
 		};
 		let stroke = null;

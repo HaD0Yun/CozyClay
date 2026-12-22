@@ -84,7 +84,22 @@ try {
 	const set = await at(0);
 	await at(100);
 	assert.ok(far(await at(0), set) < 1e-3 && far(set, before) > .1, "the typed camera position holds");
-	console.log("PASS rail by hand in the 3D view at two sizes, cancel, play, reopen, and a hand framing that holds");
+	// Looking through the shot, the pencil draws under the pointer: the picture is a letterboxed frame there.
+	await open(788, 598);
+	await b.key("3");
+	await b.waitFor("document.querySelector('.scene-shot-frame')");
+	await b.click("[data-testid=annotate]");
+	const frame = await b.evaluate("(({ x, y, width, height }) => ({ x, y, width, height }))(document.querySelector('.scene-shot-frame').getBoundingClientRect())");
+	const down = { x: frame.x + frame.width * 0.2, y: frame.y + frame.height * 0.8 };
+	await b.drag(down, 80, 10);
+	const drawn = await b.sample("Object.entries(localStorage).find(([name]) => name.endsWith('scene-pencil.v1'))?.[1]");
+	const [x, y, z] = Object.values(JSON.parse(drawn).scenes)[0][0].points[0];
+	const seen = await b.evaluate(`(() => {
+		const cam = window.__cozyclay.shotCam, at = cam.position.clone().set(${x}, ${y}, ${z}).project(cam);
+		return { x: ${frame.x} + (at.x + 1) / 2 * ${frame.width}, y: ${frame.y} + (1 - at.y) / 2 * ${frame.height} };
+	})()`);
+	assert.ok(Math.hypot(seen.x - down.x, seen.y - down.y) < 4, "the stroke starts under the pointer");
+	console.log("PASS rail by hand in the 3D view at two sizes, cancel, play, reopen, a hand framing that holds, and a pencil under the pointer");
 } finally {
 	b.close();
 	host.dispose();
