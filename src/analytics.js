@@ -5,8 +5,8 @@ import { beaconSender, installSessionBeacons } from "./analytics-session.js";
 import { STRICT_EVENT_KEYS, strictPropValidator } from "./analytics-strict.js";
 import { launcherUpdateStatus, randomPageId } from "./analytics-page.js";
 import { ackFirstLaunch } from "./first-launch-ack.js"; import { WHERE_VALUES, withErrorWhere } from "./error-where.js";
-const CAST_PROPERTY_VALUES = Object.freeze({
-	surface: new Set(["assets", "agent", "mcp"]),
+const CAST_PROPERTY_VALUES = /*#__PURE__*/ Object.freeze({
+	surface: /*#__PURE__*/ new Set(["assets", "agent", "mcp"]),
 });
 
 const OPT_OUT_KEY = "cozyclay.analyticsOptOut";
@@ -14,14 +14,14 @@ const INTERNAL_QA_KEY = "cozyclay.internalQa";
 const ACTIVATION_KEY = "cozyclay.analyticsActivation";
 
 // Mirror CAST_STYLES in project.js; kept local so analytics stays import-light.
-const CAST_STYLE_VALUES = new Set(["rig", "capsule", "hybrid"]);
-const UPDATE_STATUS_VALUES = Object.freeze(["latest", "outdated", "unknown"]);
-const DEFAULT_ALLOWED_ORIGINS = Object.freeze([
+const CAST_STYLE_VALUES = /*#__PURE__*/ new Set(["rig", "capsule", "hybrid"]);
+const UPDATE_STATUS_VALUES = /*#__PURE__*/ Object.freeze(["latest", "outdated", "unknown"]);
+const DEFAULT_ALLOWED_ORIGINS = /*#__PURE__*/ Object.freeze([
 	"https://cozyclay.org",
 	"https://www.cozyclay.org",
 ]);
 const EXPORT_ATTEMPT_KEYS = ["attempt_id", "export_kind", "format", "surface", "is_retry", "retry_of", "objects"];
-export const EVENT_PROPERTIES = Object.freeze({
+export const EVENT_PROPERTIES = /*#__PURE__*/ (() => Object.freeze({
 	"install:first_launch": ["heard_from"],
 	"app:session_started": ["session_id"],
 	"app:session_ended": ["duration_bucket", "action_count_bucket", "scenes_touched", "session_id"],
@@ -48,8 +48,8 @@ export const EVENT_PROPERTIES = Object.freeze({
 	"playground:first_action": ["action_kind"],
 	"activation:completed": ["activation_path"],
 	"sculpt_run": ["outcome", "rounds", "final_iou", "duration_ms", "had_target"],
-});
-const FEATURE_NAMES = new Set([
+}))();
+const FEATURE_NAMES = /*#__PURE__*/ new Set([
 	"pose_edit", "camera_fly", "orbit", "dolly_rail", "crane_graph", "timeline_scrub",
 	"export_frame", "export_video",
 	"export_depth_video", "export_keyframe_pack", "export_render_pass", "export_storyboard", "export_ai_reference",
@@ -57,30 +57,30 @@ const FEATURE_NAMES = new Set([
 ]);
 // Every value arrives only through `npx cozyclay --via <source>`: `site`, `playground` and `installer`
 // from copy commands and installers; there is no first-launch prompt.
-export const HEARD_FROM_SOURCES = Object.freeze(["x", "hn", "reddit", "github", "friend", "other", "site", "playground", "installer"]);
-const HEARD_FROM_VALUES = new Set(HEARD_FROM_SOURCES);
-const DENIED_PROPERTY_KEYS = new Set(["prompt", "text", "url", "path", "file"]);
+export const HEARD_FROM_SOURCES = /*#__PURE__*/ Object.freeze(["x", "hn", "reddit", "github", "friend", "other", "site", "playground", "installer"]);
+const HEARD_FROM_VALUES = /*#__PURE__*/ new Set(HEARD_FROM_SOURCES);
+const DENIED_PROPERTY_KEYS = /*#__PURE__*/ new Set(["prompt", "text", "url", "path", "file"]);
 // Sculpt mode (#739): one sculpt_run per finished run. Numbers only: no
 // reference image, recipe, part name or sculpt id ever rides along.
-const SCULPT_RUN_OUTCOMES = Object.freeze(["done", "cancelled", "failed"]);
+const SCULPT_RUN_OUTCOMES = /*#__PURE__*/ Object.freeze(["done", "cancelled", "failed"]);
 const SCULPT_RUN_MAX_ROUNDS = 10;
 const SCULPT_RUN_MAX_DURATION_MS = 86_400_000;
 // Only a type label and a same-origin script location cross the boundary; the
 // error message, stack text, URLs and anything a user typed never do.
-const ERROR_PROPERTY_VALUES = Object.freeze({
+const ERROR_PROPERTY_VALUES = /*#__PURE__*/ (() => Object.freeze({
 	error_kind: new Set(["error", "unhandled_rejection"]),
 	error_type: ERROR_TYPE_VALUES,
 	error_source: new Set(["app", "extension", "external", "unknown"]), locale: UI_LOCALE_VALUES, where: new Set(WHERE_VALUES),
-});
+}))();
 const ERROR_FILE_PATTERN = /^[A-Za-z0-9_.-]{1,80}\.(?:m?js|jsx|ts|tsx)$/;
-const DEVICE_PROPERTY_VALUES = Object.freeze({
+const DEVICE_PROPERTY_VALUES = /*#__PURE__*/ (() => Object.freeze({
 	gpu_vendor: new Set(["nvidia", "amd", "intel", "apple", "qualcomm", "arm", "software", "other", "unknown"]),
 	gpu_class: new Set(["discrete", "integrated", "software", "unknown"]),
 	webgl: new Set(["webgl2", "webgl1", "none"]),
 	cpu_bucket: new Set(["1-4", "5-8", "9-16", "gte17", "unknown"]),
 	memory_bucket: new Set(["lt4", "4-7", "gte8", "unknown"]),
 	frame_rate_bucket: new Set(["lt20", "20-40", "40-55", "gte55", "unknown"]),
-});
+}))();
 
 let posthog = null;
 let initialized = false;
@@ -96,18 +96,18 @@ let sessionEndListenersInstalled = false;
 // The registered super-properties, and an update status a later check saw (noteUpdateStatus).
 let liveGlobals = null, updateStatusSeen = null;
 // session_id on app:session_started, every app:session_checkpoint and app:session_ended: made once per page load.
-const PAGE_LOAD_ID = randomPageId();
-const featureNamesSeen = new Set();
+const PAGE_LOAD_ID = /*#__PURE__*/ randomPageId();
+const featureNamesSeen = /*#__PURE__*/ new Set();
 const ERROR_SIGNATURE_LIMIT = 10;
-const errorSignaturesSeen = new Set();
+const errorSignaturesSeen = /*#__PURE__*/ new Set();
 let errorListenersInstalled = false;
 let deviceProfileStarted = false;
 // Passive signals describe the session; they are not user actions and never
 // move action_count_bucket.
-const PASSIVE_EVENTS = new Set([
+const PASSIVE_EVENTS = /*#__PURE__*/ (() => new Set([
 	"app:session_started", "app:session_ended", "app:session_checkpoint", "install:first_launch", ...Object.keys(STRICT_EVENT_KEYS),
 	"app:error", "device:profile", "app:render_crash", "app:gl_lost", "app:gl_recovery",
-]);
+]))();
 
 function storage() {
 	try {
@@ -700,7 +700,7 @@ export async function initAnalytics({ lite = false } = {}) {
 
 export function track(event, props = {}) {
 	// The allowlist is the gate: an event it does not name is never sent.
-	if (!Object.hasOwn(EVENT_PROPERTIES, event)) return;
+	if (import.meta.env?.VITE_THREE_NODE === "1" || !Object.hasOwn(EVENT_PROPERTIES, event)) return;
 	// The first project is made at mount, before the SDK has loaded: the event waits for it (#1364).
 	if (!initialized) return void initPromise?.then(() => { if (initialized) track(event, props); });
 	if (!enabled || !posthog) return;
@@ -732,7 +732,7 @@ export function sculptRunTelemetry(state, { hadTarget = false } = {}) {
 }
 
 export function trackFeature(name) {
-	if (!initialized || !enabled || !posthog || !FEATURE_NAMES.has(name) || featureNamesSeen.has(name)) return false;
+	if (import.meta.env?.VITE_THREE_NODE === "1" || !initialized || !enabled || !posthog || !FEATURE_NAMES.has(name) || featureNamesSeen.has(name)) return false;
 	featureNamesSeen.add(name);
 	track("feature:used", { name });
 	return true;
@@ -741,11 +741,8 @@ export function trackFeature(name) {
 /** True while events would actually be sent. Callers use it to skip work that
  * only exists for telemetry, such as classifying every authored edit. */
 export function analyticsActive() {
-	try {
-		return initialized && enabled && Boolean(posthog) && !getAnalyticsOptOut();
-	} catch {
-		return false;
-	}
+	if (import.meta.env?.VITE_THREE_NODE === "1") return false;
+	try { return initialized && enabled && Boolean(posthog) && !getAnalyticsOptOut(); } catch { return false; }
 }
 
 function installErrorListeners() {
@@ -897,7 +894,7 @@ export function noteUpdateStatus(status) {
 }
 
 export function trackActivation(path) {
-	if (!initialized || !enabled || activationFired) return;
+	if (import.meta.env?.VITE_THREE_NODE === "1" || !initialized || !enabled || activationFired) return;
 	const tracked = readStorage(ACTIVATION_KEY) === "1";
 	if (!shouldFireActivation({ activationTracked: tracked })) {
 		activationFired = true;

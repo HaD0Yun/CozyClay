@@ -47,6 +47,7 @@ export function startPlaybackRun(fps, speed, {
 	cancelRaf = globalThis.cancelAnimationFrame,
 	active = analyticsActive,
 } = {}) {
+	if (import.meta.env?.VITE_THREE_NODE === "1") return IDLE_RUN;
 	try {
 		if (!active()) return IDLE_RUN;
 		const startedAt = now();

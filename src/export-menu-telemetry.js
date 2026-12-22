@@ -18,7 +18,7 @@ export function exportMenuOpenedProps({ shots }, scope = globalThis) {
 // Keyed on the open flag only: the render that opens the flyout supplies the shell it reports.
 export function useExportMenuTelemetry(open, shell) {
 	useEffect(() => {
-		if (!open) return;
+		if (import.meta.env?.VITE_THREE_NODE === "1" || !open) return;
 		try { track("export:menu_opened", exportMenuOpenedProps(shell)); } catch { /* telemetry is advisory */ }
 	}, [open]);
 }

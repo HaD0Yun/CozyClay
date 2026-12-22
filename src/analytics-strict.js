@@ -5,9 +5,9 @@ import { ERROR_TYPE_VALUES, UI_LOCALE_VALUES, sessionEndedPropAllowed } from "./
 import { FRICTION_SUMMARY_KEYS, frictionPropAllowed } from "./analytics-friction.js";
 import { CHECKPOINT_CAP } from "./analytics-session.js";
 
-const LONG_BUCKETS = new Set(["lt10s", "10-30s", "30-60s", "1-2m", "2-5m", "gte5m"]);
+const LONG_BUCKETS = /*#__PURE__*/ new Set(["lt10s", "10-30s", "30-60s", "1-2m", "2-5m", "gte5m"]);
 /** landing:cta_clicked targets: the landing page's links out and copy buttons. */
-export const LANDING_CTA_TARGETS = Object.freeze(["desktop_access", "desktop_film", "studio", "app", "github", "discord", "npm", "copy_npx", "copy_clone", "copy_mcp", "copy_terminal", "agent_install_doc", "install_open", "node_download", "installer_download", "copy_installer"]);
+export const LANDING_CTA_TARGETS = /*#__PURE__*/ Object.freeze(["desktop_access", "desktop_film", "studio", "app", "github", "discord", "npm", "copy_npx", "copy_clone", "copy_mcp", "copy_terminal", "agent_install_doc", "install_open", "node_download", "installer_download", "copy_installer"]);
 
 /** lt10s, 10-30s, 30-60s, 1-2m, 2-5m, gte5m: playback runs outlast bucketMs. */
 export function bucketLong(ms) {
@@ -22,10 +22,10 @@ export function bucketLong(ms) {
 const oneOf = (...values) => (value) => values.includes(value);
 const inSet = (set) => (value) => set.has(value);
 const bool = (value) => typeof value === "boolean";
-const long = inSet(LONG_BUCKETS);
+const long = /*#__PURE__*/ inSet(LONG_BUCKETS);
 
 // One closed check per property. The keys are the allowlist (EVENT_PROPERTIES).
-const SCHEMAS = Object.freeze({
+const SCHEMAS = /*#__PURE__*/ (() => Object.freeze({
 	// error_type: the app:error label set (analytics.js describeError); never a message or stack.
 	// locale: the studio UI language (analytics-values.js uiLocale), not the browser's.
 	"app:render_crash": { error_type: inSet(ERROR_TYPE_VALUES), locale: inSet(UI_LOCALE_VALUES) },
@@ -59,13 +59,13 @@ const SCHEMAS = Object.freeze({
 	"project:save_failed": { reason: oneOf("missing_resources", "too_large", "permission", "disk_full", "deadline", "changed", "file_gone", "other") },
 	"project:autosave": { result: oneOf("ok", "failed"), reason: oneOf("none", "quota", "blocked", "other") },
 	"project:imported": { kind: oneOf("image", "mesh"), outcome: oneOf("ok", "failed") },
-});
+}))();
 
 /** EVENT_PROPERTIES rows for the strict events defined here (app:session_ended keeps its own row). */
-export const STRICT_EVENT_KEYS = Object.freeze({
+export const STRICT_EVENT_KEYS = /*#__PURE__*/ (() => Object.freeze({
 	"app:friction_summary": FRICTION_SUMMARY_KEYS,
 	...Object.fromEntries(Object.entries(SCHEMAS).map(([event, schema]) => [event, Object.keys(schema)])),
-});
+}))();
 
 /** One app:session_checkpoint property: the friction buckets, its number, else the app:session_ended values. */
 function sessionCheckpointPropAllowed(key, value) {

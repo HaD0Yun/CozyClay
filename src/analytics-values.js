@@ -1,10 +1,10 @@
 // Closed property values for the export lifecycle, the session-end beacon, and the launch host.
 // Kept out of analytics.js so these vocabularies can grow without growing the
 // core sanitizer; nothing here imports, so analytics.js can depend on it.
-export const LAUNCH_HOST_VALUES = Object.freeze(["installer", "desktop", "store", "none"]);
-export const EXPORT_FAILURE_CODES = new Set(["unsupported_codec", "encode_failed", "render_failed", "aborted", "unknown"]);
-const COUNT_BUCKETS = new Set(["0", "1-3", "4-10", "gte11"]);
-const EXPORT_PROPERTY_VALUES = Object.freeze({
+export const LAUNCH_HOST_VALUES = /*#__PURE__*/ Object.freeze(["installer", "desktop", "store", "none"]);
+export const EXPORT_FAILURE_CODES = /*#__PURE__*/ new Set(["unsupported_codec", "encode_failed", "render_failed", "aborted", "unknown"]);
+const COUNT_BUCKETS = /*#__PURE__*/ new Set(["0", "1-3", "4-10", "gte11"]);
+const EXPORT_PROPERTY_VALUES = /*#__PURE__*/ (() => Object.freeze({
 	// No exporter sends workflow_send or the cclayproject format any more; older rows can still hold them.
 	export_kind: new Set(["video", "depth_video", "frame", "keyframe_pack", "storyboard", "render_pass", "otio", "ai_reference"]),
 	format: new Set(["mp4", "png", "zip", "otio"]),
@@ -18,7 +18,7 @@ const EXPORT_PROPERTY_VALUES = Object.freeze({
 	// export:saved: where the file went, and why it fell back to a download.
 	method: new Set(["workspace", "download"]),
 	reason: new Set(["none", "unsupported", "no_workspace", "permission", "write_failed"]),
-});
+}))();
 const ATTEMPT_ID_PATTERN = /^[a-f0-9]{32}$/;
 
 /** One export:attempt_* or export:saved property, checked against its closed set. */
@@ -30,10 +30,10 @@ export function exportPropAllowed(key, value) {
 
 // scene_source: on scene:created how the scene was made, on scene:loaded where the open came from.
 // Rows from older builds can also hold other values (`tutorial`).
-const SCENE_SOURCE_VALUES = Object.freeze({
+const SCENE_SOURCE_VALUES = /*#__PURE__*/ (() => Object.freeze({
 	"scene:created": new Set(["startup", "new_project", "ui"]),
 	"scene:loaded": new Set(["local", "starter", "launch"]),
-});
+}))();
 
 /** A scene_source value, checked against the closed set of its event. */
 export function sceneSourceAllowed(event, value) {
@@ -42,7 +42,7 @@ export function sceneSourceAllowed(event, value) {
 
 // The thrown-value type labels app:error and app:render_crash share (analytics.js
 // errorType): built-in Error and DOMException names, else "non_error" or "other".
-export const ERROR_TYPE_VALUES = new Set([
+export const ERROR_TYPE_VALUES = /*#__PURE__*/ new Set([
 	"Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "EvalError", "URIError",
 	"AggregateError", "AbortError", "TimeoutError", "NotAllowedError", "NotSupportedError", "NotFoundError",
 	"NotReadableError", "InvalidStateError", "QuotaExceededError", "SecurityError", "NetworkError",
@@ -51,7 +51,7 @@ export const ERROR_TYPE_VALUES = new Set([
 // The studio UI language (locale.js) app:error and app:render_crash carry, so a
 // crash can be told apart by in-app language rather than browser language (#1046).
 // Read here, not imported from locale.js, to keep the analytics modules light.
-export const UI_LOCALE_VALUES = new Set(["en", "ko", "zh", "other"]);
+export const UI_LOCALE_VALUES = /*#__PURE__*/ new Set(["en", "ko", "zh", "other"]);
 const UI_LOCALE_KEY = "cozyclay.locale";
 
 /** The UI locale label: the stored choice, "en" when none (locale.js's default), "other" for an unknown value. */
@@ -64,7 +64,7 @@ export function uiLocale() {
 	}
 	return value === "en" || value === "ko" || value === "zh" ? value : "other";
 }
-export const SESSION_DURATION_BUCKETS = new Set(["lt1m", "1-5m", "5-15m", "15-30m", "gte30m"]);
+export const SESSION_DURATION_BUCKETS = /*#__PURE__*/ new Set(["lt1m", "1-5m", "5-15m", "15-30m", "gte30m"]);
 // The SDK's session id is a random UUID; nothing else may ride in that slot.
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SCENES_TOUCHED_MAX = 20;
@@ -80,7 +80,7 @@ export function sessionEndedPropAllowed(key, value) {
 // Session replay for the hosted studio (cozyclay.org/app/) only (#1321). Inputs
 // and the agent transcript are masked; the 3D viewport is sampled at a low frame
 // rate; console logs and network headers/bodies are never recorded.
-export const REPLAY_OPTIONS = Object.freeze({
+export const REPLAY_OPTIONS = /*#__PURE__*/ Object.freeze({
 	maskAllInputs: true,
 	maskTextSelector: ".agent-transcript",
 	recordHeaders: false,
@@ -88,8 +88,8 @@ export const REPLAY_OPTIONS = Object.freeze({
 	captureCanvas: { recordCanvas: true, canvasFps: 2, canvasQuality: "0.4" },
 	canvasCapture: { resolutionScale: 0.5 },
 });
-export const REPLAY_INIT = Object.freeze({ disable_session_recording: false, session_recording: REPLAY_OPTIONS, enable_recording_console_log: false });
-export const NO_REPLAY = Object.freeze({ disable_session_recording: true });
+export const REPLAY_INIT = /*#__PURE__*/ Object.freeze({ disable_session_recording: false, session_recording: REPLAY_OPTIONS, enable_recording_console_log: false });
+export const NO_REPLAY = /*#__PURE__*/ Object.freeze({ disable_session_recording: true });
 
 /** Replay records the hosted studio only: never the npm package and never the landing page (lite). */
 export function recordsReplay(resolved, lite) {

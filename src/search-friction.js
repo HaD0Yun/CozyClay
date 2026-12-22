@@ -24,6 +24,7 @@ export function bucketQueryLength(length) {
  * showing up again before 1 s sends nothing.
  */
 export function watchNoResults(surface, query, isEmpty = () => true) {
+	if (import.meta.env?.VITE_THREE_NODE === "1") return () => {};
 	const length = String(query ?? "").trim().length;
 	if (!SURFACES.has(surface) || !length) return () => {};
 	const id = timers.set(() => {
