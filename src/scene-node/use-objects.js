@@ -1,7 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Box3, Matrix4 } from "three";
-import { EFFECT_KIND } from "../effects/effect-record.js";
-import { TEXT_KIND } from "../text/text-record.js";
+import { Matrix4 } from "three";
 import { autoColorHex } from "../auto-color.js";
 import { CUTOUT_KIND, createSculptObject, createSceneObject, updateSceneObject, removeSceneObject, sceneObjectHierarchyId, sceneObjectIdFromHierarchy,
 	groupUnderNewEmpty, setSceneObjectParent, setSceneObjectAttach, descendantsOf } from "../scene-objects.js";
@@ -12,6 +10,7 @@ import { routeOwnerFor } from "../route-owner.js";
 import { createStableItemId } from "../stable-items.js";
 import { characterName } from "../character-name.js";
 import { ko } from "../locale.js";
+import { land } from "./landing.js";
 
 export function useObjects(editor, view) {
 	const { selectedSceneObject, selectedSceneObjectId, sceneObjects, autoColor, source, characters,
@@ -51,30 +50,22 @@ export function useObjects(editor, view) {
 	const beginSceneTransaction = ({ cancel } = {}) => editor.begin("object.update", { cancel });
 	const endSceneTransaction = (token, { commit = true } = {}) => editor.finish(!commit, token);
 	const changeSceneObject = (id, patch) => change(rows => updateSceneObject(rows, id, patch));
-	function insertObject(object) {
-		if (!object) throw new Error(ko("Unknown object", "알 수 없는 오브젝트", "未知对象"));
+	/** With a placement, a record nobody gave a place lands in view. */
+	function insertObject(made, placement) {
+		if (!made) throw new Error(ko("Unknown object", "알 수 없는 오브젝트", "未知对象"));
+		const object = placement ? land(editor.view, made, placement) : made;
 		change(rows => [...rows, object]);
 		select(object.id);
 		setGizmoMode("move");
 		return { affectedIds: [object.id] };
 	}
-	/** Words and effects are born on the floor at the origin; where something stands there they step aside to be seen. */
-	function clearX({ footprint, height }) {
-		const taken = read().filter(row => !row.hidden).map(row => source?.instances.boxOf(row.id)).filter(Boolean);
-		const half = footprint.width / 2, deep = Math.max(footprint.depth / 2, 0.05);
-		const spot = new Box3();
-		for (let x = 0; x <= 10; x += 0.5) {
-			spot.min.set(x - half, 0.05, -deep);
-			spot.max.set(x + half, Math.max(height, 0.1), deep);
-			if (!taken.some(box => box.intersectsBox(spot))) return x;
-		}
-		return 0;
+	function addObject({ kind, placement }) {
+		return insertObject(createSceneObject(kind, read(), placement), placement ?? {});
 	}
-	function addSceneObject(kind, placement = {}) {
-		const made = createSceneObject(kind, read(), placement);
-		const object = placement.x === undefined && (made?.renderer === TEXT_KIND || made?.renderer === EFFECT_KIND) ? { ...made, x: clearX(made) } : made;
-		const result = insertObject(object);
-		if (object.renderer === "empty") setRenameRequest({ id: sceneObjectHierarchyId(object.id), nonce: Date.now() });
+	// The user's own Add: a new Empty asks for its name at once.
+	function addSceneObject(kind) {
+		const result = addObject({ kind });
+		if (kind === "empty") setRenameRequest({ id: sceneObjectHierarchyId(result.affectedIds[0]), nonce: Date.now() });
 		return result;
 	}
 	function duplicate({ objectId = selectedSceneObjectId }) {
@@ -139,9 +130,9 @@ export function useObjects(editor, view) {
 		attachTargetLabel: ({ characterId, bone }) => [characterName(characters.find(row => row.id === characterId)), bone].filter(Boolean).join(" · "),
 		actions: {
 			"object.update": ({ id, patch }) => changeSceneObject(id, patch), "object.duplicate": duplicate,
-			"object.add": ({ kind, placement }) => addSceneObject(kind, placement),
+			"object.add": addObject,
 			"objects.replace": ({ objects }) => change(() => objects),
-			"object.sculpt": ({ recipe, name, placement }) => insertObject(createSculptObject({ recipe, name }, read(), placement).object),
+			"object.sculpt": ({ recipe, name, placement }) => insertObject(createSculptObject({ recipe, name }, read(), placement).object, placement ?? {}),
 			"object.remove": ({ objectId }) => deleteSceneObject(objectId),
 			"object.detach": ({ objectId }) => attach(objectId, null),
 			"object.group": ({ children, parent }) => group(children, parent),

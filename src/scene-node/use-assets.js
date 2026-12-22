@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { createCutoutObject, createMeshObject, CUTOUT_DEFAULT_HEIGHT, placementInFront } from "../scene-objects.js";
+import { createCutoutObject, createMeshObject, CUTOUT_DEFAULT_HEIGHT } from "../scene-objects.js";
 import { importImageFile, assetAspect } from "../scene-assets.js";
 import { assetRecord, rememberAsset } from "../scene-asset-cache.js";
 import { importMeshFile, compressedGlbReason, meshBoundsFromAsset, fitMeshBounds } from "../scene-mesh.js";
@@ -8,11 +8,6 @@ import { useObjectMatte } from "../domains/use-object-matte.js";
 import { useShelfDrop } from "../shell/use-shelf-drop.js";
 import { useMatteCanvas } from "../shell/use-shelf-matte.js";
 import { ko } from "../locale.js";
-
-function inFront(view) {
-	const camera = (view.lookThroughShot ? view.shotCamRef : view.editorCamRef).current;
-	return camera ? placementInFront(camera.position, (view.lookThroughShot ? view.look : view.editorLook).current.yaw) : {};
-}
 
 async function meshSource(file, assetId) {
 	if (file) {
@@ -37,7 +32,7 @@ export function useAssets(editor, view) {
 		if (editor.scene().id !== activeSceneId) throw new Error(ko("The active scene changed.", "다른 장면을 열었어요.", "当前场景已变更。"));
 		return apply();
 	};
-	async function place({ file, assetId, placeAs, placement = inFront(view) }) {
+	async function place({ file, assetId, placeAs, placement = {} }) {
 		const mesh = placeAs === "mesh";
 		const { asset, height, footprint } = mesh ? await meshSource(file, assetId)
 			: { asset: file ? await rememberAsset(await importImageFile(file)) : await assetRecord(assetId) };
@@ -46,7 +41,7 @@ export function useAssets(editor, view) {
 		const objects = objectDomain.read();
 		const object = mesh ? createMeshObject({ assetId: asset.id, name, height, footprint }, objects, placement)
 			: createCutoutObject({ assetId: asset.id, name, height: CUTOUT_DEFAULT_HEIGHT, aspect: assetAspect(asset) ?? 1 }, objects, placement);
-		return commit(() => view.insertObject(object));
+		return commit(() => view.insertObject(object, placement));
 	}
 	const add = placeAs => file => file && editor.perform("asset.import", { file, placeAs });
 	const importCutout = add("cutout"), importMesh = add("mesh");

@@ -11,6 +11,7 @@ import { DEFAULT_POSE } from "../poses.js";
 import { placementAt } from "../root-path.js";
 import { shotAtFrame } from "../cuts.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
+import { land } from "./landing.js";
 
 const selectablePoses = [DEFAULT_POSE];
 
@@ -79,7 +80,7 @@ export function useSceneCast(editor, view) {
 	const syncCarriers = () => { for (const place of carrierRegistryRef.current) place(); };
 	function add({ character }) {
 		const rows = owner.read(), id = character.id ?? nextCharacterId(rows);
-		const entry = createCharacterEntry({ model: NEW_CHARACTER_MODEL, pose: DEFAULT_POSE, ...character, id }, rows.length);
+		const entry = land(editor.view, createCharacterEntry({ model: NEW_CHARACTER_MODEL, pose: DEFAULT_POSE, ...character, id }, rows.length), character);
 		editor.stage(() => ({ characters: [...rows, entry] }));
 		setSelectedHierarchyId(characterRowId(id));
 		return { affectedIds: [id], characterId: id };
