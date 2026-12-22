@@ -42,19 +42,20 @@ try {
 	await tool("control", { steps: [{ action: "redo" }] });
 
 	// Shots and objects by their IDs, several steps in one call; a wrong one says which and what there is.
-	const [wide, side] = (await tool("status", {})).cuts, cube = reset.objects[0];
+	const status0 = await tool("status", {}), [wide, side] = status0.cuts, cube = status0.objects[0];
 	const moved = await tool("control", { steps: [
 		{ action: "shot.rename", args: { shotId: side.id, name: "Profile" } }, { action: "object.update", args: { id: cube.id, patch: { x: 2 } } },
 		{ action: "playhead", args: { frame: 90 } }, { action: "shot.remove", args: { shotId: wide.id } } ] });
-	assert.deepEqual([moved.cuts.map(cut => cut.name), moved.objects[0].position[0], moved.frame], [["Profile", "Top"], 2, 90]);
+	assert.deepEqual([moved.cuts.map(cut => cut.name), moved.removedCuts, moved.objects[0].position[0], moved.frame], [["Profile"], [wide.id], 2, 90]);
+	assert.deepEqual((await tool("status", {})).cuts.map(cut => cut.name), ["Profile", "Top"]);
 	assert.ok(moved.done.every(step => step.changed !== false));
 	const back = await tool("control", { steps: [{ action: "object.reset" }, { action: "shot.reset" }] });
-	assert.deepEqual([back.objects[0].position[0], back.cuts.length], [0, 3]);
+	assert.deepEqual([back.objects[0].position[0], (await tool("status", {})).cuts.length], [0, 3]);
 	await assert.rejects(tool("control", { steps: [{ action: "shot.remove", args: { shotId: "none" } }] }), /Step 1 \(shot\.remove\): .*none/);
 	assert.equal((await tool("control", { steps: [{ action: "object.update", args: { id: cube.id, patch: { x: 0 } } }] })).done[0].changed, false, "a step that did nothing says so");
 	await assert.rejects(tool("control", { steps: [{ action: "undo" }, { action: "shot.delete" }] }), /Step 2 \(shot\.delete\): no such action.*steps before it stand.*shot\.remove/s);
 	await assert.rejects(tool("control", { steps: [{ action: "project.new" }] }), /no such action/, "the user's files are not the agent's");
-	assert.ok((await tool("control", {})).actions.includes("shot.setCameraRail"));
+	assert.ok("shot.setCameraRail" in (await tool("control", {})).actions);
 
 	// A shot made where the module's camera moves keeps that move, for the agent and for the + of the timeline.
 	const still2 = await tool("read", {});

@@ -3,48 +3,8 @@ import { flipRows } from "../offscreen-export.js";
 import { thumbnailSize } from "./filmstrip.js";
 import { shotInspector } from "./shot-inspection.js";
 import { sourceFailure } from "./source-error.js";
-import { fromModule, handEdits } from "./source-update.js";
 import { control } from "./agent-control.js";
-
-function samplePencilPoints(points, limit = 32) {
-	if (!Array.isArray(points) || !points.length) return [];
-	const round = (pt) => pt.map((n) => Math.round(n * 1000) / 1000);
-	if (points.length <= limit) return points.map(round);
-	const out = [];
-	const step = (points.length - 1) / (limit - 1);
-	for (let i = 0; i < limit; i++) out.push(round(points[Math.round(i * step)]));
-	return out;
-}
-
-const pencilOf = ({ pencil }) => pencil.length ? { pencil: pencil.map(({ id, color, points }) => ({ id, color, points: samplePencilPoints(points) })) } : {};
-
-function describe(view) {
-	const runtimeError = view.source?.runtimeErrors?.current();
-	const module = view.source?.template.scenes[0], own = module?.shotDocument.shots ?? [];
-	const byHand = view.source ? view.shots.filter(shot => !fromModule(shot, own)) : [];
-	const { fields, removed } = handEdits(view.sceneObjects, module?.objects ?? []);
-	const notes = [
-		byHand.length && "Cuts marked byHand were made or changed in the editor. Their frames show that camera and not the module's. scene_control with shot.reset puts the module's cuts and camera back.",
-		[...fields.values()].some(list => list.length) && "The fields in an object's byHand were set in the editor and stay as they are when the module changes them; rotation and scale come on top of the module's. object.reset {id} gives them back to the module.",
-		removed.length && "The user removed the objects in removedByHand: they are in the module and are not drawn. object.reset {id} brings one back.",
-	].filter(Boolean);
-	return {
-		active: !!view.source, title: view.projectName, sceneId: view.activeSceneId,
-		frame: playbackFrame(), frames: view.tlFrameCount, fps: view.tlFps, selected: view.selectedHierarchyId,
-		objects: view.sceneObjects.map(row => ({
-			id: row.id, name: row.name, hidden: row.hidden, position: [row.x, row.y, row.z],
-			rotation: [row.rotX, row.rot, row.rotZ], scale: [row.scaleX, row.scaleY, row.scaleZ],
-			...(fields.get(row.id)?.length ? { byHand: fields.get(row.id) } : {}),
-		})),
-		...(removed.length ? { removedByHand: removed } : {}),
-		characters: view.characters.map(row => ({ id: row.id, name: row.name, poseKeys: row.ikEdits?.keys?.length ?? 0 })),
-		cuts: view.shots.map(shot => ({ id: shot.id, name: shot.name, ...(byHand.includes(shot) ? { byHand: true } : {}), start: shot.startFrame, end: shot.endFrame,
-			keys: shot.cameraKeys?.length ?? 0, rail: !!shot.camera?.cameraRail })),
-		...(notes.length ? { note: notes.join(" ") } : {}),
-		...pencilOf(view),
-		...(runtimeError ? { error: runtimeError.error, ...(runtimeError.sourceAt ? { sourceAt: runtimeError.sourceAt } : {}) } : {}),
-	};
-}
+import { describe, describeDelta, pencilOf } from "./describe-scene.js";
 
 const READY_TIMEOUT_MS = 2000;
 
@@ -157,8 +117,9 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 			if (action === "capture") return { revision, ...await capture(session, message, isLatest) };
 			if (action === "export") return { revision, ...await exportVideo(session(), message) };
 			if (action === "control") {
+				const before = message.steps ? describe(view) : null;
 				const result = await control(session(), message.steps, pause);
-				return { revision, ...result, ...(result.done ? describe(session().view) : {}) };
+				return { revision, ...result, ...(result.done ? describeDelta(before, describe(session().view), message.steps) : {}) };
 			}
 			if (action === "measure") {
 				const measured = await capture(session, message, isLatest);
