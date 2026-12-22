@@ -16,6 +16,7 @@ import { useCameraPerformance } from "../use-rail-recording.jsx";
 import { ko } from "../locale.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { createCameraReadout } from "../camera-readout.js";
+import { cameraRoll } from "../camera-block.js";
 import { railCameraOwner, resolveRailSchedule, isRailUsable, RAIL_OWNER_KEYS } from "../camera-rail-schedule.js";
 import { railHandTurn, headFromLook } from "../camera-rail-head.js";
 import { followFramingFromCamera } from "../camera-follow.js";
@@ -52,7 +53,7 @@ export function useCamera(view) {
 			rot: THREE.MathUtils.radToDeg(look.current.yaw),
 
 			rotX: THREE.MathUtils.radToDeg(look.current.pitch),
-			rotZ: 0,
+			rotZ: THREE.MathUtils.radToDeg(look.current.roll ?? 0),
 			scaleX: 1,
 			scaleY: 1,
 			scaleZ: 1,
@@ -71,7 +72,8 @@ export function useCamera(view) {
 		if (patch.z !== undefined) cam.position.z = within("z");
 		if (patch.rot !== undefined) look.current.yaw = THREE.MathUtils.degToRad(patch.rot);
 		if (patch.rotX !== undefined) look.current.pitch = THREE.MathUtils.clamp(THREE.MathUtils.degToRad(patch.rotX), -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
-		if (patch.rot !== undefined || patch.rotX !== undefined) setCameraLookTick((tick) => tick + 1);
+		if (patch.rotZ !== undefined) look.current.roll = THREE.MathUtils.degToRad(cameraRoll(patch.rotZ));
+		if (patch.rot !== undefined || patch.rotX !== undefined || patch.rotZ !== undefined) setCameraLookTick((tick) => tick + 1);
 		cam.rotation.order = "YXZ";
 		cam.rotation.set(look.current.pitch, look.current.yaw, look.current.roll ?? 0);
 		commitManualCameraFraming();
@@ -233,6 +235,6 @@ export function useCamera(view) {
 		stopCameraPerformance: () => cameraPerformance.stop(), cameraPerformanceRecording: cameraPerformance.active,
 		finishCameraMove: end => { setMovePlaying(false); setFovDeg(end); },
 
-		shotCameraTransform: { ...cameraPos, pitch: THREE.MathUtils.radToDeg(look.current.pitch), yaw: THREE.MathUtils.radToDeg(look.current.yaw), roll: 0, tick: cameraLookTick },
+		shotCameraTransform: { ...cameraPos, pitch: THREE.MathUtils.radToDeg(look.current.pitch), yaw: THREE.MathUtils.radToDeg(look.current.yaw), roll: THREE.MathUtils.radToDeg(look.current.roll ?? 0), tick: cameraLookTick },
 	};
 }
