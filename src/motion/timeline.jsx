@@ -11,7 +11,6 @@ import { RAIL_FOLLOW_MIN_FRAMES, resolveRailSchedule } from "../camera-rail-sche
 import { insertPathMark, pathMarks, pathMetrics, pathProgressAt, MAX_PATH_LEAN } from "../object-path.js";
 import { NumberField } from "../ui.jsx";
 import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, CUT_MIN_GAP } from "../speed-envelope.js";
-import { checkShotAgainstPreset, presetById } from "../model-presets.js";
 import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "./pose-key-door.js"; import { railShownPitchDeg } from "../camera-rail-head.js"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
 import { ShotFilmstrip, useFilmstrip } from "../scene-node/ShotFilmstrip.jsx";
 import { frameReadout, shotStripStyle, useCameraMarkers } from "../scene-node/camera-keys.js";
@@ -974,10 +973,7 @@ export default function Timeline({
 	footSnap = true, // feet stay planted while the body moves
 	bodyContact = true, // body markers stay above the floor
 	shots = [],
-	// The stage's delivery aspect label ("16:9", "9:16", …). A shot aimed at a
-	// video model is checked against it, so the badge can say when the cut
-	// leaves the target's supported ratios.
-	shotAspect = null, shotPreview = null,
+	shotPreview = null,
 	activeShotIdx = 0,
 	selectedCameraBlockIdx,
 	shotCutDisabled = false,
@@ -1749,13 +1745,6 @@ export default function Timeline({
 											: null;
 										const railOff = storedRail?.mode === "off" || mode !== "rail";
 										const localProgress = frame - shot.startFrame;
-										// A shot aimed at a video model is measured against that
-										// model's clip lengths and delivery aspects. The badge is
-										// advisory: nothing here trims or re-crops the cut.
-										const targetPreset = shot.targetModel ? presetById(shot.targetModel) : null;
-										const modelWarnings = targetPreset
-											? checkShotAgainstPreset({ frames: durationFrames, fps, aspect: shotAspect }, targetPreset).warnings
-											: [];
 										return (
 											<div
 												key={shot.id}
@@ -1792,15 +1781,6 @@ export default function Timeline({
 												{filmstrip && <ShotFilmstrip shot={shot} queue={filmstrip} aspect={shotPreview.aspect} />}
 												<ShotTitle shot={shot} index={index} duration={durationS.toFixed(1)} mode={mode} renaming={renamingShotId === shot.id}
 													onFinish={value => finishShotRename(shot, value)} />
-												{modelWarnings.length > 0 && (
-													<span
-														className="tl-shot-warn"
-														role="status"
-														title={modelWarnings.join("; ")}
-													>
-														⚠ {targetPreset.name}
-													</span>
-												)}
 										{/* Stop graph gestures before they reach the shot's trim and reorder handlers. */}
 										{!railOff && railRange && railLengthByShot.has(shot.id) && (
 											<div
