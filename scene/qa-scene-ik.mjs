@@ -66,6 +66,32 @@ try {
 	const keyed = await saved(2);
 	assert.equal(keyed[1].frame, frame + 8);
 	assert.ok(Object.keys(keyed[1].tracks).length > Object.keys(edit[0].tracks).length, "K keys the whole body");
+	// The other key's ghost is drawn for the built-in body too, whose own meshes are hidden under the block figure.
+	assert.ok(await b.evaluate(`(() => {
+		let root = window.__cozyclay.rigA;
+		while (root.parent) root = root.parent;
+		let meshes = 0;
+		root.getObjectByName("pose-key-ghosts").traverseVisible((node) => { if (node.isMesh) meshes += 1; });
+		return meshes;
+	})()`) > 0, "ghosts are visible");
+	// Dragging a key across several frames is one undo step.
+	const dot = await b.evaluate(`(() => {
+		const dots = [...document.querySelectorAll(".tl-track.ik .tl-marker")].map((node) => node.getBoundingClientRect()).filter((r) => r.width);
+		const last = dots.sort((p, q) => p.x - q.x).at(-1);
+		return last && { x: last.x + last.width / 2, y: last.y + last.height / 2 };
+	})()`);
+	assert.ok(dot, "the key is on the Body lane");
+	await drag(dot, 60, 0);
+	await b.sample(keys, `value.length === 2 && value[1].frame > ${frame + 8}`);
+	await key("z", 2);
+	assert.deepEqual(await b.sample(keys, `value[1]?.frame === ${frame + 8}`), keyed);
+	// Escape lets go of a grabbed handle first and leaves Pose mode only after that.
+	await drag(await hand(), 0, 0);
+	await b.escape();
+	await afterPaint();
+	assert.equal(await b.evaluate("document.querySelector('.app').dataset.workflowMode"), "pose", "Escape first lets go of the handle");
+	await b.evaluate(`window.__cozyclay.setFrame(${frame + 8})`);
+	await afterPaint();
 	await key("k", 8);
 	assert.deepEqual(await saved(1), edit);
 	assert.deepEqual(await b.evaluate(doc + ".shotDocument.shots"), shots, "pose editing leaves camera rails untouched");

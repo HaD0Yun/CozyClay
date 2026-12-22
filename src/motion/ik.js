@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { normalizeBoneName, POSE_BONES, DEFAULT_POSE } from "../poses.js";
+import { jointNameOf, normalizeBoneName, POSE_BONES, DEFAULT_POSE } from "../poses.js";
 import { resolveFingers } from "./fingers.js";
 import { findBone } from "./find-bone.js"; import { fixHeld, fixWeight } from "./fix-weight.js"; import { fixKeySample, isRestKey } from "./fix-keys.js";
 export { findBone };
@@ -147,7 +147,7 @@ function restDeltas(rig) {
 	const matchesByJoint = new Map();
 	rig.traverse((node) => {
 		if (!node.isBone) return;
-		const normalized = normalizeBoneName(node.name);
+		const normalized = jointNameOf(node);
 		for (const entry of POSE_BONES) {
 			if (!boneMatchesJoint(normalized, normalizeBoneName(entry.bone))) continue;
 			let list = matchesByJoint.get(entry.id);
@@ -263,7 +263,7 @@ export function measureContactRadii(rig) {
 		const weights = mesh.geometry.attributes.skinWeight;
 		if (!indices || !weights) return;
 		const distances = new Map(CONTACT_JOINTS.map((name) => [name, []]));
-		const names = mesh.skeleton.bones.map((bone) => normalizeBoneName(bone.name));
+		const names = mesh.skeleton.bones.map(jointNameOf);
 		const vertex = new THREE.Vector3();
 		for (let index = 0; index < indices.count; index += 1) {
 			let dominant = -1;
@@ -330,7 +330,7 @@ function measureContactHeights(rig) {
 		const indices = mesh.geometry.attributes.skinIndex;
 		const weights = mesh.geometry.attributes.skinWeight;
 		if (!indices || !weights) return;
-		const names = mesh.skeleton.bones.map((bone) => normalizeBoneName(bone.name));
+		const names = mesh.skeleton.bones.map(jointNameOf);
 		const vertex = new THREE.Vector3();
 		for (let index = 0; index < indices.count; index += 1) {
 			let dominant = -1;

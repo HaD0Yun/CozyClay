@@ -8,6 +8,17 @@ import { canonicalFrame, restoreImportedBind } from "./character-playback.js";
 import { primeBindPose } from "./poses.js";
 import { importedRigData, registerCastRigs } from "./character-rig.js";
 
+/** Tags each bone the adapter matched with its canonical joint, so Pose mode finds it whatever the file calls it. */
+function nameJoints(root, { sources, sk, plan }) {
+	const canonical = Object.fromEntries(Object.entries(sk.index).map(([name, b]) => [b, name]));
+	const joints = new Map([...plan.mapped].map(([i, { b }]) => [sources[i], canonical[b]]));
+	root.traverse(node => {
+		if (!node.isBone || !joints.has(node.name)) return;
+		node.userData.joint = "mixamorig" + joints.get(node.name);
+		joints.delete(node.name); // the first of a name is the live one
+	});
+}
+
 /**
  * The rig root for `character` ({ model, adaptedRig, rigImport }) from its parsed file `source`; null when its rig does
  * not register (registerCastRigs refuses an entry whose plan does not build) or the file lacks its top joint.
@@ -37,6 +48,7 @@ export function buildImportedRig(source, character) {
 		child.receiveShadow = true;
 	});
 	restoreImportedBind(rig, model);
+	nameJoints(clone, data);
 	primeBindPose(rig);
 	return rig;
 }

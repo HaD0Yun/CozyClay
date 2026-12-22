@@ -10,6 +10,7 @@ import { buildImportedRig } from "../src/imported-rig-root.js";
 import { createCharacterEntry } from "../src/scenes.js";
 import { referencedAssetIds } from "../src/scene-assets.js";
 import { skeletonFor } from "../src/motion3/rigs/index.js";
+import { resolveIkRig } from "../src/motion/ik.js";
 import { playbackSample } from "./fixtures/playback-sample.mjs";
 
 let failures = 0;
@@ -69,6 +70,9 @@ for (const f of [0, 1, take.frameCount - 1]) {
 }
 expect("the file's bones play the take at the authored joints (< 0.1 mm)", worst < 1e-4, `${(worst * 1000).toFixed(4)} mm`);
 console.log(`  worst joint ${(worst * 1000).toExponential(2)} mm over 3 frames x ${JOINTS.length} joints`);
+const posed = resolveIkRig(buildImportedRig(source, entry));
+expect("Pose mode finds the file's own arm whatever its bones are called", posed?.chains.get("leftHand")?.bones.map(bone => bone.name).join() === [names.LeftArm, names.LeftForeArm, names.LeftHand].join(),
+	posed ? [...posed.chains.keys()].join() : "no rig");
 const pelvis = rig.getObjectByName(names.Hips), bindAt = raw.bones[sources.indexOf(names.Hips)].localPos;
 expect("the pelvis moved off its bind", Math.hypot(...pelvis.position.toArray().map((v, i) => v - bindAt[i])) > 1);
 const playedFrame = take.frameCount - 1, beforeRestore = worldOf(names.LeftHand);

@@ -2,6 +2,8 @@ import { useContext, useEffect, useRef, useSyncExternalStore } from "react";
 import Foldout from "./Foldout.jsx";
 import { AppContext } from "../app-context.js";
 import { ko } from "../locale.js";
+import { placementOf } from "../motion/placement-keys.js";
+import { useStudioPlaybackFrame } from "../shell/studio-shell-context.js";
 import { takeScaleOf } from "../lowvis/studio/figure.js";
 import { Vector3Row, Slider } from "../ui.jsx";
 import { useCastTransaction } from '../domains/panel-transactions.js';
@@ -13,7 +15,8 @@ const sizeToast = kept => kept
 
 export default function CharacterTransformPanel({ workflowMode, isCharacterSelection, activeChar }) {
 	const { run, begin, commit } = useCastTransaction();
-	const shown = activeChar;
+	// where it stands at the playhead: with pose keys that is their placement, and an edit keys it there
+	const shown = placementOf(activeChar ?? {}, activeChar?.ikEdits?.keys, useStudioPlaybackFrame());
 	// the take the character plays, read from the motion domain and followed as it changes (a refit replaces it)
 	const app = useContext(AppContext), motion = app?.storeDomain?.("motion") ?? null;
 	useSyncExternalStore(motion?.documentStore?.subscribe ?? NONE, motion?.viewRevision ?? ZERO, motion?.viewRevision ?? ZERO);

@@ -24,6 +24,8 @@ function ghostOf(rig, material) {
 		node.raycast = noRay;
 		node.castShadow = false;
 		node.receiveShadow = false;
+		// the rig's own meshes are hidden while the block figure is drawn over it (lowvis/studio/skin.jsx)
+		if (node.userData.underLook) node.visible = true;
 		if (node.isMesh) { node.material = material; node.frustumCulled = false; node.renderOrder = 38; }
 	});
 	copy.matrixAutoUpdate = true;

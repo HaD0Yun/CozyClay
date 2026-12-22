@@ -54,7 +54,8 @@ export function useInput(editor) {
 			} else if (event.code === "Escape") {
 				if (document.querySelector(":popover-open, [data-vp-menu] > [aria-expanded=true]")) return;
 				if (editor.finish(true) || view.cancelPendingIkEdit()) return;
-				if (viewportTools().measure) toggleViewportTool("measure");
+				if (view.ikMode && view.ikFocus) view.setIkFocus(null);
+				else if (viewportTools().measure) toggleViewportTool("measure");
 				else if (view.railDraw) view.setRailDraw(false);
 				else if (view.pathDraw) view.setPathDraw(false);
 				else if (view.lookThroughShot) view.exitPreview();

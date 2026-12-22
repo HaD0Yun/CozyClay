@@ -38,6 +38,9 @@ export function normalizeBoneName(name) {
 	return String(name ?? "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 }
 
+/** The joint a live bone stands for, normalised: an imported skeleton's bones carry the canonical name (imported-rig-root.js). */
+export const jointNameOf = (bone) => normalizeBoneName(bone.userData.joint ?? bone.name);
+
 /** A bone matches a joint when the normalised names are equal or one is a
  * suffix of the other (`mixamorigleftarm` vs bare `leftarm`). */
 function boneMatches(boneName, entry) {

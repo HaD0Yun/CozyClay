@@ -99,6 +99,18 @@ try {
 	assert.equal(existsSync(editsIn("second")), false);
 	console.log("PASS a scene that starts over does not get the old page's edits back");
 
+	// A browser that has no keepalive budget left refuses the request at once; the edit is saved without it.
+	assert.equal((await show("k1", "second")).status, 200);
+	const direct = globalThis.fetch, tight = await open("none");
+	globalThis.fetch = (url, options) => (options?.keepalive ? Promise.reject(new TypeError("Failed to fetch")) : direct(url, options));
+	const told = reported.length;
+	tight.setItem("cozyclay.tight", "kept");
+	await tight.flush();
+	globalThis.fetch = direct;
+	assert.equal(saved("second")["cozyclay.tight"], "kept");
+	assert.equal(reported.length, told, "and nobody is told of a failure");
+	console.log("PASS a refused keepalive save goes again without keepalive");
+
 	const host = openSceneHost(), at = { file: moduleIn("third"), port: 1 };
 	try {
 		assert.equal(host.ensureScene(at.file), true);

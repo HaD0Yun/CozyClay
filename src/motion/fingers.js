@@ -36,11 +36,13 @@ function palmNormal(hand, index1, pinky1, middle1, thumb2) {
 	return normal;
 }
 
-/** The bone's hinge axis in its own local frame, measured once per bone (a hinge turn leaves it fixed). */
-function hingeAxis(bone, child, normal) {
+/** The bone's hinge axis in its own local frame, measured once per bone (a hinge turn leaves it fixed). A fingertip with
+ * no bone past it (Unreal's _03) points on from the joint before it. */
+function hingeAxis(bone, child, before, normal) {
 	let axis = hingeCache.get(bone);
 	if (axis) return axis;
-	const dir = child.getWorldPosition(tmp.a).sub(bone.getWorldPosition(tmp.b)).normalize();
+	const [from, to] = child ? [bone, child] : [before, bone];
+	const dir = to.getWorldPosition(tmp.a).sub(from.getWorldPosition(tmp.b)).normalize();
 	const world = dir.clone().cross(normal);
 	if (world.lengthSq() < 1e-8) return null;
 	axis = world.normalize().applyQuaternion(bone.getWorldQuaternion(tmp.q).invert());
@@ -65,7 +67,7 @@ export function resolveFingers(rig, fkJoints) {
 			const bones = [1, 2, 3].map((joint) => bone(`Hand${name}${joint}`));
 			if (bones.some((entry) => !entry)) continue;
 			const tip = bone(`Hand${name}4`);
-			const axes = bones.map((entry, i) => hingeAxis(entry, bones[i + 1] ?? tip ?? entry.children[0], normal));
+			const axes = bones.map((entry, i) => hingeAxis(entry, bones[i + 1] ?? tip ?? entry.children[0], bones[i - 1], normal));
 			if (axes.some((axis) => !axis)) continue;
 			const id = `${side.toLowerCase()}${name}`, trackIds = [1, 2, 3].map((joint) => fingerTrackId(side, name, joint));
 			const finger = { id, side, name, bones, tip, axes, bindQuats: bones.map((entry) => bindQuatOf(rig, entry)), limits: limitsOf(name), trackIds };

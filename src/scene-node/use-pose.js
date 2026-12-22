@@ -186,7 +186,10 @@ export function usePose(editor, view) {
 		footSnap, setFootSnap, bodyContact, setBodyContact, autoKey, setAutoKey, poseObjectOpacity, setPoseObjectOpacity,
 		ikEditTool, setIkEditTool, handFingers, fingerEditing, setFingerEdit, fingerExposureRef, ikSolve, ikDragEnd,
 		ikAddKeyframe: keyCurrent, ikDeleteKeyframe: frame => removeKey({ characterId: activeId, frame }),
-		ikMoveKeyframe: (from, to) => moveKey({ characterId: activeId, from, to }),
+		ikMoveKeyframe(from, to) {
+			editor.beginPointer(); // the whole drag is one undo step
+			return moveKey({ characterId: activeId, from, to });
+		},
 		applyPendingIkEdit, cancelPendingIkEdit,
 		actions: { "ik.setKey": setKey, "ik.removeKey": removeKey, "ik.moveKey": moveKey,
 			"character.clearIkKeys": ({ characterId }) => write(characterId, []) },
