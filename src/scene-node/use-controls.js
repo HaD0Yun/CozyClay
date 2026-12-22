@@ -172,17 +172,27 @@ export function useControls(editor, scene, source, resume, storage) {
 		editor.view.commitManualCameraFraming();
 	}
 
-	function wholeSceneFrame() {
+	function objectBound(entry) {
+		const bound = entry && source?.instances.bounds(entry.id);
+		if (bound) return bound;
+		if (!entry) return null;
+		const size = Math.max(entry.height ?? 1, entry.footprint?.width ?? 1, entry.footprint?.depth ?? 1);
+		return { center: { x: entry.x, y: (entry.y ?? 0) + (entry.height ?? 1) / 2, z: entry.z }, reach: size / 2 };
+	}
+	function sceneBounds() {
 		const rows = [
 			...characters.map(entry => ({ x: entry.x, y: (entry.y ?? 0) + 0.9 * bodyScale(entry), z: entry.z, radius: bodyScale(entry) })),
-			...sceneObjects.filter(entry => !isEffectivelyHidden(entry, sceneObjects, characters)).map(entry => ({ x: entry.x, y: (entry.y ?? 0) + (entry.height ?? 1) / 2, z: entry.z,
-				radius: Math.max(entry.height ?? 1, entry.footprint?.width ?? 1, entry.footprint?.depth ?? 1) / 2 })),
+			...sceneObjects.filter(entry => !isEffectivelyHidden(entry, sceneObjects, characters)).map(entry => {
+				const { center, reach } = objectBound(entry);
+				return { x: center.x, y: center.y, z: center.z, radius: reach };
+			}),
 		];
-		if (!rows.length) return { target: { x: 0, y: 1, z: 0 }, radius: 2 };
+		if (!rows.length) return null;
 		const target = rows.reduce((sum, row) => ({ x: sum.x + row.x / rows.length, y: sum.y + row.y / rows.length, z: sum.z + row.z / rows.length }), { x: 0, y: 0, z: 0 });
 		const radius = Math.max(1, ...rows.map(row => Math.hypot(row.x - target.x, row.y - target.y, row.z - target.z) + row.radius));
 		return { target, radius };
 	}
+	function wholeSceneFrame() { return sceneBounds() ?? { target: { x: 0, y: 1, z: 0 }, radius: 2 }; }
 	function frameAll() { const { target, radius } = wholeSceneFrame(); frameWorldTarget(target, radius); }
 	function setAxisView(axis) {
 		const { target, radius } = wholeSceneFrame(), distance = radius * 2.4 + 0.6;
