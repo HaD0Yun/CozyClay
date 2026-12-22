@@ -6,10 +6,10 @@ import { join, relative } from "node:path";
 import { assignShards, parseShard, readDurations, readSelection, reportDurations, slowestFirst } from "./test-shards.mjs";
 
 // Whatever a suite drives through the agent sidecar lands in a scratch
-// session dir for the whole run, never in the author's ~/.config (#375).
+// session dir for the whole run, never in the author's ~/.config (#375), and on the models pi ships (live-catalog.mjs).
 if (!process.env.COZYCLAY_AGENT_SESSIONS_DIR) {
 	const scratch = mkdtempSync(join(tmpdir(), "cozyclay-test-agent-sessions-"));
-	process.env.COZYCLAY_AGENT_SESSIONS_DIR = scratch;
+	process.env.COZYCLAY_AGENT_SESSIONS_DIR = scratch; process.env.COZYCLAY_LIVE_CATALOG ??= "0";
 	process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 }
 
@@ -61,7 +61,7 @@ const NODE_FILES = ["test/motion3/verify-motion3-pocket.mjs", "test/motion3/veri
 	"test/verify-agent-runner-errors.mjs", "test/verify-agent-truncation-recovery.mjs",
 	"test/verify-agent-steer.mjs", "test/verify-agent-review.mjs", "test/verify-studio-relations.mjs", "test/verify-closeup-framing.mjs", "test/verify-sculpt-look.mjs",
 	"test/verify-pi-tools.mjs",
-	"test/verify-agent-providers.mjs", "test/verify-agent-minimax.mjs", "test/verify-agent-login.mjs", "test/verify-connect-test.mjs", "test/verify-agent-openai-compatible.mjs", "test/verify-anthropic-subscription.mjs", "test/verify-subscription-usage.mjs", "test/verify-google-antigravity.mjs",
+	"test/verify-agent-providers.mjs", "test/verify-live-catalog.mjs", "test/verify-agent-minimax.mjs", "test/verify-agent-login.mjs", "test/verify-connect-test.mjs", "test/verify-agent-openai-compatible.mjs", "test/verify-anthropic-subscription.mjs", "test/verify-subscription-usage.mjs", "test/verify-google-antigravity.mjs",
 	"test/verify-cliproxy-live-model.mjs",
 	"test/verify-schema-to-typebox.mjs", "test/verify-schema-union.mjs",
 	"test/verify-agent-sse-golden.mjs", "test/verify-agent-text.mjs",
