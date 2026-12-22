@@ -10,7 +10,7 @@ import { buildRail, craneHeightAt } from "../camera-follow.js";
 import { RAIL_FOLLOW_MIN_FRAMES, resolveRailSchedule } from "../camera-rail-schedule.js";
 import { insertPathMark, pathMarks, pathMetrics, pathProgressAt, MAX_PATH_LEAN } from "../object-path.js";
 import { NumberField } from "../ui.jsx";
-import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, CUT_MIN_GAP } from "../speed-envelope.js";
+import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, segmentAt, CUT_MIN_GAP } from "../speed-envelope.js";
 import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "./pose-key-door.js"; import { railShownPitchDeg } from "../camera-rail-head.js"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
 import { ShotFilmstrip, useFilmstrip } from "../scene-node/ShotFilmstrip.jsx";
 import { frameReadout, shotStripStyle, useCameraMarkers } from "../scene-node/camera-keys.js";
@@ -385,8 +385,7 @@ function SpeedGraph({
 	/** The curve's own value at u, in multiples of the average. */
 	const envelopeValueHere = (u) => {
 		const bounds = [{ t: 0 }, ...shown.cuts, { t: 1 }];
-		let index = 0;
-		while (index < shown.cuts.length && u > shown.cuts[index].t) index += 1;
+		const index = segmentAt(shown.cuts, u);
 		const a = bounds[index].t;
 		const b = bounds[index + 1].t;
 		const local = Math.max(0, Math.min(1, (u - a) / Math.max(1e-9, b - a)));
@@ -397,12 +396,6 @@ function SpeedGraph({
 		return envelope[i] * (1 - fraction) + envelope[i + 1] * fraction;
 	};
 
-	const segmentAt = (u) => {
-		let index = 0;
-		while (index < shown.cuts.length && u > shown.cuts[index].t) index += 1;
-		return index;
-	};
-
 	const commit = (next, { gesture }) => {
 		if (gesture) onGestureStart?.();
 		onChange?.(next, { dragging: gesture });
@@ -411,7 +404,7 @@ function SpeedGraph({
 
 	const applyDrag = (at) => {
 		const bounds = [{ t: 0 }, ...shown.cuts, { t: 1 }];
-		const index = segmentAt(at.u);
+		const index = segmentAt(shown.cuts, at.u);
 		const a = bounds[index].t;
 		const b = bounds[index + 1].t;
 		const local = (at.u - a) / Math.max(1e-9, b - a);
