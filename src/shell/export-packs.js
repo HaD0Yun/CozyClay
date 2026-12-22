@@ -4,6 +4,7 @@ import { serializeOtio } from "../otio.js";
 import { saveExport } from "../export-workspace.js";
 import { exportFailureCode } from "../analytics.js";
 import { sampleAt } from "../sample-at.js";
+import { fovToFocalMm } from "../shot.js";
 import { shotCaptureMeta } from "../shot-meta.js";
 import { keyframePackEntries, keyframePackName } from "../keyframe-pack.js";
 import { buildShotPrompt } from "../shot-prompt.js";
@@ -12,7 +13,7 @@ import { shotIndexAtFrame } from "../cuts.js";
 
 export function createPackExports(inputs) {
 	const { shots, setToast, sceneObjects, scenes, activeSceneId, playbackScene, activeChar, characters,
-		motion, withExportFrame, bufferToPng, recRef, keyLight, tlFps, shotAspectKey, shotOutput, shot, fovDeg,
+		motion, withExportFrame, bufferToPng, recRef, keyLight, tlFps, shotAspectKey, shotOutput, shot, fovDeg, filmback,
 		executeExportRequest, exportRequest, updateExportStatus, exportBoundary, runShotExport, tlFrame } = inputs;
 	async function downloadOtioCutList() {
 		if (!shots.length) {
@@ -87,6 +88,14 @@ export function createPackExports(inputs) {
 	}
 
 	function packMetaForShot(entry, shotIndex) {
+		const context = recRef.current?.request.context;
+		const sampled = sampleAt(context?.playbackScene ?? playbackScene, entry, entry.startFrame).camera;
+		const renderedFov = Number.isFinite(sampled?.fovDeg) ? sampled.fovDeg : fovDeg;
+		const renderedFocal = Number.isFinite(sampled?.focalMm)
+			? sampled.focalMm
+			: Number.isFinite(renderedFov)
+				? fovToFocalMm((renderedFov * Math.PI) / 180, filmback?.sensorId, filmback?.aspectRatio)
+				: shot?.focalMm;
 		return shotCaptureMeta({
 			shot: entry,
 			shotIndex,
@@ -96,9 +105,8 @@ export function createPackExports(inputs) {
 			aspectKey: shotAspectKey,
 			size: { width: shotOutput.width, height: shotOutput.height },
 			frame: entry.startFrame,
-			// The shot's camera block stores the MOVE; the lens lives on the
-			// stage, so the live focal length fills in when the block has none.
-			lens: { focalMm: shot.focalMm, fovDeg },
+			// Use the lens the shot camera actually renders with at its start frame.
+			lens: { focalMm: renderedFocal, fovDeg: renderedFov },
 		});
 	}
 

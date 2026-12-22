@@ -90,3 +90,11 @@ const frames = meta.frameRange.end - meta.frameRange.start + 1;
 const check = checkShotAgainstPreset({ frames, fps: meta.fps, aspect: meta.aspect }, presetById(meta.targetModel));
 assert.equal(check.ok, true, "48 frames @ 24 fps is 2s, inside Seedance's 2–30s reference range");
 console.log("PASS shot meta: targetModel feeds checkShotAgainstPreset directly");
+
+// Rendered non-prime lenses keep one decimal; floating tails around a prime clean up.
+const fractional = shotCaptureMeta({ shot, lens: { focalMm: 26.376, fovDeg: 42 } });
+assert.equal(fractional.focalMm, 26.4);
+assert.equal(fractional.fovDeg, 42);
+const tailed = shotCaptureMeta({ shot, lens: { focalMm: 28.000000000000004, fovDeg: 39.8 } });
+assert.equal(tailed.focalMm, 28);
+console.log("PASS shot meta: rendered lens keeps 0.1 mm precision without floating-point tails");
