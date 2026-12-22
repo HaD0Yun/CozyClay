@@ -57,6 +57,13 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 		const next = { ...doc, shots };
 		return fit ? refit(next) : next;
 	});
+	// A step that found no room says so to whoever asked; a drag passes over it in silence.
+	const fitted = (reason, update, fit) => {
+		const before = read().shots;
+		change(update, fit);
+		return read().shots === before ? { refused: reason } : undefined;
+	};
+	const occupied = ko("The shot is there already, or another shot is in those frames", "이미 그 자리이거나 다른 샷이 그 구간에 있어요", "镜头已在该处，或该区间已有其他镜头");
 	const patch = (id, fn) => change(rows => {
 		const next = rows.map(row => row.id === id ? fn(row) : row);
 		return next.some((row, index) => row !== rows[index]) ? next : rows;
@@ -86,12 +93,12 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 			if (added.frameCount) setTlFrame(made.startFrame);
 			return { affectedIds: [made.id] };
 		},
-		"shot.split": ({ shotId }) => change(rows => cutAtFrame(rows, shotId, playbackFrame(), captureCurrentFraming()), true),
-		"shot.duplicate": ({ shotId }) => change((rows, count) => duplicateShot(rows, shotId, count)),
+		"shot.split": ({ shotId }) => fitted(ko("Move the playhead inside the shot, past its first frame", "플레이헤드를 샷 안쪽, 첫 프레임 뒤로 옮기세요", "请将播放头移到镜头内首帧之后"), rows => cutAtFrame(rows, shotId, playbackFrame(), captureCurrentFraming()), true),
+		"shot.duplicate": ({ shotId }) => fitted(ko("No free interval fits this shot", "이 샷이 들어갈 빈 구간이 없어요", "没有可容纳此镜头的空白区间"), (rows, count) => duplicateShot(rows, shotId, count)),
 		"shot.remove": ({ shotId }) => change(rows => removeShot(rows, shotId)),
-		"shot.reorder": ({ shotId, startFrame }) => change((rows, count) => reorderShot(rows, shotId, startFrame, count)),
+		"shot.reorder": ({ shotId, startFrame }) => fitted(occupied, (rows, count) => reorderShot(rows, shotId, startFrame, count)),
 		"shot.rename": ({ shotId, name }) => change(rows => renameShot(rows, shotId, name)),
-		"shot.setRange": ({ shotId, range }) => change((rows, count) => {
+		"shot.setRange": ({ shotId, range }) => fitted(occupied, (rows, count) => {
 			const edges = [["start", range.startFrame], ["end", range.endFrameExclusive - 1]];
 			if (range.startFrame > rows.find(row => row.id === shotId)?.endFrame) edges.reverse();
 			return edges.reduce((list, [edge, frame]) => resizeShot(list, shotId, edge, frame, count), rows);
