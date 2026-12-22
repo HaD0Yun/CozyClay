@@ -10,11 +10,18 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { restoreCast, cameraBrowser } from "../test/camera-browser-harness.mjs";
 import { serveScene } from "../bin/scene/serve.mjs";
-import { initScene } from "../bin/scene/file.mjs";
+import { initScene, readScene } from "../bin/scene/file.mjs";
 
 const temp = mkdtempSync(join(tmpdir(), "scene bridge-"));
 const file = join(temp, "content.js");
-const initial = initScene(file);
+// The starter has no cuts. This suite needs a moving camera with a rail, so its module adds one.
+writeFileSync(file, initScene(file).source.replace("cuts: [],", `cuts: [{ name: "Orbit", start: 0, keys: [0, 60, 120, 180, 239] }],
+		cameraFrame(f) {
+			const a = f / 239;
+			camera.position.set(4 * Math.sin(a), 1.5, 4 * Math.cos(a));
+			camera.lookAt(0, 0.5, 0);
+		},`));
+const initial = readScene(file);
 const server = await serveScene({ port: 0, file });
 const port = String(server.address().port);
 const b = await cameraBrowser();
@@ -87,7 +94,7 @@ try {
 	assert.equal((await call("status")).characters[0].poseKeys, 1);
 	const previous = await call("read");
 	const edit = await call("edit", { revision: previous.revision, frames: [0, 84, 120, 239], inspect: ["Cube"],
-		edits: [{ find: "0x242629", replace: "0x992211" }, { find: "shape.position.y = 0.5", replace: "shape.position.y = 0.75" }] });
+		edits: [{ find: "0x232428", replace: "0x992211" }, { find: "shape.position.y = 0.5", replace: "shape.position.y = 0.75" }] });
 	assert.equal(edit.preview?.error, undefined);
 	assert.equal(edit.preview?.revision, edit.revision);
 	assert.ok(edit.jpeg, edit.preview.captureError);
@@ -119,7 +126,7 @@ try {
 	assert.deepEqual((await cli("status", ["--inspect", "Cube", "--frames", "0,84,120,239"])).measurements, probe.measurements);
 	assert.equal((await call("status", { inspect: ["absent"] })).measurements[0].objects[0].state, "missing");
 	const sheetFile = join(temp, "sheet.jpg");
-	const plate = await cli("capture", ["--frames", "0,84,120,239", "--inspect", "three-Cube", "--out", sheetFile]);
+	const plate = await cli("capture", ["--frames", "0,84,120,239", "--inspect", "three-id:cube", "--out", sheetFile]);
 	assert.deepEqual(plate.measurements, sheet.measurements);
 	assert.deepEqual(readFileSync(sheetFile), Buffer.from(edit.jpeg, "base64"));
 	const after = await call("capture", { frame: 84 });
@@ -128,7 +135,7 @@ try {
 	assert.equal((await cli("capture", ["--frame", "84", "--out", jpg])).frame, 84);
 	assert.deepEqual(readFileSync(jpg), Buffer.from(after.jpeg, "base64"));
 	const replacement = previous.source.replace('scene.add(shape,', `
-		const copy = shape.clone(); copy.name = "Moon"; copy.position.set(1.2, 1.45, 0);
+		const copy = shape.clone(); copy.name = "Moon"; delete copy.userData.cozyId; copy.position.set(1.2, 1.45, 0);
 		copy.material = new T.MeshBasicMaterial({ color: 0xff0000 });
 		const core = shape.clone(); core.name = "core"; core.position.set(.2, 0, 0); core.scale.setScalar(.1);
 		copy.add(core); scene.add(copy, shape,`)

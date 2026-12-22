@@ -117,6 +117,7 @@ export async function runTool(options, name, args = {}) {
 	if (!schema) throw new Error("Unknown scene tool: " + name);
 	validate(schema, args);
 	if (name === "scene_status") {
+		if (args.frames && !args.inspect) throw new Error("Supply inspect to measure objects at these frames.");
 		return query(options, args.inspect ? "measure" : "status", args);
 	}
 	if (args.frames && args.frame !== undefined) throw new Error("Choose either frame or frames.");

@@ -155,4 +155,8 @@ export const ZH_SHELL = {
 	"X-Ray": "透视",
 	"Surface snap": "表面吸附",
 	"Ruler — pick two surface points": "标尺 — 选择两个表面点",
+	"Pencil": "铅笔",
+	"Pencil — draw on the frame; Esc leaves": "铅笔 — 在画面上绘制；按 Esc 退出",
+	"Pencil tools": "铅笔工具",
+	"Done": "完成",
 };
