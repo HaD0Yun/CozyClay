@@ -42,7 +42,7 @@ function keyAt(row, key) {
 	return { ...old, id: old?.id ?? createStableItemId("camera-key"), ...key };
 }
 
-export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg, setTlFrame, manualCameraOverrideRef }) {
+export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg, setTlFrame, manualCameraOverrideRef, source }) {
 	const read = () => timelineOf(editor.scene());
 	const write = update => {
 		editor.edit(scene => {
@@ -62,13 +62,27 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 		return next.some((row, index) => row !== rows[index]) ? next : rows;
 	});
 	return {
-		"shot.create"() {
-			const { shots, frameCount } = read(), framing = captureCurrentFraming();
-			const next = addShotAtFrame(shots, playbackFrame(), frameCount, framing);
+		// Without a range: a default shot at the playhead. Where the module's camera is on show, the shot keeps its move; a view
+		// flown by hand, or another shot's, is held still.
+		"shot.create"({ range } = {}) {
+			const { shots, frameCount } = read(), framing = captureCurrentFraming(), start = range ? range.startFrame : playbackFrame();
+			const length = range && range.endFrameExclusive - start;
+			if (range && !(Number.isInteger(start) && Number.isInteger(length) && start >= 0 && length > 0 && start + length <= frameCount
+				&& shots.every(shot => shot.endFrame < start || shot.startFrame >= start + length))) {
+				throw new Error(ko("A new shot needs free frames inside the timeline", "새 샷은 타임라인 안의 빈 구간에만 만들 수 있어요", "新镜头需要时间轴内的空闲帧"));
+			}
+			const next = addShotAtFrame(shots, start, frameCount, framing, length ?? undefined);
 			const added = next !== shots ? { shots: next } : appendShotGrowingTake(shots, frameCount, framing, 28800);
 			if (!added) throw new Error(ko("Timeline is full", "타임라인이 가득 찼어요", "时间轴已满"));
+			let made = added.shots.find(shot => !shots.some(old => old.id === shot.id));
+			if (source?.camera?.isPerspectiveCamera && !manualCameraOverrideRef.current && (range || !shotAtFrame(shots, start))) {
+				const { cameraKeys, camera } = source.sampleShot(made.name, made.startFrame, made.endFrame);
+				const still = cameraKeys.every(key => sameJson(key.framing, cameraKeys[0].framing));
+				const own = { ...made, camera, cameraKeys: still ? cameraKeys.slice(0, 1) : cameraKeys };
+				added.shots = added.shots.map(shot => shot === made ? own : shot);
+				made = own;
+			}
 			write(doc => ({ ...doc, ...added }));
-			const made = added.shots.find(shot => !shots.some(old => old.id === shot.id));
 			if (added.frameCount) setTlFrame(made.startFrame);
 			return { affectedIds: [made.id] };
 		},

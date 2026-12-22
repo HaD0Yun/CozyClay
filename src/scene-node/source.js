@@ -109,9 +109,13 @@ function buildSource(factory, locale, resources, previous) {
 	}
 	function sampleCut(cut, index, legacy = false) {
 		const start = toFrame(cut.start), end = toFrame(cuts[index + 1]?.start ?? frames) - 1;
+		return sampleShot(cut.name, start, end, (cut.keys ?? []).map(toFrame), legacy);
+	}
+	// The module's camera over these frames, as a shot of the editor.
+	function sampleShot(name, start, end, keyed = [], legacy = false) {
 		const inside = track
-			? Array.from({ length: end - start - 1 }, (_, i) => start + i + 1)
-			: (cut.keys ?? []).map(toFrame).filter(f => f > start && f < end);
+			? Array.from({ length: Math.max(0, end - start - 1) }, (_, i) => start + i + 1)
+			: keyed.filter(f => f > start && f < end);
 		// A bare Three.js camera can move out and back between identical endpoints.
 		const probe = !legacy && !inside.length && end - start + 1 >= RAIL_FOLLOW_MIN_FRAMES;
 		if (probe) {
@@ -122,7 +126,7 @@ function buildSource(factory, locale, resources, previous) {
 			return cameraKey(camera, frame);
 		});
 		const still = probe && keys.every(key => sameData(key.framing, keys[0].framing));
-		const shot = createShot(cut.name, start, end, still ? [keys[0], keys.at(-1)] : keys);
+		const shot = createShot(name, start, end, still ? [keys[0], keys.at(-1)] : keys);
 		const rail = railFromKeys(shot);
 		if (rail) shot.camera = updateCameraBlock(shot.camera, rail);
 		return shot;
@@ -140,7 +144,7 @@ function buildSource(factory, locale, resources, previous) {
 		return document;
 	}
 	return {
-		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument,
+		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument, sampleShot,
 		grid: source.grid === true,
 		dispose() {
 			if (disposed) return;

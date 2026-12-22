@@ -56,6 +56,25 @@ try {
 	await assert.rejects(tool("control", { steps: [{ action: "project.new" }] }), /no such action/, "the user's files are not the agent's");
 	assert.ok((await tool("control", {})).actions.includes("shot.setCameraRail"));
 
+	// A shot made where the module's camera moves keeps that move, for the agent and for the + of the timeline.
+	const still2 = await tool("read", {});
+	await tool("edit", { revision: still2.revision, edits: [["cameraFrame(f) {", "cameraFrame(f) { camera.position.set(f / 24, 2, 9); camera.lookAt(f / 24, 0, 0); return;"], ["cuts: [{ name: \"Wide\", start: 0 }, { name: \"Side\", start: 80 }, { name: \"Top\", start: 160 }],", "cuts: [],"]] });
+	const free = await tool("control", { steps: [{ action: "shot.reset" }] });
+	assert.equal(free.cuts.length, 0);
+	const x = () => b.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(window.__cozyclay.shotCam.position.x))))"), at = async frame => { await tool("control", { steps: [{ action: "playhead", args: { frame } }] }); return x(); };
+	const course = [await at(60), await at(150), await at(230)];
+	assert.ok(Math.abs(course[2] - 230 / 24) < 0.01, "the module's camera moves: " + course);
+	const made = await tool("control", { steps: [{ action: "shot.create", args: { range: { startFrame: 40, endFrameExclusive: 240 } } }] });
+	assert.deepEqual(made.cuts.map(cut => [cut.start, cut.end]), [[40, 239]]);
+	for (const [i, frame] of [60, 150, 230].entries()) assert.ok(Math.abs(await at(frame) - course[i]) < 0.05, "the shot keeps the move at " + frame);
+	await assert.rejects(tool("control", { steps: [{ action: "shot.create", args: { range: { startFrame: 0, endFrameExclusive: 41 } } }] }), /Step 1 \(shot\.create\)/);
+	await tool("control", { steps: [{ action: "shot.reset" }, { action: "playhead", args: { frame: 100 } }] });
+	await b.click('[data-testid="cut-add"], .tl-track-add');
+	await b.waitFor("document.querySelector('.dock-shot-look')");
+	assert.ok(Math.abs(await at(130) - 130 / 24) < 0.05, "and so does a shot added by hand");
+	await tool("write", { revision: (await tool("read", {})).revision, source: cuts });
+	await tool("control", { steps: [{ action: "shot.reset" }] });
+
 	// A module that does not load is corrected with the wrong part alone.
 	const now = await tool("read", {});
 	const wrong = { revision: now.revision, edits: [["scene.add(shape", "const twin = shape.clone(); twin.position.x = 3; scene.add(twin, shape"]] };
