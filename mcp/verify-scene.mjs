@@ -91,10 +91,10 @@ try {
 	await rejected("capture", { frame: 0, frames: [0] }, /either frame/);
 	await rejected("capture", { frames: Array(9).fill(0) }, /Invalid argument/);
 	await rejected("capture", { frames: [1.5] }, /Invalid argument/);
-	const edits = [{ find: "editor", replace: "Cube" }, { find: "Cube", replace: "Moon $&" }];
+	const edits = [{ find: "title", replace: "Cube" }, { find: "Cube", replace: "Moon $&" }];
 	await rejected("edit", { revision, edits, find: "Cube" }, /either/);
 	await rejected("edit", { revision, edits, inspect: ["Cube"] }, /Supply frames/);
-	await rejected("edit", { revision, edits: [edits[0], { find: "editor", replace: "extra", path: "other" }] }, /Unknown argument/);
+	await rejected("edit", { revision, edits: [edits[0], { find: "title", replace: "extra", path: "other" }] }, /Unknown argument/);
 	await rejected("edit", { revision, edits: [] }, /Invalid argument/);
 	await rejected("edit", { revision, edits: [["Cube"]] }, /Invalid argument/);
 	await rejected("edit", { revision, edits: [["Cube", "Box", "extra"]] }, /Invalid argument/);
@@ -102,19 +102,19 @@ try {
 	await rejected("edit", { revision, edits: [["", "Box"]] }, /non-empty/);
 	await rejected("edit", { revision, edits: [["Cube", "Box"], ["shape.castShadow = 1", ""]] }, /Nearby source: .*const shape/);
 	await rejected("edit", { revision, edits: [["new T.Scene()", "{"]] }, /SyntaxError/);
-	const short = parse(await call("edit", { revision, edits: [["Cube", "Box"], ["editor", "Fly"]] }));
-	assert.equal(command("read").source, initial.source.replace("Cube", "Box").replace("editor", "Fly"));
+	const short = parse(await call("edit", { revision, edits: [["Cube", "Box"], ["title", "Fly"]] }));
+	assert.equal(command("read").source, initial.source.replace("Cube", "Box").replace("title", "Fly"));
 	await rejected("edit", { revision, edits: [["Box", "Old"]] }, /Stale/);
 	const undo = command("edit", ["--revision", short.revision, "--port", "1"],
-		JSON.stringify({ edits: [["Box\"", "Cube\""], { find: "Fly", replace: "editor" }] }));
+		JSON.stringify({ edits: [["Box\"", "Cube\""], { find: "Fly", replace: "title" }] }));
 	assert.equal(undo.revision, revision);
 	const error = await rejected("edit", { revision, edits: [["Cube", "Berry"], ["position.y = 5", ""], ["scene", ""]] }, /ONLY 2, 3/);
 	const retry = error.match(/retry:"([a-f0-9]{12})"/)[1];
-	const repairs = [["position.y = 0.5", "position.y = 1"], ["editor", "Zoom"]];
+	const repairs = [["position.y = 0.5", "position.y = 1"], ["title", "Zoom"]];
 	await rejected("edit", { revision, retry, edits: repairs.slice(0, 1) }, /exactly 2/);
 	await rejected("edit", { revision, retry: "invalid", edits: repairs }, /Invalid argument/);
 	const fixed = parse(await call("edit", { revision, retry, edits: repairs }));
-	assert.equal(command("read").source, initial.source.replace("Cube", "Berry").replace("position.y = 0.5", "position.y = 1").replace("editor", "Zoom"));
+	assert.equal(command("read").source, initial.source.replace("Cube", "Berry").replace("position.y = 0.5", "position.y = 1").replace("title", "Zoom"));
 	assert.equal(parse(await call("write", { revision: fixed.revision, source: initial.source })).revision, revision);
 	await rejected("edit", { revision, retry, edits: repairs }, /Expired/);
 	await rejected("edit", { revision, edits: [...edits, { find: "missing", replace: "" }] }, /Edit 3/);
@@ -123,7 +123,7 @@ try {
 	const batch = parse(await call("edit", { revision, edits, frames: [0] }));
 	assert.equal(batch.changed, true);
 	assert.ok(batch.preview.captureError || batch.preview.error, "disconnected review must be explicit");
-	assert.equal(command("read").source, initial.source.replace("Cube", () => "Moon $&").replace("editor", "Cube"));
+	assert.equal(command("read").source, initial.source.replace("Cube", () => "Moon $&").replace("title", "Cube"));
 	await rejected("edit", { revision, edits }, /Stale/);
 	assert.equal(parse(await call("write", { revision: batch.revision, source: initial.source })).revision, revision);
 	const edited = parse(await call("edit", { revision, find: "Cube", replace: "Animated $& 수박" }));

@@ -17,6 +17,7 @@ import { createShotAuthoringDocument } from "../shot-authoring.js";
 import { createSceneObject, EMPTY_KIND, sceneObjectHierarchyId } from "../scene-objects.js";
 import { TIMELINE_FPS } from "../timeline-defaults.js";
 import { WORLD } from "../world-scale.js";
+import { starterCamera, starterView } from "../../bin/scene/starter.mjs";
 
 // The source owns animation below each root. A Studio transform lives above
 // it, so path/key edits never feed last frame's world matrix into animation.
@@ -91,15 +92,17 @@ function buildSource(factory, locale, resources, previous) {
 	const identities = rootIdentities(sceneId, roots, previous);
 	const bindings = new Map(identities.roots.map(({ id }, i) => [id, bindRoot(roots[i], id)]));
 	const instances = createInstances(bindings);
-	// Where the editor's big view starts: the view the module names, else the shot camera's own place and direction.
+	// Where the editor's big view starts: the view the module names, the starter's while its camera is where the starter
+	// put it, else the shot camera's own place and direction.
+	const named = source.editor ?? (camera?.position.equals(new THREE.Vector3(...starterCamera)) ? starterView : null);
 	function editor(view, pane) {
-		if (!source.editor) return camera?.isPerspectiveCamera
+		if (!named) return camera?.isPerspectiveCamera
 			? { position: camera.position.clone(), target: new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position) } : null;
-		const position = new THREE.Vector3(...source.editor.position), target = new THREE.Vector3(...source.editor.target);
+		const position = new THREE.Vector3(...named.position), target = new THREE.Vector3(...named.target);
 		const aspect = editorAspect(view, pane);
 		// Keep the authored horizontal span visible when the panels leave a portrait viewport.
-		if (source.editor.width > 0 && aspect > 0) {
-			const distance = source.editor.width / (2 * aspect * Math.tan(THREE.MathUtils.degToRad(view.fov / 2)));
+		if (named.width > 0 && aspect > 0) {
+			const distance = named.width / (2 * aspect * Math.tan(THREE.MathUtils.degToRad(view.fov / 2)));
 			if (position.distanceTo(target) < distance) position.sub(target).setLength(distance).add(target);
 		}
 		return { position, target };
