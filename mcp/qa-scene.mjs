@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { restoreCast, cameraBrowser } from "../test/camera-browser-harness.mjs";
+import { restoreCast, cameraBrowser, savedScene } from "../test/camera-browser-harness.mjs";
 import { serveScene } from "../bin/scene/serve.mjs";
 import { initScene, readScene } from "../bin/scene/file.mjs";
 
@@ -192,7 +192,7 @@ try {
 	// The height control consumes pointerup. The editor must still finish its
 	// history transaction, accept the next external edit and keep the raised rail.
 	await waitFor("document.querySelectorAll('.tl-crane-knob').length >= 3");
-	const shot = "JSON.parse(localStorage[Object.keys(localStorage).find(k => k.endsWith('cozyclay.scenes.v5'))]).scenes[0].shotDocument.shots[0]";
+	const shot = savedScene + ".shotDocument.shots[0]";
 	const originalShot = await b.evaluate(shot);
 	const { x, y } = await b.evaluate(`(() => {
 		const r = document.querySelectorAll('.tl-crane-knob')[2].getBoundingClientRect();

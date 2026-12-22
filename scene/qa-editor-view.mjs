@@ -64,6 +64,7 @@ try {
 		await b.sample("document.querySelector('.dock-lens-scrub').textContent", "value.includes('27.8')");
 		writeFileSync(file, revision("Second", 3));
 		await shows("Second");
+		await b.sample("window.__cozyclay.shotCam.position.x", "Math.abs(value - 3) < 0.01");
 		await b.sample(apart, "value < 0.01");
 		assert.ok(stands(await b.pose("editorCam"), 3), "the view is at the second revision's camera");
 		await picture(`second-${width}`);

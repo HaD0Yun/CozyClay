@@ -1,11 +1,16 @@
 // Exercise the editor through its actual host bridge, a scene supplied by
 // --file, and the bundled fallback. No native file picker or visible window.
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { serveScene } from "../bin/scene/serve.mjs";
 import { cameraBrowser, savedScene } from "../test/camera-browser-harness.mjs";
 
 const b = await cameraBrowser();
+// The editor keeps hand edits beside the scene, so the fixture is shown from a copy.
+const folder = mkdtempSync(join(tmpdir(), "qa-pane-")), assignedFile = join(folder, "content.js");
+copyFileSync("test/fixtures/editor-scene.mjs", assignedFile);
 const servers = [];
 const title = "document.querySelector('.project-title')?.textContent";
 const dirty = "!!document.querySelector('[data-testid=project-save-status][data-dirty=true]')";
@@ -31,7 +36,7 @@ async function file(item) {
 	await click("[data-testid=" + item + "]");
 }
 try {
-	const assigned = await serve("test/fixtures/editor-scene.mjs");
+	const assigned = await serve(assignedFile);
 	await b.send("Page.addScriptToEvaluateOnNewDocument", { source: 'localStorage.setItem("cozyclay.locale", "en")' });
 	await visit(assigned);
 	assert.equal(await b.evaluate(title), "Crescent Sea");
@@ -123,4 +128,5 @@ try {
 } finally {
 	b.close();
 	for (const server of servers) { server.close(); server.closeAllConnections(); }
+	rmSync(folder, { recursive: true, force: true });
 }

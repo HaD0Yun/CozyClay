@@ -7,22 +7,31 @@ import assert from "node:assert/strict";
 
 import { SCENES_STORAGE_KEY, createCharacterEntry, NEW_CHARACTER_MODEL } from "../src/scenes.js";
 
-// A file supplied by an external editor has its own storage namespace.
-export const savedScene = `(() => {
-	const scope = document.querySelector('meta[name="cozyclay-scene"]')?.dataset.scope;
+// What the editor saved: beside the scene's file where the server keeps it, else in this browser. Usable in a page.
+const store = `(() => {
+	const meta = document.querySelector('meta[name="cozyclay-scene"]')?.dataset, scope = meta?.scope;
 	const key = (scope ? 'cozyclay.' + scope + '.' : '') + '${SCENES_STORAGE_KEY}';
-	return JSON.parse(localStorage.getItem(key))?.scenes[0];
+	const edits = (method, body) => {
+		const request = new XMLHttpRequest();
+		request.open(method, '/scene/edits?scene=' + encodeURIComponent(meta.scene), false);
+		if (body) request.setRequestHeader('Content-Type', 'application/json');
+		request.send(body);
+		return JSON.parse(request.responseText);
+	};
+	return meta?.scene ? {
+		read: () => JSON.parse(edits('GET').entries['${SCENES_STORAGE_KEY}'] ?? null),
+		write: doc => edits('PUT', JSON.stringify({ version: 1, entries: { '${SCENES_STORAGE_KEY}': JSON.stringify(doc) } })),
+	} : { read: () => JSON.parse(localStorage.getItem(key)), write: doc => localStorage.setItem(key, JSON.stringify(doc)) };
 })()`;
+export const savedScene = `${store}.read()?.scenes[0]`;
 
 // Reopen a legacy cast in the isolated QA profile without a preset menu.
 export async function restoreCast(browser, count = 1) {
 	const cast = Array.from({ length: count }, (_, i) => createCharacterEntry({ model: NEW_CHARACTER_MODEL, x: i }, i));
 	const url = await browser.evaluate(`(() => {
-		const scope = document.querySelector('meta[name="cozyclay-scene"]')?.dataset.scope;
-		const key = (scope ? 'cozyclay.' + scope + '.' : '') + '${SCENES_STORAGE_KEY}';
-		const doc = JSON.parse(localStorage.getItem(key));
+		const store = ${store}, doc = store.read();
 		doc.scenes[0].stage.characters = ${JSON.stringify(cast)};
-		localStorage.setItem(key, JSON.stringify(doc));
+		store.write(doc);
 		return location.href;
 	})()`);
 	await browser.navigate(url);
