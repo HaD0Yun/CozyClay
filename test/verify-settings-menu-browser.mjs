@@ -90,6 +90,20 @@ expect(
 await clickAt(await rectCentre(EDIT));
 expect("clicking Edit again closes it", await waitFor("!document.querySelector('.menubar-menu')"));
 
+// The stage consumes its own presses, and Escape leaves a flyout before the menu that holds it.
+await clickAt(await rectCentre(EDIT));
+await waitFor("document.querySelector('.menubar-menu')");
+await clickAt(await rectCentre(".viewport canvas"));
+expect("a press on the 3D view closes the menu", await waitFor("!document.querySelector('.menubar-menu')"));
+await clickAt(await rectCentre("[data-testid=menu-file]"));
+await waitFor("document.querySelector('[data-testid=topbar-export]')");
+await clickAt(await rectCentre("[data-testid=topbar-export]"));
+await waitFor("document.querySelector('.export-menu')");
+await pressKey("Escape", "Escape", 27);
+expect("Escape closes the Export flyout first", await waitFor("!document.querySelector('.export-menu') && document.querySelector('.menubar-menu')"));
+await pressKey("Escape", "Escape", 27);
+expect("and then the File menu", await waitFor("!document.querySelector('.menubar-menu')"));
+
 
 /* ------------------------------------------- keyboard reachability ---- */
 await evaluate(`document.querySelector('${EDIT}').focus()`);

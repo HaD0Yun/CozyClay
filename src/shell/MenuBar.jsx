@@ -75,17 +75,17 @@ function useFirstItemFocus(ref, box, autoFocus, onAutoFocused) {
 }
 
 /** One portaled menu. Outside presses, Escape and window resizes dismiss it;
- * arrow keys walk its items. `keepOpen` reports a nested flyout that owns
- * Escape first (App closes the Export flyout on the same key). */
-export function MenuPopover({ anchorRef, ignoreRef, onClose, align = "start", label, className = "", keepOpen, onKeyDown, autoFocus, onAutoFocused, children, menuRef: externalRef, ...props }) {
+ * arrow keys walk its items. `closeFlyout` closes a nested flyout and
+ * says whether one was open: Escape takes that first. */
+export function MenuPopover({ anchorRef, ignoreRef, onClose, align = "start", label, className = "", closeFlyout, onKeyDown, autoFocus, onAutoFocused, children, menuRef: externalRef, ...props }) {
 	const ownRef = useRef(null);
 	const menuRef = externalRef ?? ownRef;
 	const box = usePlacement(anchorRef, menuRef, "below", align, true);
 	useFirstItemFocus(menuRef, box, autoFocus, onAutoFocused);
 	const close = useRef(onClose);
 	close.current = onClose;
-	const keep = useRef(keepOpen);
-	keep.current = keepOpen;
+	const flyout = useRef(closeFlyout);
+	flyout.current = closeFlyout;
 	useEffect(() => {
 		const onPointerDown = (event) => {
 			const target = event.target;
@@ -94,16 +94,17 @@ export function MenuPopover({ anchorRef, ignoreRef, onClose, align = "start", la
 			close.current(false);
 		};
 		const onKey = (event) => {
-			if (event.key !== "Escape" || keep.current?.()) return;
+			if (event.key !== "Escape") return;
 			event.preventDefault();
-			close.current(true);
+			if (!flyout.current?.()) close.current(true);
 		};
 		const onResize = () => close.current(false);
-		document.addEventListener("pointerdown", onPointerDown);
+		// The stage can consume a press before it reaches the document.
+		window.addEventListener("pointerdown", onPointerDown, true);
 		document.addEventListener("keydown", onKey);
 		window.addEventListener("resize", onResize);
 		return () => {
-			document.removeEventListener("pointerdown", onPointerDown);
+			window.removeEventListener("pointerdown", onPointerDown, true);
 			document.removeEventListener("keydown", onKey);
 			window.removeEventListener("resize", onResize);
 		};
@@ -215,12 +216,17 @@ export default function MenuBar() {
 	useEffect(() => { if (exportMenuOpen) setOpen("file"); }, [exportMenuOpen]);
 	useExportMenuTelemetry(exportMenuOpen, shell);
 
+	/** Escape and ArrowLeft leave the Export flyout for its trigger; false when it is not open. */
+	const closeExport = () => {
+		if (!exportOpenRef.current) return false;
+		exportShotIdRef.current = null;
+		setExportMenuOpen(false);
+		exportMenuTriggerRef.current?.focus();
+		return true;
+	};
 	const closeMenus = (focusTrigger) => {
 		const was = open;
-		if (exportOpenRef.current) {
-			exportShotIdRef.current = null;
-			setExportMenuOpen(false);
-		}
+		closeExport();
 		setOpen(null);
 		setFlyoutFocus(false);
 		if (focusTrigger && was) triggerRefs.current[was]?.focus();
@@ -286,11 +292,8 @@ export default function MenuBar() {
 			} else if (!inFlyout) move(1);
 		} else if (event.key === "ArrowLeft") {
 			event.preventDefault();
-			if (inFlyout) {
-				exportShotIdRef.current = null;
-				setExportMenuOpen(false);
-				exportMenuTriggerRef.current?.focus();
-			} else move(-1);
+			if (inFlyout) closeExport();
+			else move(-1);
 		}
 	};
 	const item = (onSelect) => () => {
@@ -446,7 +449,7 @@ export default function MenuBar() {
 					ignoreRef={rootRef}
 					data-menu={open}
 					label={MENUS.find((menu) => menu.id === open).label()}
-					keepOpen={() => exportOpenRef.current}
+					closeFlyout={closeExport}
 					onClose={closeMenus}
 					onKeyDown={onMenuKey}
 					autoFocus={focusFirst}

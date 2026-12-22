@@ -17,10 +17,11 @@ export function useOverlayMenu() {
 			document.querySelector(`[data-vp-menu="${open}"] > button`)?.focus();
 			setOpen(null);
 		};
-		document.addEventListener("pointerdown", onPointerDown);
+		// The stage can consume a press before it reaches the document.
+		window.addEventListener("pointerdown", onPointerDown, true);
 		window.addEventListener("keydown", onKeyDown);
 		return () => {
-			document.removeEventListener("pointerdown", onPointerDown);
+			window.removeEventListener("pointerdown", onPointerDown, true);
 			window.removeEventListener("keydown", onKeyDown);
 		};
 	}, [open]);
