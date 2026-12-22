@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useCallback } from "react";
 import { DEFAULT_CAMERA_POSITION, PRESETS } from "../stage-startup-defaults.js";
 import { moveSequenceSlateKo } from "../stage-labels-ko.js";
 import { useShotSubjects, useShotCameraTracks } from "../use-shot-camera-tracks.js";
@@ -9,8 +9,8 @@ import { deriveShot, SUBJECT_HEIGHT_M } from "../shot.js";
 import { classifyMove, moveSequenceSlate, moveSequencePhrase, captureFraming } from "../camera-move.js";
 import { carriedPointAt } from "../object-travel.js";
 import { sampleAt } from "../sample-at.js";
-import { buildRail } from "../camera-follow.js";
-import { railViewAt } from "../camera-rail-head.js";
+import { buildRail, followFramingFromCamera } from "../camera-follow.js";
+import { railViewAt, railHandTurn, headFromLook } from "../camera-rail-head.js";
 import { playbackSceneWithTrack, followCameraActive } from "../stage-gizmo.js";
 import { useCameraPerformance } from "../use-rail-recording.jsx";
 import { ko } from "../locale.js";
@@ -18,8 +18,6 @@ import { playbackFrame } from "../motion/playback-frame-store.js";
 import { createCameraReadout } from "../camera-readout.js";
 import { cameraRoll } from "../camera-block.js";
 import { railCameraOwner, resolveRailSchedule, isRailUsable, RAIL_OWNER_KEYS } from "../camera-rail-schedule.js";
-import { railHandTurn, headFromLook } from "../camera-rail-head.js";
-import { followFramingFromCamera } from "../camera-follow.js";
 import { WORLD as DEFAULT_WORLD } from "../world-scale.js";
 import { aimAt } from "../controls.jsx";
 import { isEffectivelyHidden } from "../scene-objects.js";
@@ -36,7 +34,22 @@ export function useCamera(view) {
 	const [cameraPos, setCameraPos] = useState(DEFAULT_CAMERA_POSITION);
 	const [subjectVisible, setSubjectVisible] = useState(true);
 	const [preset, setPreset] = useState("medium"), [nonce, setNonce] = useState(0);
-	const [fovDeg, setFovDeg] = useState(PRESETS.medium.fov);
+	const [fovDeg, setFovState] = useState(PRESETS.medium.fov);
+	const uncutLensRef = useRef(false), lensOwnerRef = useRef(null);
+	lensOwnerRef.current = { source, shots, setToast };
+	// Where no shot covers the playhead, a lens pick is temporary until a shot is added.
+	const setFovDeg = useCallback((next, reason) => {
+		setFovState(next);
+		const { source: liveSource, shots: liveShots, setToast: notify } = lensOwnerRef.current;
+		if (reason === "source-reset") {
+			if (!uncutLensRef.current) return;
+			uncutLensRef.current = false;
+			notify(ko("No shot covers this frame — lens returned to the scene camera. Add a shot to keep it.", "이 프레임에 샷이 없어 장면 카메라 렌즈로 돌아갔어요. 샷을 추가하면 렌즈가 유지됩니다.", "此帧没有镜头，焦距已恢复为场景摄影机。添加镜头即可保留。"));
+		} else if (reason !== "source-init" && liveSource?.camera?.isPerspectiveCamera && !shotAtFrame(liveShots, playbackFrame())) {
+			uncutLensRef.current = true;
+			notify(ko("No shot at this frame — add a shot to keep this lens.", "이 프레임에 샷이 없어요 — 이 렌즈를 유지하려면 샷을 추가하세요.", "此帧没有镜头 — 添加镜头以保留此焦距。"));
+		} else uncutLensRef.current = false;
+	}, []);
 	const subjectVisibleRef = useRef(true), shotPresetAppliedRef = useRef(null), shotCameraPosRef = useRef(null);
 	const flyingRef = useRef(false);
 	const motion = null;
@@ -46,20 +59,11 @@ export function useCamera(view) {
 	const cameraGizmoObject = useMemo(() => {
 		if (lookThroughShot || ikMode || !shotCameraSelected) return null;
 		return {
-			id: "__shotcam__",
-			x: cameraPos.x,
-			y: Math.max(0, cameraPos.y - 0.12),
-			z: cameraPos.z,
-			height: 0.24,
-			footprint: { width: 0.34, depth: 0.34 },
+			id: "__shotcam__", x: cameraPos.x, y: Math.max(0, cameraPos.y - 0.12), z: cameraPos.z,
+			height: 0.24, footprint: { width: 0.34, depth: 0.34 },
 			// The gizmo reads and writes the scene-object keys: rot (yaw), rotX (pitch).
-			rot: THREE.MathUtils.radToDeg(look.current.yaw),
-
-			rotX: THREE.MathUtils.radToDeg(look.current.pitch),
-			rotZ: THREE.MathUtils.radToDeg(look.current.roll ?? 0),
-			scaleX: 1,
-			scaleY: 1,
-			scaleZ: 1,
+			rot: THREE.MathUtils.radToDeg(look.current.yaw), rotX: THREE.MathUtils.radToDeg(look.current.pitch),
+			rotZ: THREE.MathUtils.radToDeg(look.current.roll ?? 0), scaleX: 1, scaleY: 1, scaleZ: 1,
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [cameraPos, cameraLookTick, lookThroughShot, ikMode, shotCameraSelected]);
@@ -175,62 +179,46 @@ export function useCamera(view) {
 	const followCamActive = followCameraActive(activeCamera.mode, followTrack, tlPlaying ? playbackFrame() : tlFrame, preview, ikMode, posing);
 	const cameraReadoutAt = createCameraReadout({ scene: playbackScene, shots, filmback,
 		subjectAt: (row, frame) => subjectsCenter(cameraSubjectsAt(row, frame)), fallback: { shot, transform: null, camera: null } });
-	const applyPreset = key => {
-		if (!PRESETS[key]) return;
-		setPreset(key);
-		setFovDeg(PRESETS[key].fov);
-		setNonce(value => value + 1);
-	};
+	const applyPreset = key => { if (!PRESETS[key]) return; setPreset(key); setFovState(PRESETS[key].fov); setNonce(value => value + 1); };
 	function frameShotOn(target, radius) {
 		const cam = shotCamRef.current;
 		if (!cam) return;
-		const p = PRESETS[preset] ?? PRESETS.medium;
-		const az = (p.azimuth * Math.PI) / 180, el = (p.elevation * Math.PI) / 180;
-		const halfTan = Math.max(Math.tan(((cam.fov || fovDeg) * Math.PI) / 360), 0.1);
-		const distance = Math.max((radius * 1.4) / halfTan, radius * 1.6 + 0.5);
+		const p = PRESETS[preset] ?? PRESETS.medium, az = (p.azimuth * Math.PI) / 180, el = (p.elevation * Math.PI) / 180;
+		const distance = Math.max((radius * 1.4) / Math.max(Math.tan(((cam.fov || fovDeg) * Math.PI) / 360), 0.1), radius * 1.6 + 0.5);
 		const horizontal = distance * Math.cos(el);
 		cam.position.set(target.x + horizontal * Math.sin(az), Math.max(target.y + distance * Math.sin(el), 0.15), target.z + horizontal * Math.cos(az));
 		const angles = aimAt(cam.position, target);
-		look.current.yaw = angles.yaw; look.current.pitch = angles.pitch; look.current.roll = 0;
+		Object.assign(look.current, { yaw: angles.yaw, pitch: angles.pitch, roll: 0 });
 		cam.rotation.order = "YXZ"; cam.rotation.set(angles.pitch, angles.yaw, 0);
-		setCameraLookTick(tick => tick + 1);
-		commitManualCameraFraming();
+		setCameraLookTick(tick => tick + 1); commitManualCameraFraming();
 	}
 	function recenterShot() {
-		if (selectedSceneObject && !isEffectivelyHidden(selectedSceneObject, sceneObjects, characters)) {
-			const bound = objectBound?.(selectedSceneObject);
-			if (bound) { frameShotOn(bound.center, bound.reach); return; }
-		}
-		if (subjectsCenter(cameraSubjectsAt(shotAtFrame(shots, tlFrame), tlFrame))) {
-			setNonce(value => value + 1);
-			return;
-		}
+		const picked = selectedSceneObject && !isEffectivelyHidden(selectedSceneObject, sceneObjects, characters) && objectBound?.(selectedSceneObject);
+		if (picked) { frameShotOn(picked.center, picked.reach); return; }
+		if (subjectsCenter(cameraSubjectsAt(shotAtFrame(shots, tlFrame), tlFrame))) { setNonce(value => value + 1); return; }
 		const bounds = sceneBounds?.();
-		if (bounds) { frameShotOn(bounds.target, bounds.radius); return; }
-		setToast(ko("Nothing in the scene to frame.", "프레임할 대상이 장면에 없어요.", "场景中没有可构图的对象。"));
+		if (bounds) frameShotOn(bounds.target, bounds.radius);
+		else setToast(ko("Nothing in the scene to frame.", "프레임할 대상이 장면에 없어요.", "场景中没有可构图的对象。"));
 	}
 	// Move the whole rail by the hand translation delta; turn edits the head.
 	function shiftRailPatch(camera, delta, turned, shown, lookAngles) {
 		const cameraRail = camera.cameraRail.map(point => ({ x: point.x + delta.x, z: point.z + delta.z }));
-		const points = camera.craneHeight?.points;
-		const craneHeight = points && Math.abs(delta.y) > 1e-6
-			? { points: points.map(point => ({ ...point, height: Math.max(0.1, point.height + delta.y) })) }
-			: undefined;
+		const craneHeight = camera.craneHeight?.points && Math.abs(delta.y) > 1e-6
+			? { points: camera.craneHeight.points.map(point => ({ ...point, height: Math.max(0.1, point.height + delta.y) })) } : undefined;
 		const head = turned ? headFromLook(shown.head, shown.camera, lookAngles) : undefined;
 		return { cameraRail, ...(craneHeight ? { craneHeight } : {}), ...(head !== undefined ? { head } : {}) };
 	}
 	function captureCamera({ shotId }) {
-		const at = playbackFrame(), row = shots.find(item => item.id === shotId);
-		const cam = shotCamRef.current;
+		const at = playbackFrame(), row = shots.find(item => item.id === shotId), cam = shotCamRef.current;
 		if (!cam) return;
 		const { yaw, pitch } = look.current;
 		manualCameraOverrideRef.current = true;
 		if (!row) return;
 		if (row.camera.mode === "rail" && row.camera.cameraRail) {
-			const frameCount = Math.max(0, Math.round(row.endFrame - row.startFrame) + 1);
-			const schedule = resolveRailSchedule({ railFollow: row.camera.railFollow, cameraRail: row.camera.cameraRail, frameCount });
-			const owner = railCameraOwner({ followEnabled: true, railUsable: isRailUsable(row.camera.cameraRail), schedule, frame: at - row.startFrame });
-			if (owner === RAIL_OWNER_KEYS) { runStudioAction("shot.setFraming", { shotId }); return; }
+			const schedule = resolveRailSchedule({ railFollow: row.camera.railFollow, cameraRail: row.camera.cameraRail, frameCount: Math.max(0, Math.round(row.endFrame - row.startFrame) + 1) });
+			if (railCameraOwner({ followEnabled: true, railUsable: isRailUsable(row.camera.cameraRail), schedule, frame: at - row.startFrame }) === RAIL_OWNER_KEYS) {
+				runStudioAction("shot.setFraming", { shotId }); return;
+			}
 			const shown = railCameraAt(shotId, at);
 			if (!shown?.camera) {
 				manualCameraOverrideRef.current = false;
@@ -238,16 +226,12 @@ export function useCamera(view) {
 				return;
 			}
 			const turn = railHandTurn(shown, cam.position, { yaw, pitch }, null);
-			if (turn) {
-				manualCameraOverrideRef.current = turn.hold;
-				if ("head" in turn) changeActiveCamera({ head: turn.head }, shotId);
-			} else {
-				const rendered = sampleAt(playbackScene, row, at).camera ?? shown.camera;
-				const delta = { x: cam.position.x - shown.camera.pos.x, y: cam.position.y - shown.camera.pos.y, z: cam.position.z - shown.camera.pos.z };
-				const turned = Math.abs(yaw - rendered.yaw) > 1e-4 || Math.abs(pitch - rendered.pitch) > 1e-4;
-				manualCameraOverrideRef.current = false;
-				changeActiveCamera(shiftRailPatch(row.camera, delta, turned, shown, { yaw, pitch }), shotId);
-			}
+			if (turn) { manualCameraOverrideRef.current = turn.hold; if ("head" in turn) changeActiveCamera({ head: turn.head }, shotId); return; }
+			const rendered = sampleAt(playbackScene, row, at).camera ?? shown.camera;
+			const delta = { x: cam.position.x - shown.camera.pos.x, y: cam.position.y - shown.camera.pos.y, z: cam.position.z - shown.camera.pos.z };
+			const turned = Math.abs(yaw - rendered.yaw) > 1e-4 || Math.abs(pitch - rendered.pitch) > 1e-4;
+			manualCameraOverrideRef.current = false;
+			changeActiveCamera(shiftRailPatch(row.camera, delta, turned, shown, { yaw, pitch }), shotId);
 		} else if (row.camera.mode === "follow") {
 			const target = subjectsCenter(cameraSubjectsAt(row, at));
 			if (!target) return;
@@ -264,7 +248,7 @@ export function useCamera(view) {
 		followTrack, selectRailMark, setCraneSelectedIndex: selectRailMark, playbackScene, cameraReadoutAt,
 		followCamActive, railRecording, startCameraPerformance: () => cameraPerformance.start(),
 		stopCameraPerformance: () => cameraPerformance.stop(), cameraPerformanceRecording: cameraPerformance.active,
-		finishCameraMove: end => { setMovePlaying(false); setFovDeg(end); },
+		finishCameraMove: end => { setMovePlaying(false); setFovState(end); },
 
 		shotCameraTransform: { ...cameraPos, pitch: THREE.MathUtils.radToDeg(look.current.pitch), yaw: THREE.MathUtils.radToDeg(look.current.yaw), roll: THREE.MathUtils.radToDeg(look.current.roll ?? 0), tick: cameraLookTick },
 	};

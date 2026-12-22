@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { shotAtFrame } from "../cuts.js";
 
@@ -7,8 +7,10 @@ import { shotAtFrame } from "../cuts.js";
 export function SourceCamera({ source, shots, frameRef, camRef, look, setFovDeg, isInterrupted }) {
 	const camera = source?.camera?.isPerspectiveCamera ? source.camera : null;
 	const uncut = shots.length === 0;
+	const lastFov = useRef(null);
 	useEffect(() => {
-		if (camera && uncut) setFovDeg(camera.fov);
+		lastFov.current = camera?.fov ?? null;
+		if (camera && uncut) setFovDeg(camera.fov, "source-init");
 	}, [camera, uncut, setFovDeg]);
 	useFrame(() => {
 		const cam = camRef.current;
@@ -16,9 +18,11 @@ export function SourceCamera({ source, shots, frameRef, camRef, look, setFovDeg,
 		cam.position.copy(camera.position);
 		cam.rotation.setFromQuaternion(camera.quaternion, "YXZ");
 		Object.assign(look.current, { yaw: cam.rotation.y, pitch: cam.rotation.x, roll: cam.rotation.z });
-		if (cam.fov === camera.fov) return;
+		if (cam.fov === camera.fov) { lastFov.current = camera.fov; return; }
+		const reset = lastFov.current !== null && Math.abs(lastFov.current - camera.fov) < 1e-6;
+		lastFov.current = camera.fov;
 		cam.fov = camera.fov;
-		setFovDeg(camera.fov);
+		setFovDeg(camera.fov, reset ? "source-reset" : "source-init");
 		cam.updateProjectionMatrix();
 	});
 	return null;
