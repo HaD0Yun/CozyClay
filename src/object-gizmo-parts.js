@@ -129,3 +129,6 @@ export function spinBasis(axis, view, pivot, radius) {
 	return { plane: new THREE.Plane().setFromNormalAndCoplanarPoint(view, pivot), origin: pivot.clone().addScaledVector(axis, -radius),
 		tangent: axis.clone(), binormal: view.clone().cross(axis).normalize() };
 }
+
+/** Whether the shot camera's body is a thing in the view: from its own place it would hide the shot and take its clicks. */
+export const standsApart = (eye, camera) => eye.distanceTo(camera) > 0.25;

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Line } from "@react-three/drei"; import { Text } from "./scene-node/viewport-label.jsx";
 import * as THREE from "three";
-import { GIZMO_LAYER } from "./dualview.jsx";
+import { GIZMO_LAYER } from "./dualview.jsx"; import { standsApart } from "./object-gizmo-parts.js";
 import { RailGuide, RailPoint, RailStroke } from "./scene-node/rail-guide.jsx";
 import { craneHeightAt, prepareRailBend, railPoint } from "./camera-follow.js";
 import { floorDragStart } from "./rail-dot-drag.js"; import { railTurnAt } from "./camera-rail-head.js";
@@ -201,7 +201,7 @@ export function ShotCameraGhost({ camRef, fovDeg, aspect, visible, selected }) {
 		if (!cam || !group) return;
 		group.position.copy(cam.position);
 		group.quaternion.copy(cam.quaternion);
-		group.traverse((part) => { if (part.isMesh) part.visible = camera.position.distanceTo(cam.position) > 0.25; }); // from its own place the body hides the shot
+		group.traverse((part) => { if (part.isMesh) part.visible = standsApart(camera.position, cam.position); });
 	});
 	if (!visible) return null;
 	return (
