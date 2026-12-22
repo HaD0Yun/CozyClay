@@ -6,6 +6,7 @@ import { ShotRig, MoveRig, FollowCamRig, EditorCamSeed, CameraGlide, ShotLookApp
 import { ShotCameraGhost } from "../stage-editor-gizmos.jsx";
 import { RailRecordingRig } from "../use-rail-recording.jsx";
 import { FlyControls } from "../controls.jsx";
+import { SourceCamera } from "./SourceCamera.jsx";
 export function SceneCameras({ view }) {
 	const { shotCamRef, ikMode, lookThroughShot, fovDeg, WORLD, editorCamRef, poserCamRef, planCamRef, preset,
 		nonce, shotPresetAppliedRef, shotCameraPosRef, framingSubject, cameraSubjectsAt, shots, propFrameRef,
@@ -13,7 +14,7 @@ export function SceneCameras({ view }) {
 		hasCameraKeys, preview, posing, tlFrame, tlFps, cameraKeys, playbackScene, flyingRef, manualCameraOverrideRef,
 		finishCameraMove, railRecording, activeShot, playMode, poserLook, editorLook, selectedSceneObject,
 		commitManualCameraFraming, flySpeed, setFlySpeed, source, activeChar, mainPaneRef, camGlide, setCamGlide,
-		shotOutput, shotCameraSelected } = view;
+		shotOutput, shotCameraSelected, setFovDeg } = view;
 	return <>
 		<PerspectiveCamera
 			ref={shotCamRef}
@@ -78,6 +79,15 @@ export function SceneCameras({ view }) {
 			look={look}
 			isInterrupted={() => (lookThroughShot && flyingRef.current) || manualCameraOverrideRef.current}
 			onDone={finishCameraMove}
+		/>
+		<SourceCamera
+			source={source}
+			shots={shots}
+			frameRef={propFrameRef}
+			camRef={shotCamRef}
+			look={look}
+			setFovDeg={setFovDeg}
+			isInterrupted={() => (lookThroughShot && flyingRef.current) || manualCameraOverrideRef.current}
 		/>
 		<FollowCamRig
 			enabled={followCamActive && !movePlaying && !railRecording.active}
