@@ -7,7 +7,7 @@ import { HANDLE_PROXY_FLAG, claimsPress } from "./gizmo-claim.js";
 import { CUTOUT_KIND, rotatePatch, scalePatch, screenRotatePatch, translatePatch, wrapAngle } from "./scene-objects.js";
 import { viewportTools } from "./viewport-tools.js";
 import { ACTIVE_COLOR, ARROW_LEN, AXES, AXIS_VECTORS, BOX_SIZE, CARD_CORNERS, CENTRE_BOX, CORNER_BOX, FAR_HALF_ALPHA, GROUND, PICK_CENTRE_R, PICK_CORNER_R, PICK_SHAFT_R, PICK_TUBE_R,
-	PLANES, PLANE_OFFSET, PLANE_SIZE, RING_R, RING_TUBE, SCREEN_RING_R, SCREEN_SCALE, SHAFT_R, TIP_LEN, TIP_R, gizmoOrigin, handleKey } from "./object-gizmo-parts.js";
+	PLANES, PLANE_OFFSET, PLANE_SIZE, RING_R, RING_TUBE, SCREEN_RING_R, SCREEN_SCALE, SHAFT_R, TIP_LEN, TIP_R, gizmoOrigin, handleKey, meantHandle, spinBasis } from "./object-gizmo-parts.js";
 
 /**
  * The transform gizmo for the selected scene object — the thing every 3D tool
@@ -43,7 +43,7 @@ import { ACTIVE_COLOR, ARROW_LEN, AXES, AXIS_VECTORS, BOX_SIZE, CARD_CORNERS, CE
  */
 
 
-export default function ObjectGizmo({ object, objects = [], mode = "move", snap = true, enabled, pickOnly = false, paneRef, camRef, shotAspect = SHOT_ASPECT, onChange, onSelect, onGroundClick, onDragStart, onDragEnd, claimPointer }) {
+export default function ObjectGizmo({ object, objects = [], mode = "move", snap = true, enabled, pickOnly = false, paneRef, camRef, shotAspect = SHOT_ASPECT, onChange, onSelect, onGroundClick, onDragStart, onDragEnd, claimPointer, boxOf }) {
 	const { gl, scene } = useThree();
 	// shotAspect null = the camera fills the pane (the editor working view):
 	// pointer mapping uses the pane rect itself instead of a letterboxed
@@ -69,7 +69,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 	const hoverRef = useRef(null); // last hovered key: pointer moves that keep it skip the re-render
 	const dragRef = useRef(null);
 	const stateRef = useRef(null);
-	stateRef.current = { object, objects, mode, snap, onChange, onSelect, onGroundClick, onDragStart, onDragEnd, claimPointer };
+	stateRef.current = { object, objects, mode, snap, onChange, onSelect, onGroundClick, onDragStart, onDragEnd, claimPointer, boxOf };
 	const tools = useMemo(
 		() => ({
 			raycaster: new THREE.Raycaster(),
@@ -386,7 +386,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 			// (a jump of however far the car has driven). The pivot, and the yaw
 			// the card's corners are seen at, are the shown ones.
 			const live = stateRef.current.objects.find((entry) => entry.id === shown.id) ?? shown;
-			gizmoOrigin(shown, tools.origin);
+			gizmoOrigin(shown, tools.origin, stateRef.current.boxOf);
 			camera.getWorldDirection(tools.eye);
 			let plane;
 			let drag;
@@ -396,13 +396,12 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 				// about the camera's own forward, so its plane is the
 				// camera-facing plane through the pivot.
 				const spinDir = axis === "screen" ? tools.eye : dir;
-				plane = new THREE.Plane().setFromNormalAndCoplanarPoint(spinDir, tools.origin.clone());
+				const spin = spinBasis(spinDir, tools.raycaster.ray.direction, tools.origin, (rootRef.current?.scale.x ?? 1) * RING_R);
+				plane = spin.plane;
 				const hit = new THREE.Vector3();
 				if (!tools.raycaster.ray.intersectPlane(plane, hit)) return false;
-				// a stable in-plane basis to read the pointer's angle from
-				const tangent = new THREE.Vector3(spinDir.y, spinDir.z, spinDir.x).cross(spinDir).normalize();
-				const binormal = spinDir.clone().cross(tangent).normalize();
-				const offset = hit.clone().sub(tools.origin);
+				const { tangent, binormal, origin } = spin;
+				const offset = hit.clone().sub(origin);
 				if (offset.lengthSq() < 1e-8) return false;
 				drag = {
 					mode: "rotate",
@@ -410,7 +409,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 					binormal,
 					lastAngle: Math.atan2(offset.dot(binormal), offset.dot(tangent)),
 					turned: 0,
-					origin: tools.origin.clone(),
+					origin,
 					dir: spinDir.clone(), // the world axis the delta spins about (the ring's, or the view's)
 				};
 			} else if (kind === "scale") {
@@ -512,7 +511,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 			// every corner grab to the centre. A corner that was hit at all was
 			// aimed at: nothing else lives that far out.
 			const corner = hits.map(entryFor).find((entry) => entry?.corner);
-			const grabbed = corner ?? entryFor(hits[0]);
+			const grabbed = corner ?? meantHandle(hits.map(entryFor), tools.raycaster.ray, stateRef.current.mode);
 			return grabbed ? { ...grabbed, aim } : null;
 		};
 
@@ -649,7 +648,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 		const camera = camRef?.current;
 		if (!root || !camera || !object) return;
 		camera.getWorldPosition(tools.camPos);
-		gizmoOrigin(object, tools.origin);
+		root.position.copy(gizmoOrigin(object, tools.origin, boxOf));
 		root.scale.setScalar(Math.max(0.2625, tools.camPos.distanceTo(tools.origin) * SCREEN_SCALE));
 		if (mode !== "rotate") return;
 		// The rotate rings are view-dependent, so their orientation is frame
@@ -752,7 +751,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 	const centreActive = activeHandle === "centre";
 	const centreHovered = hoveredHandle === "centre";
 	return (<>
-		<group ref={rootRef} position={gizmoOrigin(object, new THREE.Vector3()).toArray()} renderOrder={999}>
+		<group ref={rootRef} position={gizmoOrigin(object, new THREE.Vector3(), boxOf).toArray()} renderOrder={999}>
 			{AXES.map(({ axis, dir, color }) => {
 				const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 				// The handle under a drag — and, after release, the last one —

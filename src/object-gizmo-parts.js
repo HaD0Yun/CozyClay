@@ -104,6 +104,28 @@ export const PICK_CORNER_R = 0.13;
 // Path authoring intersects presses with the set floor, exactly where a
 // dropped pin will live.
 export const GROUND = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-export function gizmoOrigin(object, out) {
+/** Where the gizmo stands: a module's object is where its code draws it on this frame (boxOf), which its record does not
+ * know; any other at its own middle. */
+export function gizmoOrigin(object, out, boxOf) {
+	const box = boxOf?.(object.id);
+	if (box) return box.getCenter(out);
 	return out.set(object.x, gizmoHeight(object), object.z);
+}
+
+/** The handle a press is for, of those under it from near to far. An arrow or knob that points at the camera is a dot over
+ * the pivot: what else is there was meant. */
+export function meantHandle(entries, ray, mode) {
+	const dot = (entry) => mode !== "rotate" && entry?.dir && Math.abs(entry.dir.dot(ray.direction)) > 0.85;
+	return entries.find((entry) => entry && !dot(entry)) ?? entries[0];
+}
+
+/** The plane a ring is turned in and a stable basis to read the pointer's angle from. A ring seen from its edge is a line
+ * with no angle in it: there the pointer's way along the line turns the near side of the ring with it. */
+export function spinBasis(axis, view, pivot, radius) {
+	if (Math.abs(axis.dot(view)) > 0.2) {
+		const tangent = new THREE.Vector3(axis.y, axis.z, axis.x).cross(axis).normalize();
+		return { plane: new THREE.Plane().setFromNormalAndCoplanarPoint(axis, pivot), origin: pivot.clone(), tangent, binormal: axis.clone().cross(tangent).normalize() };
+	}
+	return { plane: new THREE.Plane().setFromNormalAndCoplanarPoint(view, pivot), origin: pivot.clone().addScaledVector(axis, -radius),
+		tangent: axis.clone(), binormal: view.clone().cross(axis).normalize() };
 }

@@ -8,7 +8,7 @@ import { MESH_KIND, CUTOUT_KIND, CUTOUT_DEFAULT_HEIGHT, OBJECT_COLORS, normalize
 import { hasObjectColorSwatch, useObjectNameField } from "./object-transform-helpers.js";
 import { MESH_HEIGHT_MIN } from "../scene-mesh.js";
 import { autoColorHex } from "../auto-color.js";
-import { isImeComposing } from "../ime.js";
+import { isImeComposing } from "../ime.js"; import MovedObjectHint from "./MovedObjectHint.jsx";
 
 export default function ObjectTransformPanel({
 	selectedSceneObject, snapEnabled, setSnapEnabled, attachTargetLabel,
@@ -102,6 +102,7 @@ export default function ObjectTransformPanel({
 										{ axis: "Z", value: selectedSceneObject.z, step: 0.05, precision: 2, scrubRange: 5, onChange: (z, token) => run(...updateArgs({ z }, token)), onScrubStart: beginSceneTransaction, onScrubEnd: endSceneTransaction },
 									]}
 								/>
+								<MovedObjectHint object={selectedSceneObject} />
 								<Vector3Row
 							label={ko("Rotation", "회전")}
 									fields={[

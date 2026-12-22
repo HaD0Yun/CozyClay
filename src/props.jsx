@@ -30,7 +30,7 @@ import { autoFlat } from "./auto-flat.js";
 import { useHiddenObjects } from "./use-hidden-objects.js";
 import { LIGHT_KIND, capPracticalLights } from "./object-look.js";
 import { SceneLight, useLookRefresh } from "./scene-lights.jsx";
-import { aimAtFor, placeObjectLook } from "./scene-light-place.js";
+import { aimAtFor, placeObjectLook } from "./scene-light-place.js"; import DrawnBox from "./scene-node/DrawnBox.jsx";
 
 /**
  * The creatable primitives, Unity's 3D Object menu in clay. Each one is built
@@ -268,7 +268,7 @@ const placeLocal = new THREE.Matrix4();
 const placeWorld = new THREE.Matrix4();
 const placeFrame = new THREE.Matrix4();
 
-function SceneObject({ object, content, selected, frameRef = null, take = null, attachFrameRef = null, registryRef = null, travelLookupRef = null, cast = null, fadeOpacity = null, depthRank = 0, hidden = false }) {
+function SceneObject({ object, content, boxOf, selected, frameRef = null, take = null, attachFrameRef = null, registryRef = null, travelLookupRef = null, cast = null, fadeOpacity = null, depthRank = 0, hidden = false }) {
 	const groupRef = useRef(null);
 	const attach = object.attach ?? null;
 	// An object on a travel path — or one CARRIED by a character — is placed
@@ -372,7 +372,7 @@ function SceneObject({ object, content, selected, frameRef = null, take = null, 
 			userData={{ sceneObjectId: object.id }}
 		>
 			{content ?? <SceneObjectContent object={object} depthRank={depthRank} />}
-			{selected && <SelectionBox object={object} />}
+			{selected && (content ? <DrawnBox boxOf={boxOf} id={object.id} /> : <SelectionBox object={object} />)}
 		</group>
 	);
 }
@@ -406,7 +406,7 @@ export function SetProps({ objects = [], source = null, authoredObjects = null, 
 			{capPracticalLights(objects).map((object) => (
 				<SceneObject
 					key={object.id}
-					object={object} content={source?.renderRoot(object)}
+					object={object} content={source?.renderRoot(object)} boxOf={source?.instances.boxOf}
 					selected={object.id === selectedId}
 					frameRef={frameRef} take={take}
 					attachFrameRef={attachFrameRef} registryRef={registryRef}

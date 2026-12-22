@@ -82,5 +82,10 @@ export function createInstances(bindings) {
 	}
 	// Paths start at the authored root, below the editor's pivot offset.
 	const rootFor = id => mounted.get(id)?.content.children[0];
-	return { bindingFor, instance, duplicateFields, boxOf, bounds, sync, rootFor, traverseVisible };
+	/** Whether the module's code has the object away from its own place on this frame. */
+	function movedByCode(id) {
+		const content = mounted.get(id)?.content;
+		return !!content && content.children[0].position.distanceTo(new Vector3().copy(content.position).negate()) > 0.01;
+	}
+	return { movedByCode, bindingFor, instance, duplicateFields, boxOf, bounds, sync, rootFor, traverseVisible };
 }

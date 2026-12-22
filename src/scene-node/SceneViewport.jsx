@@ -114,7 +114,7 @@ export default function SceneViewport({ view }) {
 					<StagePlan {...view} />
 					<ObjectGizmo
 						object={cameraGizmoObject ?? lightGizmoObject ?? (selectedSceneObject && !isEffectivelyHidden(selectedSceneObject, sceneObjects, characters) ? gizmoSceneObject : null)}
-						objects={sceneObjects}
+						objects={sceneObjects} boxOf={source?.instances.boxOf}
 						mode={lightGizmoObject ? "move" : cameraGizmoObject ? (gizmoMode === "scale" ? "move" : gizmoMode) : gizmoMode}
 						snap={snapEnabled}
 						enabled={!posing && !ikMode && !playMode}
