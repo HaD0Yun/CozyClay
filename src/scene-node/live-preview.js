@@ -3,6 +3,7 @@ import { flipRows } from "../offscreen-export.js";
 import { thumbnailSize } from "./filmstrip.js";
 import { shotInspector } from "./shot-inspection.js";
 import { pencilState } from "./pencil-store.js";
+import { sourceFailure } from "./source-error.js";
 
 function samplePencilPoints(points, limit = 32) {
 	if (!Array.isArray(points) || !points.length) return [];
@@ -16,6 +17,7 @@ function samplePencilPoints(points, limit = 32) {
 
 function describe(view) {
 	const strokes = pencilState().strokes;
+	const runtimeError = view.source?.runtimeErrors?.current();
 	return {
 		active: !!view.source, title: view.projectName, sceneId: view.activeSceneId,
 		frame: playbackFrame(), frames: view.tlFrameCount, fps: view.tlFps, selected: view.selectedHierarchyId,
@@ -27,6 +29,7 @@ function describe(view) {
 		cuts: view.shots.map(shot => ({ name: shot.name, start: shot.startFrame, end: shot.endFrame,
 			keys: shot.cameraKeys?.length ?? 0, rail: !!shot.camera?.cameraRail })),
 		...(strokes.length ? { pencil: strokes.map((s) => ({ id: s.id, color: s.color, points: samplePencilPoints(s.points) })) } : {}),
+		...(runtimeError ? { error: runtimeError.error, ...(runtimeError.sourceAt ? { sourceAt: runtimeError.sourceAt } : {}) } : {}),
 	};
 }
 
@@ -94,23 +97,6 @@ async function capture(session, { frame = playbackFrame(), frames, inspect, acti
 	} finally { target.dispose(); }
 }
 
-// Keep the browser stack private. The host owns the matching revision and
-// can show a small excerpt even if this update is about to be rolled back.
-function failure(error, revision) {
-	const result = { error: error?.message || String(error) || "Scene failed to load." };
-	const prefix = "/scene/content.js?revision=" + revision + ":";
-	for (const line of String(error?.stack || "").split("\n").slice(1)) {
-		const start = line.indexOf(prefix);
-		if (start < 0) continue;
-		const match = /^(\d+):(\d+)/.exec(line.slice(start + prefix.length));
-		if (match) {
-			result.sourceAt = [Number(match[1]), Number(match[2])];
-			break;
-		}
-	}
-	return result;
-}
-
 const pause = () => new Promise(resolve => setTimeout(resolve, 50));
 
 // A query may beat the file watcher. Both carry a revision, and share the
@@ -124,7 +110,7 @@ export function livePreview(initial, refresh, session, saveEdits) {
 		const latest = () => token === generation;
 		work = refresh(revision, latest, pause).catch(error => {
 			if (!latest()) return;
-			const issue = failure(error, revision);
+			const issue = sourceFailure(error, revision);
 			session()?.notify(issue.error);
 			return issue;
 		});
@@ -164,13 +150,13 @@ export function livePreview(initial, refresh, session, saveEdits) {
 				} catch (error) {
 					if (!isLatest()) throw error;
 					// A failed review must not roll back successfully loaded code.
-					const issue = failure(error, revision);
+					const issue = sourceFailure(error, revision);
 					status.captureError = issue.error;
 					if (issue.sourceAt) status.sourceAt = issue.sourceAt;
 				}
 			}
 			return status;
-		} catch (error) { return { revision, ...failure(error, revision) }; }
+		} catch (error) { return { revision, ...sourceFailure(error, revision) }; }
 	}
 	async function messageReceived({ data }) {
 		const message = JSON.parse(data);

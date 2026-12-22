@@ -7,6 +7,7 @@ import { initScene } from "../bin/scene/file.mjs";
 import { openSceneHost } from "../bin/scene/host.mjs";
 import { serveScene } from "../bin/scene/serve.mjs";
 import { openSceneEdits } from "../src/scene-node/scene-edits.js";
+import { addPencilStroke, bindPencilStrokes, clearPencilStrokes, pencilState, undoPencilStroke } from "../src/scene-node/pencil-store.js";
 
 const root = mkdtempSync(join(tmpdir(), "cozyclay-edits-"));
 const folder = name => join(root, name);
@@ -109,6 +110,43 @@ try {
 		assert.match(host.guide, /^# /);
 	} finally { host.dispose(); }
 	console.log("PASS a host makes, reads and edits a scene through the one host module");
+
+	// pencil-notes-2: strokes persist per scene through edits.json, undo/clear persist, malformed data is ignored.
+	assert.equal((await show("p1", "second")).status, 200);
+	const p1 = await open("none");
+	bindPencilStrokes(p1, "source-main");
+	addPencilStroke({ id: "s1", color: "#ffbf47", points: [[0, 0, 0], [1, 0, 0]] });
+	addPencilStroke({ id: "s2", color: "#38bdf8", points: [[0, 1, 0], [1, 1, 0]] });
+	await p1.flush();
+	// Another scene id in the same store must not inherit strokes.
+	bindPencilStrokes(p1, "source-other");
+	assert.deepEqual(pencilState().strokes, []);
+	// Reopening the original scene restores both strokes from edits.json.
+	const pUndo = await open("none");
+	bindPencilStrokes(pUndo, "source-main");
+	assert.deepEqual(pencilState().strokes.map(s => s.id), ["s1", "s2"]);
+	// Undo and clear both persist across reload.
+	undoPencilStroke();
+	await pUndo.flush();
+	const pClear = await open("none");
+	bindPencilStrokes(pClear, "source-main");
+	assert.deepEqual(pencilState().strokes.map(s => s.id), ["s1"]);
+	clearPencilStrokes();
+	await pClear.flush();
+	const pReload = await open("none");
+	bindPencilStrokes(pReload, "source-main");
+	assert.deepEqual(pencilState().strokes, []);
+	// Malformed stored strokes are treated as none without throwing or losing other edits.
+	pReload.setItem("cozyclay.scene-pencil.v1", "{bad");
+	await pReload.flush();
+	bindPencilStrokes(await open("none"), "source-main");
+	assert.deepEqual(pencilState().strokes, []);
+	pReload.setItem("cozyclay.scene-pencil.v1", JSON.stringify({ version: 1, scenes: { "source-main": [{ id: "bad", color: "#fff", points: [[0, null, 0], [1, 1, 1]] }] } }));
+	await pReload.flush();
+	bindPencilStrokes(await open("none"), "source-main");
+	assert.deepEqual(pencilState().strokes, []);
+	bindPencilStrokes(null, null);
+	console.log("PASS pencil strokes persist per scene through edits.json, store undo/clear, and ignore malformed data");
 } finally {
 	globalThis.fetch = originalFetch;
 	if (originalStorage) Object.defineProperty(globalThis, "localStorage", originalStorage);

@@ -22,6 +22,7 @@ import { livePreview } from "./live-preview.js";
 import { sourceDefaults, sourceUpdate } from "./source-update.js";
 import { openSource, rememberSource, savedIdentities } from "./source-session.js";
 import { openSceneEdits } from "./scene-edits.js";
+import { createRuntimeErrors } from "./source-error.js";
 import { createSource } from "./source.js";
 import { sourceDigest } from "../project-source.js";
 import SceneStage, { SceneRoot } from "./SceneStage.jsx";
@@ -80,7 +81,8 @@ function bind(factory, { code, sha256 }, prior, revision, detached = false) {
 		const defaults = sourceDefaults(template.scenes[0]);
 		let mounted = false, resolveMount;
 		const ready = new Promise(resolve => { resolveMount = resolve; });
-		return { ...source, template, defaults, revision, program, detached, restore, retire, Stage: SceneStage, renderRoot,
+		const runtimeErrors = createRuntimeErrors(revision);
+		return { ...source, template, defaults, revision, program, detached, restore, retire, runtimeErrors, Stage: SceneStage, renderRoot,
 			ready, get mounted() { return mounted; },
 			markMounted(value) { mounted = value; if (value) resolveMount(); } };
 	} catch (error) { source.dispose(); throw error; }

@@ -20,6 +20,9 @@ import * as noteActions from "./markers.js";
 import { useInput } from "./use-input.js";
 import { useShotDeleteKey } from "./use-shot-delete-key.js";
 import { shotActions } from "./edit-shots.js";
+import { bindPencilStrokes } from "./pencil-store.js";
+import { useRuntimeError } from "./source-error.js";
+import { ko } from "../locale.js";
 import SceneViewport from "./SceneViewport.jsx";
 import "../previs.css";
 import "../shell/mode.css";
@@ -32,9 +35,22 @@ export default function SceneEditor({ source: live, ref }) {
 	const scene = activeScene(project.scenes, project.activeSceneId);
 	const [toast, setToast] = useState(live.startup.toast);
 	useEffect(() => editor.subscribeToasts(event => setToast(event.uiMessage)), [editor]);
+	const pencilStorage = files.embedded ? null : live.startup.storage;
+	const pencilReadOnly = live.startup.saveBlocked || !!files.embedded;
+	useLayoutEffect(() => {
+		bindPencilStrokes(pencilStorage, scene.id, { readOnly: pencilReadOnly });
+	}, [pencilStorage, scene.id, pencilReadOnly]);
 	const activeSource = source.applies(scene.id, scene.objects) ? source : null;
+	const runtimeError = useRuntimeError(activeSource);
+	const [dismissedError, setDismissedError] = useState(null);
 	return <Workspace key={files.key + scene.id} editor={editor} project={project} scene={scene} source={activeSource} files={files}>
 		<Toast message={toast} onDone={() => setToast(prev => prev === toast ? "" : prev)} />
+		{runtimeError && dismissedError !== runtimeError && (
+			<div className="toast scene-runtime-error" role="alert" data-testid="scene-runtime-error">
+				<span>{runtimeError.text}</span>
+				<button type="button" className="scene-runtime-error-close" aria-label={ko("Dismiss", "닫기", "关闭")} onClick={() => setDismissedError(runtimeError)}>×</button>
+			</div>
+		)}
 	</Workspace>;
 }
 

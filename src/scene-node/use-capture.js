@@ -87,7 +87,8 @@ export function useCapture(view) {
 			});
 		} finally {
 			restore();
-			sync(prev, capture);
+			try { sync(prev, capture); }
+			catch (error) { source?.runtimeErrors?.record(error, prev); }
 		}
 	}
 	function withExportFrame(frame, renderPass = null, capture = captureRef.current) {
