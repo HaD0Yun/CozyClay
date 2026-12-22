@@ -148,12 +148,6 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.app[data-shell="glass"] .studio-right-column .details-selection-type {
-	flex: none;
-	color: var(--label);
-	font: 400 12px var(--sans);
-	white-space: nowrap;
-}
 .app[data-shell="glass"] .studio-right-column .inspector-actions-trigger {
 	width: 30px;
 	height: 30px;
@@ -251,15 +245,6 @@
 	font: 500 12px var(--sans);
 }
 .app[data-shell="glass"] .studio-right-column .v2-details-section .btn.primary { background: var(--primary-fill, var(--primary)); color: #fff; }
-.app[data-shell="glass"] .studio-right-column .v2-details-section .add-subject {
-	height: 30px;
-	border: 0;
-	border-radius: 8px;
-	background: none;
-	color: var(--select-text);
-	font: 500 12px var(--sans);
-}
-.app[data-shell="glass"] .studio-right-column .v2-details-section .add-subject:hover { background: var(--chip-fill); }
 .app[data-shell="glass"] .studio-right-column .v2-details-section .subject-box {
 	border: 0;
 	border-radius: 8px;
@@ -608,20 +593,12 @@
 @container (max-width: 560px) {
 	.app[data-shell="glass"] .v2-sequencer .tl-tick:not(:nth-child(4n + 1 of .tl-tick)) { color: transparent; }
 }
-/* Library head stays one line: tabs left, folder picker right. */
-.app[data-shell="glass"] .studio-library .content-tabs { flex: 0 0 auto; }
 /* A narrow shot card keeps Look through as its icon. */
 .app[data-shell="glass"] .dock-shot-card { container-type: inline-size; }
 .app[data-shell="glass"] .dock-shot-look { flex: none; white-space: nowrap; }
 @container (max-width: 240px) {
 	.app[data-shell="glass"] .dock-shot-look { width: 28px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
 }
-.app[data-shell="glass"] .studio-library .content-head {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	align-items: center;
-}
-.app[data-shell="glass"] .studio-library .content-head > .content-search { grid-column: 1 / -1; }
 
 .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head { padding-left: 16px; }
 

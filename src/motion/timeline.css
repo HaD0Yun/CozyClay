@@ -562,10 +562,6 @@
 	font-size: var(--tl-font-secondary, 11px);
 }
 
-.v2-sequencer .tl-track-add.motion-cut {
-	color: var(--select, #e8a33d);
-}
-
 .v2-sequencer .tl-track-add.ik {
 	color: var(--select, #e8a33d);
 }

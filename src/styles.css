@@ -704,10 +704,6 @@ select {
 	font-weight: 300;
 	line-height: 1;
 }
-.pose-tile.add .add-text {
-	font-size: 11px;
-	font-weight: 700;
-}
 /* ------------------------------------------------------------ panel ------- */
 
 .panel {
@@ -1064,10 +1060,6 @@ select {
 }
 
 .inspector-scroll > [hidden] { display: none !important; }
-.trail-falloff-value {
-	font-variant-numeric: tabular-nums;
-	opacity: 0.8;
-}
 
 .inspector-hint {
 	margin: -1px 0 11px;
@@ -1636,34 +1628,6 @@ input[type=range]::-moz-range-thumb {
 .cslider input[type=range] {
 	width: 100%;
 	display: block;
-}
-
-.add-subject {
-	width: 100%;
-	margin-top: 12px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 8px;
-	background: transparent;
-	border: 1.5px dashed var(--line2);
-	border-radius: 12px;
-	padding: 12px;
-	color: var(--muted);
-	font-size: 12.5px;
-	font-weight: 600;
-	cursor: pointer;
-	transition: border-color var(--fast), color var(--fast), background var(--fast);
-}
-.add-subject:hover {
-	border-color: var(--accent);
-	color: var(--cyan);
-	background: var(--accent-soft);
-}
-.add-subject .as-plus {
-	font-size: 17px;
-	font-weight: 300;
-	line-height: 1;
 }
 
 /* ----------------------------------------------------------- dropdown ----- */
@@ -2876,20 +2840,6 @@ input[type=range]::-moz-range-thumb {
 	border-color: rgba(154, 123, 212, .38);
 }
 
-.tl-track-add.motion-cut {
-	width: auto;
-	min-width: 34px;
-	padding: 0 6px;
-	color: #9fe0a7;
-	border-color: rgba(126, 208, 143, .38);
-	font-size: 9px;
-}
-
-.tl-track-add.motion-cut:disabled {
-	opacity: .35;
-	cursor: default;
-}
-
 /* the strip body stays click-through (IK markers live on this lane); only
    the trim handles take the pointer */
 
@@ -3589,8 +3539,6 @@ input[type=range]::-moz-range-thumb {
 		user-select: none !important;
 	}
 
-	body.resize-hierarchy,
-	body.resize-hierarchy *,
 	body.resize-timeline,
 	body.resize-timeline * {
 		cursor: row-resize !important;
@@ -4655,327 +4603,6 @@ input[type=range]::-moz-range-thumb {
 	display: none !important;
 }
 
-/* The bottom window never grows. Selecting a camera (or drawing a rail, or a
-   prop path) loads extra rows into the SAME fixed height — the lane workspace
-   scrolls internally instead of pushing the whole window taller and dropping
-   the transport out from under the hand. */
-
-.assets-pane {
-	height: var(--timeline-height);
-	min-height: 110px;
-	max-height: 58vh;
-	overflow-y: auto;
-	padding: 7px 10px;
-	background: var(--panel);
-}
-
-.asset-storage-undo,
-.asset-storage-cancel,
-.asset-storage-delete {
-	border: 1px solid var(--line2);
-	border-radius: 6px;
-	background: var(--card2);
-	color: var(--fg);
-	font-size: 11px;
-	font-weight: 600;
-	cursor: pointer;
-}
-
-.asset-storage-undo {
-	padding: 4px 8px;
-}
-
-.asset-storage-undo:hover,
-.asset-storage-cancel:hover {
-	border-color: var(--accent);
-}
-
-.asset-storage-manager {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	min-height: 0;
-}
-
-.asset-storage-section {
-	--storage-group: 222, 159, 74;
-	display: flex;
-	flex-direction: column;
-	gap: 5px;
-	padding: 5px;
-	border: 1px solid var(--line2);
-	border-radius: 6px;
-	background: linear-gradient(180deg, rgba(var(--storage-group), .06), transparent 38px);
-}
-
-.asset-storage-section.is-used {
-	--storage-group: 90, 155, 212;
-}
-
-.asset-storage-section h4 {
-	margin: 0;
-	font-size: 10px;
-	font-weight: 600;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	color: var(--muted2);
-}
-
-.asset-storage-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	padding-bottom: 6px;
-	border-bottom: 1px solid var(--line);
-}
-
-.asset-storage-head > div {
-	display: flex;
-	flex: 1;
-	min-width: 0;
-	align-items: baseline;
-	gap: 10px;
-}
-
-.asset-storage-head h3 {
-	flex: none;
-	margin: 0;
-	font-size: 13px;
-}
-
-.asset-storage-head p {
-	max-width: none;
-	margin: 0;
-	color: var(--muted2);
-	font-size: 11px;
-	line-height: 1.3;
-}
-
-.asset-storage-undo {
-	flex: none;
-}
-
-.asset-storage-list {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(280px, 360px));
-	gap: 5px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.asset-storage-row {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	min-height: 46px;
-	padding: 5px 6px;
-	border: 1px solid var(--line);
-	border-radius: 5px;
-	background: var(--panel2, #1d1d1f);
-}
-
-.asset-storage-row-skeleton {
-	height: 46px;
-	animation: asset-skeleton 1.1s ease-in-out infinite alternate;
-}
-
-.asset-storage-thumb {
-	width: 34px;
-	height: 34px;
-	flex: none;
-	border-radius: 4px;
-	object-fit: contain;
-	background: var(--card2, #161618);
-}
-
-.asset-storage-details {
-	display: flex;
-	flex: 1;
-	min-width: 0;
-	flex-direction: column;
-	gap: 1px;
-}
-
-.asset-storage-details strong,
-.asset-storage-details span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.asset-storage-details strong {
-	font-size: 11px;
-}
-
-.asset-storage-details span {
-	color: var(--muted2);
-	font-size: 10px;
-}
-
-.asset-storage-details .asset-storage-usage {
-	color: var(--accent);
-	font-weight: 600;
-}
-
-.asset-storage-delete {
-	flex: none;
-	padding: 4px 6px;
-	border-color: rgba(201, 91, 84, .7);
-	color: #efaaa4;
-}
-
-.asset-storage-delete:hover:not(:disabled) {
-	background: rgba(201, 91, 84, .14);
-}
-
-.asset-storage-confirm {
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 6px;
-	flex-wrap: wrap;
-	max-width: 300px;
-	color: #efc4a1;
-	font-size: 10px;
-}
-
-.asset-storage-cancel {
-	padding: 4px 6px;
-}
-
-.asset-storage-delete:disabled,
-.asset-storage-cancel:disabled,
-.asset-storage-undo:disabled {
-	opacity: .55;
-	cursor: wait;
-}
-
-.asset-delete-toast {
-	position: fixed;
-	z-index: 41;
-	bottom: 76px;
-	left: 50%;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	max-width: min(520px, calc(100vw - 32px));
-	padding: 9px 12px;
-	transform: translateX(-50%);
-	border: 1px solid var(--line2);
-	border-radius: 7px;
-	background: var(--panel);
-	box-shadow: var(--shadow-md);
-	font-size: 12px;
-}
-
-.asset-delete-toast button {
-	flex: none;
-	padding: 4px 8px;
-	border: 1px solid var(--accent);
-	border-radius: 5px;
-	background: var(--accent-soft);
-	color: var(--fg);
-	font-size: 11px;
-	font-weight: 700;
-	cursor: pointer;
-}
-
-.asset-card-swatch {
-	width: 30px;
-	height: 30px;
-	border-radius: 7px;
-	background: #f2eee6;
-}
-
-.asset-card-preview {
-	width: 34px;
-	height: 34px;
-	overflow: visible;
-	color: #bbc1c5;
-	filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45));
-}
-
-.asset-card-preview .preview-limb {
-	fill: none;
-	stroke: #cdd2d5;
-	stroke-width: 4;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-.asset-card-swatch[data-model="x-bot-tpose"] {
-	background: #faf8f2;
-	border: 1px solid #d8d2c4;
-}
-
-/* Placeholders while a scan or a decode is in flight — the grid never blocks
-   on a thumbnail, and the empty message never races the scan. */
-.asset-card-thumb-skeleton {
-	animation: asset-skeleton 1.1s ease-in-out infinite alternate;
-}
-
-@keyframes asset-skeleton {
-	from {
-		opacity: 0.35;
-	}
-	to {
-		opacity: 0.7;
-	}
-}
-
-/* The imports region's empty state REPLACES its grid; it points at the real
-   import controls (Props inspector / drop / paste) — the shelf has none. */
-.assets-empty {
-	margin: 0;
-	max-width: none;
-	padding: 7px 9px;
-	border: 1px dashed var(--line2);
-	border-radius: 5px;
-	color: var(--muted2);
-	font-size: 10px;
-	line-height: 1.4;
-}
-
-@media (max-width: 760px) {
-
-	.asset-storage-list {
-		grid-template-columns: 1fr;
-	}
-}
-
-.asset-drag-ghost {
-	position: fixed;
-	z-index: 1000;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 8px 12px;
-	border-radius: 8px;
-	background: var(--panel2, #1d1d1f);
-	border: 1px solid var(--accent, #d8a24a);
-	color: var(--fg);
-	font-size: 12px;
-	pointer-events: none;
-	transform: translate(-50%, -120%);
-	opacity: 0.92;
-}
-
-.asset-drag-ghost .asset-card-swatch {
-	width: 22px;
-	height: 22px;
-	border-radius: 6px;
-}
-
-.asset-drag-ghost-thumb {
-	width: 22px;
-	height: 22px;
-	border-radius: 6px;
-	object-fit: contain;
-	background: var(--card2, #161618);
-}
-
 @media (min-width: 1041px) {
 	.panel.hierarchy-left {
 		width: var(--hierarchy-width);
@@ -5075,7 +4702,6 @@ input[type=range]::-moz-range-thumb {
 .dropdown-menu,
 .modal,
 .toast,
-.add-subject,
 .tl-btn,
 .add-object-trigger,
 .hierarchy-context-menu,
@@ -5520,14 +5146,6 @@ input[type=range] {
 .cslider-head {
 	font-size: 10px;
 	margin-bottom: 3px;
-}
-
-.add-subject {
-	margin-top: 6px;
-	padding: 6px;
-	font-size: 11px;
-	border-radius: 2px;
-	border-width: 1px;
 }
 
 /* hints/status: smaller, quieter */
@@ -6143,51 +5761,6 @@ input[type=range] {
 .inspector-scroll > .card.foldout.open:last-child .foldout-body {
 	flex: 1 0 auto;
 	min-height: 0;
-}
-
-/* inspector footer: the destructive action pinned to the pane's bottom edge,
-   so the space above it reads as intentional */
-.inspector-footer {
-	flex: none;
-	margin-top: auto;
-	display: flex;
-	justify-content: flex-end;
-	padding: 6px 12px;
-	border-top: 1px solid var(--lg-1a1a1a, #1a1a1a);
-	background: var(--surface-panel);
-}
-
-.inspector-footer span {
-	color: var(--muted2);
-	font-size: 10px;
-}
-
-.scene-delete-toast {
-	position: fixed;
-	z-index: 42;
-	bottom: 76px;
-	left: 50%;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: 8px 10px;
-	transform: translateX(-50%);
-	border: 1px solid var(--line2);
-	border-radius: 6px;
-	background: var(--panel);
-	box-shadow: var(--shadow-md);
-	font-size: 11px;
-}
-
-.scene-delete-toast button {
-	padding: 4px 8px;
-	border: 1px solid var(--accent);
-	border-radius: 4px;
-	background: var(--accent-soft);
-	color: var(--fg);
-	font-size: 11px;
-	font-weight: 700;
-	cursor: pointer;
 }
 
 /* ------------------------------------------- quiet Unity tree ------------- */

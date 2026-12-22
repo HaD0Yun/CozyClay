@@ -123,15 +123,6 @@
 	padding: var(--sp-1, 8px) var(--sp-2, 12px) 0;
 }
 
-/* A note that stands between sections (the motion's size, CharacterTransformPanel.jsx): the sections' own inset. */
-.v2-details-note.v2-details-note {
-	box-sizing: border-box;
-	margin: var(--sp-1, 8px) 18px 2px;
-	color: var(--text-2, #a1a1a6);
-	font-size: var(--details-secondary-size, 11px);
-	line-height: 1.45;
-}
-
 .v2-details-section.v2-details-section .inspector-hint,
 .v2-details-section.v2-details-section .hint,
 .v2-details-section.v2-details-section .camera-editor-pointer {
@@ -684,24 +675,6 @@
 	color: var(--text-1, #e4e4e7);
 }
 
-.v2-details-section.v2-details-section .add-subject {
-	box-sizing: border-box;
-	width: 100%;
-	height: var(--h-control, 28px);
-	margin: 0;
-	padding: 0 var(--sp-1, 8px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--surface-raised, #1e1e21);
-	color: var(--text-2, #9b9ba1);
-	font-size: var(--details-ui-size, 12px);
-}
-
-.v2-details-section.v2-details-section .add-subject:hover {
-	background: var(--surface-active, #26262a);
-	color: var(--text-1, #e4e4e7);
-}
-
 .v2-details-section.v2-details-section .rig-picker {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -968,8 +941,7 @@
 	font-family: var(--sans, 'IBM Plex Sans');
 }
 
-.inspector-sidebar.inspector-sidebar .details-selection-name,
-.inspector-sidebar.inspector-sidebar .details-selection-type {
+.inspector-sidebar.inspector-sidebar .details-selection-name {
 	display: block;
 	min-width: 0;
 	margin: 0;
@@ -983,13 +955,6 @@
 	font-size: var(--details-title-size, 15px);
 	font-weight: 600;
 	line-height: var(--details-title-line-height, 1.3);
-}
-
-.inspector-sidebar.inspector-sidebar .details-selection-type {
-	color: var(--text-3, #636369);
-	font-size: var(--details-secondary-size, 11px);
-	font-weight: 400;
-	line-height: var(--details-hint-line-height, 1.4);
 }
 
 /* Sample motions (Motion mode): one take per button, two to a row. */

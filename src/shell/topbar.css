@@ -256,14 +256,6 @@
 		font: 400 var(--status-size) var(--mono);
 		white-space: nowrap;
 	}
-	.v2-statusbar .statusbar-left {
-		display: flex;
-		flex: 1 1 auto;
-		align-items: center;
-		min-width: 0;
-	}
-	.v2-statusbar .statusbar-text { overflow: hidden; text-overflow: ellipsis; }
-	.v2-statusbar .statusbar-fps,
 	.v2-statusbar .project-save-status {
 		flex: none;
 		min-width: 0;
@@ -339,7 +331,6 @@
 		.app .v2-topbar { gap: var(--sp-1, 8px); }
 		.v2-topbar .project-menu-trigger { max-width: 96px; }
 		.v2-topbar { --menubar-trigger-pad: 5px 6px; }
-		.v2-statusbar .statusbar-fps { display: none; }
 	}
 	@media (max-width: 520px) {
 		.app .v2-topbar { padding: 0 var(--sp-1, 8px); }

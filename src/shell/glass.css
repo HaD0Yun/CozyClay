@@ -104,14 +104,6 @@
 		margin-right: var(--shell-camera);
 		background: none;
 	}
-	/* Assets: the Library fills the dock in the Sequencer's place. */
-	.app[data-shell="glass"] .v2-dock > .studio-library {
-		grid-column: 1;
-		grid-row: 1;
-		display: flex;
-		flex-direction: column;
-		background: none;
-	}
 	.app[data-shell="glass"] .v2-dock > [hidden] { display: none; }
 
 	/* The Top-View only appears while something is drawn on it: a camera rail or an object path. */
@@ -547,33 +539,6 @@
 		z-index: 7;
 		border-radius: 14px;
 		overflow: hidden;
-	}
-
-	/* ------------------------------------------ library (dock's Assets) */
-	.app[data-shell="glass"] .studio-library .content-browser { background: none; }
-	.app[data-shell="glass"] .studio-library .content-head {
-		flex-wrap: wrap;
-		height: auto;
-		gap: 8px;
-		padding: 8px 12px 8px 6px;
-	}
-	.app[data-shell="glass"] .studio-library .content-search {
-		order: 9;
-		flex: 1 0 100%;
-		width: auto;
-		height: 30px;
-		margin-left: 6px;
-		border-radius: 15px;
-	}
-	.app[data-shell="glass"] .studio-library .content-body:not(.is-log) { flex-direction: column; }
-	.app[data-shell="glass"] .studio-library .content-main { padding: 0 12px 12px; }
-	.app[data-shell="glass"] .studio-library .content-grid {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 12px 8px;
-	}
-	.app[data-shell="glass"] .studio-library .content-tile-thumb {
-		border-radius: 12px;
-		background: color-mix(in srgb, var(--text-1) 5%, transparent);
 	}
 
 	/* ------------------------------------------------------ status bar */

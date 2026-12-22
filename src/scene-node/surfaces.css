@@ -79,8 +79,7 @@
 	}
 
 	/* Flat rows and a rule between sections instead of nested cards. */
-	& .v2-outliner :is(.v2-outliner-search-wrap, .hierarchy-row-wrap),
-	& .studio-library :is(.content-search, .content-storage-toggle, .content-tile-thumb) {
+	& .v2-outliner :is(.v2-outliner-search-wrap, .hierarchy-row-wrap) {
 		border-radius: var(--r-1);
 	}
 	& .studio-right-column .v2-details-section.v2-details-section {
@@ -114,9 +113,6 @@
 	& .v2-dock .dock-shot-frame { border-radius: 0; box-shadow: none; }
 	& .shell-panel-tabs { left: calc(var(--shell-gap) + var(--tool-inset)); }
 }
-
-/* The all-assets grid has a separate, ID-weighted tile size rule. */
-.content-browser .content-all .content-tile-thumb:not(#_):not(#_) { border-radius: var(--r-1); }
 
 /* Menus and transient readouts can sit outside the panel tree. */
 .v2-preferences { --prefs-dialog-shadow: none; }
