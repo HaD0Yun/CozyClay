@@ -2,13 +2,13 @@
 // scene by an id of its own, so the edits follow the folder when a project is renamed or moved.
 import { randomUUID } from "node:crypto";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
-const NAME = "edits.json";
 const VERSION = 1;
 export const MAX_EDITS_BYTES = 32 * 1024 * 1024;
 
-const editsFile = (sceneFile) => join(dirname(sceneFile), NAME);
+// A scene folder holds content.js and its edits.json. Another file name may have scenes beside it, so it is in the name.
+const editsFile = (sceneFile) => join(dirname(sceneFile), basename(sceneFile) === "content.js" ? "edits.json" : basename(sceneFile) + ".edits.json");
 
 function parseEntries(text) {
 	const value = JSON.parse(text);

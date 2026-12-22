@@ -133,7 +133,10 @@ try {
 	onlooker.setItem("view", "frame 12");
 	await onlooker.flush();
 	assert.deepEqual([saved("second").scenes, saved("second").view], ["moved", "frame 12"]);
-	console.log("PASS a page saves what it changed and nothing else");
+	const { readEdits, writeEdits } = await import("../bin/scene/edits.mjs"), neighbour = join(folder("second"), "other.mjs");
+	writeEdits(neighbour, JSON.stringify({ version: 1, entries: { scenes: "other" } }));
+	assert.deepEqual([readEdits(neighbour).entries.scenes, readEdits(moduleIn("second")).entries.scenes], ["other", "moved"], "two scene files in one folder");
+	console.log("PASS a page saves what it changed and nothing else, for its own scene file");
 
 	// Pencil strokes are part of the scene: undone in turn with other edits, saved with it, another scene has its own.
 	const editor = createSession(createSceneDocument()), main = editor.scene().id;
