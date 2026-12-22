@@ -65,7 +65,9 @@ function buildSource(factory, locale, resources, previous) {
 	}
 	const syncShadows = contacts.finish();
 	const scale = TIMELINE_FPS / fps;
-	const frameCount = Math.max(24, Math.min(28800, Math.round(frames * scale)));
+	const scaled = Math.round(frames * scale);
+	if (scaled < 1 || scaled > 28800) throw new RangeError("A scene needs 1 to 28800 frames on the editor timeline");
+	const frameCount = Math.max(24, scaled);
 	const poster = THREE.MathUtils.clamp(Math.round((source.poster || 0) * scale), 0, frameCount - 1);
 	const toFrame = (frame) => Math.round(frame * scale);
 	const track = source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
@@ -132,7 +134,7 @@ function buildSource(factory, locale, resources, previous) {
 			seek(frame, true);
 			return cameraKey(camera, frame);
 		});
-		const still = probe && keys.every(key => sameData(key.framing, keys[0].framing));
+		const still = (probe || track) && keys.length > 2 && keys.every(key => sameData(key.framing, keys[0].framing));
 		const shot = createShot(name, start, end, still ? [keys[0], keys.at(-1)] : keys);
 		const rail = railFromKeys(shot);
 		if (rail) shot.camera = updateCameraBlock(shot.camera, rail);
