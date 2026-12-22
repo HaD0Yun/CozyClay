@@ -10,7 +10,7 @@ import { classifyMove, moveSequenceSlate, moveSequencePhrase, captureFraming } f
 import { carriedPointAt } from "../object-travel.js";
 import { sampleAt } from "../sample-at.js";
 import { buildRail, followFramingFromCamera } from "../camera-follow.js";
-import { railViewAt, railHandTurn, headFromLook } from "../camera-rail-head.js";
+import { railViewAt, railHandTurn } from "../camera-rail-head.js";
 import { playbackSceneWithTrack, followCameraActive } from "../stage-gizmo.js";
 import { useCameraPerformance } from "../use-rail-recording.jsx";
 import { ko } from "../locale.js";
@@ -19,8 +19,8 @@ import { createCameraReadout } from "../camera-readout.js";
 import { cameraRoll } from "../camera-block.js";
 import { railCameraOwner, resolveRailSchedule, isRailUsable, RAIL_OWNER_KEYS } from "../camera-rail-schedule.js";
 import { WORLD as DEFAULT_WORLD } from "../world-scale.js";
-import { aimAt } from "../controls.jsx";
 import { isEffectivelyHidden } from "../scene-objects.js";
+import { boundFraming, presetFraming, shiftRailPatch } from "./camera-framing.js";
 
 const CAMERA_PITCH_LIMIT = Math.PI / 2;
 
@@ -179,34 +179,49 @@ export function useCamera(view) {
 	const followCamActive = followCameraActive(activeCamera.mode, followTrack, tlPlaying ? playbackFrame() : tlFrame, preview, ikMode, posing);
 	const cameraReadoutAt = createCameraReadout({ scene: playbackScene, shots, filmback,
 		subjectAt: (row, frame) => subjectsCenter(cameraSubjectsAt(row, frame)), fallback: { shot, transform: null, camera: null } });
-	const applyPreset = key => { if (!PRESETS[key]) return; setPreset(key); setFovState(PRESETS[key].fov); setNonce(value => value + 1); };
-	function frameShotOn(target, radius) {
+	// One undoable path for Shot presets, Cam presets and Recenter: moves the camera and writes the shot
+	// (creating one when uncut) so preview, capture and export always agree.
+	function commitFraming({ pos, yaw, pitch, roll = 0, fovDeg: nextFov, cameraPresetId }) {
 		const cam = shotCamRef.current;
 		if (!cam) return;
-		const p = PRESETS[preset] ?? PRESETS.medium, az = (p.azimuth * Math.PI) / 180, el = (p.elevation * Math.PI) / 180;
-		const distance = Math.max((radius * 1.4) / Math.max(Math.tan(((cam.fov || fovDeg) * Math.PI) / 360), 0.1), radius * 1.6 + 0.5);
-		const horizontal = distance * Math.cos(el);
-		cam.position.set(target.x + horizontal * Math.sin(az), Math.max(target.y + distance * Math.sin(el), 0.15), target.z + horizontal * Math.cos(az));
-		const angles = aimAt(cam.position, target);
-		Object.assign(look.current, { yaw: angles.yaw, pitch: angles.pitch, roll: 0 });
-		cam.rotation.order = "YXZ"; cam.rotation.set(angles.pitch, angles.yaw, 0);
-		setCameraLookTick(tick => tick + 1); commitManualCameraFraming();
+		const existing = shotAtFrame(shots, playbackFrame());
+		cam.position.set(pos.x, pos.y, pos.z);
+		Object.assign(look.current, { yaw, pitch, roll });
+		cam.rotation.order = "YXZ"; cam.rotation.set(pitch, yaw, roll);
+		if (Number.isFinite(nextFov)) { cam.fov = nextFov; cam.updateProjectionMatrix(); setFovState(nextFov); }
+		setCameraLookTick(tick => tick + 1);
+		const tx = runStudioAction("run.begin", { id: "shot.frame" });
+		try {
+			if (existing) {
+				commitManualCameraFraming();
+				if (Number.isFinite(nextFov)) runStudioAction("shot.setLens", { fovDeg: nextFov });
+			} else {
+				manualCameraOverrideRef.current = true;
+				if (runStudioAction("shot.create")?.ok !== false) manualCameraOverrideRef.current = false;
+			}
+			if (cameraPresetId !== undefined) runStudioAction("stage.setFilmback", { cameraPresetId });
+		} finally { if (tx?.txId) runStudioAction("run.commit", { txId: tx.txId }); }
+	}
+	function framingTarget() {
+		const picked = selectedSceneObject && !isEffectivelyHidden(selectedSceneObject, sceneObjects, characters) && objectBound?.(selectedSceneObject);
+		if (picked) return { x: picked.center.x, y: picked.center.y, z: picked.center.z, height: Math.max(picked.reach * 2, 0.5), fromObject: true };
+		const sub = subjectsCenter(cameraSubjectsAt(shotAtFrame(shots, tlFrame), tlFrame));
+		return sub ? { x: sub.x, y: sub.y ?? 0, z: sub.z, height: SUBJECT_HEIGHT_M } : { x: 0, y: 0, z: 0, height: SUBJECT_HEIGHT_M };
+	}
+	function applyPreset(key) {
+		const framed = presetFraming(key, framingTarget(), filmback);
+		if (!framed) return;
+		if (framed.presetKey) setPreset(framed.presetKey);
+		commitFraming(framed);
 	}
 	function recenterShot() {
+		const cam = shotCamRef.current, lens = cam?.fov || fovDeg;
 		const picked = selectedSceneObject && !isEffectivelyHidden(selectedSceneObject, sceneObjects, characters) && objectBound?.(selectedSceneObject);
-		if (picked) { frameShotOn(picked.center, picked.reach); return; }
-		if (subjectsCenter(cameraSubjectsAt(shotAtFrame(shots, tlFrame), tlFrame))) { setNonce(value => value + 1); return; }
+		if (picked) { commitFraming(boundFraming(picked.center, picked.reach, lens, preset)); return; }
+		if (subjectsCenter(cameraSubjectsAt(shotAtFrame(shots, tlFrame), tlFrame))) { applyPreset(preset); return; }
 		const bounds = sceneBounds?.();
-		if (bounds) frameShotOn(bounds.target, bounds.radius);
+		if (bounds) commitFraming(boundFraming(bounds.target, bounds.radius, lens, preset));
 		else setToast(ko("Nothing in the scene to frame.", "프레임할 대상이 장면에 없어요.", "场景中没有可构图的对象。"));
-	}
-	// Move the whole rail by the hand translation delta; turn edits the head.
-	function shiftRailPatch(camera, delta, turned, shown, lookAngles) {
-		const cameraRail = camera.cameraRail.map(point => ({ x: point.x + delta.x, z: point.z + delta.z }));
-		const craneHeight = camera.craneHeight?.points && Math.abs(delta.y) > 1e-6
-			? { points: camera.craneHeight.points.map(point => ({ ...point, height: Math.max(0.1, point.height + delta.y) })) } : undefined;
-		const head = turned ? headFromLook(shown.head, shown.camera, lookAngles) : undefined;
-		return { cameraRail, ...(craneHeight ? { craneHeight } : {}), ...(head !== undefined ? { head } : {}) };
 	}
 	function captureCamera({ shotId }) {
 		const at = playbackFrame(), row = shots.find(item => item.id === shotId), cam = shotCamRef.current;
