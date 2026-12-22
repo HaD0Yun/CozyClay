@@ -4,7 +4,8 @@ import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
 import { Field, Vector3Row } from "../ui.jsx";
 import { sceneObjectNameDisplayKo } from "../stage-labels-ko.js";
-import { MESH_KIND, CUTOUT_KIND, EMPTY_KIND, SCULPT_KIND, CUTOUT_DEFAULT_HEIGHT, OBJECT_COLORS, normalizeObjectColor } from "../scene-objects.js";
+import { MESH_KIND, CUTOUT_KIND, CUTOUT_DEFAULT_HEIGHT, OBJECT_COLORS, normalizeObjectColor } from "../scene-objects.js";
+import { hasObjectColorSwatch, useObjectNameField } from "./object-transform-helpers.js";
 import { MESH_HEIGHT_MIN } from "../scene-mesh.js";
 import { autoColorHex } from "../auto-color.js";
 import { isImeComposing } from "../ime.js";
@@ -39,6 +40,7 @@ export default function ObjectTransformPanel({
 	const updateArgs = (patch, txId) => txId
 		? ['run.update', { txId, args: { id: selectedSceneObject.id, patch } }]
 		: ['object.update', { id: selectedSceneObject.id, patch }];
+	const nameField = useObjectNameField(selectedSceneObject, (name) => run(...updateArgs({ name })));
 	const endKey = event => {
 		if ((event.key === 'Enter' && !isImeComposing(event)) || event.key === 'Escape') {
 			event.stopPropagation(); finish(event.key === 'Enter'); setObjectColorDraft(null);
@@ -50,19 +52,11 @@ export default function ObjectTransformPanel({
 						{selectedSceneObject && (
 							<>
 								<label className="check snap-toggle details-toggle-row" title={ko("Hold Ctrl to invert", "Ctrl을 누르면 반대로 적용", "按住 Ctrl 反转")}>
-									<span>
-									{ko("Snap to grid", "격자 맞춤", "吸附到网格")}
-									</span>
+									<span>{ko("Snap to grid", "격자 맞춤", "吸附到网格")}</span>
 									<input type="checkbox" checked={snapEnabled} onChange={(event) => setSnapEnabled(event.target.checked)} />
 								</label>
 						<Field label={ko("Name", "이름")}>
-									<input
-										type="text"
-										value={sceneObjectNameDisplayKo(selectedSceneObject.name)}
-										onChange={(event) => run(...updateArgs({ name: event.target.value }, begin('name')))}
-										onBlur={() => finish()}
-										onKeyDown={endKey}
-									/>
+									<input type="text" {...nameField} />
 								</Field>
 								{/* A carried prop has no grouping parent to pick — the character
 								    IS its parent — so the dropdown gives way to what it is
@@ -412,7 +406,7 @@ export default function ObjectTransformPanel({
 										</p>
 									</>
 								)}
-								{selectedSceneObject.renderer !== CUTOUT_KIND && selectedSceneObject.renderer !== EMPTY_KIND && selectedSceneObject.renderer !== SCULPT_KIND && (selectedSceneObject.renderer !== MESH_KIND || selectedSceneObject.clay) && (
+								{hasObjectColorSwatch(selectedSceneObject) && (
 									// One swatch shows the colour; the row opens only when you want
 									// to change it, instead of six chips sitting there all day.
 									<details className="object-colors-pop">

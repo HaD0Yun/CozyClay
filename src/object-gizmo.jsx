@@ -517,9 +517,11 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 		};
 
 		const onDown = (event) => {
+			if (event.target !== gl.domElement) return;
+			if (document.activeElement instanceof HTMLElement && document.activeElement !== gl.domElement) document.activeElement.blur();
 			// Plain left only. Alt+left orbits, middle pans, right flies — those
 			// belong to the camera and must pass straight through.
-			if (event.button !== 0 || event.altKey || event.target !== gl.domElement || viewportTools().annotate) return;
+			if (event.button !== 0 || event.altKey || viewportTools().annotate) return;
 			// A mode that owns this press outranks selection entirely. This
 			// window-capture listener runs BEFORE any listener below the window
 			// (capture descends root-first), so without this yield the line-edit
@@ -556,8 +558,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 				)
 			) {
 				// keep this press away from the fly camera
-				event.preventDefault();
-				event.stopPropagation();
+				event.preventDefault(); event.stopPropagation();
 				return;
 			}
 			// A pick-only instance (the character's ride on this gizmo) owns
@@ -587,8 +588,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 			// middle buttons now.
 			tools.raycaster.layers.set(0);
 			const picked = pickObject();
-			event.preventDefault();
-			event.stopPropagation();
+			event.preventDefault(); event.stopPropagation();
 			// Path authoring outranks deselection: an empty-floor press drops a
 			// waypoint where the ray meets the deck. Presses on bodies still select.
 			if (!picked && stateRef.current.onGroundClick && tools.raycaster.ray.intersectPlane(GROUND, tools.hit)) {

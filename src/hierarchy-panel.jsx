@@ -8,6 +8,7 @@ import { Dropdown } from "./ui.jsx";
 import { usePopover } from "./popover.js";
 import { isImeComposing } from "./ime.js";
 import { SearchEmpty } from "./search-friction.js";
+import { useRenameFocus } from "./hierarchy-rename-focus.js";
 import "./hierarchy-panel.css";
 
 const HIERARCHY_LABELS_KO = {
@@ -412,16 +413,13 @@ function TreeRow({
 	// row: the row outlives its renames, and a flag left standing would make
 	// every later rename on that row uncommittable.
 	const doneRef = useRef(false);
-	useEffect(() => {
-		if (editing) doneRef.current = false;
-	}, [editing]);
+	useEffect(() => { if (editing) doneRef.current = false; }, [editing]);
 
 	const finish = () => {
 		if (doneRef.current) return;
 		doneRef.current = true;
 		const name = (inputRef.current?.value ?? "").trim();
-		if (name) onRenameCommit(name);
-		else onRenameCancel(); // an empty name is a cancel, like Unity
+		if (name) onRenameCommit(name); else onRenameCancel();
 		rowWrapRef.current?.focus();
 	};
 	const cancel = () => {
@@ -429,6 +427,7 @@ function TreeRow({
 		doneRef.current = true;
 		onRenameCancel();
 	};
+	useRenameFocus({ editing, inputRef, onCommit: finish, onCancel: cancel });
 
 	return (
 		<div
@@ -660,8 +659,8 @@ export default function HierarchyPanel({
 	};
 
 	const handleSelect = (id) => {
-		lastTreeSelectRef.current = id;
-		onSelect(id);
+		if (editingId && editingId !== id && treeRef.current?.offsetParent !== null) setEditingId(null);
+		lastTreeSelectRef.current = id; onSelect(id);
 	};
 
 	const openRowMenu = (event, id) => {
