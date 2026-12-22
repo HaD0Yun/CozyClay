@@ -1,7 +1,7 @@
 // The Shot Camera card's focal-length scrub (BottomDock ShotCard). The lens is
 // stored as a vertical FOV (shotsDomain.changeLens takes degrees); the card
 // speaks millimetres on the current filmback, the shot.js lens relation.
-import { PRIME_SET } from "../shot.js";
+import { PRIME_SET, focalMmToFovOnGate, formatLens, fovToFocalMmOnGate } from "../shot.js";
 
 // Editor lens range: shotsDomain.changeLens refuses FOVs outside 14-90°.
 const FOV_MIN = 14, FOV_MAX = 90;
@@ -11,11 +11,11 @@ const PX_PER_MM = 4, FINE = 0.1, COARSE = 4;
 const round1 = (value) => Math.round(value * 10) / 10;
 
 export function fovDegToMm(fovDeg, sensorHeightMm) {
-	return sensorHeightMm / (2 * Math.tan((fovDeg * Math.PI) / 360));
+	return fovToFocalMmOnGate((fovDeg * Math.PI) / 180, sensorHeightMm);
 }
 
 export function mmToFovDeg(mm, sensorHeightMm) {
-	return (2 * Math.atan(sensorHeightMm / (2 * mm)) * 180) / Math.PI;
+	return (focalMmToFovOnGate(mm, sensorHeightMm) * 180) / Math.PI;
 }
 
 /** The millimetre range the editor FOV range allows on this filmback. */
@@ -46,6 +46,5 @@ export function previousPrime(mm, range) {
 }
 
 export function formatMm(mm) {
-	const value = round1(mm);
-	return `${Number.isInteger(value) ? value : value.toFixed(1)} mm`;
+	return formatLens(mm);
 }

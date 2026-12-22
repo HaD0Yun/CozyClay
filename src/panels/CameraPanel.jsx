@@ -5,6 +5,7 @@ import { ko } from "../locale.js";
 import { Field } from "../ui.jsx";
 import { useStudioPlaybackFrame, useStudioShell } from "../shell/studio-shell-context.js";
 import { focusDistance } from "../camera-optics.js";
+import { formatLens } from "../shot.js";
 import { bodyScale } from "../lowvis/studio/figure.js";
 import CameraTransformPanel from "./CameraTransformPanel.jsx";
 import { CameraFollowControls, RailAimFeelControls } from "./CameraRailControls.jsx";
@@ -30,7 +31,7 @@ export default function CameraPanel({ isCameraSelection, shot: sceneShot, moveSe
 <Foldout hidden={!isCameraSelection} title={ko("Camera", "카메라")}>
 						<div className="readout v2-details-readout">
 						<span title={ko("camera to subject", "카메라와 피사체 거리")}><small>{ko("Distance", "거리")}</small> {shot.distance.toFixed(2)} m</span>
-						<span title={ko("nearest prime on the cropped filmback", "크롭된 필름백 기준 가장 가까운 단렌즈")}><small>{ko("Lens", "렌즈")}</small> {shot.focalMm} mm</span>
+						<span title={ko("focal length on the cropped filmback", "크롭된 필름백 기준 초점 거리", "裁切画幅上的焦距")}><small>{ko("Lens", "렌즈")}</small> {formatLens(shot.focalMm)}</span>
 						<span title={ko("angle relative to the subject's eyes", "피사체 눈높이 기준 각도")}><small>{ko("Angle", "각도")}</small> {shot.elevationDeg.toFixed(0)}°</span>
 						</div>
 						{<RailFocus shot={activeShot} />}

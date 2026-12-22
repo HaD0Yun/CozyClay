@@ -5,7 +5,7 @@ import RailIcon from "./RailIcon.jsx"; import FlySpeedPill from "./FlySpeedPill.
 import { ko } from "../locale.js";
 import { PRESETS, SHOT_ASPECT_PRESETS } from "../stage-startup-defaults.js";
 import { CAMERA_PRESETS } from "../camera-move.js";
-import { PRIME_SET } from "../shot.js";
+import { PRIME_SET, focalMmToFovOnGate, formatLens } from "../shot.js";
 import { CatalogueEntries } from "../object-catalog.jsx";
 import { trackFeature } from "../analytics.js";
 import { poseTools } from "./pose-tools.js"; import { clickTool } from "../control-hints.js";
@@ -56,7 +56,7 @@ export default function ViewportToolbar() {
 	// Lens choices are the real primes that fit the editor's FOV range, turned
 	// into a vertical FOV on the current filmback (the shot.js lens relation).
 	const lensChoices = PRIME_SET
-		.map((mm) => ({ mm, fov: (2 * Math.atan(shot.usedSensorHeightMm / (2 * mm)) * 180) / Math.PI }))
+		.map((mm) => ({ mm, fov: (focalMmToFovOnGate(mm, shot.usedSensorHeightMm) * 180) / Math.PI }))
 		.filter(({ fov }) => fov >= FOV_MIN && fov <= FOV_MAX);
 	const aspectLabel = SHOT_ASPECT_PRESETS[shotAspectKey]?.label ?? shotAspectKey;
 
@@ -87,7 +87,7 @@ export default function ViewportToolbar() {
 					title={ko("Lens — pick a prime or set the field of view", "렌즈 — 단렌즈를 고르거나 화각을 조절")}
 					onClick={() => menu.toggle("lens")}
 				>
-					{Math.round(shot.focalMm)}mm
+					{formatLens(shot.focalMm)}
 				</button>
 				{menu.open === "lens" && (
 					<div className="vp-menu" role="menu" aria-label={ko("Lens", "렌즈")}>
@@ -98,7 +98,7 @@ export default function ViewportToolbar() {
 								checked={shot.focalMm === mm}
 								onClick={() => { shotsDomain.changeLens(fov); menu.close(); }}
 							>
-								{mm}mm
+								{formatLens(mm)}
 							</MenuItem>
 						))}
 						<label className="viewport-fov-control">
@@ -394,7 +394,7 @@ export default function ViewportToolbar() {
 				<FlySpeedPill flySpeed={flySpeed} setFlySpeed={setFlySpeed} />
 			</div></div>
 
-			<ShotPreviewHeader name={activeShot?.name ?? ko("Shot", "샷")} lens={`${shot.focalMm}mm`} />
+			<ShotPreviewHeader name={activeShot?.name ?? ko("Shot", "샷")} lens={formatLens(shot.focalMm)} />
 		</div>
 	);
 }

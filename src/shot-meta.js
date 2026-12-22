@@ -12,9 +12,9 @@
  * editor state, where a shot can be missing entirely (no shots authored yet).
  */
 import { characterName } from "./character-name.js";
+import { roundLensMm } from "./shot.js";
 
 const finite = (value) => (Number.isFinite(value) ? value : null);
-const lensTenth = (value) => (Number.isFinite(value) ? Math.round(value * 10) / 10 : null);
 
 /**
  * @param {object} input
@@ -33,7 +33,7 @@ const lensTenth = (value) => (Number.isFinite(value) ? Math.round(value * 10) / 
 export function shotCaptureMeta({ shot = null, stage = null, cast = [], fps = null, aspectKey = null, size = null, frame = null, shotIndex = null, lens = null } = {}) {
 	const camera = shot?.camera ?? null;
 	return {
-		focalMm: lensTenth(camera?.focalMm) ?? lensTenth(lens?.focalMm),
+		focalMm: roundLensMm(camera?.focalMm) ?? roundLensMm(lens?.focalMm),
 		fovDeg: finite(camera?.fovDeg) ?? finite(lens?.fovDeg),
 		aspect: typeof aspectKey === "string" && aspectKey ? aspectKey : null,
 		size: {

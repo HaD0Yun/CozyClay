@@ -44,14 +44,36 @@ export function usedSensorHeightMm(sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio
 	return Math.min(sensor.heightMm, sensor.widthMm / aspect);
 }
 
+/** Focal length (mm) for vertical field of view `fovRad` on a vertical gate of `heightMm`. */
+export function fovToFocalMmOnGate(fovRad, heightMm) {
+	return heightMm / (2 * Math.tan(fovRad / 2));
+}
+
+/** Vertical field of view (radians) for a `mm` lens on a vertical gate of `heightMm`; the inverse of fovToFocalMmOnGate. */
+export function focalMmToFovOnGate(mm, heightMm) {
+	return 2 * Math.atan(heightMm / (2 * mm));
+}
+
 /** Focal length (mm) that gives vertical field of view `fovRad` on the used gate. */
 export function fovToFocalMm(fovRad, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
-	return usedSensorHeightMm(sensorId, aspectRatio) / (2 * Math.tan(fovRad / 2));
+	return fovToFocalMmOnGate(fovRad, usedSensorHeightMm(sensorId, aspectRatio));
 }
 
 /** Vertical field of view (radians) of a `mm` lens on the used gate; the inverse of fovToFocalMm. */
 export function focalMmToFov(mm, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
-	return 2 * Math.atan(usedSensorHeightMm(sensorId, aspectRatio) / (2 * mm));
+	return focalMmToFovOnGate(mm, usedSensorHeightMm(sensorId, aspectRatio));
+}
+
+/** Round a focal length to a tenth of a millimetre, dropping arithmetic tails around whole primes. */
+export function roundLensMm(mm) {
+	return Number.isFinite(mm) ? Math.round(mm * 10) / 10 : null;
+}
+
+/** Format a focal length for people: whole primes stay whole ("35mm"), others keep one decimal ("26.4mm"). */
+export function formatLens(mm) {
+	const value = roundLensMm(mm);
+	if (value === null) return "";
+	return `${Number.isInteger(value) ? value : value.toFixed(1)}mm`;
 }
 
 // A crew does not carry a 47 mm lens. Reporting the nearest prime from a real
@@ -218,7 +240,7 @@ export function composePrompt({
 	aspect,
 }) {
 	// a numeric-lens model wants glass it can reason about; the rest want the word
-	const lens = model?.numericLens ? `${shot.focalMm}mm lens at f/2.2` : `${shot.focalMm}mm lens`;
+	const lens = model?.numericLens ? `${formatLens(shot.focalMm)} lens at f/2.2` : `${formatLens(shot.focalMm)} lens`;
 
 	const opening =
 		mode === "video"
