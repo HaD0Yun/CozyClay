@@ -37,7 +37,11 @@ assert.equal(store.get(GRID_VIEW_STORAGE_KEY), "1");
 assert.equal(readStoredGridView(storage), true);
 writeStoredGridView(storage, false);
 assert.equal(readStoredGridView(storage), false);
+assert.equal(readStoredGridView(storage, true), true, "a scene that asks for the grid shows it, whatever the plain switch says");
+writeStoredGridView(storage, false, true);
+assert.equal(readStoredGridView(storage, true), false, "until the user turns it off there");
 assert.equal(readStoredGridView(null), false, "missing storage is safe");
+assert.equal(readStoredGridView(null, true), true);
 writeStoredGridView({ setItem() { throw new Error("quota"); } }, true); // must not throw
 assert.equal(readStoredGridView({ getItem() { throw new Error("denied"); } }), false);
 
@@ -72,7 +76,7 @@ assert.equal(gridFloor.props.layer, 1, "the grid stays on the excluded gizmo lay
 const look = readFileSync(new URL("../src/stage-lighting.js", import.meta.url), "utf8");
 assert.ok(app.includes("<StageAtmosphere lighting={lighting} keyLight={keyLight} theme={uiTheme} grid={gridView} />")
 	&& look.includes("const sky = themed ? stageBackground(theme) : l.sky;"), "the stage follows the UI theme with the grid on or off");
-assert.ok(app.includes("writeStoredGridView(preferences, gridView)"), "the preference persists per browser");
+assert.ok(app.includes("writeStoredGridView(preferences, on, gridAsked)"), "the preference persists per browser");
 assert.ok(app.includes('ko("Reference grid", "기준 그리드")'), "the View menu offers a bilingual toggle");
 assert.ok(
 	app.includes('className={"view-menu-item grid-view-switch" + (gridView ? " active" : "")}'),

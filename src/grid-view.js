@@ -42,17 +42,22 @@ export const GRID_COLORS_LIGHT = Object.freeze({
 	axisZ: "#3f6bb0",
 });
 
-export function readStoredGridView(storage) {
+// A scene that asks for the grid shows it until the user turns it off. That choice has a key of its own: the plain
+// one holds an "off" that older versions wrote without being asked.
+const keyFor = (asked) => GRID_VIEW_STORAGE_KEY + (asked ? ".asked" : "");
+
+export function readStoredGridView(storage, asked = false) {
 	try {
-		return storage?.getItem(GRID_VIEW_STORAGE_KEY) === "1";
+		const stored = storage?.getItem(keyFor(asked)) ?? null;
+		return stored === null ? asked : stored === "1";
 	} catch {
-		return false;
+		return asked;
 	}
 }
 
-export function writeStoredGridView(storage, enabled) {
+export function writeStoredGridView(storage, enabled, asked = false) {
 	try {
-		storage?.setItem(GRID_VIEW_STORAGE_KEY, enabled ? "1" : "0");
+		storage?.setItem(keyFor(asked), enabled ? "1" : "0");
 	} catch {
 		// Storage can be unavailable (private mode); the mode simply stops persisting.
 	}

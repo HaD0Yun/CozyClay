@@ -47,10 +47,13 @@ export function useControls(editor, scene, source, resume) {
 	useEffect(() => {
 		writeStoredGuideMode(preferences, guideMode);
 	}, [guideMode]);
-	const [gridView, setGridView] = useState(() => Boolean(source?.grid) || readStoredGridView(preferences));
-	useEffect(() => {
-		if (!source?.grid) writeStoredGridView(preferences, gridView);
-	}, [gridView, source?.grid]);
+	const gridAsked = Boolean(source?.grid);
+	const [gridView, showGridView] = useState(() => readStoredGridView(preferences, gridAsked));
+	const setGridView = (next) => {
+		const on = typeof next === "function" ? next(gridView) : next;
+		showGridView(on);
+		writeStoredGridView(preferences, on, gridAsked);
+	};
 	const [camGlide, setCamGlide] = useState(null);
 	const filmback = useMemo(
 		() => ({ sensorId, aspectRatio: shotOutput.aspect }),
