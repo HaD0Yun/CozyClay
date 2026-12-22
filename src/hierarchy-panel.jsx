@@ -150,7 +150,8 @@ function filterHierarchyNodes(nodes, query) {
 	const normalized = query.trim().toLocaleLowerCase();
 	const filterNode = (node) => {
 		if (!normalized) return node;
-		const label = displayHierarchyLabel(node).toLocaleLowerCase();
+		// By the name on the row or the name it has in Details and for the agent.
+		const label = `${displayHierarchyLabel(node)}\n${node.label}`.toLocaleLowerCase();
 		const children = (node.children ?? []).map(filterNode).filter(Boolean);
 		if (!label.includes(normalized) && children.length === 0) return null;
 		return children.length ? { ...node, children } : { ...node, children: undefined };

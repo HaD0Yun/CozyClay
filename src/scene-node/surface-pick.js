@@ -3,6 +3,7 @@ import { fitAspect } from "../shot-frame.js";
 
 const SURFACE_LIFT = 0.014;
 const GROUND = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const level = GROUND.clone();
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2(), hit = new THREE.Vector3(), normal = new THREE.Vector3(), dir = new THREE.Vector3();
 const normalMatrix = new THREE.Matrix3(), facingPlane = new THREE.Plane();
@@ -26,10 +27,11 @@ export function pointerNdc(event, camera, canvas, pane, shotAspect) {
 	return { x: ((event.clientX - rect.x) / rect.w) * 2 - 1, y: 1 - ((event.clientY - rect.y) / rect.h) * 2 };
 }
 
-/** Where that spot of the picture lands on the floor, or null above the horizon. */
-export function floorPointIn(camera, at) {
+/** Where that spot of the picture lands on the floor, or on the level `height` above it; null above the horizon. */
+export function floorPointIn(camera, at, height = 0) {
 	raycaster.setFromCamera(ndc.set(at.x, at.y), camera);
-	return raycaster.ray.intersectPlane(GROUND, hit) && hit.lengthSq() < 250000 ? { x: hit.x, z: hit.z } : null;
+	level.constant = -height;
+	return raycaster.ray.intersectPlane(level, hit) && hit.lengthSq() < 250000 ? { x: hit.x, z: hit.z } : null;
 }
 
 /** The surface under that spot: a mesh, else the floor, else a plane 5 m in front of the lens. */

@@ -21,6 +21,7 @@ export function StagePlan(props) {
 		const [x, y, z] = alone ? surfacePointIn(scene, shotCamRef.current, { x: 0, y: 0 }) : [];
 		shotsDomain.drawCameraRail(stroke, alone ? { point: { x, y, z } } : null);
 	};
+	const pathHeight = pathTarget && !pathTarget.attach ? pathTarget.y ?? 0 : 0;
 	const drawPath = (stroke) => {
 		if (!pathTarget) return;
 		// The stroke keeps its shape, as the camera rail's does; the
@@ -30,8 +31,7 @@ export function StagePlan(props) {
 		// wheels, a prop on a table) travels where it is instead of
 		// dropping to the floor; changing height comes later, from
 		// dragging a point in the scene.
-		const height = pathTarget.attach ? 0 : pathTarget.y ?? 0;
-		const points = strokeToPathPoints(stroke, simplifyStroke).map((point) => ({ ...point, y: height }));
+		const points = strokeToPathPoints(stroke, simplifyStroke).map((point) => ({ ...point, y: pathHeight }));
 		if (points.length < 2) return;
 		const token = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
 		// A new stroke is a new shape: marks belong to the old one.
@@ -46,7 +46,7 @@ export function StagePlan(props) {
 	};
 	return (<>
 		<FloorStroke3D armed={railDraw || pathDraw} camRef={lookThroughShot ? shotCamRef : editorCamRef} paneRef={mainPaneRef}
-			shotAspect={lookThroughShot ? shotOutput.aspect : null} onStroke={railDraw ? drawRail : drawPath} />
+			shotAspect={lookThroughShot ? shotOutput.aspect : null} height={railDraw ? 0 : pathHeight} onStroke={railDraw ? drawRail : drawPath} />
 		<PlanBoard
 			hostRef={planHostRef}
 			planCamRef={planCamRef}

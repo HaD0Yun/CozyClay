@@ -86,7 +86,7 @@ export function useObjects(editor, view) {
 	}
 	function groupObjectUnderNewEmpty(id = selectedSceneObjectId) {
 		const group = groupUnderNewEmpty(read(), id);
-		if (!group) return;
+		if (!group) return editor.notify(ko("Detach it first: it moves with what it is attached to", "먼저 분리하세요. 부착된 대상과 함께 움직이고 있어요", "请先分离：它正随所附对象移动"));
 		change(() => group.objects);
 		select(group.emptyId);
 		setRenameRequest({ id: sceneObjectHierarchyId(group.emptyId), nonce: Date.now() });

@@ -205,7 +205,8 @@ export default function BottomDock() {
 					endSceneTransaction(token, { commit: true });
 					setPathPointIndex(null);
 				}}
-				onObjectTimingGestureStart={() => {
+				onObjectTimingGestureStart={() => { // held keys and the presses after them are one step, until the slider is left
+					if (timingTokenRef.current != null) return;
 					timingTokenRef.current = beginSceneTransaction({ owner: "object-timing", cancel: () => { timingTokenRef.current = null; } });
 				}}
 				onObjectTimingGestureEnd={() => {
