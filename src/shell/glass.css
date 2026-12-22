@@ -106,8 +106,8 @@
 	}
 	.app[data-shell="glass"] .v2-dock > [hidden] { display: none; }
 
-	/* The Top-View only appears while something is drawn on it: a camera rail or an object path. */
-	.app[data-shell="glass"]:not([data-plan-draw]) .vp-inset { display: none; }
+	/* Hide the Top-View inset while collapsed unless a rail or path is being drawn. */
+	.app[data-shell="glass"]:not([data-plan-draw]) .vp-inset.collapsed { display: none; }
 	.app[data-shell="glass"] .studio-right-column .inspector-scroll { background: none; }
 
 	/* ----------------------------------------------------- resize grips */

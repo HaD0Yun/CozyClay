@@ -89,7 +89,7 @@ export const DEFAULT_WORKSPACE_LAYOUT = Object.freeze({
 	timelineHeight: 224,
 	insetWidth: 310,
 	insetHeight: 310,
-	insetCollapsed: false,
+	insetCollapsed: true,
 	planZoom: 1,
 });
 

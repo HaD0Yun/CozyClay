@@ -50,7 +50,7 @@ export function StagePlan(props) {
 		<PlanBoard
 			hostRef={planHostRef}
 			planCamRef={planCamRef}
-			planZoom={workspaceLayout.planZoom} onPlanZoom={setPlanZoom} planOpen={railDraw || pathDraw} cast={cameraSubjects.cast}
+			planZoom={workspaceLayout.planZoom} onPlanZoom={setPlanZoom} planOpen={!workspaceLayout.insetCollapsed || railDraw || pathDraw} cast={cameraSubjects.cast}
 			shotCamRef={shotCamRef}
 			look={look}
 			fovDeg={fovDeg}
