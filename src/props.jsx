@@ -289,8 +289,9 @@ function SceneObject({ object, content, selected, frameRef = null, take = null, 
 			: null;
 		if ((group.visible = !hidden && trackShown(object.id, frame, take, travelLookupRef?.current)) && travelled) {
 			travelled.decompose(group.position, group.quaternion, group.scale);
-		} else if (attach || object.path) {
-			// The authored numbers first. While attached they are the prop's LOCAL
+		} else {
+			// Written on every pass: React does not write numbers that did not change, so a route or a hand that is
+			// gone would leave the object where it last put it. The authored numbers first. While attached they are the prop's LOCAL
 			// transform in the attach frame; otherwise they are already world.
 			placePos.set(object.x, object.y ?? 0, object.z);
 			placeEuler.set((object.rotX ?? 0) * DEG, object.rot * DEG, (object.rotZ ?? 0) * DEG, "XYZ");

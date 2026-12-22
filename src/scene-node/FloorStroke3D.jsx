@@ -57,7 +57,7 @@ export default function FloorStroke3D({ armed, camRef, paneRef, shotAspect = nul
 		};
 	}, [armed, gl, camRef, paneRef, shotAspect, invalidate]);
 	return live?.length >= 2 ? (
-		<group userData={{ pencilIgnore: true, pick: false }}>
+		<group userData={{ pencilIgnore: true, pick: false, noInk: true }}>
 			<Line points={live.map(({ x, z }) => [x, 0.03, z])} color="#ffbf47" lineWidth={3} depthTest={false} />
 		</group>
 	) : null;

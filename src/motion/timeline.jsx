@@ -663,6 +663,7 @@ function ObjectTravelTrack({ object, frame, frameCount, fps, pathDraw, onPathDra
 									step={0.1}
 									aria-label={ko("Travel speed", "이동 속도")}
 									value={path.speed ?? 0}
+									onPointerDown={onTimingGestureStart} onPointerUp={onTimingGestureEnd} onPointerCancel={onTimingGestureEnd}
 									onChange={(event) => patch({ speed: Number(event.currentTarget.value) })}
 								/>
 								<output className="objmo-speed-value">

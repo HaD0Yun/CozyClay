@@ -84,7 +84,7 @@ export default function Pencil3D({ camRef, paneRef, shotAspect = null }) {
 	useEffect(() => { invalidate(); }, [strokes, invalidate]);
 
 	return (
-		<group userData={{ pencilIgnore: true, pick: false }}>
+		<group userData={{ pencilIgnore: true, pick: false, noInk: true }}>
 			{strokes.map((s) => (
 				<Line key={s.id} points={s.points} color={s.color} lineWidth={3} depthTest depthWrite={false} />
 			))}

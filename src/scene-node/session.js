@@ -2,6 +2,8 @@
 // and pending gestures never become part of a project snapshot.
 import { ko, isKo } from "../locale.js";
 import { createDocumentStore } from "../document-store.js";
+import { shotAtFrame } from "../cuts.js";
+import { playbackFrame } from "../motion/playback-frame-store.js";
 import { activeScene, addScene, duplicateScene, removeScene, renameScene } from "../scenes.js";
 
 export function createSession(initial) {
@@ -105,7 +107,14 @@ export function createSession(initial) {
 	}
 	function history(redo) {
 		finish();
-		return redo ? store.redo() : store.undo();
+		const shotsNow = () => scene().shotDocument?.shots ?? [], at = playbackFrame(), under = shotAtFrame(shotsNow(), at);
+		const done = redo ? store.redo() : store.undo();
+		// The playhead stays on the shot it was on when the step moves that shot away from under it.
+		const moved = shotsNow().find(row => row.id === under?.id);
+		if (moved && (at < moved.startFrame || at > moved.endFrame)) {
+			editor.view?.setTlFrame(Math.min(moved.endFrame, moved.startFrame + at - under.startFrame));
+		}
+		return done;
 	}
 	const editor = {
 		store, read, scene, edit, stage, change, begin, finish, notify, scenes, perform,

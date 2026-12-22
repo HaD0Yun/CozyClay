@@ -83,8 +83,9 @@ export function useObjects(editor, view) {
 		const names = new Set(rows.map(row => row.name));
 		let name = original.name;
 		for (let count = 2; names.has(name); count++) name = original.name + " " + count;
-		return insertObject({ ...original, id: createStableItemId("object"), name,
-			...source?.instances.duplicateFields(original, rows), x: original.x + 0.5 });
+		const copy = { ...original, id: createStableItemId("object"), name, ...source?.instances.duplicateFields(original, rows) };
+		// moved like any other object, so a route comes along
+		return insertObject(updateSceneObject([copy], copy.id, { x: original.x + 0.5 })[0]);
 	}
 	function deleteSceneObject(id = selectedSceneObjectId) {
 		if (!id) return;

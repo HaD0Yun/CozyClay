@@ -56,8 +56,6 @@ export default function BottomDock() {
 	// Only show the body lanes when editing a pose, or when there's content to edit.
 	const cameraOnly = (!characters.length ||
 		!(ikMode || ikFrames?.length || characters[activeCharIndex]?.layer?.notes?.length));
-	// A saved compact size should still fit the pose toolbar and both body rows.
-	const minimum = (cameraOnly ? 176 : 216);
 	const dockRef = useRef(null);
 	const [dockHeight, setDockHeight] = useState(readDockHeight);
 	const [dragHeight, setDragHeight] = useState(null);
@@ -68,8 +66,10 @@ export default function BottomDock() {
 	}
 	const object = pathTarget ? { id: pathTarget.id, name: sceneObjectNameDisplayKo(pathTarget.name), path: pathTarget.path } : null;
 	const { pathObject, pathControl } = useObjectPathTools(object, pathDraw, togglePathDraw);
+	// A saved compact size should still fit the pose toolbar and both body rows, or a route's rows and speed curve.
+	const minimum = (cameraOnly && !pathObject ? 176 : 216);
 	const cuts = useCameraCuts(!pathObject, dragHeight > minimum);
-	const visibleHeight = cuts.collapsed ? minimum : dragHeight ?? dockHeight;
+	const visibleHeight = cuts.collapsed ? minimum : dragHeight ?? dockHeight ?? (pathObject ? minimum : null);
 
 	// The dock height is the shell row's --shell-dock-height. null keeps the
 	// shell's responsive default; a stored size is re-clamped on every window
@@ -203,6 +203,7 @@ export default function BottomDock() {
 					const token = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
 					changeSceneObject(pathTarget.id, { path: null }, token);
 					endSceneTransaction(token, { commit: true });
+					setPathPointIndex(null);
 				}}
 				onObjectTimingGestureStart={() => {
 					timingTokenRef.current = beginSceneTransaction({ owner: "object-timing", cancel: () => { timingTokenRef.current = null; } });

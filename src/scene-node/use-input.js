@@ -25,12 +25,20 @@ export function useInput(editor) {
 			clearTimeout(release?.timer);
 			release = { cancel: event.type !== "pointerup", timer: setTimeout(settle, 0) };
 		}
+		// Undo belongs to a field only while it holds text that is typed and not yet committed (Enter or leaving commits).
+		let typing = null;
+		const typed = event => { typing = event.target.closest("textarea, [contenteditable=true], input:not([type=range], [type=checkbox], [type=color])"); };
+		const left = () => { typing = null; };
 		function keydown(event) {
 			settle();
-			if (event.defaultPrevented || event.isComposing || event.target?.closest?.("input, textarea, select, [contenteditable=true]")) return;
+			const field = event.target?.closest?.("input, textarea, select, [contenteditable=true]");
+			if (event.key === "Enter" && field?.tagName === "INPUT" && !event.isComposing) typing = null;
+			const undoes = (event.ctrlKey || event.metaKey) && ["KeyZ", "KeyY"].includes(event.code);
+			if (event.defaultPrevented || event.isComposing || field && (!undoes || field === typing)) return;
 			const view = editor.view;
 			if (view.flyingRef.current || document.querySelector("dialog[open], [role=dialog][aria-modal=true], [role=menu]")) return;
 			const mod = event.ctrlKey || event.metaKey;
+			field?.blur(); // it shows the value of before the undo until it is left
 			if (mod && event.code === "KeyZ") {
 				if (event.shiftKey) editor.redoScene();
 				else if (!view.cancelPendingIkEdit()) editor.undoScene();
@@ -59,6 +67,8 @@ export function useInput(editor) {
 			else return;
 			event.preventDefault();
 		}
+		window.addEventListener("input", typed, true);
+		window.addEventListener("focusout", left, true);
 		window.addEventListener("pointerdown", start, true);
 		window.addEventListener("pointerup", end, true);
 		window.addEventListener("pointercancel", end, true);
@@ -66,6 +76,8 @@ export function useInput(editor) {
 		window.addEventListener("keydown", keydown);
 		return () => {
 			settle();
+			window.removeEventListener("input", typed, true);
+			window.removeEventListener("focusout", left, true);
 			window.removeEventListener("pointerdown", start, true);
 			window.removeEventListener("pointerup", end, true);
 			window.removeEventListener("pointercancel", end, true);
