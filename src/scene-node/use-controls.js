@@ -223,7 +223,7 @@ export function useControls(editor, scene, source, resume, storage) {
 		shotCamRef, editorCamRef, poserCamRef, look, editorLook, poserLook, camGlide, setCamGlide,
 		editorSeed: source?.editor, editorResume: resume?.auto ? null : resume,
 		aimEditor: (position, target) => { exitPreview(); setCamGlide({ position, target }); },
-		frameAll, frameSelection, setAxisView, selectedHierarchyId, setSelectedHierarchyId, selectHierarchy,
+		frameAll, frameSelection, setAxisView, objectBound, sceneBounds, selectedHierarchyId, setSelectedHierarchyId, selectHierarchy,
 		selectedSceneObjectId, selectedSceneObject, sceneObjects, gizmoMode, setGizmoMode, snapEnabled, setSnapEnabled,
 		keyLightSelected, lightGizmoObject, aimEditorAtKeyLight, changeKeyLight, changeKeyLightFromGizmo, endGestureUndo: () => editor.finishPointer(),
 		guideMode, gridView, setGridView, sketch, setSketch, autoColor, setAutoColor, partColoursChoice, partColoursEnabled, partColoursMode, viewLooksActive,

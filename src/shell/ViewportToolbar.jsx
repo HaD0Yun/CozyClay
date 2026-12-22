@@ -25,7 +25,7 @@ export default function ViewportToolbar() {
 	const {
 		workflowMode, gizmoMode, setGizmoMode, snapEnabled,
 		setSnapEnabled, preset, applyPreset, cameraPresetId, runStudioAction, shotAspectKey, fovDeg,
-		shotsDomain, shot: sceneShot, shots, activeShot, setNonce, workspaceLayout,
+		shotsDomain, shot: sceneShot, shots, activeShot, recenterShot, workspaceLayout,
 		viewLooksActive, gridView, setGridView, guideMode,
 		autoColor, setAutoColor, isCharacterSelection, partColoursChoice,
 		addSceneObject, flySpeed, setFlySpeed, frameAll, setAxisView,
@@ -278,7 +278,7 @@ export default function ViewportToolbar() {
 									className="vp-menu-item"
 									title={ko("Recenter on subject", "피사체 다시 맞추기")}
 									aria-label={ko("Recenter on subject", "피사체 다시 맞추기")}
-									onClick={() => { setNonce((n) => n + 1); menu.close(); }}
+									onClick={() => { recenterShot(); menu.close(); }}
 								>
 									<span className="vp-menu-mark" aria-hidden="true">◎</span>
 									{ko("Recenter on subject", "피사체 다시 맞추기")}
