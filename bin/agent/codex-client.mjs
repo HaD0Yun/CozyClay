@@ -3,7 +3,7 @@
 
 const CODEX_BASE = "https://chatgpt.com/backend-api/codex";
 // The client version the model list is asked for: the backend leaves out a model whose minimal client version is newer.
-const CLIENT_VERSION = "0.177.3";
+const CLIENT_VERSION = "0.179.0";
 
 function defaultSleep(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms));

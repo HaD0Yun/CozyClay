@@ -8,6 +8,7 @@ import { cliproxyBase, cliproxyProvider, extendCliproxyProvider, registryLiveCli
 export { cliproxyLiveModel } from "./cliproxy-provider.mjs";
 import { OPENAI_COMPATIBLE_ID, endpointClass, openaiCompatibleProvider, refreshOpenAICompatible } from "./openai-compatible-provider.mjs";
 import { rolesByMain } from "./model-roles.mjs";
+import { addLiveModels, liveCatalog, refreshLiveModels } from "./live-catalog.mjs";
 import { codexSignInLost } from "./agent-failure-codes.mjs";
 import { recordCodexUsage } from "./subscription-usage.mjs";
 export { MODEL_ROLES, fallbackChain, resolveRoleModels } from "./model-roles.mjs";
@@ -168,7 +169,7 @@ async function registerLiveCodexModels(models, codex) {
 	return live;
 }
 
-export async function createModels({ credentials, auth = defaultAuth, keys = defaultKeys, env = process.env, codexBaseUrl, cliproxyBaseUrl } = {}) {
+export async function createModels({ credentials, auth = defaultAuth, keys = defaultKeys, env = process.env, codexBaseUrl, cliproxyBaseUrl, catalog = liveCatalog(env) } = {}) {
 	const { createModels: createPiModels } = await import("@earendil-works/pi-ai");
 	const store = credentials ?? createCredentialStore({ auth, keys, env });
 	const models = createPiModels({ credentials: store });
@@ -179,7 +180,7 @@ export async function createModels({ credentials, auth = defaultAuth, keys = def
 	// every other provider pi ships, so each of pi's logins (subscriptions and api keys) has a provider to land on (#pi-login)
 	const { builtinProviders } = await import("@earendil-works/pi-ai/providers/all");
 	for (const provider of builtinProviders()) if (!models.getProvider(provider.id)) models.setProvider(provider);
-	return models;
+	return catalog ? addLiveModels(models, catalog) : models;
 }
 
 export async function resolveModel(requested, options = {}) {
@@ -193,6 +194,8 @@ export async function resolveModel(requested, options = {}) {
 	if (!providerConfig(provider) && !models.getProvider?.(provider)) throw unknownModel(requested);
 	// a custom server's models are its live /v1/models list, read again when a turn names one not listed yet (#885)
 	if (provider === OPENAI_COMPATIBLE_ID && !models.getModel(provider, modelId)) await refreshOpenAICompatible(models);
+	// a model picked before this start may be one only the live catalogue lists
+	if (!models.getModel(provider, modelId)) await refreshLiveModels(models);
 	const model = models.getModel(provider, modelId);
 	if (!model) throw unknownModel(requested);
 	return { provider, modelId, model };
@@ -257,7 +260,7 @@ function catalogModels(models, providerId, getSupportedThinkingLevels) {
 		.filter((model) => Array.isArray(model.input) && model.input.includes("text") && model.input.includes("image"))
 		.map((model) => {
 			const { efforts, defaultEffort } = effortsFor(getSupportedThinkingLevels(model));
-			return { id: model.id, key: `${providerId}/${model.id}`, label: model.name ?? model.id, efforts, defaultEffort, input: ["text", "image"] };
+			return { id: model.id, key: `${providerId}/${model.id}`, label: model.name ?? model.id, efforts, defaultEffort, input: ["text", "image"], contextWindow: model.contextWindow };
 		});
 }
 
@@ -272,7 +275,7 @@ const cliproxyFirst = (a, b) => astraFirst(a, b) || Number(b.id === "claude-fabl
  */
 export async function listAgentModels({ models, codex, auth = defaultAuth, keys = defaultKeys, env = process.env } = {}) {
 	const { getSupportedThinkingLevels } = await import("@earendil-works/pi-ai");
-	const resolvedModels = models ?? await createModels({ auth, keys, env });
+	const resolvedModels = models ?? await createModels({ auth, keys, env }); await refreshLiveModels(resolvedModels);
 	// a stored API key (keys file) and an OAuth sign-in such as a subscription (auth.json) both count
 	const saved = { ...keys.readKeys(), ...readCredentials() };
 	const providers = [];

@@ -59,10 +59,10 @@ export function resolveRoleModels(mainKey, catalog) {
 	if (!found) return { main, helper: main, vision: main, advisor: main };
 	const { provider, models, main: model, family, sameFamily } = found;
 	const key = (entry) => (entry ? modelKeyOf(provider.id, entry) : main);
-	const helper = family === "claude" ? pickModel(sameFamily, ["claude-haiku-5-5", /^claude-haiku/, /^claude-sonnet/])
+	const helper = family === "claude" ? pickModel(sameFamily, [/^claude-haiku/, /^claude-sonnet/])
 		: family === "gpt" ? pickModel(sameFamily, [GPT_MINI_CLASS, /luna/])
 			: null;
-	const advisor = family === "claude" ? pickModel(sameFamily, ["claude-sonnet-5-5", /^claude-sonnet/])
+	const advisor = family === "claude" ? claudeTierModel(sameFamily, model.id, "sonnet")
 		: family === "gpt" ? pickModel(sameFamily, ["gpt-6-astra"])
 			: null;
 	const vision = takesImages(model) ? model : models.find(takesImages);
