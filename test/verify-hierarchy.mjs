@@ -266,6 +266,21 @@ expect(
 		!panelSource.includes("<AddObjectMenu") &&
 		!panelSource.includes('className="hierarchy-toolbar"'),
 );
+const panelCss = await readFile(new URL("../src/hierarchy-panel.css", import.meta.url), "utf8");
+expect(
+	"the Outliner eye expands on row hover and stays visible on hidden rows",
+	panelCss.includes(".v2-outliner .hierarchy-row-wrap:hover .hierarchy-eye") &&
+		panelCss.includes('.v2-outliner .hierarchy-eye[data-hidden="true"]') &&
+		panelCss.includes("width: var(--outliner-eye-width, 24px);"),
+);
+const renameFocusSource = await readFile(new URL("../src/hierarchy-rename-focus.js", import.meta.url), "utf8");
+expect(
+	"in-place rename retries focus when the panel becomes visible and can always be closed",
+	panelSource.includes("useRenameFocus(") &&
+		renameFocusSource.includes("ResizeObserver") &&
+		renameFocusSource.includes('event.key !== "Escape"') &&
+		renameFocusSource.includes("pointerdown"),
+);
 
 if (failures) process.exit(1);
 console.log("all hierarchy checks PASS");

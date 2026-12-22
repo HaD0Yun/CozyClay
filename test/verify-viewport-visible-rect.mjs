@@ -24,4 +24,47 @@ assert.equal(visibleViewOffset({
 	leftColumn: rect(0, 0, 60, 100),
 	rightColumn: rect(40, 0, 60, 100),
 }, 1), null);
+
+// Narrow layout (<= 1000px): Details or Outliner docks as a full-width bottom sheet
+// above the dock, so the camera centres in the visible upper band rather than clearing its offset.
+const narrowDetails = visibleViewOffset({
+	canvas: rect(0, 0, 788, 598),
+	leftColumn: rect(0, 0, 0, 0),
+	rightColumn: rect(3, 256, 782, 167),
+	topbar: rect(3, 11, 782, 32),
+	dock: rect(3, 427, 782, 168),
+}, 788 / 598);
+assert.deepEqual(narrowDetails, {
+	fullWidth: 788,
+	fullHeight: 598,
+	x: 0,
+	y: 149.5,
+	width: 788,
+	height: 598,
+});
+
+const narrowOutliner = visibleViewOffset({
+	canvas: rect(0, 0, 788, 598),
+	leftColumn: rect(3, 256, 782, 167),
+	rightColumn: rect(0, 0, 0, 0),
+	topbar: rect(3, 11, 782, 32),
+	dock: rect(3, 427, 782, 168),
+}, 788 / 598);
+assert.deepEqual(narrowOutliner, narrowDetails);
+
+const smallDetails = visibleViewOffset({
+	canvas: rect(0, 0, 640, 480),
+	leftColumn: rect(0, 0, 0, 0),
+	rightColumn: rect(3, 172, 634, 134),
+	topbar: rect(3, 11, 634, 32),
+	dock: rect(3, 309, 634, 168),
+}, 640 / 480);
+assert.deepEqual(smallDetails, {
+	fullWidth: 640,
+	fullHeight: 480,
+	x: 0,
+	y: 132.5,
+	width: 640,
+	height: 480,
+});
 console.log("PASS viewport visible rectangle");

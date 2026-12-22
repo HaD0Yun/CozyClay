@@ -128,6 +128,7 @@ expect(
 	(gizmoSource.match(/mesh\.userData\[HANDLE_PROXY_FLAG\] = true/g) ?? []).length >= 3,
 );
 expect("the selection handler vetoes through claimsPress, not raw layer hits", /claimsPress\(tools\.raycaster\.intersectObjects/.test(gizmoSource));
+expect("a viewport press blurs an active input before selection changes", /document\.activeElement\.blur\(\)/.test(gizmoSource) && gizmoSource.indexOf("document.activeElement.blur()") < gizmoSource.indexOf("stateRef.current.onSelect?.("));
 
 if (failures) process.exit(1);
 console.log("OK verify-gizmo-claim");

@@ -4,8 +4,9 @@
 	   controls keep their own styles; glass.css restyles their surfaces. */
 	.app {
 		--shell-gap: var(--float-gap, 12px);
-		--shell-left: var(--shell-left-width, var(--shell-left-default));
-		--shell-right: var(--shell-right-width, var(--shell-right-default));
+		--shell-stage-min: 440px;
+		--shell-left: min(var(--shell-left-width, var(--shell-left-default)), max(140px, 35vw));
+		--shell-right: min(var(--shell-right-width, var(--shell-right-default)), max(180px, min(50vw, calc(100vw - var(--shell-left) - var(--shell-stage-min) - var(--shell-gap) * 4))));
 		--shell-left-default: 190px;
 		--shell-right-default: 252px;
 		--shell-dock: var(--shell-dock-height, var(--shell-dock-default));
@@ -13,7 +14,7 @@
 		--shell-dock-default: 184px;
 		/* The shot card never takes more than 36 % of the dock, so the
 		   Sequencer keeps room on narrow windows. */
-		--shell-camera: min(var(--shell-camera-width, 340px), calc((100vw - var(--shell-center-left) - var(--shell-center-right)) * .36));
+		--shell-camera: min(var(--shell-camera-width, 340px), calc((100vw - var(--shell-gap) - var(--shell-center-right)) * .36));
 		/* No standing status row (StatusBar.jsx): live status floats instead. */
 		--shell-status-h: 0px;
 		--shell-dock-bottom: var(--shell-gap);

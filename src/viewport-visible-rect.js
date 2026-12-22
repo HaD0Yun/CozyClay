@@ -1,11 +1,17 @@
 /** Return the centred aspect rectangle in the canvas not covered by chrome. */
 export function visibleViewOffset({ canvas, leftColumn, rightColumn, topbar, dock }, aspect) {
 	if (!canvas || !Number.isFinite(aspect) || aspect <= 0) return null;
-	const edge = (rect, side, fallback) => rect?.width > 0 && rect?.height > 0 ? rect[side] : fallback;
-	const left = Math.max(canvas.left, edge(leftColumn, "right", canvas.left));
-	const right = Math.min(canvas.right, edge(rightColumn, "left", canvas.right));
+	const visible = (rect) => Boolean(rect && rect.width > 0 && rect.height > 0);
+	const edge = (rect, side, fallback) => visible(rect) ? rect[side] : fallback;
 	const top = Math.max(canvas.top, edge(topbar, "bottom", canvas.top));
-	const bottom = Math.min(canvas.bottom, edge(dock, "top", canvas.bottom));
+	// In the narrow layout, Outliner and Details dock as full-width bottom sheets
+	// above the dock rather than side columns; count them against `bottom`, not left/right.
+	const isBottomSheet = (rect) => visible(rect) && rect.width > canvas.width * 0.5 && rect.top > top;
+	const left = Math.max(canvas.left, !isBottomSheet(leftColumn) ? edge(leftColumn, "right", canvas.left) : canvas.left);
+	const right = Math.min(canvas.right, !isBottomSheet(rightColumn) ? edge(rightColumn, "left", canvas.right) : canvas.right);
+	let bottom = Math.min(canvas.bottom, edge(dock, "top", canvas.bottom));
+	if (isBottomSheet(leftColumn)) bottom = Math.min(bottom, leftColumn.top);
+	if (isBottomSheet(rightColumn)) bottom = Math.min(bottom, rightColumn.top);
 	if (right - left < 50 || bottom - top < 50) return null;
 	const centerX = (left + right) / 2;
 	const centerY = (top + bottom) / 2;
