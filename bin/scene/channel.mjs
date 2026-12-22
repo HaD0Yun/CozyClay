@@ -23,7 +23,7 @@ const send = (client, data) => client.write("data: " + JSON.stringify(data) + "\
 // The HTTP surface can only report editor state and sample a shot. Code changes
 // are local filesystem operations outside the browser. No HTTP write/eval API.
 export function sceneChannel(file) {
-	const clients = new Set(), pending = new Map();
+	const clients = new Set(), pending = new Map(), heartbeats = new Set();
 	let watcher, timer;
 	function changed() {
 		try {
@@ -58,9 +58,11 @@ export function sceneChannel(file) {
 		res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
 		if (!clients.size) start();
 		clients.add(res);
-		const timer = setInterval(() => res.write(": live\n\n"), 20000);
+		const heartbeat = setInterval(() => res.write(": live\n\n"), 20000);
+		heartbeats.add(heartbeat);
 		res.once("close", () => {
-			clearInterval(timer);
+			clearInterval(heartbeat);
+			heartbeats.delete(heartbeat);
 			clients.delete(res);
 			if (!clients.size) stop();
 			for (const entry of pending.values()) if (entry.client === res) entry.finish(409, { error: "Editor disconnected." });
@@ -87,7 +89,7 @@ export function sceneChannel(file) {
 		pending.set(id, { client, finish });
 		send(client, { id, action: query.action, frame: query.frame, frames: query.frames, inspect: query.inspect, revision: disk.revision });
 	}
-	return async (req, res, path) => {
+	const handler = async (req, res, path) => {
 		const { origin, host } = req.headers;
 		const browser = origin === "http://" + host && req.headers["sec-fetch-site"] !== "cross-site";
 		if (path === "/scene/events" && req.method === "GET" &&
@@ -105,4 +107,13 @@ export function sceneChannel(file) {
 			json(res, 403, {});
 		} catch (error) { json(res, 400, { error: error.message }); }
 	};
+	handler.close = () => {
+		stop();
+		for (const hb of heartbeats) clearInterval(hb);
+		heartbeats.clear();
+		for (const entry of [...pending.values()]) entry.finish(409, { error: "Scene switched." });
+		for (const client of [...clients]) { try { client.end(); } catch { /* closing */ } }
+		clients.clear();
+	};
+	return handler;
 }

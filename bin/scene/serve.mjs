@@ -19,6 +19,7 @@ export function scenePreview(file, defaultScene = false) {
 	const bundled = file === resolve(dist, "scene/content.js");
 	const example = file === fileURLToPath(new URL("../../scene/content.js", import.meta.url));
 	return {
+		close() { channel.close(); },
 		inject(html) {
 			const { revision, scope } = readScene(file);
 			const storageKey = bundled ? "bundled" : example ? "" : scope;
@@ -53,7 +54,25 @@ export function serveScene({ port, file, defaultScene, hostSecret = takeHostSecr
 	const index = resolve(dist, "scene/index.html");
 	if (!statSync(index, { throwIfNoEntry: false })?.isFile()) throw new Error("Scene editor not built. Run npm run build:scene first.");
 	readScene(file);
-	const preview = scenePreview(file, defaultScene);
+	let preview = scenePreview(file, defaultScene);
+	const handleSwitch = async (req, res) => {
+		const reply = (status, data) => { res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(data)); };
+		if (req.method !== "POST") return reply(405, { error: "Method not allowed." });
+		if (req.headers.origin || req.headers["sec-fetch-site"]) return reply(403, { error: "Forbidden origin." });
+		try {
+			const chunks = [];
+			let bytes = 0;
+			for await (const part of req) { if ((bytes += part.length) > 8192) throw new Error("Request too large."); chunks.push(part); }
+			const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+			if (!parsed || typeof parsed.file !== "string" || !parsed.file.trim()) throw new Error("Expected a scene file path.");
+			const nextFile = resolve(parsed.file);
+			const info = readScene(nextFile);
+			const prev = preview;
+			preview = scenePreview(nextFile, false);
+			prev.close();
+			reply(200, { ok: true, scope: info.scope, revision: info.revision });
+		} catch (error) { reply(400, { error: error.message }); }
+	};
 	const server = createServer((req, res) => {
 		const stop = status => { res.writeHead(status); res.end(); };
 		const actual = server.address().port;
@@ -62,6 +81,7 @@ export function serveScene({ port, file, defaultScene, hostSecret = takeHostSecr
 		try { decodeURI(path); } catch { return stop(400); }
 		const search = req.url.slice(path.length);
 		res.setHeader("X-Content-Type-Options", "nosniff");
+		if (path === "/__cozyclay/scene") { void handleSwitch(req, res); return; }
 		if (routes && path.startsWith("/__cozyclay/") && routes(req, res, new URL(req.url, "http://" + req.headers.host))) return;
 		if (preview.handle(req, res, path)) return;
 		if (!["GET", "HEAD"].includes(req.method)) return stop(405);
@@ -89,6 +109,7 @@ export function serveScene({ port, file, defaultScene, hostSecret = takeHostSecr
 		if (req.method === "HEAD") return res.end();
 		createReadStream(target).on("error", () => res.destroy()).pipe(res);
 	});
+	server.once("close", () => preview.close());
 	return new Promise((resolve, reject) => {
 		server.once("error", reject);
 		server.listen(port, HOST, () => {

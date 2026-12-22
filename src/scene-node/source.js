@@ -62,7 +62,7 @@ function buildSource(factory, locale, resources, previous) {
 	const toFrame = (frame) => Math.round(frame * scale);
 	const track = source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
 	const camera = track?.camera ?? source.camera;
-	const cuts = track?.cuts ?? (source.cuts?.length ? source.cuts : [{ name: title, start: 0 }]);
+	const cuts = track?.cuts ?? (Array.isArray(source.cuts) ? source.cuts : [{ name: title, start: 0 }]);
 	let lastFrame, disposed = false;
 	function seek(frame, cameraOnly = false) {
 		if (lastFrame === frame) return;
@@ -135,7 +135,8 @@ function buildSource(factory, locale, resources, previous) {
 		return document;
 	}
 	return {
-		title, scene, sceneId, identities, editor, renderer, instances, poster, seek, createDocument,
+		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument,
+		grid: source.grid === true,
 		dispose() {
 			if (disposed) return;
 			disposed = true;
@@ -170,6 +171,7 @@ function buildSource(factory, locale, resources, previous) {
 		// Extend the editor, preview and export cameras together for distant scenery.
 		world: Number.isFinite(camera?.far) && camera.far > WORLD.cameraFar ? { ...WORLD, cameraFar: camera.far } : WORLD,
 		selectionFor({ id, objects, shotDocument }) {
+			if (source.select === "none") return "shot";
 			if (id === sceneId && shotDocument?.shots?.length) return "camera";
 			const first = objects.find(object => instances.bindingFor(object) && !object.hidden);
 			return first && sceneObjectHierarchyId(first.id);

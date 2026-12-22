@@ -49,15 +49,20 @@ export function useCapture(view) {
 				node.updateMatrixWorld(true);
 			}
 			poseAt(frame, false);
+			sync(frame, capture);
 			const row = shotAtFrame(shots, frame);
-			const framing = sampleAt(playbackScene, row, frame).camera;
+			const framing = row ? sampleAt(playbackScene, row, frame).camera : null;
 			if (framing) {
 				cam.position.copy(framing.pos);
 				cam.rotation.set(framing.pitch, framing.yaw, (framing.rollDeg ?? 0) * Math.PI / 180, "YXZ");
 				cam.fov = framing.fovDeg;
+			} else if (source?.camera?.isPerspectiveCamera) {
+				cam.position.copy(source.camera.position);
+				cam.quaternion.copy(source.camera.quaternion);
+				cam.fov = source.camera.fov;
+				cam.updateProjectionMatrix();
 			}
 			applyCameraOptics(cam, row?.optics);
-			sync(frame, capture);
 			return draw(frame, index);
 		}
 		function restore() {
@@ -91,6 +96,7 @@ export function useCapture(view) {
 	}
 	return { captureRef, withExportFrame, shotPreview: {
 		revision, aspect: shotOutput.aspect, paused: tlPlaying,
+		ready: () => Boolean(shotCamRef.current && captureRef.current),
 		open: size => shotCamRef.current && captureRef.current?.createExportCapture(size),
 		draw: (frame, target) => withExportFrame(frame, null, target),
 		sampleFrames,

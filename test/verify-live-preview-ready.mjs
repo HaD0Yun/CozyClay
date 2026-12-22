@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import * as THREE from "three";
+import { livePreview } from "../src/scene-node/live-preview.js";
+
+// Prove that livePreview waits boundedly for React's <SceneCameras> / <CaptureRig>
+// refs instead of failing immediately with "Shot camera is not ready.", cancels
+// promptly when a newer revision arrives, and still times out cleanly when the
+// camera never mounts.
+let activeSource = null;
+const replies = new Map();
+const waiters = new Map();
+
+globalThis.EventSource = class MockEventSource {
+	constructor(url) {
+		this.url = url;
+		this.closed = false;
+		activeSource = this;
+	}
+	close() { this.closed = true; }
+};
+
+globalThis.window = {
+	addEventListener() {},
+};
+
+globalThis.document = {
+	createElement(tag) {
+		assert.equal(tag, "canvas");
+		return {
+			width: 0,
+			height: 0,
+			getContext(kind) {
+				assert.equal(kind, "2d");
+				return {
+					createImageData(width, height) {
+						return { data: new Uint8ClampedArray(width * height * 4), width, height };
+					},
+					putImageData() {},
+				};
+			},
+			toDataURL(mime) {
+				assert.equal(mime, "image/jpeg");
+				return "data:image/jpeg;base64,ZmFrZS1qcGVn";
+			},
+		};
+	},
+};
+
+globalThis.fetch = async (url, init) => {
+	assert.equal(url, "./reply");
+	const { id, result } = JSON.parse(init.body);
+	replies.set(id, result);
+	const resolve = waiters.get(id);
+	if (resolve) {
+		waiters.delete(id);
+		resolve(result);
+	}
+	return { text: async () => "ok" };
+};
+
+function waitForReply(id) {
+	if (replies.has(id)) return Promise.resolve(replies.get(id));
+	return new Promise(resolve => { waiters.set(id, resolve); });
+}
+
+function sendMessage(payload) {
+	activeSource.onmessage({ data: JSON.stringify(payload) });
+}
+
+function makeView({ readyAfterTicks = 0, mountAfterTicks = 0, useReadyFlag = true } = {}) {
+	let readyChecks = 0;
+	let mountChecks = 0;
+	let openCalls = 0;
+	let disposeCalls = 0;
+	const scene = new THREE.Scene();
+	const cube = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+	cube.name = "Cube";
+	scene.add(cube);
+	const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 100);
+	camera.position.set(0, 1, 5);
+	camera.lookAt(0, 0, 0);
+	scene.updateMatrixWorld(true);
+	camera.updateMatrixWorld(true);
+
+	const source = {
+		detached: false,
+		identities: { roots: [{ name: "Cube", id: "three-Cube" }] },
+		instances: { rootFor: id => (id === "three-Cube" ? cube : null) },
+		get mounted() {
+			mountChecks += 1;
+			return mountChecks > mountAfterTicks;
+		},
+	};
+
+	const shotPreview = {
+		aspect: 16 / 9,
+		...(useReadyFlag ? {
+			ready() {
+				readyChecks += 1;
+				return readyChecks > readyAfterTicks;
+			},
+		} : {}),
+		open(size) {
+			openCalls += 1;
+			if (!useReadyFlag && openCalls <= readyAfterTicks) return null;
+			return {
+				render({ measureOnly, inspect }) {
+					if (inspect) inspect(scene, camera);
+					if (measureOnly) return null;
+					return new Uint8Array(size.width * size.height * 4);
+				},
+				dispose() { disposeCalls += 1; },
+			};
+		},
+		sampleFrames(frames, _target, draw) {
+			for (let i = 0; i < frames.length; i += 1) draw(frames[i], i);
+		},
+	};
+
+	return {
+		stats: () => ({ readyChecks, mountChecks, openCalls, disposeCalls }),
+		editor: {
+			notify() {},
+			view: {
+				source,
+				projectName: "Demo",
+				activeSceneId: "source-demo",
+				tlFrameCount: 120,
+				tlFps: 24,
+				selectedHierarchyId: null,
+				sceneObjects: [{ id: "three-Cube", name: "Cube", hidden: false, x: 0, y: 0, z: 0, rotX: 0, rot: 0, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1 }],
+				characters: [],
+				shots: [{ name: "Shot 1", startFrame: 0, endFrame: 119, cameraKeys: [], camera: {} }],
+				recState: "idle",
+				shotPreview,
+			},
+		},
+	};
+}
+
+let currentEditor = null;
+livePreview("rev-0", async () => {}, () => currentEditor);
+
+// 1. scene_write / status with frames waits when source.mounted is true but
+// shotPreview.ready() is false for several ticks, without leaking targets.
+{
+	const harness = makeView({ readyAfterTicks: 3, mountAfterTicks: 0, useReadyFlag: true });
+	currentEditor = harness.editor;
+	sendMessage({ id: "req-1", action: "status", revision: "rev-1", frames: [0, 24] });
+	const result = await waitForReply("req-1");
+	assert.equal(result.revision, "rev-1");
+	assert.equal(result.captureError, undefined, "delayed shot camera must not produce captureError");
+	assert.equal(result.image, "ZmFrZS1qcGVn");
+	assert.deepEqual(result.sheet.frames, [0, 24]);
+	const stats = harness.stats();
+	assert.ok(stats.readyChecks >= 4, "waited across multiple readiness checks");
+	assert.equal(stats.openCalls, 1, "ready() avoided allocating targets while camera was unready");
+	assert.equal(stats.disposeCalls, 1, "opened target was disposed cleanly");
+}
+
+// 2. action === "capture" waits when source.mounted flips true after initial ticks.
+{
+	const harness = makeView({ readyAfterTicks: 1, mountAfterTicks: 2, useReadyFlag: true });
+	currentEditor = harness.editor;
+	sendMessage({ id: "req-2", action: "capture", revision: "rev-2", frame: 12 });
+	const result = await waitForReply("req-2");
+	assert.equal(result.revision, "rev-2");
+	assert.equal(result.error, undefined);
+	assert.equal(result.frame, 12);
+	assert.equal(result.image, "ZmFrZS1qcGVn");
+	assert.equal(harness.stats().disposeCalls, 1);
+}
+
+// 3. action === "measure" also waits when shotPreview has no ready() helper and
+// open() returns null until refs attach.
+{
+	const harness = makeView({ readyAfterTicks: 2, mountAfterTicks: 0, useReadyFlag: false });
+	currentEditor = harness.editor;
+	sendMessage({ id: "req-3", action: "measure", revision: "rev-3", frames: [0], inspect: ["Cube"] });
+	const result = await waitForReply("req-3");
+	assert.equal(result.revision, "rev-3");
+	assert.equal(result.error, undefined);
+	assert.equal(result.measurements.length, 1);
+	assert.equal(result.measurements[0].frame, 0);
+	assert.equal(harness.stats().openCalls, 3);
+	assert.equal(harness.stats().disposeCalls, 1);
+}
+
+// 4. A newer revision cancels an in-flight readiness wait promptly.
+{
+	const harness = makeView({ readyAfterTicks: 1000, mountAfterTicks: 0, useReadyFlag: true });
+	currentEditor = harness.editor;
+	const started = Date.now();
+	sendMessage({ id: "req-4", action: "status", revision: "rev-4", frames: [0] });
+	setTimeout(() => sendMessage({ revision: "rev-5" }), 80);
+	const result = await waitForReply("req-4");
+	const elapsed = Date.now() - started;
+	assert.equal(result.revision, "rev-4");
+	assert.match(result.error, /Scene changed while sampling/);
+	assert.ok(elapsed < 1000, `revision preemption canceled promptly (${elapsed}ms)`);
+}
+
+// 5. Bounded timeout reports "Shot camera is not ready." cleanly when refs never mount.
+{
+	const harness = makeView({ readyAfterTicks: 1000, mountAfterTicks: 0, useReadyFlag: true });
+	currentEditor = harness.editor;
+	const started = Date.now();
+	sendMessage({ id: "req-5", action: "status", revision: "rev-6", frames: [0] });
+	const result = await waitForReply("req-5");
+	const elapsed = Date.now() - started;
+	assert.equal(result.revision, "rev-6");
+	assert.equal(result.rejected, undefined, "timeout must not reject valid scene code");
+	assert.equal(result.captureError, "Shot camera is not ready.");
+	assert.ok(elapsed >= 1900 && elapsed < 3500, `bounded timeout elapsed cleanly (${elapsed}ms)`);
+	assert.equal(harness.stats().openCalls, 0);
+}
+
+console.log("PASS live-preview waits boundedly for shot camera readiness, cancels on revision change, and times out cleanly");

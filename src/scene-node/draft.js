@@ -47,6 +47,7 @@ export function draftShots(source, frames, toFrame, label) {
 	const defaultFov = camera.fov, count = toFrame(frames);
 	if (count < 1 || count > 28800) throw new RangeError("shot needs 1 to 28800 frames on the editor timeline");
 	if (source.cuts != null && !Array.isArray(source.cuts)) throw new TypeError("cuts must be an array");
+	if (Array.isArray(source.cuts) && source.cuts.length === 0) return { camera, cuts: [], sample: () => {} };
 	const input = source.cuts?.length ? source.cuts : [0];
 	const cuts = [];
 	for (const item of input) {

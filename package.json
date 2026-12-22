@@ -93,6 +93,7 @@
     "bin",
     "dist/scene-node",
     "dist/cozyclay-package.json",
+    "plugins/cozyclay/skills",
     "scene/README.md",
     "README.md",
     "INSTALL_FOR_AGENTS.md",

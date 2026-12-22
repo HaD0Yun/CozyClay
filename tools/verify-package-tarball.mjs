@@ -47,6 +47,12 @@ function verifyScene(root) {
 	for (const path of ["scene/index.html", "scene/content.js", "icons/icon-192.png"]) {
 		if (!existsSync(join(editor, path))) throw new Error("Missing built scene file: " + path);
 	}
+	for (const path of [
+		"plugins/cozyclay/skills/cozyclay-previs/SKILL.md",
+		"plugins/cozyclay/skills/cozyclay-mcp/SKILL.md",
+	]) {
+		if (!existsSync(join(root, path))) throw new Error("Missing packaged skill file: " + path);
+	}
 	const html = readFileSync(join(editor, "scene", "index.html"), "utf8");
 	for (const [, path] of html.matchAll(/(?:src|href)="\/([^"]+)"/g)) {
 		if (!existsSync(join(editor, path))) throw new Error("Missing scene asset: " + path);

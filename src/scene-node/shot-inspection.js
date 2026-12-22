@@ -24,11 +24,11 @@ function measure(root, camera) {
 
 // A moving subject and its trail can share one root but have very different
 // bounds. Prefer an exact root match, even if its name contains slashes.
-function lookup(key, rows, names) {
+function lookup(key, rows, names, lowerNames) {
 	const path = [];
 	let name = key;
 	while (name) {
-		const row = rows.get(name) ?? rows.get(names.get(name));
+		const row = rows.get(name) ?? rows.get(names.get(name)) ?? rows.get(lowerNames.get(name.toLowerCase()));
 		if (row) return { row, path };
 		const slash = name.lastIndexOf("/");
 		if (slash < 0) break;
@@ -42,8 +42,23 @@ function lookup(key, rows, names) {
 // city to locate one source mesh. Fall back to the picker for editor props.
 export function shotInspector(view, ids) {
 	const rows = new Map(view.sceneObjects.map(row => [row.id, row]));
-	const names = new Map(view.source.identities.roots.map(row => [row.name, row.id]));
-	const targets = ids.map(key => ({ key, ...lookup(key, rows, names) }));
+	const names = new Map();
+	const lowerNames = new Map();
+	const register = (alias, id) => {
+		if (!alias) return;
+		if (!names.has(alias)) names.set(alias, id);
+		const low = alias.toLowerCase();
+		if (!lowerNames.has(low)) lowerNames.set(low, id);
+	};
+	for (const row of view.source.identities.roots) {
+		register(row.name, row.id);
+		if (row.id.startsWith("three-id:")) register(row.id.slice("three-id:".length), row.id);
+	}
+	for (const row of view.sceneObjects) {
+		register(row.name, row.id);
+		if (row.id.startsWith("three-id:")) register(row.id.slice("three-id:".length), row.id);
+	}
+	const targets = ids.map(key => ({ key, ...lookup(key, rows, names, lowerNames) }));
 	return (scene, camera) => ({
 		camera: { position: vector(camera.position), direction: vector(camera.getWorldDirection(new Vector3())), fov: round(camera.fov) },
 		objects: targets.map(({ key, row, path }) => {

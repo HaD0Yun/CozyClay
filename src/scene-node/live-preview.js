@@ -2,8 +2,20 @@ import { playbackFrame } from "../motion/playback-frame-store.js";
 import { flipRows } from "../offscreen-export.js";
 import { thumbnailSize } from "./filmstrip.js";
 import { shotInspector } from "./shot-inspection.js";
+import { pencilState } from "./pencil-store.js";
+
+function samplePencilPoints(points, limit = 32) {
+	if (!Array.isArray(points) || !points.length) return [];
+	const round = (pt) => pt.map((n) => Math.round(n * 1000) / 1000);
+	if (points.length <= limit) return points.map(round);
+	const out = [];
+	const step = (points.length - 1) / (limit - 1);
+	for (let i = 0; i < limit; i++) out.push(round(points[Math.round(i * step)]));
+	return out;
+}
 
 function describe(view) {
+	const strokes = pencilState().strokes;
 	return {
 		active: !!view.source, title: view.projectName, sceneId: view.activeSceneId,
 		frame: playbackFrame(), frames: view.tlFrameCount, fps: view.tlFps, selected: view.selectedHierarchyId,
@@ -14,27 +26,52 @@ function describe(view) {
 		characters: view.characters.map(row => ({ id: row.id, name: row.name, poseKeys: row.ikEdits?.keys?.length ?? 0 })),
 		cuts: view.shots.map(shot => ({ name: shot.name, start: shot.startFrame, end: shot.endFrame,
 			keys: shot.cameraKeys?.length ?? 0, rail: !!shot.camera?.cameraRail })),
+		...(strokes.length ? { pencil: strokes.map((s) => ({ id: s.id, color: s.color, points: samplePencilPoints(s.points) })) } : {}),
 	};
 }
 
-function capture(view, { frame = playbackFrame(), frames, inspect, action }) {
-	if (!view.source) throw new Error("Select the source scene in the editor first.");
-	if (!view.source.mounted) throw new Error("The new scene has not mounted yet.");
+const READY_TIMEOUT_MS = 2000;
+
+async function openCaptureTarget(session, isLatest, wait = pause, timeoutMs = READY_TIMEOUT_MS) {
+	const deadline = Date.now() + timeoutMs;
+	while (true) {
+		if (!isLatest()) throw new Error("Scene changed while sampling. Retry.");
+		const view = session()?.view;
+		if (!view) throw new Error("Editor not ready.");
+		if (!view.source || view.source.detached) throw new Error("Select the source scene in the editor first.");
+		if (view.recState !== "idle") throw new Error("Wait for the current export to finish.");
+		const preview = view.shotPreview;
+		if (view.source.mounted && preview?.open && (!preview.ready || preview.ready())) {
+			const size = thumbnailSize(preview.aspect, 576);
+			const target = preview.open(size);
+			if (target) return { view, preview, size, target };
+		}
+		if (Date.now() >= deadline) {
+			if (!view.source.mounted) throw new Error("The new scene has not mounted yet.");
+			throw new Error("Shot camera is not ready.");
+		}
+		await wait();
+	}
+}
+
+async function capture(session, { frame = playbackFrame(), frames, inspect, action }, isLatest, wait = pause, timeoutMs = READY_TIMEOUT_MS) {
+	const initialView = session()?.view;
+	if (!initialView) throw new Error("Editor not ready.");
+	if (!initialView.source || initialView.source.detached) throw new Error("Select the source scene in the editor first.");
 	const samples = frames ?? [frame];
 	if (!Array.isArray(samples) || !samples.length || samples.length > 8 ||
-		samples.some(f => !Number.isInteger(f) || f < 0 || f >= view.tlFrameCount)) throw new Error("Select 1–8 frames inside the timeline.");
+		samples.some(f => !Number.isInteger(f) || f < 0 || f >= initialView.tlFrameCount)) throw new Error("Select 1–8 frames inside the timeline.");
 	if ((inspect || action === "measure") && (!Array.isArray(inspect) || !inspect.length || inspect.length > 8 ||
 		inspect.some(key => typeof key !== "string" || !key || key.length > 256))) throw new Error("Select 1–8 root names or IDs.");
-	if (view.recState !== "idle") throw new Error("Wait for the current export to finish.");
-	const preview = view.shotPreview, size = thumbnailSize(preview.aspect, 576);
-	const columns = Math.ceil(Math.sqrt(samples.length));
-	// Align each picture to its own JPEG blocks. Otherwise the next tile
-	// changes the encoding of the previous one at aspect ratios like 16:9.
-	const stepX = Math.ceil((size.width + 4) / 16) * 16, stepY = Math.ceil((size.height + 4) / 16) * 16;
-	const width = (columns - 1) * stepX + size.width, height = Math.floor((samples.length - 1) / columns) * stepY + size.height;
-	const target = preview.open(size);
-	if (!target) throw new Error("Shot camera is not ready.");
+	if (initialView.recState !== "idle") throw new Error("Wait for the current export to finish.");
+	const { view, preview, size, target } = await openCaptureTarget(session, isLatest, wait, timeoutMs);
 	try {
+		if (samples.some(f => f >= view.tlFrameCount)) throw new Error("Select 1–8 frames inside the timeline.");
+		const columns = Math.ceil(Math.sqrt(samples.length));
+		// Align each picture to its own JPEG blocks. Otherwise the next tile
+		// changes the encoding of the previous one at aspect ratios like 16:9.
+		const stepX = Math.ceil((size.width + 4) / 16) * 16, stepY = Math.ceil((size.height + 4) / 16) * 16;
+		const width = (columns - 1) * stepX + size.width, height = Math.floor((samples.length - 1) / columns) * stepY + size.height;
 		const measurements = [];
 		const inspectShot = inspect && shotInspector(view, inspect);
 		const measureOnly = action === "measure";
@@ -95,20 +132,33 @@ export function livePreview(initial, refresh, session) {
 	}
 	async function answer(message) {
 		const { action, revision, frames } = message;
+		const isLatest = () => revision === current;
 		try {
 			const error = await update(revision);
-			if (revision !== current) throw new Error("Scene changed while sampling. Retry.");
+			if (!isLatest()) throw new Error("Scene changed while sampling. Retry.");
 			if (error) return { revision, ...error, rejected: true };
 			const view = session()?.view;
 			if (!view) throw new Error("Editor not ready.");
 			if (!view.source || view.source.detached) return { revision, active: false, error: "Select the source scene in the editor first." };
-			if (action === "capture" || action === "measure") return { revision, ...capture(view, message) };
+			if (action === "capture") return { revision, ...await capture(session, message, isLatest) };
+			if (action === "measure") {
+				const measured = await capture(session, message, isLatest);
+				const strokes = pencilState().strokes;
+				const missing = measured.measurements?.some(m => m.objects?.some(o => o.state === "missing"));
+				return {
+					revision,
+					...measured,
+					...(strokes.length ? { pencil: strokes.map((s) => ({ id: s.id, color: s.color, points: samplePencilPoints(s.points) })) } : {}),
+					...(missing ? { objects: view.sceneObjects.map(row => ({ id: row.id, name: row.name })) } : {}),
+				};
+			}
 			const status = { revision, ...describe(view) };
 			if (frames) {
 				try {
-					const { image, ...sheet } = capture(view, message);
+					const { image, ...sheet } = await capture(session, message, isLatest);
 					return { ...status, sheet, image };
 				} catch (error) {
+					if (!isLatest()) throw error;
 					// A failed review must not roll back successfully loaded code.
 					const issue = failure(error, revision);
 					status.captureError = issue.error;

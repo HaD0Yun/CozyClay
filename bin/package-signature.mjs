@@ -10,6 +10,7 @@ const CONTENT_ROOTS = [
 	"package.json",
 	"bin",
 	"dist/scene-node",
+	"plugins/cozyclay/skills",
 	"scene/README.md",
 	"README.md",
 	"INSTALL_FOR_AGENTS.md",
