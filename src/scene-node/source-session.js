@@ -3,7 +3,6 @@ import {
 	createSceneDocument, loadSceneDocumentFromStorage, serializeSceneDocument,
 } from "../scenes.js";
 import { loadProjectSession, storeProjectSession } from "../project.js";
-import { isPlaygroundEmbed, takePlaygroundProject } from "../playground.js";
 import { ko } from "../locale.js";
 import { setPlaybackFrame } from "../motion/playback-frame-store.js";
 import { sourceUpdate } from "./source-update.js";
@@ -32,11 +31,8 @@ function storageFor(scope) {
 }
 
 // With no usable document, open the source itself. Never overwrite a
-// newer document or persist changes from a landing page preview.
+// newer document.
 function loadSaved(storage) {
-	if (isPlaygroundEmbed(globalThis.location?.search)) {
-		return { document: takePlaygroundProject()?.document, saveBlocked: true };
-	}
 	try {
 		const { status, document, dropped } = storage.readOnly ? { status: "future" } : loadSceneDocumentFromStorage(storage);
 		if (status === "future") {

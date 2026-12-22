@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { ko } from "./locale.js";
 import { SHOT_ASPECT_RATIOS } from "./shot.js";
 import { POSE_BONES } from "./poses.js";
-import { isPlaygroundEmbed } from "./playground.js";
 
 // Stated the way a crew states a setup: how far back, which side, how high the
 // lens rides, and what glass is on it. Order matters — Medium is the setup a
@@ -95,9 +94,6 @@ export const DEFAULT_WORKSPACE_LAYOUT = Object.freeze({
 });
 
 export function loadWorkspaceLayout() {
-	// The landing-page playground is a fixed, chrome-less layout: the plan
-	// inset starts folded and nothing the visitor drags is written back.
-	if (isPlaygroundEmbed(globalThis.location?.search)) return { ...DEFAULT_WORKSPACE_LAYOUT, insetCollapsed: true };
 	try {
 		const saved = JSON.parse(localStorage.getItem(WORKSPACE_LAYOUT_KEY) || "null");
 		return saved ? { ...DEFAULT_WORKSPACE_LAYOUT, ...saved } : { ...DEFAULT_WORKSPACE_LAYOUT };
