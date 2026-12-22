@@ -8,7 +8,7 @@ import { MenuPopover, ProjectFileItems } from "../shell/MenuBar.jsx";
 import { useStudioShell } from "../shell/studio-shell-context.js";
 import "./details.css";
 
-function RecentProjects({ close }) {
+export function RecentProjects({ close }) {
 	const { runStudioAction } = useStudioShell();
 	const [recent, setRecent] = useState([]);
 	useEffect(() => { void loadRecentProjects().then(setRecent); }, []);

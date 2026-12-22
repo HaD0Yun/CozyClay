@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useStudioShell } from "./studio-shell-context.js";
-import SourceOffer from "../source-offer.jsx";
+import SourceOffer from "../source-offer.jsx"; import { RecentProjects } from "../panels/ProjectPanel.jsx";
 import ExportMoreItems from "./ExportMoreItems.jsx"; import ExportAspectChoice from "./ExportAspectChoice.jsx";
 import { ko } from "../locale.js";
 import { track } from "../analytics.js";
@@ -191,7 +191,7 @@ const MENUS = [
 export default function MenuBar() {
 	const shell = useStudioShell();
 	const {
-		runStudioAction, projectSaveState, recState, exportMenuTriggerRef, exportMenuOpen,
+		runStudioAction, hostProjects, projectSaveState, recState, exportMenuTriggerRef, exportMenuOpen,
 		exportShotIdRef, setExportMenuOpen, shots, exportKeyframePacks, hasCameraKeys, motion,
 		exportRenderPasses, exportDepthVideo, exportReferenceVideo, exportStoryboard, downloadOtioCutList,
 		castDomain, preferencesOpen, setPreferencesOpen,
@@ -303,7 +303,7 @@ export default function MenuBar() {
 	const content = {
 		file: (
 			<>
-				<ProjectFileItems close={() => closeMenus(false)} />
+				<ProjectFileItems close={() => closeMenus(false)} />{!hostProjects && <RecentProjects close={() => closeMenus(false)} />}
 				<hr className="menubar-separator" />
 				{/* One Export menu for every delivery this studio makes (#193,
 				    R4). The video leads; the keyframe pack and the other formats are
