@@ -155,3 +155,24 @@
 	background: var(--popover-surface);
 	box-shadow: none;
 }
+.toast.scene-runtime-error {
+	top: 44px;
+	bottom: auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	max-width: min(560px, calc(100vw - 24px));
+	border-color: #d45b5b;
+	pointer-events: auto;
+}
+.scene-runtime-error-close {
+	flex: none;
+	border: 0;
+	background: transparent;
+	color: var(--text-2, #aaa);
+	cursor: pointer;
+	font-size: 15px;
+	line-height: 1;
+	padding: 0 2px;
+}
+.scene-runtime-error-close:hover { color: var(--fg); }

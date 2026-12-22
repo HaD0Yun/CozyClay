@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { livePreview } from "../src/scene-node/live-preview.js";
+import { createRuntimeErrors } from "../src/scene-node/source-error.js";
 
 // Prove that livePreview waits boundedly for React's <SceneCameras> / <CaptureRig>
 // refs instead of failing immediately with "Shot camera is not ready.", cancels
@@ -214,6 +215,60 @@ livePreview("rev-0", async () => {}, () => currentEditor);
 	assert.equal(result.captureError, "Shot camera is not ready.");
 	assert.ok(elapsed >= 1900 && elapsed < 3500, `bounded timeout elapsed cleanly (${elapsed}ms)`);
 	assert.equal(harness.stats().openCalls, 0);
+}
+
+// 6. authored-scenes-3: runtime frame()/cameraFrame() errors are caught, reported once with line info,
+// exposed on scene_status, and cleared when a fixed revision replaces the source.
+{
+	const rev = "rev-runtime";
+	const runtimeErrors = createRuntimeErrors(rev);
+	let notifications = 0, seekCalls = 0;
+	const unsub = runtimeErrors.subscribe(() => { notifications += 1; });
+	const fakeSource = {
+		seek(frame) {
+			seekCalls += 1;
+			if (frame > 100) {
+				const err = new Error("late boom");
+				err.stack = `Error: late boom\n    at Object.frame (http://127.0.0.1:5196/scene/content.js?revision=${rev}:8:44)`;
+				throw err;
+			}
+		},
+	};
+	assert.equal(runtimeErrors.seek(fakeSource, 10), true);
+	assert.equal(runtimeErrors.current(), null);
+	assert.equal(runtimeErrors.seek(fakeSource, 195), false);
+	assert.equal(notifications, 1);
+	assert.equal(runtimeErrors.current().error, "late boom");
+	assert.deepEqual(runtimeErrors.current().sourceAt, [8, 44]);
+	assert.equal(runtimeErrors.current().text, "late boom (Scene 8:44)");
+	// Repeated ticks on the same failing frame skip re-execution completely.
+	const callsBeforeRepeat = seekCalls;
+	assert.equal(runtimeErrors.seek(fakeSource, 195), false);
+	assert.equal(runtimeErrors.seek(fakeSource, 195), false);
+	assert.equal(seekCalls, callsBeforeRepeat);
+	// Playback through further failing frames does not re-notify the same error.
+	assert.equal(runtimeErrors.seek(fakeSource, 196), false);
+	assert.equal(notifications, 1);
+	// Scrubbing back to a working frame still renders cleanly.
+	assert.equal(runtimeErrors.seek(fakeSource, 50), true);
+	unsub();
+
+	const harness = makeView({ readyAfterTicks: 0, mountAfterTicks: 0, useReadyFlag: true });
+	harness.editor.view.source.runtimeErrors = runtimeErrors;
+	currentEditor = harness.editor;
+	sendMessage({ id: "req-6", action: "status", revision: rev });
+	const badStatus = await waitForReply("req-6");
+	assert.equal(badStatus.error, "late boom");
+	assert.deepEqual(badStatus.sourceAt, [8, 44]);
+
+	// Fixed revision clears the reported runtime error on scene_status.
+	const fixedHarness = makeView({ readyAfterTicks: 0, mountAfterTicks: 0, useReadyFlag: true });
+	fixedHarness.editor.view.source.runtimeErrors = createRuntimeErrors("rev-fixed");
+	currentEditor = fixedHarness.editor;
+	sendMessage({ id: "req-7", action: "status", revision: "rev-fixed" });
+	const fixedStatus = await waitForReply("req-7");
+	assert.equal(fixedStatus.error, undefined);
+	assert.equal(fixedStatus.sourceAt, undefined);
 }
 
 console.log("PASS live-preview waits boundedly for shot camera readiness, cancels on revision change, and times out cleanly");

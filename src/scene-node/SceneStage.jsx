@@ -15,6 +15,8 @@ export function syncStage(scene, source) {
 	for (const key of stageFields) scene[key] = source[key];
 }
 
+const seekStage = (source, frame) => source.runtimeErrors ? source.runtimeErrors.seek(source, frame) : source.seek(frame);
+
 // The Studio renders both cameras (and the recorder) against one scene.
 // Keep the renderer on that path, including during a context restoration.
 export default function SceneStage({ source, frameRef }) {
@@ -25,7 +27,7 @@ export default function SceneStage({ source, frameRef }) {
 		const exposure = gl.toneMappingExposure, mapping = gl.toneMapping;
 		gl.toneMapping = source.renderer.toneMapping ?? mapping;
 		gl.toneMappingExposure = source.renderer.toneMappingExposure ?? exposure;
-		source.seek(frameRef.current);
+		seekStage(source, frameRef.current);
 		syncStage(scene, source.scene);
 		const releaseDepth = watchSurfaceDepth(scene, source);
 		source.markMounted(true);
@@ -39,7 +41,7 @@ export default function SceneStage({ source, frameRef }) {
 		};
 	}, [source, frameRef, readStage]);
 	useFrame(({ scene }) => {
-		source.seek(frameRef.current);
+		seekStage(source, frameRef.current);
 		syncStage(scene, source.scene);
 	});
 	return <primitive object={source.scene} dispose={null} />;

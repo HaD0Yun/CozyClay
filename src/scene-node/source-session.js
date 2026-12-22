@@ -9,6 +9,7 @@ import { setPlaybackFrame } from "../motion/playback-frame-store.js";
 import { sourceUpdate } from "./source-update.js";
 import { hasHostProjectFiles } from "../host-project-files.js";
 import { readPaneView } from "./pane-view.js";
+import { bindPencilStrokes } from "./pencil-store.js";
 
 const key = "cozyclay.scene-source.v1";
 const studioKeys = [SCENES_STORAGE_KEY, ...LEGACY_SCENES_STORAGE_KEYS, LEGACY_SCENE_STORAGE_KEY];
@@ -94,6 +95,7 @@ export function openSource(source, scope, defaultScene = false) {
 	if (blank && !startup.session) startup.session = { name: untitledProject() };
 	source.localizeDefaults(startup.document, startup.session);
 	const doc = startup.document, active = doc.scenes.find(s => s.id === doc.activeSceneId);
+	bindPencilStrokes(storage, active?.id ?? null, { readOnly: startup.saveBlocked });
 	if (active && !startup.saveBlocked) startup.view = readPaneView(storage, active);
 	setPlaybackFrame(startup.view?.frame ?? (active && source.applies(active.id, active.objects) ? source.poster : 0));
 	return startup;
