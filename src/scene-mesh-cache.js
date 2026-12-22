@@ -5,8 +5,8 @@
 // of that id; callers clone it before they change it. Loading is async, so
 // React components subscribe and re-render when the graph arrives. Until then a
 // mesh prop draws as a grey placeholder box of its stored size.
+import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
@@ -14,9 +14,119 @@ import { getAsset, isMeshAssetId, isSupportedMeshType, openAssetDb } from "./sce
 import { decodeObjText } from "./scene-mesh.js";
 import { arrayBufferOf } from "./scene-fbx.js";
 
-// three.js owns the bundled decoder URLs, including the Vite-emitted WASM.
-// Reuse one Draco worker pool for every imported asset.
-const gltfLoader = new GLTFLoader().setDRACOLoader(new DRACOLoader()).setMeshoptDecoder(MeshoptDecoder);
+// Ship only three's glTF Draco WASM decoder pair (three's DRACOLoader top-level
+// URLs otherwise emit a second decoder set and a 719 KB non-WASM fallback).
+const DRACO_JS_URL = new URL("../node_modules/three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js", import.meta.url).toString();
+const DRACO_WASM_URL = new URL("../node_modules/three/examples/jsm/libs/draco/gltf/draco_decoder.wasm", import.meta.url).toString();
+
+function dracoWorkerBody() {
+	let ready;
+	const dataTypes = (draco) => ({
+		Int8Array: draco.DT_INT8, Uint8Array: draco.DT_UINT8, Int16Array: draco.DT_INT16, Uint16Array: draco.DT_UINT16,
+		Int32Array: draco.DT_INT32, Uint32Array: draco.DT_UINT32, Float32Array: draco.DT_FLOAT32,
+	});
+	function decodeGeometry(draco, decoder, array, attributeIDs, attributeTypes) {
+		const type = decoder.GetEncodedGeometryType(array);
+		const geom = type === draco.TRIANGULAR_MESH ? new draco.Mesh() : type === draco.POINT_CLOUD ? new draco.PointCloud() : null;
+		if (!geom) throw new Error("Draco: unexpected geometry type.");
+		const status = type === draco.TRIANGULAR_MESH
+			? decoder.DecodeArrayToMesh(array, array.byteLength, geom)
+			: decoder.DecodeArrayToPointCloud(array, array.byteLength, geom);
+		if (!status.ok() || geom.ptr === 0) { draco.destroy(geom); throw new Error("Draco: " + status.error_msg()); }
+		const out = { index: null, attributes: [] }, types = dataTypes(draco), count = geom.num_points();
+		for (const name in attributeIDs) {
+			const attr = decoder.GetAttributeByUniqueId(geom, attributeIDs[name]);
+			if (!attr || attr.ptr === 0) continue;
+			const typeName = attributeTypes[name], Typed = self[typeName], itemSize = attr.num_components();
+			const srcStride = itemSize * Typed.BYTES_PER_ELEMENT, dstByteStride = Math.ceil(srcStride / 4) * 4;
+			const dstStride = dstByteStride / Typed.BYTES_PER_ELEMENT, srcBytes = count * srcStride;
+			const ptr = draco._malloc(srcBytes);
+			decoder.GetAttributeDataArrayForAllPoints(geom, attr, types[typeName], srcBytes, ptr);
+			const src = new Typed(draco.HEAPF32.buffer, ptr, srcBytes / Typed.BYTES_PER_ELEMENT);
+			let arrayOut;
+			if (srcStride === dstByteStride) arrayOut = src.slice();
+			else {
+				arrayOut = new Typed((count * dstByteStride) / Typed.BYTES_PER_ELEMENT);
+				for (let i = 0, o = 0; i < count; i += 1, o += dstStride) for (let j = 0; j < itemSize; j += 1) arrayOut[o + j] = src[i * itemSize + j];
+			}
+			draco._free(ptr);
+			out.attributes.push({ name, array: arrayOut, itemSize, stride: dstStride });
+		}
+		if (type === draco.TRIANGULAR_MESH) {
+			const numIndices = geom.num_faces() * 3, bytes = numIndices * 4, ptr = draco._malloc(bytes);
+			decoder.GetTrianglesUInt32Array(geom, bytes, ptr);
+			out.index = new Uint32Array(draco.HEAPF32.buffer, ptr, numIndices).slice();
+			draco._free(ptr);
+		}
+		draco.destroy(geom);
+		return out;
+	}
+	self.onmessage = ({ data }) => {
+		if (data.type === "init") {
+			ready = new Promise((resolve) => { self.DracoDecoderModule({ wasmBinary: data.wasmBinary, onModuleLoaded: (draco) => resolve({ draco }) }); });
+			return;
+		}
+		ready.then(({ draco }) => {
+			const decoder = new draco.Decoder();
+			try {
+				const geometry = decodeGeometry(draco, decoder, new Int8Array(data.buffer), data.attributeIDs, data.attributeTypes);
+				const transfers = geometry.attributes.map((a) => a.array.buffer);
+				if (geometry.index) transfers.push(geometry.index.buffer);
+				self.postMessage({ id: data.id, geometry }, transfers);
+			} catch (error) {
+				self.postMessage({ id: data.id, error: error?.message || String(error) });
+			} finally { draco.destroy(decoder); }
+		});
+	};
+}
+
+function createGltfDracoLoader() {
+	let workerPending = null, nextId = 1;
+	const pending = new Map();
+	function ensureWorker() {
+		if (!workerPending) {
+			workerPending = Promise.all([
+				fetch(DRACO_JS_URL).then((r) => { if (!r.ok) throw new Error(`Draco wrapper HTTP ${r.status}`); return r.text(); }),
+				fetch(DRACO_WASM_URL).then((r) => { if (!r.ok) throw new Error(`Draco WASM HTTP ${r.status}`); return r.arrayBuffer(); }),
+			]).then(([jsText, wasmBinary]) => {
+				const src = dracoWorkerBody.toString();
+				const body = `${jsText}\n${src.slice(src.indexOf("{") + 1, src.lastIndexOf("}"))}`;
+				const url = URL.createObjectURL(new Blob([body], { type: "text/javascript" }));
+				const worker = new Worker(url);
+				URL.revokeObjectURL(url);
+				worker.onmessage = ({ data }) => {
+					const cb = pending.get(data.id);
+					if (!cb) return;
+					pending.delete(data.id);
+					if (data.error) return cb.reject(new Error(data.error));
+					const geometry = new BufferGeometry();
+					if (data.geometry.index) geometry.setIndex(new BufferAttribute(data.geometry.index, 1));
+					for (const { name, array, itemSize, stride } of data.geometry.attributes) {
+						geometry.setAttribute(name, stride === itemSize ? new BufferAttribute(array, itemSize) : new InterleavedBufferAttribute(new InterleavedBuffer(array, stride), itemSize, 0));
+					}
+					cb.resolve(geometry);
+				};
+				worker.postMessage({ type: "init", wasmBinary }, [wasmBinary]);
+				return worker;
+			}).catch((error) => { workerPending = null; throw error; });
+		}
+		return workerPending;
+	}
+	return {
+		preload() { void ensureWorker().catch(() => {}); return this; },
+		decodeDracoFile(buffer, onLoad, attributeIDs, attributeTypes, _colorSpace, onError) {
+			ensureWorker().then((worker) => new Promise((resolve, reject) => {
+				const id = nextId++;
+				pending.set(id, { resolve, reject });
+				const copy = buffer.slice(0);
+				worker.postMessage({ type: "decode", id, buffer: copy, attributeIDs, attributeTypes }, [copy]);
+			})).then(onLoad, onError);
+		},
+	};
+}
+
+// Reuse one glTF Draco worker for every imported mesh asset.
+const gltfLoader = new GLTFLoader().setDRACOLoader(createGltfDracoLoader()).setMeshoptDecoder(MeshoptDecoder);
 
 /** A mesh scene cache; the options are seams that tests replace. */
 export function createMeshSceneCache({
