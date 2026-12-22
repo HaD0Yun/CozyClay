@@ -111,7 +111,38 @@ try {
 	const resetToast = await b.evaluate("[...document.querySelectorAll('.toast,[role=status]')].map(e => e.innerText).join(' ')");
 	assert.ok(/돌아갔|returned|샷을 추가|add a shot/i.test(resetToast), `scrub reset does not happen silently: ${resetToast}`);
 
-	console.log("PASS rail position edit, keyed/locked roll, module Frame all bounds, Recenter on subject, and uncut lens notice");
+	// 4. LOOK-2: View > Top toggles the Top-View inset visible and hidden.
+	const insetRect = () => b.evaluate("(() => { const r = document.querySelector('.vp-inset')?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null; })()");
+	assert.equal((await insetRect()).w, 0, "Top-View starts hidden");
+	await b.click("[data-testid=view-camera-trigger]");
+	await b.evaluate("([...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find(e => /탑|Top/.test(e.innerText))).click()");
+	await b.afterPaint(); await b.afterPaint();
+	assert.ok((await insetRect()).w > 150, `View > Top opens inset: ${JSON.stringify(await insetRect())}`);
+	await b.evaluate("([...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find(e => /탑|Top/.test(e.innerText))).click()");
+	await b.afterPaint(); await b.afterPaint();
+	assert.equal((await insetRect()).w, 0, "second press hides Top-View inset");
+
+	// 5. LOOK-3 + LOOK-4: Shot preset & Cam preset on uncut scene create a shot, change capture, and undo in one step.
+	const pickSelect = (aria, val) => b.evaluate(`(() => { const e = document.querySelector('[role=menu] select[aria-label="${aria}"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, ${JSON.stringify(val)}); e.dispatchEvent(new Event('change', { bubbles: true })); return e.value; })()`);
+	const uncut = await open();
+	const capBefore = (await uncut.tool("capture", { frame: 0 })).image;
+	await b.click("[data-testid=view-camera-trigger]");
+	await pickSelect("샷 프리셋", "closeup");
+	await b.afterPaint(); await b.afterPaint();
+	assert.equal((await uncut.tool("status")).cuts.length, 1, "Shot preset on uncut frame creates a shot");
+	const capClose = (await uncut.tool("capture", { frame: 0 })).image;
+	assert.notEqual(capClose, capBefore, "Shot preset updates scene_capture");
+	await pickSelect("카메라 프리셋", "mocapLocomotion");
+	await b.afterPaint(); await b.afterPaint();
+	assert.equal(await b.evaluate("document.querySelector('[role=menu] select[aria-label=\"카메라 프리셋\"]')?.value"), "mocapLocomotion", "Cam preset keeps its selection");
+	const capMocap = (await uncut.tool("capture", { frame: 0 })).image;
+	assert.notEqual(capMocap, capClose, "Cam preset frames the shot and updates scene_capture");
+	await uncut.tool("control", { steps: [{ action: "undo", args: {} }] });
+	await b.afterPaint(); await b.afterPaint();
+	const capUndo = (await uncut.tool("capture", { frame: 0 })).image;
+	assert.equal(capUndo, capClose, "one undo restores the framing before the Cam preset");
+
+	console.log("PASS rail position edit, keyed/locked roll, module Frame all bounds, Recenter, uncut lens notice, Top inset, and Shot/Cam presets with undo");
 } finally {
 	b.close();
 	host.dispose();
