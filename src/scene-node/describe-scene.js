@@ -62,14 +62,14 @@ function describeCharacter(row) {
 	};
 }
 
-function describeCut(shot, isByHand) {
+function describeCut(shot, isByHand, detailedKeys) {
 	const ks = shot.cameraKeys ?? [];
 	const fov = ks.find(k => Number.isFinite(k.framing?.fovDeg))?.framing.fovDeg;
 	const rail = shot.camera?.cameraRail;
 	return {
 		id: shot.id, name: shot.name, ...(isByHand ? { byHand: true } : {}),
 		start: shot.startFrame, end: shot.endFrame,
-		...(ks.length ? { keys: ks.length <= 16 ? ks.map(k => ({ id: k.id, frame: k.frame })) : ks.length } : {}),
+		...(ks.length ? { keys: detailedKeys && ks.length <= 16 ? ks.map(k => ({ id: k.id, frame: k.frame })) : ks.length } : {}),
 		...(fov !== undefined ? { fovDeg: Math.round(fov * 100) / 100 } : {}),
 		...(rail?.length ? { rail: true, railPoints: rail.length <= 24 ? rail.map(p => [round3(p.x), round3(p.z)]) : rail.length } : {}),
 		...(shot.camera?.focalMm ? { focalMm: Math.round(shot.camera.focalMm * 100) / 100 } : {}),
@@ -106,7 +106,7 @@ export function describe(view) {
 		objects: view.sceneObjects.map(row => describeObject(row, fields, !!view.source?.instances?.bindingFor?.(row))),
 		...(removed.length ? { removedByHand: removed } : {}),
 		characters: view.characters.map(describeCharacter),
-		cuts: view.shots.map(shot => describeCut(shot, byHand.includes(shot))),
+		cuts: view.shots.map(shot => describeCut(shot, byHand.includes(shot), view.shots.length <= 24)),
 		...(notes.length ? { note: notes.join(" ") } : {}),
 		...pencilOf(view),
 		...(runtimeError ? { error: runtimeError.error, ...(runtimeError.sourceAt ? { sourceAt: runtimeError.sourceAt } : {}) } : {}),

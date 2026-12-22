@@ -19,7 +19,7 @@ const fin = v => typeof v === "number" && Number.isFinite(v);
 const str = (v, req = false) => typeof v === "string" && (!req || v.trim().length > 0);
 const idsOf = (rows, kind) => rows.length ? rows.map(r => r.id).join(", ") : `none (no ${kind} in scene)`;
 const fail = msg => { throw new Error(msg); };
-const only = (o, ks, p = "") => { for (const k of Object.keys(o)) if (!ks.includes(k)) fail(`Unknown field ${p ? p + "." : ""}${k}. Allowed: ${ks.join(", ")}.`); };
+const only = (o, ks, p = "") => { for (const k of Object.keys(o)) if (!ks.includes(k)) fail(`Unknown field ${p ? p + "." : ""}${k}. ${ks.length ? "Allowed: " + ks.join(", ") + "." : "This action takes no arguments."}`); };
 const oneOf = (v, list, l) => { if (!list.includes(v)) fail(`Invalid ${l} ${JSON.stringify(v)}. Allowed: ${list.join(", ")}.`); };
 const num = (v, a, b, l, u = "") => { if (!fin(v) || v < a || v > b) fail(`Invalid ${l}: expected number in ${a}..${b}${u ? " " + u : ""}.`); };
 const int = (v, a, b, l) => { if (!Number.isInteger(v) || v < a || v > b) fail(`Invalid ${l}: expected integer in ${a}..${b}.`); };

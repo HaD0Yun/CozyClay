@@ -61,7 +61,8 @@ try {
 	const still2 = await tool("read", {});
 	await tool("edit", { revision: still2.revision, edits: [["cameraFrame(f) {", "cameraFrame(f) { camera.position.set(f / 24, 2, 9); camera.lookAt(f / 24, 0, 0); return;"], ["cuts: [{ name: \"Wide\", start: 0 }, { name: \"Side\", start: 80 }, { name: \"Top\", start: 160 }],", "cuts: [],"]] });
 	const free = await tool("control", { steps: [{ action: "shot.reset" }] });
-	assert.equal(free.cuts.length, 0);
+	assert.equal(free.done[0].changed, false);
+	assert.equal((await tool("status", {})).cuts.length, 0);
 	const x = () => b.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(window.__cozyclay.shotCam.position.x))))"), at = async frame => { await tool("control", { steps: [{ action: "playhead", args: { frame } }] }); return x(); };
 	const course = [await at(60), await at(150), await at(230)];
 	assert.ok(Math.abs(course[2] - 230 / 24) < 0.01, "the module's camera moves: " + course);
