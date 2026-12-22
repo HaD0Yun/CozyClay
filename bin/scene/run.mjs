@@ -18,7 +18,7 @@ const usage = `cclay-scene <command> [--file scene/content.js] [--port 5196]
   edit --revision HASH    read {"edits":[["find","replace"],...]} or {"find":"...","replace":"..."} from stdin
   write --revision HASH   read the full replacement JavaScript from stdin
   status [--inspect NAME --frames 0,24,48]   editor state or geometry only
-  capture --out shot.jpg [--frame 48 | --frames 0,24,48,72]
+  capture --out shot.jpg [--frame 48 | --frames 0,24,48,72 | --reference environment]
   control                 read {"steps":[{"action":"shot.reset"},...]} from stdin (empty stdin or {} lists all actions)
   export [--height 720 --shotId ID | --shot ID]   the film as an MP4 file, through the open editor
   --inspect NAME          measure a named root in each shot (repeat for more)
@@ -92,7 +92,7 @@ async function input() {
 function parse(argv) {
 	const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
 		file: { type: "string" }, port: { type: "string" }, revision: { type: "string" },
-		frame: { type: "string" }, out: { type: "string" }, serve: { type: "boolean" },
+		frame: { type: "string" }, out: { type: "string" }, serve: { type: "boolean" }, reference: { type: "string" },
 		frames: { type: "string" }, find: { type: "string" }, context: { type: "string" },
 		inspect: { type: "string", multiple: true }, height: { type: "string" }, shot: { type: "string" }, shotId: { type: "string" },
 		help: { type: "boolean", short: "h" },
@@ -103,7 +103,7 @@ function parse(argv) {
 		throw new Error(usage);
 	}
 	const review = ["frames", "inspect", "out"];
-	const specific = { read: ["find", "context"], status: ["frames", "inspect"], export: ["height", "shot", "shotId"], capture: ["frame", ...review], edit: ["revision", ...review], write: ["revision", ...review], config: ["serve"], mcp: ["serve"] };
+	const specific = { read: ["find", "context"], status: ["frames", "inspect"], export: ["height", "shot", "shotId"], capture: ["frame", "reference", ...review], edit: ["revision", ...review], write: ["revision", ...review], config: ["serve"], mcp: ["serve"] };
 	for (const key of Object.keys(values)) {
 		if (!["file", "port", ...(specific[action] ?? [])].includes(key)) throw new Error("Unexpected option: --" + key);
 	}
@@ -171,6 +171,7 @@ async function execute(options) {
 	if (options.shotId !== undefined) args.shotId = options.shotId;
 	else if (options.shot !== undefined) args.shotId = options.shot;
 	if (options.frame !== undefined) args.frame = Number(options.frame);
+	if (options.reference !== undefined) args.reference = options.reference;
 	if (options.inspect) args.inspect = options.inspect;
 	if (options.frames !== undefined) {
 		if (!/^\d+(,\d+)*$/.test(options.frames)) throw new Error("Supply frame numbers separated by commas.");

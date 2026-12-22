@@ -44,12 +44,13 @@ function koCalls(text, prefix) {
 	return calls;
 }
 
-// Korean typo: 캐프처 is not a word; the hint means a framing capture (캡처).
+// Korean typo: 캐프처 is not a word; the hint means capture (캡처).
 for (const path of ["src/panels/EnvironmentPanel.jsx", "src/panels/PosePanel.jsx"]) {
 	const text = read(path);
 	lacks(text, /캐프처/, `${path} spells capture as 캐프처`);
-	has(text, /모든 프레이밍 캡처에 함께 실려/, `${path} keeps the framing capture hint`);
 }
+has(read("src/panels/PosePanel.jsx"), /모든 프레이밍 캡처에 함께 실려/, "src/panels/PosePanel.jsx keeps the framing capture hint");
+has(read("src/panels/EnvironmentPanel.jsx"), /scene_status.*scene_capture/, "src/panels/EnvironmentPanel.jsx names scene_status and scene_capture");
 
 // The pose confirmation names the motion that was cleared.
 has(read("src/panels/PosePanel.jsx"), /ko\("Cleared the current motion and applied the pose", "현재 모션을 지우고 포즈를 적용했어요"\)/);

@@ -13,7 +13,7 @@ async function call(options, params) {
 	try {
 		const { image, ...result } = await runTool(options, params?.name, params?.arguments);
 		const content = [text(result)];
-		if (image) content.push({ type: "image", data: image, mimeType: "image/jpeg" });
+		if (image) content.push({ type: "image", data: image, mimeType: result.mimeType ?? "image/jpeg" });
 		return { content };
 	} catch (error) {
 		return { isError: true, content: [{ type: "text", text: error.message }] };

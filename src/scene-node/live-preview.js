@@ -70,6 +70,17 @@ async function capture(session, { frame = playbackFrame(), frames, inspect, acti
 	} finally { target.dispose(); }
 }
 
+function captureReference(view, kind) {
+	if (kind !== "environment") throw new Error("Unknown reference: " + kind);
+	const dataUrl = view.environmentImage;
+	if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
+		throw new Error("No environment reference picture is set on this scene.");
+	}
+	const match = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl);
+	if (!match) throw new Error("Stored environment reference picture is unreadable.");
+	return { reference: "environment", mimeType: match[1].toLowerCase(), image: match[2] };
+}
+
 const pause = () => new Promise(resolve => setTimeout(resolve, 50));
 
 async function exportVideo(editor, { id, shotId, height = 720 }) {
@@ -139,7 +150,7 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 			const view = session()?.view;
 			if (!view) throw new Error("Editor not ready.");
 			if (!view.source || view.source.detached) return { revision, active: false, error: "Select the source scene in the editor first." };
-			if (action === "capture") return { revision, ...await capture(session, message, isLatest) };
+			if (action === "capture") return { revision, ...(message.reference ? captureReference(view, message.reference) : await capture(session, message, isLatest)) };
 			if (action === "export") return { revision, ...await exportVideo(session(), message) };
 			if (action === "control") {
 				const before = message.steps ? describe(view) : null;

@@ -51,6 +51,7 @@ const makeView = (overrides = {}) => ({
 	source: { template: { scenes: [{ objects: [], shotDocument: { shots: [] } }] }, instances: { bindingFor: row => row.id === "three-id:cube" } },
 	projectName: "Demo", activeSceneId: "source-main", tlFrameCount: 240, tlFps: 24, selectedHierarchyId: "shot",
 	shotAspectKey: "9:16", gridView: false, floor: true, pencil: [],
+	environment: "rainy neon street", style: "noir film look", environmentImage: "data:image/png;base64,iVBORw0KGgo=",
 	sceneObjects: [
 		{ id: "three-id:cube", name: "Cube", renderer: "empty", x: 0, y: 0.5, z: 0, rotX: 0, rot: 0, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1, color: "#ffffff", parent: null, attach: null, hidden: false },
 		{ id: "cube-2", name: "Red Box", renderer: "cube", x: 2, y: 0, z: 1, rotX: 0, rot: 45, rotZ: 0, scaleX: 1, scaleY: 1, scaleZ: 1, color: "#ff0000", parent: "three-id:cube", attach: null, hidden: true },
@@ -62,6 +63,13 @@ const makeView = (overrides = {}) => ({
 const full = describe(makeView());
 assert.equal(full.shotAspect, "9:16");
 assert.equal(full.floor, true);
+assert.equal(full.environment, "rainy neon street");
+assert.equal(full.style, "noir film look");
+assert.equal(full.environmentReference, true);
+const plainStage = describe(makeView({ environment: "", style: "   ", environmentImage: null }));
+assert.equal("environment" in plainStage, false);
+assert.equal("style" in plainStage, false);
+assert.equal("environmentReference" in plainStage, false);
 assert.deepEqual(full.objects[0], { id: "three-id:cube", name: "Cube", position: [0, 0.5, 0] });
 assert.equal(full.objects[1].kind, "cube");
 assert.equal(full.objects[1].color, "#ff0000");
@@ -110,6 +118,8 @@ try {
 	srv.listen(0, "127.0.0.1", () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
 });
 const dead = { file, port: await closedPort() };
+	await assert.rejects(run(dead, "scene_capture", { reference: "unknown" }), /Invalid argument: reference/);
+	await assert.rejects(run(dead, "scene_capture", { reference: "environment", frame: 0 }), /Choose either reference/);
 	await assert.rejects(run(dead, "scene_control", {}), /Scene editor unavailable/);
 	await assert.rejects(run(dead, "scene_export", {}), /Scene editor unavailable/);
 	const rd = await run(dead, "scene_read", {});

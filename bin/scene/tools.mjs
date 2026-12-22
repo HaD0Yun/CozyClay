@@ -6,6 +6,7 @@ const text = { type: "string" };
 const find = { ...text, minLength: 1 };
 const retry = { ...text, pattern: "^[a-f0-9]{12}$", description: "Only after a failed batch returns a retry code. Send it with just the corrected entries, in the indicated order." };
 const frame = { type: "integer", minimum: 0, maximum: 28799 };
+const reference = { type: "string", enum: ["environment"], description: "Return the scene's stored reference picture instead of rendering frames (currently: \"environment\")." };
 const inspect = { type: "array", items: { ...find, maxLength: 256 }, minItems: 1, maxItems: 8,
 	description: "Root names or editor IDs. Append /childName or /0 for a part. Get world bounds and normalized screen centers (top left 0,0) at each frame. Measures bounds, not occlusion." };
 const frames = { type: "array", items: frame, minItems: 1, maxItems: 8, description: "Optional zero-based 24 fps frames in row-major order, returned as one JPEG." };
@@ -31,12 +32,12 @@ export const tools = [
 		{ revision, find, replace: text, edits, retry, frames, inspect }, ["revision"]),
 	spec("write", "Replace trusted preview JS. " + draft + " Keep scene id and root.userData.cozyId stable through renames. Or return {id,title,scene,camera,frames,fps,cuts,frame(f),cameraFrame(f,cut)}. Optional renderer, label, geometry(key,factory). " + shading,
 		{ revision, source: find, frames, inspect }, ["revision", "source"]),
-	spec("status", "Get scene revision, objects, camera cuts (byHand: made or changed in the editor, not by the module), 3D pencil strokes (world-space [x,y,z] points in metres), and errors. With inspect, measure just those roots at frames or the playhead without rendering images. Open the URL when disconnected.", { frames, inspect }, []),
+	spec("status", "Get scene revision, objects, camera cuts (byHand: made or changed in the editor, not by the module), environment description, style, environmentReference flag when set, 3D pencil strokes (world-space [x,y,z] points in metres), and errors. With inspect, measure just those roots at frames or the playhead without rendering images. Open the URL when disconnected.", { frames, inspect }, []),
 	spec("control", "Use the editor's own controls on what the user sees and edits by hand, in order (each step is undoable). Common actions: shot.reset, shot.create, shot.rename, shot.setRange, shot.remove, shot.setCameraRail, object.reset, object.update, object.add, character.add, stage.setFilmback, playhead, view.select, undo, redo. Call with {} to get the full action table with argument shapes, units, limits, and meanings. IDs come from scene_status. What the scene itself should be belongs in the module, with scene_edit.",
 		{ steps }, []),
 	spec("export", "Export the scene through its shot camera as an MP4 video, the whole length or one shot. Takes about as long as the film plays.",
 		{ shotId: find, height: { type: "integer", minimum: 240, maximum: 2160, description: "Lines of the picture, 720 by default." } }, []),
-	spec("capture", "Shot JPEG at frame or contact sheet of frames. Defaults to the playhead. Does not move the playhead.", { frame, frames, inspect }, []),
+	spec("capture", "Shot JPEG at frame or contact sheet of frames (defaults to the playhead, does not move it), or the scene's stored reference picture when reference:\"environment\" is requested.", { frame, frames, inspect, reference }, []),
 ];
 
 function validate(field, value, key = "arguments") {
@@ -61,6 +62,7 @@ function validate(field, value, key = "arguments") {
 	} else if (field.type === "integer") {
 		if (Number.isInteger(value) && value >= field.minimum && value <= field.maximum) return;
 	} else if (typeof value === "string" && value.length >= (field.minLength ?? 0) && value.length <= (field.maxLength ?? Infinity)
+		&& (!field.enum || field.enum.includes(value))
 		&& (!field.pattern || new RegExp(field.pattern).test(value))) return;
 	throw new Error("Invalid argument: " + key);
 }
@@ -91,7 +93,7 @@ async function query({ file, port, hostSecret }, action, args) {
 			method: "POST", headers: { "Content-Type": "application/json", ...(hostSecret && { "x-cozyclay-host": hostSecret }) },
 			signal: AbortSignal.timeout(action === "export" ? EXPORT_TIMEOUT_MS : 12000), redirect: "error",
 			body: JSON.stringify({ scope, revision, action, frame: args.frame, frames: args.frames, inspect: args.inspect,
-				steps: args.steps, shotId: args.shotId, height: args.height }),
+				steps: args.steps, shotId: args.shotId, height: args.height, reference: args.reference }),
 		});
 	} catch (error) {
 		if (error.cause?.code === "ECONNREFUSED" && (action === "status" || action === "measure")) {
@@ -133,6 +135,9 @@ export async function runTool(options, name, args = {}) {
 	if (name === "scene_status") {
 		if (args.frames && !args.inspect) throw new Error("Supply inspect to measure objects at these frames.");
 		return query(options, args.inspect ? "measure" : "status", args);
+	}
+	if (args.reference !== undefined && (args.frame !== undefined || args.frames !== undefined || args.inspect !== undefined)) {
+		throw new Error("Choose either reference or frame/frames/inspect.");
 	}
 	if (args.frames && args.frame !== undefined) throw new Error("Choose either frame or frames.");
 	if (args.inspect && !args.frames && name !== "scene_capture") throw new Error("Supply frames to inspect the update.");

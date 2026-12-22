@@ -20,7 +20,7 @@ export const ZH_PANELS = {
 	"Environment description": "环境描述",
 	"Look / style": "外观 / 风格",
 	"Environment reference": "环境参考",
-	"A picture of this location. It travels with every framing capture so a render takes its materials, palette and lighting from the real place.": "此地点的一张图片。它会随每次构图截图一起发送，让渲染从真实地点获取材质、色调和光照。",
+	"A picture of this location. Saved with the scene; an agent sees it is set in scene_status and can read it on request with scene_capture.": "此地点的一张图片。随场景保存；代理可在 scene_status 中看到已设置，并在需要时通过 scene_capture 读取。",
 	"Environment reference set": "已设置环境参考",
 	"None (the look's sky)": "无（使用外观的天空）",
 	"Loading HDR…": "正在加载 HDR…",

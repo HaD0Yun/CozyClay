@@ -98,6 +98,9 @@ export function describe(view) {
 		...(view.sensorId && view.sensorId !== DEFAULT_SENSOR_FORMAT ? { sensorId: view.sensorId } : {}),
 		...(view.floor ? { floor: true } : {}),
 		...(view.gridView ? { gridView: true } : {}),
+		...(typeof view.environment === "string" && view.environment.trim() ? { environment: view.environment.trim() } : {}),
+		...(typeof view.style === "string" && view.style.trim() ? { style: view.style.trim() } : {}),
+		...(typeof view.environmentImage === "string" && view.environmentImage.startsWith("data:image/") ? { environmentReference: true } : {}),
 		...(!view.source && view.lighting?.preset && view.lighting.preset !== "studio" ? { lighting: view.lighting.preset } : {}),
 		...(view.guideMode && view.guideMode !== "off" ? { guideMode: view.guideMode } : {}),
 		...(view.partColoursEnabled ? { partColours: view.partColoursMode } : {}),
@@ -123,7 +126,7 @@ function diffById(before = [], after = []) {
 
 export function describeDelta(before, after, steps) {
 	const delta = {};
-	const scalars = ["frame", "frames", "selected", "shotAspect", "sensorId", "floor", "gridView", "lighting", "guideMode", "partColours", "autoColor", "lookThroughShot", "note", "removedByHand", "pencil"];
+	const scalars = ["frame", "frames", "selected", "shotAspect", "sensorId", "floor", "gridView", "environment", "style", "environmentReference", "lighting", "guideMode", "partColours", "autoColor", "lookThroughShot", "note", "removedByHand", "pencil"];
 	for (const k of scalars) {
 		if (!sameJson(before[k], after[k]) && after[k] !== undefined) delta[k] = after[k];
 	}

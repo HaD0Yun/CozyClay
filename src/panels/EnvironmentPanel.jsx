@@ -23,8 +23,8 @@ export default function EnvironmentPanel(props) {
 						<ReferenceImageField
 							label={ko("Environment reference", "환경 참고 이미지")}
 							hint={ko(
-								"A picture of this location. It travels with every framing capture so a render takes its materials, palette and lighting from the real place.",
-								"이 장소의 사진입니다. 모든 프레이밍 캡처에 함께 실려 재질·색감·조명을 실제 장소에서 가져옵니다.",
+								"A picture of this location. Saved with the scene; an agent sees it is set in scene_status and can read it on request with scene_capture.",
+								"이 장소의 사진입니다. 장면과 함께 저장되며, 에이전트가 scene_status에서 설정 여부를 확인하고 필요할 때 scene_capture로 읽어 갑니다.",
 							)}
 							value={props.environmentImage}
 							alt={ko("Environment reference", "환경 참고 이미지")}
