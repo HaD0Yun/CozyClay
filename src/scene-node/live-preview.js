@@ -107,8 +107,33 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 			catch (error) { return { error: error.message, gone: error.gone === true }; }
 		}
 		const isLatest = () => revision === current;
+		const busyReason = () => {
+			const ed = session();
+			if (!ed) return null;
+			if (ed.view?.recState && ed.view.recState !== "idle") return "export";
+			if (ed.editing) return "hand drag";
+			return null;
+		};
 		try {
-			const error = await update(revision);
+			const pending = update(revision);
+			let error;
+			if (action === "status") {
+				const deferred = Symbol("deferred");
+				let timer;
+				const outcome = await Promise.race([pending, new Promise(resolve => { timer = setTimeout(() => resolve(deferred), 2500); })]);
+				clearTimeout(timer);
+				if (outcome === deferred && isLatest() && busyReason()) {
+					const why = busyReason();
+					return {
+						revision, active: true, pending: true, waitingFor: why,
+						note: `Saved to disk. The preview will update when the active ${why} ends.`,
+						...(frames ? { captureError: `Saved to disk. Frame capture waits until the active ${why} ends.` } : {}),
+					};
+				}
+				error = outcome === deferred ? await pending : outcome;
+			} else {
+				error = await pending;
+			}
 			if (!isLatest()) throw new Error("Scene changed while sampling. Retry.");
 			if (error) return { revision, ...error, rejected: true };
 			const view = session()?.view;
@@ -145,7 +170,7 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 				}
 			}
 			return status;
-		} catch (error) { return { revision, ...sourceFailure(error, revision) }; }
+		} catch (error) { return { revision, ...sourceFailure(error, revision), ...(!isLatest() ? { superseded: true } : {}) }; }
 	}
 	async function messageReceived({ data }) {
 		const message = JSON.parse(data);

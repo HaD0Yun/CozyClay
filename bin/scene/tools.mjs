@@ -94,7 +94,7 @@ async function query({ file, port, hostSecret }, action, args) {
 				steps: args.steps, shotId: args.shotId, height: args.height }),
 		});
 	} catch (error) {
-		if (error.cause?.code === "ECONNREFUSED" && action !== "capture") {
+		if (error.cause?.code === "ECONNREFUSED" && (action === "status" || action === "measure")) {
 			return { connected: false, serving: false, revision, url: base };
 		}
 		throw new Error("Scene editor unavailable. Start the preview and open " + base, { cause: error });
@@ -156,12 +156,14 @@ export async function runTool(options, name, args = {}) {
 			const error = new Error("Preview rejected the update. Restored the previous file. " + preview.error);
 			throw options.prepare?.keep(revision, source, error) ?? error;
 		}
-		if (preview.revision !== change.revision) return { ...change, preview: { error: "A newer edit has replaced this revision." } };
+		if (preview.superseded || preview.revision !== change.revision) return { ...change, preview: { error: "A newer edit has replaced this revision." } };
 		if (args.frames) {
 			const { image, ...details } = preview;
-			if (!image && !details.error && !details.captureError) details.captureError = details.connected
-				? "Restart the scene server and reload the editor for multi-frame capture."
-				: "Open " + details.url + " to capture frames.";
+			if (!image && !details.error && !details.captureError) details.captureError = !details.serving
+				? "Scene server is not running. Start the preview and open " + details.url + " to capture frames."
+				: details.connected
+					? "Restart the scene server and reload the editor for multi-frame capture."
+					: "Open " + details.url + " to capture frames.";
 			return { ...change, preview: details, image };
 		}
 		return { ...change, preview };
