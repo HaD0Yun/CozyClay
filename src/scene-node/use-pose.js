@@ -15,32 +15,12 @@ import { chooseIkEntryPose } from "../ik-camera.js";
 import { forwardFrom, aimAt } from "../controls.jsx";
 import { proxyRefusal } from "../character-kind.js";
 import { ko } from "../locale.js";
+import { distanceToShow, openStageRect } from "./open-stage.js";
 
 const noKeys = [];
 const emptyRig = createIkState();
 const autoKeySetting = "cozyclay.pose-auto-key";
 const UP = new Vector3(0, 1, 0);
-
-function openStageRect() {
-	const rectOf = s => document.querySelector(s)?.getBoundingClientRect();
-	const canvas = rectOf(".vp-main");
-	if (!canvas || canvas.width < 2 || canvas.height < 2) return null;
-	const shown = r => Boolean(r && r.width > 0 && r.height > 0), edge = (r, k, f) => shown(r) ? r[k] : f;
-	const topbar = rectOf(".topbar"), leftCol = rectOf(".studio-left-column"), rightCol = rectOf(".studio-right-column"), dock = rectOf(".studio-dock-slot");
-	const top = Math.max(canvas.top, edge(topbar, "bottom", canvas.top));
-	const sheet = r => shown(r) && r.width > canvas.width * 0.5 && r.top > top;
-	const left = Math.max(canvas.left, !sheet(leftCol) ? edge(leftCol, "right", canvas.left) : canvas.left);
-	const right = Math.min(canvas.right, !sheet(rightCol) ? edge(rightCol, "left", canvas.right) : canvas.right);
-	const bottom = Math.min(canvas.bottom, edge(dock, "top", canvas.bottom), sheet(leftCol) ? leftCol.top : Infinity, sheet(rightCol) ? rightCol.top : Infinity);
-	return right - left >= 50 && bottom - top >= 50 ? { left, top, right, bottom, width: right - left, height: bottom - top, canvas } : null;
-}
-
-function poseFrameDistance(camera, halfHeight, halfWidth, open) {
-	const tanHalf = Math.tan(camera.fov * Math.PI / 360);
-	const canvasW = open?.canvas.width ?? window.innerWidth, canvasH = open?.canvas.height ?? window.innerHeight;
-	const aspect = canvasW > 0 && canvasH > 0 ? canvasW / canvasH : (camera.aspect || 1);
-	return Math.max((halfHeight / tanHalf) * (canvasH / (0.72 * (open?.height ?? canvasH))), (halfWidth / (tanHalf * aspect)) * (canvasW / (0.72 * (open?.width ?? canvasW))));
-}
 
 function figureWellInView(camera, at, baseY, size, open) {
 	if (!open) return false;
@@ -89,7 +69,7 @@ function usePoseCamera(view) {
 			const center = new Vector3(at.x, baseY + 0.95 * size, at.z);
 			const open = openStageRect();
 			if (!figureWellInView(camera, at, baseY, size, open)) {
-				const reach = poseFrameDistance(camera, 0.95 * size, 0.55 * size, open);
+				const reach = distanceToShow(camera, 0.95 * size, 0.55 * size, open);
 				const dir = new Vector3(0.26, 0.15, 1).normalize().applyAxisAngle(UP, ((at.rot ?? 0) * Math.PI) / 180);
 				camera.position.copy(center).addScaledVector(dir, reach);
 				aimPoseCamera(camera, poserLook, center);
@@ -233,7 +213,7 @@ export function usePose(editor, view) {
 		const open = openStageRect(), size = bodyScale(activeChar), baseY = activeChar.y ?? 0;
 		const at = placementOf(activeChar, activeChar.ikEdits?.keys, playbackFrame());
 		const aim = activeChar.id ? new Vector3(at.x, baseY + 0.95 * size, at.z) : new Vector3(target.x, target.y, target.z);
-		const distance = activeChar.id ? poseFrameDistance(camera, 0.95 * size, 0.55 * size, open) : poseFrameDistance(camera, reach * 0.55, reach * 0.55, open);
+		const distance = activeChar.id ? distanceToShow(camera, 0.95 * size, 0.55 * size, open) : distanceToShow(camera, reach * 0.55, reach * 0.55, open);
 		const back = forwardFrom(view.poserLook.current.yaw, view.poserLook.current.pitch).multiplyScalar(-distance);
 		camera.position.set(aim.x + back.x, Math.max(aim.y + back.y, 0.3), aim.z + back.z);
 		aimPoseCamera(camera, view.poserLook, aim);

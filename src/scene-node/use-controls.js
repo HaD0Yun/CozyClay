@@ -14,6 +14,7 @@ import { bodyScale } from "../lowvis/studio/figure.js";
 import { useWorkspace } from "../shell/use-workspace.js";
 import { characterIdFromHierarchyId } from "../hierarchy-model.js";
 import { applyLightingRecipe, createKeyLight, normalizeLighting } from "../stage-lighting.js";
+import { distanceToShow, openStageRect } from "./open-stage.js";
 
 export function useControls(editor, scene, source, resume, storage) {
 	const { stage, objects: sceneObjects } = scene, { shotAspect: shotAspectKey, sensorId, characters, keyLight } = stage;
@@ -152,7 +153,8 @@ export function useControls(editor, scene, source, resume, storage) {
 		const camera = (lookThroughShot ? shotCamRef : editorCamRef).current;
 		const paneLook = lookThroughShot ? look : editorLook;
 		if (!camera) return;
-		const distance = reach * 2.4 + 0.6;
+		// The picture is drawn around the middle of the open part (viewport-visible-rect.js): only the distance has to fit it.
+		const distance = distanceToShow(camera, reach, reach, openStageRect());
 		const back = forwardFrom(paneLook.current.yaw, paneLook.current.pitch).multiplyScalar(-distance);
 		const position = {
 			x: target.x + back.x,
@@ -195,7 +197,9 @@ export function useControls(editor, scene, source, resume, storage) {
 	function wholeSceneFrame() { return sceneBounds() ?? { target: { x: 0, y: 1, z: 0 }, radius: 2 }; }
 	function frameAll() { const { target, radius } = wholeSceneFrame(); frameWorldTarget(target, radius); }
 	function setAxisView(axis) {
-		const { target, radius } = wholeSceneFrame(), distance = radius * 2.4 + 0.6;
+		const { target, radius } = wholeSceneFrame(), camera = editorCamRef.current;
+		if (!camera) return;
+		const distance = distanceToShow(camera, radius, radius, openStageRect());
 		const offsets = { front: { x: 0, y: radius * 0.2, z: distance }, side: { x: distance, y: radius * 0.2, z: 0 }, top: { x: 0, y: distance, z: 0.001 } };
 		const offset = offsets[axis];
 		if (!offset || lookThroughShot || ikMode) return;
