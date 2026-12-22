@@ -91,13 +91,15 @@ function buildSource(factory, locale, resources, previous) {
 	const identities = rootIdentities(sceneId, roots, previous);
 	const bindings = new Map(identities.roots.map(({ id }, i) => [id, bindRoot(roots[i], id)]));
 	const instances = createInstances(bindings);
-	function editor(camera, pane) {
-		if (!source.editor) return null;
+	// Where the editor's big view starts: the view the module names, else the shot camera's own place and direction.
+	function editor(view, pane) {
+		if (!source.editor) return camera?.isPerspectiveCamera
+			? { position: camera.position.clone(), target: new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position) } : null;
 		const position = new THREE.Vector3(...source.editor.position), target = new THREE.Vector3(...source.editor.target);
-		const aspect = editorAspect(camera, pane);
+		const aspect = editorAspect(view, pane);
 		// Keep the authored horizontal span visible when the panels leave a portrait viewport.
 		if (source.editor.width > 0 && aspect > 0) {
-			const distance = source.editor.width / (2 * aspect * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+			const distance = source.editor.width / (2 * aspect * Math.tan(THREE.MathUtils.degToRad(view.fov / 2)));
 			if (position.distanceTo(target) < distance) position.sub(target).setLength(distance).add(target);
 		}
 		return { position, target };

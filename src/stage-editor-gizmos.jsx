@@ -196,12 +196,12 @@ export function ShotCameraGhost({ camRef, fovDeg, aspect, visible, selected }) {
 		groupRef.current?.traverse((node) => node.layers?.set(GIZMO_LAYER));
 		invalidate();
 	}, [visible, frustum, selected, invalidate]);
-	useFrame(() => {
-		const cam = camRef.current;
-		const group = groupRef.current;
+	useFrame(({ camera }) => {
+		const cam = camRef.current, group = groupRef.current;
 		if (!cam || !group) return;
 		group.position.copy(cam.position);
 		group.quaternion.copy(cam.quaternion);
+		group.traverse((part) => { if (part.isMesh) part.visible = camera.position.distanceTo(cam.position) > 0.25; }); // from its own place the body hides the shot
 	});
 	if (!visible) return null;
 	return (

@@ -150,7 +150,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 				}
 				if (node.userData?.shotCameraPick) {
 					ghostId = "__shotcam__";
-					return true;
+					return node.visible; // hidden while the view stands at the camera (ShotCameraGhost)
 				}
 				if (node.userData?.keyLightPick) {
 					ghostId = "__keylight__";

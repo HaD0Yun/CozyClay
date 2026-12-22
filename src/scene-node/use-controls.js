@@ -204,7 +204,7 @@ export function useControls(editor, scene, source, resume) {
 		inspectorActionsOpen, setInspectorActionsOpen, inspectorHasContent, isCameraSelection, isCharacterSelection, isRigSelection,
 		activeCharIndex, activeChar, rowIdForCharIndex, charKeyToHierarchyId, rigSelection, ikMode,
 		shotCamRef, editorCamRef, poserCamRef, look, editorLook, poserLook, camGlide, setCamGlide,
-		editorSeed: resume ? () => resume : source?.editor,
+		editorSeed: source?.editor, editorResume: resume?.auto ? null : resume,
 		aimEditor: (position, target) => { exitPreview(); setCamGlide({ position, target }); },
 		frameAll, frameSelection, setAxisView, selectedHierarchyId, setSelectedHierarchyId, selectHierarchy,
 		selectedSceneObjectId, selectedSceneObject, sceneObjects, gizmoMode, setGizmoMode, snapEnabled, setSnapEnabled,

@@ -212,7 +212,8 @@ try {
 	const point = { x: 1, y: 2, z: 3 };
 	const view = { sceneId: blank.id, position: point, target: { ...point, z: 0 }, lookThroughShot: true, frame: 1000 };
 	const read = value => readPaneView({ getItem: () => JSON.stringify(value) }, blank);
-	assert.deepEqual(read(view), { ...view, frame: (blank.shotDocument?.frameCount || 240) - 1 });
+	assert.deepEqual(read(view), { ...view, auto: false, frame: (blank.shotDocument?.frameCount || 240) - 1 });
+	assert.equal(read({ ...view, auto: true }).auto, true, "a view the user never moved says so");
 	assert.equal(read({ ...view, sceneId: preview.sceneId }), null);
 	assert.equal(read({ ...view, position: { ...point, y: null } }), null);
 	assert.equal(read({ ...view, frame: -1 }), null);

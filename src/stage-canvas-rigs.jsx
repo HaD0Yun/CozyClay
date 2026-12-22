@@ -9,6 +9,7 @@ import { probeVisibility } from "./motion/playback-probe.js";
 import { RENDER_ACTIVITY_EVENT } from "./use-render-activity.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
 import { PRESETS, editorFrameForSubject } from "./stage-startup-defaults.js";
+import { isAuto, markAuto } from "./scene-node/pane-view.js";
 
 /** Selection marker for the picked cast member: a Unity-style XYZ tripod
  * plus a ground ring at the feet. X/Z arrows also drag the character on the
@@ -327,24 +328,27 @@ export function CameraGlide({ glide, camRef, lookRef, onDone }) {
 	return null;
 }
 
-export function EditorCamSeed({ camRef, lookRef, subject, seed = null, paneRef }) {
-	const seeded = useRef(false);
+// Places the editor's view once, and again for each new revision of the module (another seed) while the user has not
+// moved it. resume: the view the user left, which stays theirs.
+export function EditorCamSeed({ camRef, lookRef, subject, seed = null, resume = null, paneRef }) {
+	const seeded = useRef(null);
 	const invalidate = useThree((state) => state.invalidate);
 	useEffect(() => {
-		if (seeded.current) return;
-		const cam = camRef.current;
-		if (!cam) return;
-		seeded.current = true;
+		const cam = camRef.current, last = seeded.current;
+		if (!cam || last?.seed === seed) return;
+		seeded.current = { seed };
+		if (last && !isAuto(cam)) return;
 		// The selected character owns the first read. The shot camera remains a
 		// useful reference in the inset; mixing its position into this seed pushed
 		// the editor eye several metres back and made the mannequin look tiny.
-		const frame = seed?.(cam, paneRef?.current) ?? editorFrameForSubject(subject && { ...subject, scale: bodyScale(subject) }); // as large as it stands (figure.js)
+		const frame = resume ?? seed?.(cam, paneRef?.current) ?? editorFrameForSubject(subject && { ...subject, scale: bodyScale(subject) }); // as large as it stands (figure.js)
 		const { target, position } = frame;
 		cam.position.set(position.x, position.y, position.z);
 		const angles = aimAt(cam.position, target);
 		lookRef.current = { yaw: angles.yaw, pitch: angles.pitch };
 		cam.rotation.order = "YXZ";
 		cam.rotation.set(angles.pitch, angles.yaw, 0);
+		if (frame !== resume) markAuto(cam);
 		invalidate();
 	});
 	return null;
