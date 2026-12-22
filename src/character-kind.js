@@ -5,7 +5,7 @@
 // compiled takes on its own bones, but Pose mode and IK write the X Bot's bones and rest pose, so those two refuse it.
 import { isProxyFigure } from "./scenes.js";
 import { isImportedModel } from "./character-rig.js";
-import { isKo, isZh } from "./locale.js";
+import { isKo, isZh, ko } from "./locale.js";
 import { StudioProtocolError } from "./studio-error-codes.js";
 import {
 	PROXY_BODY_HEIGHT, PROXY_BODY_RADIUS, PROXY_HEAD_LIFT, PROXY_HEAD_RADIUS, PROXY_SIT_LEG_REACH, PROXY_SIT_TORSO_HEIGHT,
@@ -100,6 +100,11 @@ export function importedRefusal(feature, ko = false, zh = false) {
 export function capabilityRefusal(character, feature, ko = false, zh = false) {
 	if (isProxyFigure(character)) return kindRefusal(feature, ko, zh);
 	return isImportedModel(character?.model) && IMPORTED_OFF.has(feature) ? importedRefusal(feature, ko, zh) : null;
+}
+
+/** Localised refusal when `character` is a rig-free capsule figure, else null. */
+export function proxyRefusal(character, feature) {
+	return isProxyFigure(character) ? ko(kindRefusal(feature), kindRefusal(feature, true), kindRefusal(feature, false, true)) : null;
 }
 
 /** Throw TARGET_NOT_READY when `character` cannot use `feature` (capabilityRefusal). The protocol

@@ -3,9 +3,9 @@
 // in the same scene keep every feature.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { characterCapabilities, kindRefusal, refuseRigOnly, capabilityRefusal, importedRefusal, CHARACTER_CAPABILITIES } from '../src/character-kind.js';
+import { characterCapabilities, kindRefusal, proxyRefusal, refuseRigOnly, capabilityRefusal, importedRefusal, CHARACTER_CAPABILITIES } from '../src/character-kind.js';
 import { createCharacterEntry, PROXY_FIGURE_MODEL } from '../src/scenes.js';
-import { isKo } from '../src/locale.js';
+import { isKo, isZh } from '../src/locale.js';
 
 const proxy = createCharacterEntry({ id: 'p', model: PROXY_FIGURE_MODEL });
 const rigged = createCharacterEntry({ id: 'r', model: 'y-bot-tpose' });
@@ -37,4 +37,7 @@ test('kindRefusal: exact en/ko sentences', () => {
   assert.equal(kindRefusal('motion', true), '캡슐 인물은 리그가 없어요 - 모션 컴파일는 리그 인물에서만 됩니다.');
   assert.throws(() => refuseRigOnly(proxy, 'ik'), { code: 'TARGET_NOT_READY', message: kindRefusal('ik', false), uiMessage: kindRefusal('ik', isKo) });
   assert.equal(refuseRigOnly(rigged, 'ik'), undefined);
+  assert.equal(proxyRefusal(proxy, 'pose'), kindRefusal('pose', isKo, isZh));
+  assert.equal(proxyRefusal(rigged, 'pose'), null);
+  assert.equal(proxyRefusal(imported, 'pose'), null);
 });

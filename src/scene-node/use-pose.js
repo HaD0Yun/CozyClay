@@ -12,6 +12,7 @@ import { playbackFrame } from "../motion/playback-frame-store.js";
 import { Vector3 } from "three";
 import { bodyScale } from "../lowvis/studio/figure.js";
 import { chooseIkEntryPose } from "../ik-camera.js";
+import { proxyRefusal } from "../character-kind.js";
 import { ko } from "../locale.js";
 
 const noKeys = [];
@@ -176,7 +177,7 @@ export function usePose(editor, view) {
 	}
 	function keyCurrent() {
 		if (ikChains) pose.keyAll(activeId, tlFrame, placementOf(activeChar, frames, tlFrame));
-		else editor.notify(ko("The character rig is not loaded.", "인물 리그를 불러오는 중입니다.", "角色的骨骼尚未加载。"));
+		else editor.notify(proxyRefusal(activeChar, "pose") ?? ko("The character rig is not loaded.", "인물 리그를 불러오는 중입니다.", "角色的骨骼尚未加载。"));
 	}
 	const [ikEditTool, setIkEditTool] = useState("ik");
 	return {

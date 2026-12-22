@@ -4,6 +4,8 @@ import { defaultCharacterTint } from "../stage-startup-defaults.js";
 import SubjectBox from "./SubjectBox.jsx";
 import { useCastTransaction } from '../domains/panel-transactions.js';
 import { CHARACTER_MODEL_LABELS } from "../character-name.js";
+import { isProxyFigure } from "../scenes.js";
+import { proxyRefusal } from "../character-kind.js";
 
 // The body as one letter (Block figure, Y Bot (old)); the full name is the tooltip. A capsule figure shows its glyph only.
 const modelLetter = (model) => CHARACTER_MODEL_LABELS[model]?.[0] ?? null;
@@ -12,7 +14,9 @@ export default function SubjectsPanel({
 	isCharacterSelection, characters, openStudio, posing,
 }) {
 	const { run, begin, commit, cancel } = useCastTransaction();
-	const multiple = characters.filter(entry => !entry.hidden).length > 1;
+	const visible = characters.filter(entry => !entry.hidden);
+	const multiple = visible.length > 1;
+	const capsuleRefusal = visible.map(entry => proxyRefusal(entry, "pose")).find(Boolean) ?? null;
 	return (
 <Foldout hidden={!isCharacterSelection} title={ko("Character", "인물", "角色")}>
 						<div className={"subjects-row v2-details-subjects" + (multiple ? "" : " single")} onBlur={commit} onPointerUp={commit} onPointerCancel={cancel}>
@@ -23,7 +27,7 @@ export default function SubjectsPanel({
 									model={modelLetter(entry.model)}
 									modelTitle={CHARACTER_MODEL_LABELS[entry.model]}
 									modelId={entry.model}
-									onPose={() => openStudio(entry.id)}
+									onPose={isProxyFigure(entry) ? null : () => openStudio(entry.id)}
 									posing={posing === entry.id}
 									onRemove={() => run('character.remove', { characterId: entry.id })}
 									color={entry.tint ?? defaultCharacterTint(entry, index)}
@@ -34,6 +38,7 @@ export default function SubjectsPanel({
 								/>
 							))}
 						</div>
+						{capsuleRefusal && <p className="inspector-hint v2-details-hint" data-testid="capsule-no-pose">{capsuleRefusal}</p>}
 					</Foldout>
 	);
 }

@@ -11,6 +11,7 @@ import { DEFAULT_POSE } from "../poses.js";
 import { placementAt } from "../root-path.js";
 import { shotAtFrame } from "../cuts.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
+import { proxyRefusal } from "../character-kind.js";
 import { land } from "./landing.js";
 
 const selectablePoses = [DEFAULT_POSE];
@@ -103,6 +104,12 @@ export function useSceneCast(editor, view) {
 		moveCharacter(activeChar.id, next);
 	}
 	function openStudio(id) {
+		const entry = owner.read().find(item => item.id === id);
+		const refusal = proxyRefusal(entry, "pose");
+		if (refusal) {
+			editor.notify(refusal);
+			return;
+		}
 		setSelectedHierarchyId(characterRowId(id) + ".rig");
 		setWorkflowMode("pose");
 		exitPreview();
