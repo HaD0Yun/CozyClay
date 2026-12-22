@@ -131,13 +131,8 @@ export function useSceneCast(editor, view) {
 			},
 			"character.update": owner.transform,
 			"character.setPose": ({ characterId, pose, clearMotion }) => {
-				const nextPose = typeof pose === "object" && pose !== null ? pose : DEFAULT_POSE;
-				owner.update(characterId, entry => {
-					const patch = {};
-					if (!sameJson(entry.pose, nextPose)) patch.pose = nextPose;
-					if (clearMotion && entry.ikEdits) patch.ikEdits = null;
-					return Object.keys(patch).length ? patch : null;
-				});
+				const next = { pose: pose && typeof pose === "object" ? pose : DEFAULT_POSE, ...(clearMotion ? { ikEdits: null } : {}) };
+				owner.update(characterId, entry => Object.keys(next).some(name => !sameJson(entry[name] ?? null, next[name])) ? next : null);
 			},
 			"character.addWaypoint": ({ characterId, frame, x, z, rot }) => {
 				let refused;

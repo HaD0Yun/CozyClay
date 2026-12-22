@@ -116,7 +116,7 @@ export async function control(editor, steps, pause) {
 		} else {
 			const result = await editor.app.bus.run(action, args);
 			if (!result.ok) throw new Error(at + (errorCodes[result.code] ?? result.message) + kept);
-			refused = result.refusedEn ?? result.refused;
+			refused = result.refusedEn;
 		}
 		const docChanged = editor.read() !== document;
 		const isViewAction = action === "playhead" || action.startsWith("view.") || action === "shot.frame";
