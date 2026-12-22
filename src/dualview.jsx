@@ -385,11 +385,11 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 				for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
 					if (!material || changed.has(material)) continue;
 					changed.set(material, { transparent: material.transparent, opacity: material.opacity, depthWrite: material.depthWrite });
-					material.transparent = true; material.opacity = Math.min(material.opacity, 0.22); material.depthWrite = false;
+					material.transparent = true; material.opacity = Math.min(material.opacity, 0.22); material.depthWrite = false; material.needsUpdate = true; // an opaque program writes alpha 1 whatever the opacity
 				}
 			});
 			try { draw(...args); }
-			finally { for (const [material, saved] of changed) Object.assign(material, saved); }
+			finally { for (const [material, saved] of changed) Object.assign(material, saved, { needsUpdate: true }); }
 		};
 		const drawVisibleInset = (...args) => {
 			if (!insetOff) draw(...args);

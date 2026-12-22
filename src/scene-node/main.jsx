@@ -73,7 +73,7 @@ function bind(factory, { code, sha256 }, prior, revision, detached = false) {
 	const program = { code, sha256, id: source.sceneId, roots };
 	function renderRoot(object) {
 		const binding = source.instances.bindingFor(object);
-		return binding ? <SceneRoot binding={binding} id={object.id} instances={source.instances} /> : null;
+		return binding ? <SceneRoot binding={binding} id={object.id} instances={source.instances} autoColor={object.autoColor} /> : null;
 	}
 	try {
 		const template = source.createDocument();

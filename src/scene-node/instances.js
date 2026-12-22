@@ -57,12 +57,16 @@ export function createInstances(bindings) {
 		for (let n = 2; names.has(name); n++) name = object.name + " " + n;
 		return { sourceRoot: binding.record.id, name };
 	}
-	function bounds(id) {
+	function boxOf(id) {
 		const root = mounted.get(id)?.content;
 		if (!root) return;
 		root.updateWorldMatrix(true, true);
 		const box = new Box3().setFromObject(root);
-		if (box.isEmpty()) return;
+		return box.isEmpty() ? undefined : box;
+	}
+	function bounds(id) {
+		const box = boxOf(id);
+		if (!box) return;
 		const center = box.getCenter(new Vector3()), size = box.getSize(new Vector3());
 		return { center, reach: Math.max(size.x, size.y, size.z, 0.5) * 0.65 };
 	}
@@ -78,5 +82,5 @@ export function createInstances(bindings) {
 	}
 	// Paths start at the authored root, below the editor's pivot offset.
 	const rootFor = id => mounted.get(id)?.content.children[0];
-	return { bindingFor, instance, duplicateFields, bounds, sync, rootFor, traverseVisible };
+	return { bindingFor, instance, duplicateFields, boxOf, bounds, sync, rootFor, traverseVisible };
 }

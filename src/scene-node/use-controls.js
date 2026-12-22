@@ -82,7 +82,7 @@ export function useControls(editor, scene, source, resume) {
 	}
 	const keyLightSelected = selectedHierarchyId === "light";
 	const lightGizmoObject = useMemo(() => {
-		if (!keyLightSelected || ikMode) return null;
+		if (!keyLightSelected || ikMode || source) return null;
 		return {
 			id: "__keylight__",
 			x: keyLight.x,
@@ -95,12 +95,12 @@ export function useControls(editor, scene, source, resume) {
 			scaleY: 1,
 			scaleZ: 1,
 		};
-	}, [keyLightSelected, ikMode, keyLight]);
+	}, [keyLightSelected, ikMode, keyLight, source]);
 	/* Selecting the Light from the hierarchy must SHOW the light: the sun sits
 	 * high above the stage and the default view often does not contain it, so
 	 * the editor camera glides in place to face it (position untouched). */
 	function aimEditorAtKeyLight() {
-		if (!editorCamRef.current || lookThroughShot || ikMode) return;
+		if (!editorCamRef.current || lookThroughShot || ikMode || source) return;
 		setCamGlide({ target: { x: keyLight.x, y: keyLight.y, z: keyLight.z } });
 	}
 	function changeKeyLightFromGizmo(_id, patch) {

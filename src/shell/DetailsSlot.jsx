@@ -22,7 +22,7 @@ export default function DetailsSlot() {
 		selectedHierarchyId, sceneSaveError,
 		selectedSceneObject, rigSelection,
 		inspectorActionsOpen, setInspectorActionsOpen, runStudioAction, deleteSelectedSceneObject, inspectorHasContent,
-		keyLightSelected, keyLight, lighting, isCameraSelection,
+		keyLightSelected, keyLight, lighting, source, isCameraSelection,
 		shot: sceneShot, moveSequence, cameraKeys, activeShot, cameraReadoutAt,
 		isCharacterSelection, characters, openStudio,
 		posing, workflowMode, activeChar, activeCharIndex,
@@ -106,7 +106,7 @@ export default function DetailsSlot() {
 
 			{/* Camera animation is authored against the same playhead as motion,
 			    so keep its controls beside the Motion tools as well as Shot setup. */}
-			<LightPanel keyLightSelected={keyLightSelected} keyLight={keyLight} lighting={lighting} />
+			<LightPanel keyLightSelected={keyLightSelected} keyLight={keyLight} lighting={lighting} sceneLit={Boolean(source)} />
 			{/* Lens, Recenter and Record used to live here as well as in the
 			    viewport camera bar and the topbar Export menu. One home each
 			    (#193, R1): framing is the bar's job, delivery is Export's, and

@@ -22,6 +22,8 @@ import { RailControls } from "../shell/RailControls.jsx";
 import { SceneCameras } from "./SceneCameras.jsx";
 import { SceneCast } from "./SceneCast.jsx";
 import Pencil3D from "./Pencil3D.jsx";
+import Ruler3D from "./Ruler3D.jsx";
+import { viewportTools } from "../viewport-tools.js";
 
 function SketchFinish({ settings, source }) {
 	const readStage = useThree(state => state.get);
@@ -105,6 +107,7 @@ export default function SceneViewport({ view }) {
 					<SceneCameras view={view} />
 					<SceneCast view={view} />
 					<Pencil3D camRef={lookThroughShot ? shotCamRef : editorCamRef} paneRef={mainPaneRef} shotAspect={lookThroughShot ? shotOutput.aspect : null} />
+					<Ruler3D camRef={lookThroughShot ? shotCamRef : editorCamRef} paneRef={mainPaneRef} shotAspect={lookThroughShot ? shotOutput.aspect : null} />
 					<StagePlan {...view} />
 					<ObjectGizmo
 						object={cameraGizmoObject ?? lightGizmoObject ?? (selectedSceneObject && !isEffectivelyHidden(selectedSceneObject, sceneObjects, characters) ? gizmoSceneObject : null)}
@@ -115,7 +118,7 @@ export default function SceneViewport({ view }) {
 						paneRef={mainPaneRef}
 						camRef={lookThroughShot ? shotCamRef : editorCamRef}
 						shotAspect={lookThroughShot ? shotOutput.aspect : null}
-						claimPointer={() => view.railDraw || view.pathDraw}
+						claimPointer={() => view.railDraw || view.pathDraw || viewportTools().measure}
 						onChange={(id, patch, token) => (id === "__shotcam__" ? changeShotCameraFromGizmo(id, patch) : id === "__keylight__" ? changeKeyLightFromGizmo(id, patch) : changeSceneObject(id, patch, token))}
 						onDragStart={(...args) => (cameraGizmoObject || lightGizmoObject ? undefined : beginSceneTransaction(...args))}
 						onDragEnd={(...args) => {

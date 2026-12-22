@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from "react";
-import { Matrix4 } from "three";
+import { Box3, Matrix4 } from "three";
+import { EFFECT_KIND } from "../effects/effect-record.js";
+import { TEXT_KIND } from "../text/text-record.js";
 import { autoColorHex } from "../auto-color.js";
 import { CUTOUT_KIND, createSculptObject, createSceneObject, updateSceneObject, removeSceneObject, sceneObjectHierarchyId, sceneObjectIdFromHierarchy,
 	groupUnderNewEmpty, setSceneObjectParent, setSceneObjectAttach, descendantsOf } from "../scene-objects.js";
@@ -56,8 +58,21 @@ export function useObjects(editor, view) {
 		setGizmoMode("move");
 		return { affectedIds: [object.id] };
 	}
+	/** Words and effects are born on the floor at the origin; where something stands there they step aside to be seen. */
+	function clearX({ footprint, height }) {
+		const taken = read().filter(row => !row.hidden).map(row => source?.instances.boxOf(row.id)).filter(Boolean);
+		const half = footprint.width / 2, deep = Math.max(footprint.depth / 2, 0.05);
+		const spot = new Box3();
+		for (let x = 0; x <= 10; x += 0.5) {
+			spot.min.set(x - half, 0.05, -deep);
+			spot.max.set(x + half, Math.max(height, 0.1), deep);
+			if (!taken.some(box => box.intersectsBox(spot))) return x;
+		}
+		return 0;
+	}
 	function addSceneObject(kind, placement = {}) {
-		const object = createSceneObject(kind, read(), placement);
+		const made = createSceneObject(kind, read(), placement);
+		const object = placement.x === undefined && (made?.renderer === TEXT_KIND || made?.renderer === EFFECT_KIND) ? { ...made, x: clearX(made) } : made;
 		const result = insertObject(object);
 		if (object.renderer === "empty") setRenameRequest({ id: sceneObjectHierarchyId(object.id), nonce: Date.now() });
 		return result;

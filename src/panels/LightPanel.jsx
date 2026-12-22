@@ -9,13 +9,17 @@ import HdrEnvironmentControls from "./HdrEnvironmentControls.jsx";
 const LOOK_LABELS = { studio: ["Studio", "스튜디오"], day: ["Day", "낮"], overcast: ["Overcast", "흐린 날"], golden: ["Golden hour", "골든아워"],
 	dusk: ["Dusk", "해 질 녘"], night: ["Night", "밤"], interior: ["Interior", "실내"], stage: ["Stage spotlight", "무대 조명"] };
 
-export default function LightPanel({ keyLightSelected, keyLight, lighting }) {
+/** `sceneLit`: the scene's own code sets its light and sky, so the stage's controls have nothing to act on. */
+export default function LightPanel({ keyLightSelected, keyLight, lighting, sceneLit = false }) {
 	const { run, begin, commit, cancel } = useStageTransaction();
 	// One look in one undo step; sky and exposure then tweak it like any slider.
 	const setLighting = (patch) => run("run.update", { txId: begin("stage.set"), args: { lighting: patch } });
 	return (
 <Foldout hidden={!keyLightSelected} title={ko("Light", "조명")}>
-						<p className="hint v2-details-hint">{ko("Drag the sun in the scene to move the light. Shadows and warmth follow it.", "씬의 해를 드래그해 조명을 옮깁니다. 그림자와 빛의 방향이 따라옵니다.")}</p>
+						<p className={sceneLit ? "inspector-empty" : "hint v2-details-hint"}>{sceneLit
+							? ko("This scene's code sets its own light and sky. Ask the agent to change them, or add a light with +.", "이 씬은 코드가 조명과 하늘을 정합니다. 에이전트에게 바꿔 달라고 하거나 +로 조명을 추가하세요.", "此场景由代码设定灯光与天空。请让智能体修改，或用 + 添加灯光。")
+							: ko("Drag the sun in the scene to move the light. Shadows and warmth follow it.", "씬의 해를 드래그해 조명을 옮깁니다. 그림자와 빛의 방향이 따라옵니다.")}</p>
+						<fieldset className="light-stage-controls" disabled={sceneLit}>
 						{lighting && <Field label={ko("Look", "조명 룩")}>
 							<Dropdown value={lighting.preset} ariaLabel={ko("Lighting look", "조명 룩")} options={LIGHTING_PRESETS.map((value) => ({ value, label: ko(...LOOK_LABELS[value]) }))}
 								onChange={(preset) => run("stage.applyLighting", { preset })} />
@@ -40,6 +44,7 @@ export default function LightPanel({ keyLightSelected, keyLight, lighting }) {
 						<button className="btn ghost" onClick={() => run("stage.setKeyLight", { keyLight: createKeyLight(null) })}>
 							{ko("Reset light", "조명 초기화")}
 						</button>
+						</fieldset>
 					</Foldout>
 	);
 }

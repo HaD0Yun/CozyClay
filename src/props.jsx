@@ -27,6 +27,7 @@ import { EFFECT_KIND } from "./effects/effect-record.js";
 import { applyPoseFade } from "./pose-fade.js";
 import { coplanarDepthRanks } from "./coplanar-depth.js";
 import { autoFlat } from "./auto-flat.js";
+import { useHiddenObjects } from "./use-hidden-objects.js";
 import { LIGHT_KIND, capPracticalLights } from "./object-look.js";
 import { SceneLight, useLookRefresh } from "./scene-lights.jsx";
 import { aimAtFor, placeObjectLook } from "./scene-light-place.js";
@@ -267,7 +268,7 @@ const placeLocal = new THREE.Matrix4();
 const placeWorld = new THREE.Matrix4();
 const placeFrame = new THREE.Matrix4();
 
-function SceneObject({ object, content, selected, frameRef = null, take = null, attachFrameRef = null, registryRef = null, travelLookupRef = null, cast = null, fadeOpacity = null, depthRank = 0 }) {
+function SceneObject({ object, content, selected, frameRef = null, take = null, attachFrameRef = null, registryRef = null, travelLookupRef = null, cast = null, fadeOpacity = null, depthRank = 0, hidden = false }) {
 	const groupRef = useRef(null);
 	const attach = object.attach ?? null;
 	// An object on a travel path — or one CARRIED by a character — is placed
@@ -286,7 +287,7 @@ function SceneObject({ object, content, selected, frameRef = null, take = null, 
 		const travelled = frameRef && !attach && travelLookupRef?.current
 			? sceneObjectTravelMatrixAt(travelLookupRef.current, object.id, frame, take ?? {}, placeWorld)
 			: null;
-		if ((group.visible = trackShown(object.id, frame, take, travelLookupRef?.current)) && travelled) {
+		if ((group.visible = !hidden && trackShown(object.id, frame, take, travelLookupRef?.current)) && travelled) {
 			travelled.decompose(group.position, group.quaternion, group.scale);
 		} else if (attach || object.path) {
 			// The authored numbers first. While attached they are the prop's LOCAL
@@ -393,6 +394,7 @@ export function SetProps({ objects = [], source = null, authoredObjects = null, 
 	// Coplanar-face ranks come from the AUTHORED records: a routed group moves
 	// rigidly, so what shares a plane at rest shares it on every frame.
 	const depthRanks = useMemo(() => coplanarDepthRanks(authoredObjects ?? objects), [authoredObjects, objects]);
+	const { hiddenIds, effectObjects } = useHiddenObjects(authoredObjects ?? objects, cast);
 	if (!registryRef.current) registryRef.current = new Map();
 	// A light that aims at a record is placed again once every record stands where this frame puts it.
 	if (syncRef) syncRef.current = () => { source?.seek(frameRef.current); for (const entry of registryRef.current.values()) entry.place(); for (const o of objects) if (o.light?.aim?.id) registryRef.current.get(o.id)?.place(); };
@@ -405,16 +407,14 @@ export function SetProps({ objects = [], source = null, authoredObjects = null, 
 					key={object.id}
 					object={object} content={source?.renderRoot(object)}
 					selected={object.id === selectedId}
-					frameRef={frameRef}
-					take={take}
-					attachFrameRef={attachFrameRef}
-					registryRef={registryRef}
+					frameRef={frameRef} take={take}
+					attachFrameRef={attachFrameRef} registryRef={registryRef}
 					travelLookupRef={travelLookupRef} cast={cast}
 					fadeOpacity={fadeOpacity}
-					depthRank={depthRanks.get(object.id) ?? 0}
+					depthRank={depthRanks.get(object.id) ?? 0} hidden={hiddenIds.has(object.id)}
 				/>
 			))}
-			<EffectsLayer objects={authoredObjects ?? objects} frameRef={frameRef} take={take} registryRef={registryRef} attachFrameAtRef={attachFrameAtRef} fadeOpacity={fadeOpacity} />
+			<EffectsLayer objects={effectObjects} frameRef={frameRef} take={take} registryRef={registryRef} attachFrameAtRef={attachFrameAtRef} fadeOpacity={fadeOpacity} />
 		</group>
 	);
 }

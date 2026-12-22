@@ -1,10 +1,33 @@
 import { useLayoutEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import { MeshStandardMaterial } from "three";
+import { autoFlat } from "../auto-flat.js";
 import { watchSurfaceDepth } from "./surface-depth.js";
 
-export function SceneRoot({ instances, binding, id }) {
+/** Auto Color on the module's own meshes: a flat material in place of each, handed back when it goes off. */
+function paintFlat(content, color) {
+	const painted = [];
+	content.traverse(node => {
+		if (!node.isMesh) return;
+		// a copy made while its original is painted starts from the original's own material
+		const own = node.material.paintedOver ?? node.material, first = Array.isArray(own) ? own[0] : own;
+		const flat = new MeshStandardMaterial({ ...autoFlat(color), side: first.side, transparent: first.transparent, opacity: first.opacity });
+		flat.paintedOver = own;
+		node.material = flat;
+		painted.push([node, own, flat]);
+	});
+	return () => {
+		for (const [node, own, flat] of painted) {
+			if (node.material === flat) node.material = own;
+			flat.dispose();
+		}
+	};
+}
+
+export function SceneRoot({ instances, binding, id, autoColor = null }) {
 	const entry = useMemo(() => instances.instance(binding, id), [instances, binding, id]);
 	useLayoutEffect(() => entry.mount(), [entry]);
+	useLayoutEffect(() => (autoColor ? paintFlat(entry.content, autoColor) : undefined), [entry, autoColor]);
 	return <primitive object={entry.content} dispose={null} />;
 }
 

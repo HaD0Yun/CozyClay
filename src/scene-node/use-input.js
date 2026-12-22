@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { toggleViewportTool, viewportTools } from "../viewport-tools.js";
 import { GIZMO_HOTKEYS } from "../stage-startup-defaults.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 
@@ -45,7 +46,8 @@ export function useInput(editor) {
 			} else if (event.code === "Escape") {
 				if (document.querySelector(":popover-open, [data-vp-menu] > [aria-expanded=true]")) return;
 				if (editor.finish(true) || view.cancelPendingIkEdit()) return;
-				if (view.railDraw) view.setRailDraw(false);
+				if (viewportTools().measure) toggleViewportTool("measure");
+				else if (view.railDraw) view.setRailDraw(false);
 				else if (view.pathDraw) view.setPathDraw(false);
 				else if (view.lookThroughShot) view.exitPreview();
 				else view.selectWorkflowMode("scene");
