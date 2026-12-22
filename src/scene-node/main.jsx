@@ -21,6 +21,7 @@ import { playbackFrame } from "../motion/playback-frame-store.js";
 import { livePreview } from "./live-preview.js";
 import { sourceDefaults, sourceUpdate } from "./source-update.js";
 import { openSource, rememberSource, savedIdentities } from "./source-session.js";
+import { openSceneEdits } from "./scene-edits.js";
 import { createSource } from "./source.js";
 import { sourceDigest } from "../project-source.js";
 import SceneStage, { SceneRoot } from "./SceneStage.jsx";
@@ -32,7 +33,8 @@ document.title = "CozyClay · " + ko("Scene", "장면", "场景");
 
 const root = createRoot(document.getElementById("root"));
 const host = document.querySelector('meta[name="cozyclay-scene"]');
-const scope = host?.dataset.scope ?? "bundled";
+// Where hand edits are kept: a host's scene has its own store, any other a slot of this browser.
+let scope = host?.dataset.scope ?? "bundled";
 const session = createRef();
 const geometryPool = new Map();
 let current;
@@ -132,5 +134,18 @@ async function refresh(revision, latest, pause) {
 	}
 }
 
-if (host) livePreview(host.content, refresh, () => session.current?.editor);
-else refresh(null, () => true).catch(error => console.error(error));
+// Before the host shows another scene: the pending edit goes to the store, and the store to the folder.
+async function saveEdits() {
+	window.dispatchEvent(new Event("cozyclay:save-edits"));
+	await scope.flush?.();
+}
+
+async function start() {
+	if (!host) return refresh(null, () => true);
+	if (host.dataset.scene) scope = await openSceneEdits(host.dataset.scene, scope, error => session.current?.editor.notify(error.message));
+	livePreview(host.content, refresh, () => session.current?.editor, saveEdits);
+}
+start().catch(error => {
+	console.error(error);
+	if (!current) root.render(<p role="alert">{ko("Cannot open the scene.", "장면을 열 수 없습니다.", "无法打开场景。")} {error.message}</p>);
+});

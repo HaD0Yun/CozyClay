@@ -115,7 +115,7 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 50));
 
 // A query may beat the file watcher. Both carry a revision, and share the
 // same in-flight import. A stale import may never replace a more recent one.
-export function livePreview(initial, refresh, session) {
+export function livePreview(initial, refresh, session, saveEdits) {
 	let current, work, generation = 0;
 	function update(revision) {
 		if (current === revision) return work;
@@ -132,6 +132,10 @@ export function livePreview(initial, refresh, session) {
 	}
 	async function answer(message) {
 		const { action, revision, frames } = message;
+		if (action === "save") {
+			try { await saveEdits(); return { saved: true }; }
+			catch (error) { return { error: error.message }; }
+		}
 		const isLatest = () => revision === current;
 		try {
 			const error = await update(revision);

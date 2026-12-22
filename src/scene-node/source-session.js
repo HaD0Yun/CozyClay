@@ -15,6 +15,8 @@ const studioKeys = [SCENES_STORAGE_KEY, ...LEGACY_SCENES_STORAGE_KEYS, LEGACY_SC
 export const untitledProject = () => ko("Untitled Project", "제목 없는 프로젝트", "未命名项目");
 
 function storageFor(scope) {
+	// A host's scene brings its own store, kept in the scene's folder.
+	if (typeof scope === "object") return scope;
 	// Older Studio tabs wrote a different document to this origin. Only use
 	// the unscoped key for a clean checkout or a previous scene-editor save.
 	try {
@@ -35,7 +37,7 @@ function loadSaved(storage) {
 		return { document: takePlaygroundProject()?.document, saveBlocked: true };
 	}
 	try {
-		const { status, document, dropped } = loadSceneDocumentFromStorage(storage);
+		const { status, document, dropped } = storage.readOnly ? { status: "future" } : loadSceneDocumentFromStorage(storage);
 		if (status === "future") {
 			return { saveBlocked: true, toast: ko("Saved scenes were written by a newer CozyClay — they have been left untouched and this session will not save", "저장된 장면은 더 최신 CozyClay에서 만들어졌어요. 이 세션에서는 건드리지 않고 저장도 하지 않습니다.") };
 		}

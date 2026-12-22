@@ -32,11 +32,13 @@ function useLocalCopy(editor, blocked, storage) {
 		};
 		const hide = () => { if (document.hidden) suspend(); };
 		window.addEventListener("pagehide", suspend);
+		window.addEventListener("cozyclay:save-edits", suspend);
 		document.addEventListener("visibilitychange", hide);
 		return () => {
 			unsubscribe();
 			save();
 			window.removeEventListener("pagehide", suspend);
+			window.removeEventListener("cozyclay:save-edits", suspend);
 			document.removeEventListener("visibilitychange", hide);
 		};
 	}, [editor, blocked, storage]);

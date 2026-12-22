@@ -107,6 +107,20 @@ export function sceneChannel(file) {
 			json(res, 403, {});
 		} catch (error) { json(res, 400, { error: error.message }); }
 	};
+	// Asks the open editor to put its pending hand edits in the scene's folder. No editor means nothing is pending.
+	handler.save = () => new Promise(resolve => {
+		const client = Array.from(clients).at(-1);
+		if (!client) return resolve({ saved: true });
+		const id = randomUUID();
+		function finish(status, result) {
+			clearTimeout(timer);
+			pending.delete(id);
+			resolve(result);
+		}
+		const timer = setTimeout(() => finish(408, { error: "The editor did not save in time." }), 3000);
+		pending.set(id, { client, finish });
+		send(client, { id, action: "save" });
+	});
 	handler.close = () => {
 		stop();
 		for (const hb of heartbeats) clearInterval(hb);

@@ -57,6 +57,8 @@ function parseArgs(argv) {
 		else if (arg === "--no-open") opts.open = false;
 		else if (arg === "--file") opts.file = argv[++i] ?? "";
 		else if (arg.startsWith("--file=")) opts.file = arg.slice(7);
+		else if (arg === "--scene-id") opts.sceneId = String(argv[++i] ?? "");
+		else if (arg.startsWith("--scene-id=")) opts.sceneId = arg.slice(11);
 		else if (arg === "--scene") opts.scene = String(argv[++i] ?? "");
 		else if (arg.startsWith("--scene=")) opts.scene = arg.slice(8);
 		else if (arg === "--no-star") opts.star = false;
@@ -187,7 +189,7 @@ if (argv[0] === "scene" || argv[0] === "mcp") {
 			restart: { getServer: () => server, hostSecret },
 		});
 		server = await serveScene({
-			port: opts.port, file, defaultScene: !opts.file, hostSecret, routes,
+			port: opts.port, file, sceneId: (opts.file && opts.sceneId) || null, defaultScene: !opts.file, hostSecret, routes,
 			onOpen() {
 				const runtime = { ...takeRuntime(), updateStatus: updateChecksEnabled ? readUpdateStatus(version, STATE_DIR) : "unknown" };
 				void sendCliLaunch(runtime, { stateFile: STATE_FILE });
