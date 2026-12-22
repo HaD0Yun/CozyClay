@@ -27,7 +27,7 @@ import { isEffectivelyHidden } from "./object-hidden.js";
 import { retireObjectKind } from "./retired-kinds.js";
 import { freshObjectId, madeFields } from "./object-made.js";
 import { objectSize } from "./object-size.js";
-import { EFFECT_ENTRY, effectFields } from "./effects/effect-record.js";
+import { EFFECT_ENTRY, effectFields, effectPatch } from "./effects/effect-record.js";
 import { TEXT_ENTRY, TEXT_KIND, textFields, textPatch } from "./text/text-record.js";
 import { LIGHT_KIND, LIGHT_MENU_ENTRIES, lightLibraryEntry, objectLookFields, objectLookPatch, objectGraspFields, objectGraspPatch, objectMaterialKeys } from "./object-look.js";
 export { OBJECT_COLORS, normalizeObjectColor, rememberObjectColor } from "./object-colors.js";
@@ -833,7 +833,7 @@ export function updateSceneObject(objects, id, patch) {
 			}
 		}
 		// Light, glow and a text's words merge over the record's own and are repaired (object-look.js, text-record.js); grasp sockets replace (object-grasp.js).
-		Object.assign(update, objectLookPatch(object, patch), textPatch(object, patch), objectGraspPatch(object, patch));
+		Object.assign(update, objectLookPatch(object, patch), textPatch(object, patch), effectPatch(object, patch), objectGraspPatch(object, patch));
 		if (!Object.keys(update).length) return object;
 		changed = true;
 		return { ...object, ...update };

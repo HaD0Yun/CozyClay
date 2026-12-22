@@ -34,7 +34,7 @@ const EFFECT_PRESETS = Object.freeze({
 	snow: { rate: 220, life: 8, size: 0.025, grow: 1, speed: 0, spread: 0, gravity: 9.8, wind: vec(0.1, 0, 0), color: "#ffffff", opacity: 0.85, additive: false, area: vec(8, 4, 8), width: 0 },
 	trail: { rate: 0, life: 0.3, size: 0, grow: 1, speed: 0, spread: 0, gravity: 0, wind: ZERO, color: "#a7b8ca", opacity: 0.75, additive: false, area: ZERO, width: 0.5 },
 });
-const EFFECT_PRESET_NAMES = Object.freeze(Object.keys(EFFECT_PRESETS));
+export const EFFECT_PRESET_NAMES = Object.freeze(Object.keys(EFFECT_PRESETS));
 
 const LIMITS = { rate: [0, 2000], life: [0.05, 12], size: [0.001, 5], grow: [0.05, 20], speed: [0, 60], spread: [0, 1], gravity: [-30, 30], opacity: [0, 1], width: [0, 10] };
 const VEC_LIMITS = { wind: [-20, 20], area: [0, 100] };
@@ -67,4 +67,12 @@ export function normalizeEffect(value) {
  * spread in normalizeSceneObject and createSceneObject. */
 export function effectFields(record) {
 	return record?.renderer === EFFECT_KIND ? { effect: normalizeEffect(record.effect) } : {};
+}
+
+/** An edit of an effect: another preset brings its own numbers, other fields go over the ones it has. */
+export function effectPatch(object, { effect }) {
+	if (object.renderer !== EFFECT_KIND || !effect || typeof effect !== "object") return {};
+	const other = effect.preset !== undefined && effect.preset !== object.effect.preset;
+	const next = normalizeEffect(other ? effect : { ...object.effect, ...effect });
+	return JSON.stringify(next) === JSON.stringify(object.effect) ? {} : { effect: next };
 }

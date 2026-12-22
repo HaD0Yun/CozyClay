@@ -6,7 +6,13 @@ import { Field, Slider } from "../ui.jsx";
 import { ko } from "../locale.js";
 import { LIGHT_KIND, PRACTICAL_LIGHT_CAP, PRACTICAL_SHADOW_CAP, practicalShadows } from "../object-look.js";
 import { TEXT_KIND } from "../text/text-record.js";
+import { EFFECT_KIND, EFFECT_PRESET_NAMES } from "../effects/effect-record.js";
 import { isProxyFigure } from "../scenes.js";
+
+const EFFECT_LABELS = {
+	smoke: ko("Smoke", "연기", "烟"), exhale: ko("Breath", "내쉬는 연기", "呼出的烟"), steam: ko("Steam", "김", "蒸汽"), fire: ko("Fire", "불", "火"),
+	sparks: ko("Sparks", "불꽃", "火花"), dust: ko("Dust", "먼지", "灰尘"), rain: ko("Rain", "비", "雨"), snow: ko("Snow", "눈", "雪"), trail: ko("Motion trail", "움직임 잔상", "运动轨迹"),
+};
 
 /** A light's aim as the Aim select's value: "down", "point" or "id:<id>". */
 const aimValue = (aim) => (!aim ? "down" : aim.id === undefined ? "point" : `id:${aim.id}`);
@@ -79,6 +85,15 @@ export default function ObjectLookPanel() {
 							</select>
 						</Field>
 					</div>
+				</Foldout>
+			)}
+			{object.renderer === EFFECT_KIND && (
+				<Foldout title={ko("Effect", "효과", "效果")} defaultOpen>
+					<Field label={ko("Type", "종류")}>
+						<select data-field="effect-type" value={object.effect.preset} onChange={(event) => set({ effect: { preset: event.target.value } })}>
+							{EFFECT_PRESET_NAMES.map((name) => <option key={name} value={name}>{EFFECT_LABELS[name]}</option>)}
+						</select>
+					</Field>
 				</Foldout>
 			)}
 			{light && (
