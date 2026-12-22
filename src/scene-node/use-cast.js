@@ -139,6 +139,72 @@ export function useSceneCast(editor, view) {
 					return Object.keys(patch).length ? patch : null;
 				});
 			},
+			"character.addWaypoint": ({ characterId, frame, x, z, rot }) => {
+				let refused;
+				owner.update(characterId, entry => {
+					const keys = entry.ikEdits?.keys ?? [];
+					const places = placementRows(keys);
+					const seeded = !places.length && frame > 0
+						? [...keys.filter(r => r.frame !== 0), { frame: 0, tracks: { ...keys.find(r => r.frame === 0)?.tracks, [PLACEMENT_TRACK]: placementTrackKey({ x: entry.x, z: entry.z, rot: entry.rot }) } }]
+						: keys;
+					const prev = placementOf(entry, seeded, Math.max(0, frame - 1));
+					const heading = rot ?? (x !== prev.x || z !== prev.z ? Math.round(Math.atan2(x - prev.x, z - prev.z) * 180 / Math.PI * 100) / 100 : prev.rot);
+					const old = seeded.find(r => r.frame === frame);
+					const nextKeys = [...seeded.filter(r => r !== old), { frame, tracks: { ...old?.tracks, [PLACEMENT_TRACK]: placementTrackKey({ x, z, rot: heading }) } }].sort((a, b) => a.frame - b.frame);
+					if (sameJson(keys, nextKeys)) { refused = `Waypoint at frame ${frame} already has those coordinates.`; return null; }
+					return { ikEdits: { ...entry.ikEdits, keys: nextKeys } };
+				});
+				if (refused) return { refusedEn: refused };
+			},
+			"character.moveWaypoint": ({ characterId, from, to = from, x, z, rot }) => {
+				let refused;
+				owner.update(characterId, entry => {
+					const keys = entry.ikEdits?.keys ?? [];
+					const src = keys.find(r => r.frame === from && r.tracks?.[PLACEMENT_TRACK]?.p);
+					if (!src) { refused = `No route waypoint at frame ${from}.`; return null; }
+					if (to !== from && keys.some(r => r.frame === to && r.tracks?.[PLACEMENT_TRACK]?.p)) { refused = `A route waypoint already exists at frame ${to}.`; return null; }
+					const p = src.tracks[PLACEMENT_TRACK].p;
+					const loc = { x: x ?? p.x, z: z ?? p.z, rot: rot ?? p.y };
+					const without = keys.flatMap(r => {
+						if (r !== src) return [r];
+						const { [PLACEMENT_TRACK]: _drop, ...rest } = r.tracks;
+						return Object.keys(rest).length ? [{ ...r, tracks: rest }] : [];
+					});
+					const dst = without.find(r => r.frame === to);
+					const nextKeys = [...without.filter(r => r !== dst), { frame: to, tracks: { ...dst?.tracks, [PLACEMENT_TRACK]: placementTrackKey(loc) } }].sort((a, b) => a.frame - b.frame);
+					if (sameJson(keys, nextKeys)) { refused = `Waypoint at frame ${from} already matches.`; return null; }
+					return { ikEdits: { ...entry.ikEdits, keys: nextKeys } };
+				});
+				if (refused) return { refusedEn: refused };
+			},
+			"character.removeWaypoint": ({ characterId, frame }) => {
+				let refused;
+				owner.update(characterId, entry => {
+					const keys = entry.ikEdits?.keys ?? [];
+					if (!keys.some(r => r.frame === frame && r.tracks?.[PLACEMENT_TRACK]?.p)) { refused = `No route waypoint at frame ${frame}.`; return null; }
+					const nextKeys = keys.flatMap(r => {
+						if (r.frame !== frame) return [r];
+						const { [PLACEMENT_TRACK]: _drop, ...rest } = r.tracks;
+						return Object.keys(rest).length ? [{ ...r, tracks: rest }] : [];
+					});
+					return { ikEdits: nextKeys.length || entry.ikEdits?.pins?.length ? { ...entry.ikEdits, keys: nextKeys } : null };
+				});
+				if (refused) return { refusedEn: refused };
+			},
+			"character.clearWaypoints": ({ characterId }) => {
+				let refused;
+				owner.update(characterId, entry => {
+					const keys = entry.ikEdits?.keys ?? [];
+					if (!placementRows(keys).length) { refused = "Character has no route waypoints to clear."; return null; }
+					const nextKeys = keys.flatMap(r => {
+						if (!r.tracks?.[PLACEMENT_TRACK]) return [r];
+						const { [PLACEMENT_TRACK]: _drop, ...rest } = r.tracks;
+						return Object.keys(rest).length ? [{ ...r, tracks: rest }] : [];
+					});
+					return { ikEdits: nextKeys.length || entry.ikEdits?.pins?.length ? { ...entry.ikEdits, keys: nextKeys } : null };
+				});
+				if (refused) return { refusedEn: refused };
+			},
 		},
 	};
 }

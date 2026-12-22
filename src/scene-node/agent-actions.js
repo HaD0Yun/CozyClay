@@ -140,22 +140,19 @@ const AGENT_ACTIONS = Object.freeze({
 	"shot.clearCameraRail": oneShot("Remove the camera rail from a shot."),
 	"shot.setOptics": sp("{shotId, optics: {shiftX?: -0.5..0.5, shiftY?: -0.5..0.5, focusTargetId?: string|null}|null}", "Set or clear lens shift and focus target on a shot.", (a, c) => {
 		only(a, ["shotId", "optics"]); shotId(c, a.shotId);
-		if (a.optics !== null) {
-			if (!plain(a.optics)) fail("Invalid optics: expected object or null.");
-			only(a.optics, ["shiftX", "shiftY", "focusTargetId"], "optics");
-			nums(a.optics, [["shiftX", -0.5, 0.5], ["shiftY", -0.5, 0.5]], "optics");
-			if (a.optics.focusTargetId !== undefined && a.optics.focusTargetId !== null && !str(a.optics.focusTargetId, true)) fail("Invalid optics.focusTargetId: expected non-empty string or null.");
-		}
+		if (a.optics === null) return;
+		if (!plain(a.optics)) fail("Invalid optics: expected object or null.");
+		only(a.optics, ["shiftX", "shiftY", "focusTargetId"], "optics"); nums(a.optics, [["shiftX", -0.5, 0.5], ["shiftY", -0.5, 0.5]], "optics");
+		if (a.optics.focusTargetId !== undefined && a.optics.focusTargetId !== null && !str(a.optics.focusTargetId, true)) fail("Invalid optics.focusTargetId: expected non-empty string or null.");
 	}),
 	"shot.setReview": sp("{shotId, review: {burnIn?: boolean, comments?: [], annotations?: []}|null}", "Set or clear per-shot review burn-in, comments, and annotations.", (a, c) => {
 		only(a, ["shotId", "review"]); shotId(c, a.shotId);
-		if (a.review !== null) {
-			if (!plain(a.review)) fail("Invalid review: expected object or null.");
-			only(a.review, ["burnIn", "comments", "annotations"], "review");
-			if (a.review.burnIn !== undefined) bool(a.review.burnIn, "review.burnIn");
-			if (a.review.comments !== undefined && !Array.isArray(a.review.comments)) fail("Invalid review.comments: expected array.");
-			if (a.review.annotations !== undefined && !Array.isArray(a.review.annotations)) fail("Invalid review.annotations: expected array.");
-		}
+		if (a.review === null) return;
+		if (!plain(a.review)) fail("Invalid review: expected object or null.");
+		only(a.review, ["burnIn", "comments", "annotations"], "review");
+		if (a.review.burnIn !== undefined) bool(a.review.burnIn, "review.burnIn");
+		if (a.review.comments !== undefined && !Array.isArray(a.review.comments)) fail("Invalid review.comments: expected array.");
+		if (a.review.annotations !== undefined && !Array.isArray(a.review.annotations)) fail("Invalid review.annotations: expected array.");
 	}),
 
 	"object.reset": sp("{id?: moduleObjectId}", "Restore one or all module objects to the module's state.", (a, c) => {
@@ -188,28 +185,18 @@ const AGENT_ACTIONS = Object.freeze({
 	}),
 	"object.detach": oneObj("Detach an object from a character bone or root."),
 
-	"character.add": sp(`{character?: {id?, model?: ${CHARACTER_KIND_IDS.join("|")}, posture?: ${POSTURES.join("|")}, x?,y?,z? (m), rot? (deg), scale? (0.2..3), tint? (#rrggbb), subject?, hidden?, parent?}}`, "Add a character figure to the stage.", (a, c) => {
-		only(a, ["character"]);
-		if (a.character !== undefined) { if (!plain(a.character)) fail("Invalid character: expected object."); checkChar(a.character, c, "character"); }
-	}),
-	"character.update": sp("{characterId, patch: {x?,y?,z?,rot?,scale?,posture?,tint?,subject?,hidden?,parent?,model?}}", "Update a character's transform, appearance, visibility, or name.", (a, c) => {
-		only(a, ["characterId", "patch"]); charId(c, a.characterId);
-		if (!plain(a.patch) || !Object.keys(a.patch).length) fail("Invalid patch: expected non-empty object.");
-		checkChar(a.patch, c, "patch");
-	}),
+	"character.add": sp(`{character?: {id?, model?: ${CHARACTER_KIND_IDS.join("|")}, posture?: ${POSTURES.join("|")}, x?,y?,z? (m), rot? (deg), scale? (0.2..3), tint? (#rrggbb), subject?, hidden?, parent?}}`, "Add a character figure to the stage.", (a, c) => { only(a, ["character"]); if (a.character !== undefined) { if (!plain(a.character)) fail("Invalid character: expected object."); checkChar(a.character, c, "character"); } }),
+	"character.update": sp("{characterId, patch: {x?,y?,z?,rot?,scale?,posture?,tint?,subject?,hidden?,parent?,model?}}", "Update a character's transform, appearance, visibility, or name.", (a, c) => { only(a, ["characterId", "patch"]); charId(c, a.characterId); if (!plain(a.patch) || !Object.keys(a.patch).length) fail("Invalid patch: expected non-empty object."); checkChar(a.patch, c, "patch"); }),
 	"character.remove": oneChar("Remove a character from the stage."),
-	"character.setPose": sp("{characterId, pose?: object, clearMotion?: boolean}", "Set a character's base pose and optionally clear IK keys.", (a, c) => {
-		only(a, ["characterId", "pose", "clearMotion"]); charId(c, a.characterId);
-		if (a.pose !== undefined && !plain(a.pose)) fail("Invalid pose: expected pose object.");
-		if (a.clearMotion !== undefined) bool(a.clearMotion, "clearMotion");
-	}),
-	"ik.setKey": sp("{characterId, frame: int 0..frames-1, tracks: object}", "Set or merge IK/placement tracks at a frame on a character.", (a, c) => {
-		only(a, ["characterId", "frame", "tracks"]); charId(c, a.characterId); int(a.frame, 0, c.frames - 1, "frame");
-		if (!plain(a.tracks) || !Object.keys(a.tracks).length) fail("Invalid tracks: expected non-empty object.");
-	}),
+	"character.setPose": sp("{characterId, pose?: object, clearMotion?: boolean}", "Set a character's base pose and optionally clear IK keys.", (a, c) => { only(a, ["characterId", "pose", "clearMotion"]); charId(c, a.characterId); if (a.pose !== undefined && !plain(a.pose)) fail("Invalid pose: expected pose object."); if (a.clearMotion !== undefined) bool(a.clearMotion, "clearMotion"); }),
+	"ik.setKey": sp("{characterId, frame: int 0..frames-1, tracks: object}", "Set or merge IK/placement tracks at a frame on a character.", (a, c) => { only(a, ["characterId", "frame", "tracks"]); charId(c, a.characterId); int(a.frame, 0, c.frames - 1, "frame"); if (!plain(a.tracks) || !Object.keys(a.tracks).length) fail("Invalid tracks: expected non-empty object."); }),
 	"ik.moveKey": sp("{characterId, from: int, to: int 0..frames-1}", "Move a character's IK keyframe to another frame.", (a, c) => { only(a, ["characterId", "from", "to"]); charId(c, a.characterId); int(a.from, 0, c.frames - 1, "from"); int(a.to, 0, c.frames - 1, "to"); }),
 	"ik.removeKey": sp("{characterId, frame: int 0..frames-1}", "Remove a character's IK keyframe at a frame.", (a, c) => { only(a, ["characterId", "frame"]); charId(c, a.characterId); int(a.frame, 0, c.frames - 1, "frame"); }),
 	"character.clearIkKeys": oneChar("Clear all IK keyframes on a character."),
+	"character.addWaypoint": sp("{characterId, frame: int 0..frames-1, x: num (m), z: num (m), rot?: num (deg)}", "Pin a character's floor position at a frame to animate a route.", (a, c) => { only(a, ["characterId", "frame", "x", "z", "rot"]); charId(c, a.characterId); int(a.frame, 0, c.frames - 1, "frame"); num(a.x, -POS, POS, "x", "m"); num(a.z, -POS, POS, "z", "m"); if (a.rot !== undefined) num(a.rot, -360, 360, "rot", "deg"); }),
+	"character.moveWaypoint": sp("{characterId, from: int, to?: int 0..frames-1, x?: num (m), z?: num (m), rot?: num (deg)}", "Move or edit an existing character route waypoint.", (a, c) => { only(a, ["characterId", "from", "to", "x", "z", "rot"]); charId(c, a.characterId); int(a.from, 0, c.frames - 1, "from"); if (a.to !== undefined) int(a.to, 0, c.frames - 1, "to"); nums(a, [["x", -POS, POS, "m"], ["z", -POS, POS, "m"], ["rot", -360, 360, "deg"]], "waypoint"); if (a.to === undefined && a.x === undefined && a.z === undefined && a.rot === undefined) fail("Supply at least one of to, x, z, or rot."); }),
+	"character.removeWaypoint": sp("{characterId, frame: int 0..frames-1}", "Remove a character route waypoint at a frame.", (a, c) => { only(a, ["characterId", "frame"]); charId(c, a.characterId); int(a.frame, 0, c.frames - 1, "frame"); }),
+	"character.clearWaypoints": oneChar("Clear all route waypoints on a character."),
 
 	"stage.setFilmback": sp(`{shotAspect?: ${ASPECTS.join("|")}, sensorId?: ${SENSORS.join("|")}}`, "Set output aspect ratio and/or camera sensor.", a => {
 		only(a, ["shotAspect", "sensorId"]);
