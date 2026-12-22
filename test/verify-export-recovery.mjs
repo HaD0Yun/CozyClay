@@ -16,6 +16,7 @@ import { isProxyFigure } from "../src/scenes.js";
 import { placementAt } from "../src/root-path.js";
 import { applyCameraOptics } from "../src/camera-optics.js";
 import { timelineSpan } from "../src/timeline-extent.js";
+import { fovToFocalMm } from "../src/shot.js";
 import { blurmoveRefSize, createBlurmoveDecorator } from "../src/blurmove-ref.js";
 // Load the same hooks as the editor while supplying CPU-only renderer, encoder,
 // React hooks and file handoff. Keep the real jobs, capture, ranges and retry.
@@ -128,7 +129,7 @@ function fixture() {
 			return { method: "download", name };
 		},
 		bufferToPng: (buffer) => `data:image/png;base64,${Buffer.from(buffer).toString("base64")}`,
-		keyLight: {}, shot: { focalMm: 35 }, fovDeg: 35, shotAspectKey: "16:9",
+		keyLight: {}, shot: { focalMm: 35 }, fovDeg: 35, shotAspectKey: "16:9", fovToFocalMm,
 		shotCaptureMeta: ({ shot, size }) => ({ title: shot.name, size }), buildShotPrompt: () => "fixture prompt",
 		keyframePackEntries, keyframePackName, buildZip, blurmoveRefSize, createBlurmoveDecorator,
 		renderPass: (capture) => capture.render(), depthRangeOverFrames, surveyedDepthPlate, PLATE_PASS, createDepthSoftener, DEPTH_SOFTEN_PX,

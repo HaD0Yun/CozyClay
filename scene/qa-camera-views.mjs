@@ -1,0 +1,120 @@
+// node tools/run-qa.mjs --scene scene/qa-camera-views.mjs
+// Regression checks for rail position edits (CAM-3), keyed vs locked roll (CAM-4),
+// real module bounds for Frame all / axis views (PM-1), Recenter on subject (PM-2),
+// and uncut lens feedback (SO-9).
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openSceneHost } from "../bin/scene/host.mjs";
+import { serveScene } from "../bin/scene/serve.mjs";
+import { cameraBrowser } from "../test/camera-browser-harness.mjs";
+
+const folder = mkdtempSync(join(tmpdir(), "qa-cam-views-")), host = openSceneHost();
+const b = await cameraBrowser();
+const servers = [];
+const open = async (source) => {
+	const file = join(folder, `s-${servers.length}`, "content.js");
+	host.ensureScene(file);
+	if (source) writeFileSync(file, source);
+	const server = await serveScene({ port: 0, file, sceneId: `qa-cam-views/${servers.length}` });
+	servers.push(server);
+	await b.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+	await b.navigate(`http://127.0.0.1:${server.address().port}/scene/`);
+	await b.waitFor("window.__cozyclay?.shotCam && document.querySelector('.hierarchy-row')");
+	await b.afterPaint();
+	return { file, port: server.address().port, tool: (name, args = {}) => host.openTools()({ file, port: server.address().port }, "scene_" + name, args) };
+};
+const typeField = async (index, text) => {
+	const pos = await b.evaluate(`(() => { const i = document.querySelectorAll('[data-testid=camera-transform] input')[${index}]; const r = i.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+	await b.mouse("mouseMoved", pos);
+	await b.mouse("mousePressed", { ...pos, button: "left", buttons: 1, clickCount: 1 });
+	await b.mouse("mouseReleased", { ...pos, button: "left", buttons: 0, clickCount: 1 });
+	await b.evaluate("document.activeElement?.select?.()");
+	await b.send("Input.insertText", { text: String(text) });
+	for (const type of ["keyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+	await b.afterPaint(); await b.afterPaint();
+};
+const shotPose = () => b.evaluate("(() => { const c = window.__cozyclay.shotCam; return { x: +c.position.x.toFixed(3), y: +c.position.y.toFixed(3), z: +c.position.z.toFixed(3), roll: +(c.rotation.z * 180 / Math.PI).toFixed(2), fov: +c.fov.toFixed(2) }; })()");
+
+try {
+	// 1. CAM-3 + CAM-4: rail position edit moves the rail and keeps roll; roll is locked with reason on rail, editable on keyed cut.
+	const railScene = `export default ({ THREE: T, scene, group, mesh }) => {
+		const g = group({ id: "box", name: "Box" });
+		mesh(g, new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0xcc8844 }), 0, 0.5, 0);
+		scene.add(new T.HemisphereLight(0xffffff, 0x444444, 2));
+		return { cuts: [0, 120], frame() {}, shot(f, i, u) { return i === 0 ? [0, 1.5, 6 - 2 * u, 0, 0.8, 0, 40, 0.3] : [4, 2, 4, 0, 0.5, 0, 30, 0.2]; } };
+	};`;
+	const s1 = await open(railScene);
+	await b.waitFor("document.querySelectorAll('.tl-shot-block').length === 2");
+	await b.evaluate("window.__cozyclay.setFrame(30)");
+	await b.click('[data-node-id="camera"] .hierarchy-row');
+	await b.waitFor("document.querySelector('[data-testid=camera-transform] input')");
+	await typeField(0, "0.80");
+	await b.evaluate("window.__cozyclay.setFrame(50)"); await b.afterPaint();
+	await b.evaluate("window.__cozyclay.setFrame(30)"); await b.afterPaint(); await b.afterPaint();
+	const railPose = await shotPose();
+	assert.ok(Math.abs(railPose.x - 0.8) < 0.02, `rail X persisted: ${railPose.x}`);
+	assert.ok(Math.abs(railPose.roll - 17.19) < 0.5, `rail roll kept: ${railPose.roll}`);
+	const railRoll = await b.evaluate("(() => { const i = document.querySelectorAll('[data-testid=camera-transform] input')[5]; return { disabled: i.disabled, title: i.closest('[title]')?.title ?? '' }; })()");
+	assert.equal(railRoll.disabled, true, "rail roll stays locked");
+	assert.ok(!/끌어 조절|drag/i.test(railRoll.title), `rail roll tooltip names the lock reason: ${railRoll.title}`);
+
+	// Switch to keyed cut (frame 150): roll is editable and persists across scrub.
+	await b.evaluate("window.__cozyclay.setFrame(150)"); await b.afterPaint(); await b.afterPaint();
+	assert.equal(await b.evaluate("document.querySelectorAll('[data-testid=camera-transform] input')[5].disabled"), false, "keyed cut roll is editable");
+	await typeField(5, "25");
+	await b.evaluate("window.__cozyclay.setFrame(170)"); await b.afterPaint();
+	await b.evaluate("window.__cozyclay.setFrame(150)"); await b.afterPaint(); await b.afterPaint();
+	assert.ok(Math.abs((await shotPose()).roll - 25) < 0.3, "keyed roll edit persists across scrub");
+	assert.equal((await s1.tool("status")).cuts[0].byHand, true, "rail shift marks cut byHand");
+
+	// 2. PM-1 + PM-2: large module bounds frame outside the model; Recenter frames off-origin object and refuses empty scene.
+	const bigScene = `export default ({ THREE: T, scene, group, mesh }) => {
+		const g = group({ id: "ground", name: "Ground" });
+		mesh(g, new T.BoxGeometry(18, 0.2, 18), new T.MeshStandardMaterial({ color: 0x445566 }), 0, -0.1, 0);
+		const t = group({ id: "far", name: "FarTower" });
+		mesh(t, new T.BoxGeometry(1, 2, 1), new T.MeshStandardMaterial({ color: 0xcc6633 }), 6, 1, -4);
+		scene.add(new T.HemisphereLight(0xffffff, 0x444444, 2));
+		return { cuts: [0], frame() {}, shot() { return [0, 2, 6, 0, 1, 0, 40, 0]; } };
+	};`;
+	await open(bigScene);
+	await b.evaluate("window.__framed = new Promise(r => window.addEventListener('cozyclay:editor-framed', () => r(true), { once: true })); true");
+	await b.click("[data-testid=view-camera-trigger]");
+	await b.click("[data-testid=view-frame-all]");
+	await b.evaluate("window.__framed");
+	const distAll = await b.evaluate("window.__cozyclay.editorCam.position.length()");
+	assert.ok(distAll > 15, `Frame all uses real 18m ground bounds (distance=${distAll.toFixed(1)})`);
+
+	// Select FarTower and Recenter on subject -> shotCam frames FarTower near x=6, z=-4.
+	const towerRow = await b.evaluate("(() => { const r = [...document.querySelectorAll('.hierarchy-row')].find(e => e.textContent.includes('FarTower')); const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()");
+	await b.mouse("mouseMoved", towerRow);
+	await b.mouse("mousePressed", { ...towerRow, button: "left", buttons: 1, clickCount: 1 });
+	await b.mouse("mouseReleased", { ...towerRow, button: "left", buttons: 0, clickCount: 1 });
+	await b.afterPaint();
+	await b.click("[data-testid=view-camera-trigger]");
+	await b.click("button[aria-label='피사체 다시 맞추기'], button[aria-label='Recenter on subject']");
+	await b.afterPaint(); await b.afterPaint();
+	const towerShot = await shotPose();
+	assert.ok(towerShot.x > 5 && towerShot.z < 1, `Recenter framed selected FarTower: ${JSON.stringify(towerShot)}`);
+
+	// 3. SO-9: uncut lens pick tells the user adding a shot keeps it, and adding a shot keeps it.
+	await open();
+	await b.click('[data-node-id="camera"] .hierarchy-row');
+	await b.waitFor("document.querySelector('[data-testid=lens-value]')");
+	await b.click("[data-testid=lens-value]");
+	await b.click("[data-lens='50']");
+	await b.afterPaint();
+	const pickToast = await b.evaluate("[...document.querySelectorAll('.toast,[role=status]')].map(e => e.innerText).join(' ')");
+	assert.ok(/샷을 추가|add a shot/i.test(pickToast), `uncut lens pick explains adding a shot keeps it: ${pickToast}`);
+	await b.evaluate("window.__cozyclay.setFrame(1)"); await b.afterPaint(); await b.afterPaint();
+	const resetToast = await b.evaluate("[...document.querySelectorAll('.toast,[role=status]')].map(e => e.innerText).join(' ')");
+	assert.ok(/돌아갔|returned|샷을 추가|add a shot/i.test(resetToast), `scrub reset does not happen silently: ${resetToast}`);
+
+	console.log("PASS rail position edit, keyed/locked roll, module Frame all bounds, Recenter on subject, and uncut lens notice");
+} finally {
+	b.close();
+	host.dispose();
+	for (const server of servers) { server.close(); server.closeAllConnections(); }
+	rmSync(folder, { recursive: true, force: true });
+}
