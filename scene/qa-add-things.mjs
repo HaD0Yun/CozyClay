@@ -43,6 +43,12 @@ try {
 		await tool("control", { steps: [{ action: "object.update", args: { id, patch: { effect: { preset: "fire" } } } }] });
 		await tool("control", { steps: (await tool("status")).objects.filter(row => !before.has(row.id)).map(row => ({ action: "object.remove", args: { objectId: row.id } })) });
 	}
+	// More than fit in one row go on behind it, still none inside another.
+	await tool("control", { steps: Array.from({ length: 14 }, () => ({ action: "object.add", args: { kind: "cube" } })) });
+	const cubes = (await tool("status")).objects.filter(row => row.kind === "cube").map(row => row.position);
+	assert.ok(cubes.length >= 14);
+	const inside = cubes.flatMap((a, i) => cubes.slice(i + 1).filter(c => Math.abs(a[0] - c[0]) < 0.99 && Math.abs(a[2] - c[2]) < 0.99).map(c => a + " / " + c));
+	assert.deepEqual(inside, [], "each cube has a place of its own");
 	console.log("PASS new things land in view, side by side, from the menu and from an agent");
 } finally {
 	b.close();

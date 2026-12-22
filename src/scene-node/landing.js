@@ -23,11 +23,13 @@ function landing(view, { footprint = BODY, height = BODY_HEIGHT, y = 0 }) {
 		.filter(({ min, max }) => max.x - min.x < SCENERY && max.z - min.z < SCENERY);
 	const top = eye.y + Math.hypot(spot.x - eye.x, spot.z - eye.z) * Math.tan(Math.min(1.4, pitch + camera.fov * Math.PI / 180 * 0.35));
 	const hung = y && Math.round(Math.min(y, Math.max(0.5, top)) * 20) / 20;
+	// To the right and the left in turn, 5 m each way, then in rows behind.
 	const beside = step => {
-		const aside = Math.ceil(step / 2) * (step % 2 ? 0.5 : -0.5);
-		return { x: Math.round((spot.x + Math.cos(yaw) * aside) * 20) / 20, z: Math.round((spot.z - Math.sin(yaw) * aside) * 20) / 20, y: hung, footprint, height };
+		const inRow = step % 21, aside = Math.ceil(inRow / 2) * (inRow % 2 ? 0.5 : -0.5), behind = Math.floor(step / 21);
+		return { x: Math.round((spot.x + Math.cos(yaw) * aside - Math.sin(yaw) * behind) * 20) / 20,
+			z: Math.round((spot.z - Math.sin(yaw) * aside - Math.cos(yaw) * behind) * 20) / 20, y: hung, footprint, height };
 	};
-	const free = Array.from({ length: 21 }, (_, step) => beside(step)).find(place => {
+	const free = Array.from({ length: 21 * 12 }, (_, step) => beside(step)).find(place => {
 		const box = standing(place);
 		return !taken.some(other => other.intersectsBox(box));
 	});
