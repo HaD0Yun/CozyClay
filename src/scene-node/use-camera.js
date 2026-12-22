@@ -16,7 +16,8 @@ import { useCameraPerformance } from "../use-rail-recording.jsx";
 import { ko } from "../locale.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { createCameraReadout } from "../camera-readout.js";
-import { railHandTurn } from "../camera-rail-head.js";
+import { railCameraOwner, resolveRailSchedule, isRailUsable, RAIL_OWNER_KEYS } from "../camera-rail-schedule.js";
+import { railHandTurn, headFromLook } from "../camera-rail-head.js";
 import { followFramingFromCamera } from "../camera-follow.js";
 import { WORLD as DEFAULT_WORLD } from "../world-scale.js";
 
@@ -72,7 +73,7 @@ export function useCamera(view) {
 		if (patch.rotX !== undefined) look.current.pitch = THREE.MathUtils.clamp(THREE.MathUtils.degToRad(patch.rotX), -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
 		if (patch.rot !== undefined || patch.rotX !== undefined) setCameraLookTick((tick) => tick + 1);
 		cam.rotation.order = "YXZ";
-		cam.rotation.set(look.current.pitch, look.current.yaw, 0);
+		cam.rotation.set(look.current.pitch, look.current.yaw, look.current.roll ?? 0);
 		commitManualCameraFraming();
 	}
 	const cameraSubjects = useShotSubjects({ characters, objects: sceneObjects, shots, frameCount: tlFrameCount, fps: tlFps, activeId: activeChar.id, motion });
@@ -175,7 +176,16 @@ export function useCamera(view) {
 		setFovDeg(PRESETS[key].fov);
 		setNonce(value => value + 1);
 	};
-	// A turn edits the rail head; a translation holds the camera until scrub.
+	// Move the whole rail by the hand translation delta; turn edits the head.
+	function shiftRailPatch(camera, delta, turned, shown, lookAngles) {
+		const cameraRail = camera.cameraRail.map(point => ({ x: point.x + delta.x, z: point.z + delta.z }));
+		const points = camera.craneHeight?.points;
+		const craneHeight = points && Math.abs(delta.y) > 1e-6
+			? { points: points.map(point => ({ ...point, height: Math.max(0.1, point.height + delta.y) })) }
+			: undefined;
+		const head = turned ? headFromLook(shown.head, shown.camera, lookAngles) : undefined;
+		return { cameraRail, ...(craneHeight ? { craneHeight } : {}), ...(head !== undefined ? { head } : {}) };
+	}
 	function captureCamera({ shotId }) {
 		const at = playbackFrame(), row = shots.find(item => item.id === shotId);
 		const cam = shotCamRef.current;
@@ -183,11 +193,28 @@ export function useCamera(view) {
 		const { yaw, pitch } = look.current;
 		manualCameraOverrideRef.current = true;
 		if (!row) return;
-		const shown = row.camera.cameraRail && row.camera.mode === "rail" && railCameraAt(shotId, at);
-		const turn = shown?.camera && railHandTurn(shown, cam.position, { yaw, pitch }, null);
-		if (turn) {
-			manualCameraOverrideRef.current = turn.hold;
-			if ("head" in turn) changeActiveCamera({ head: turn.head }, shotId);
+		if (row.camera.mode === "rail" && row.camera.cameraRail) {
+			const frameCount = Math.max(0, Math.round(row.endFrame - row.startFrame) + 1);
+			const schedule = resolveRailSchedule({ railFollow: row.camera.railFollow, cameraRail: row.camera.cameraRail, frameCount });
+			const owner = railCameraOwner({ followEnabled: true, railUsable: isRailUsable(row.camera.cameraRail), schedule, frame: at - row.startFrame });
+			if (owner === RAIL_OWNER_KEYS) { runStudioAction("shot.setFraming", { shotId }); return; }
+			const shown = railCameraAt(shotId, at);
+			if (!shown?.camera) {
+				manualCameraOverrideRef.current = false;
+				setToast(ko("This rail has no active camera path at this frame.", "이 프레임에는 활성 레일 카메라 경로가 없어요.", "此帧没有激活的轨道摄影机路径。"));
+				return;
+			}
+			const turn = railHandTurn(shown, cam.position, { yaw, pitch }, null);
+			if (turn) {
+				manualCameraOverrideRef.current = turn.hold;
+				if ("head" in turn) changeActiveCamera({ head: turn.head }, shotId);
+			} else {
+				const rendered = sampleAt(playbackScene, row, at).camera ?? shown.camera;
+				const delta = { x: cam.position.x - shown.camera.pos.x, y: cam.position.y - shown.camera.pos.y, z: cam.position.z - shown.camera.pos.z };
+				const turned = Math.abs(yaw - rendered.yaw) > 1e-4 || Math.abs(pitch - rendered.pitch) > 1e-4;
+				manualCameraOverrideRef.current = false;
+				changeActiveCamera(shiftRailPatch(row.camera, delta, turned, shown, { yaw, pitch }), shotId);
+			}
 		} else if (row.camera.mode === "follow") {
 			const target = subjectsCenter(cameraSubjectsAt(row, at));
 			if (!target) return;
