@@ -540,7 +540,8 @@ try {
 	try { await client?.close(); }
 	finally {
 		await Promise.all([terminate(browser), terminate(vite)]);
-		await rm(profile, { recursive: true, force: true });
+		// Chrome's helper processes may still write into the profile for a moment after the browser is gone.
+		await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 		console.log(JSON.stringify({ cleanup: "owned Chrome/Vite/MCP closed and profile removed", vitePort, livePort, cdpPort, profile }));
 	}
 }
