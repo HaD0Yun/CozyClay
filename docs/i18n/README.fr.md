@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
+  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ja.md">日本語</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
@@ -26,7 +26,7 @@
   <a href="#démarrage-rapide"><b>Installer CozyClay</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
   <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
-  <a href="CHANGELOG.md">Journal des modifications</a>
+  <a href="../../CHANGELOG.md">Journal des modifications</a>
 </p>
 
 > **Ce dépôt est le 3D Studio open source** (blocking, poses, caméra et coupes dans le navigateur).
@@ -34,23 +34,23 @@
 > Questions, bugs et Early Access pour Desktop : **[rejoignez le Discord](https://discord.gg/CDKmnABgMk)**.
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+  <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="docs/images/readme-hero.gif" alt="À gauche : une poursuite de nuit mise en place dans CozyClay 3.3. À droite : la prise Seedance 2.5 réalisée à partir de celle-ci." width="100%"></a>
+  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="À gauche : une poursuite de nuit mise en place dans CozyClay 3.3. À droite : la prise Seedance 2.5 réalisée à partir de celle-ci." width="100%"></a>
   <br>
   <sub><b>À gauche :</b> previs CozyClay 3.3. <b>À droite :</b> la prise Seedance 2.5 réalisée à partir de celle-ci.</sub>
 </p>
 
 <table>
   <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-stones.gif" alt="Pas japonais : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-wheelbarrow.gif" alt="Brouette sur une rampe : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-subway.gif" alt="Breakdance dans le métro : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="Pas japonais : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="Brouette sur une rampe : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="Breakdance dans le métro : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
   </tr>
   <tr>
     <td align="center"><sub>Pas japonais</sub></td>
@@ -83,17 +83,17 @@ y placer la caméra, puis le confier au modèle vidéo.
 <table>
   <tr>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-stage.gif" alt="Stage : une place de village construite par l'agent" width="100%"><br>
+      <img src="../../docs/images/readme/step-stage.gif" alt="Stage : une place de village construite par l'agent" width="100%"><br>
       <b>1. Stage</b><br>
       Construisez le lieu et la distribution. Dites à l'agent ce qui s'y trouve, ou posez les blocs vous-même : bâtiments, accessoires, lumières et acteurs en figurines de cubes.
     </td>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-move.gif" alt="Move : le coursier remet le colis au boulanger" width="100%"><br>
+      <img src="../../docs/images/readme/step-move.gif" alt="Move : le coursier remet le colis au boulanger" width="100%"><br>
       <b>2. Move</b><br>
       Dites ce qui se passe, en une phrase. L'agent le transforme en mouvement, vérifie que les pieds restent posés et que les mains restent sur ce qu'elles tiennent, puis le place sur la timeline. Les accessoires bougent avec les acteurs.
     </td>
     <td width="33%" valign="top">
-      <img src="docs/images/readme/step-shoot.gif" alt="Shoot : trois plans sur une même timeline" width="100%"><br>
+      <img src="../../docs/images/readme/step-shoot.gif" alt="Shoot : trois plans sur une même timeline" width="100%"><br>
       <b>3. Shoot</b><br>
       Décidez de ce que voit le public. Ajoutez des plans sur la timeline, posez un rail que la caméra parcourt ou suivez un acteur, et regardez dans l'objectif pour cadrer chacun.
     </td>
@@ -116,7 +116,7 @@ AI video reference masque la figurine et conserve la caméra, les coupes et la m
 la scène avec son propre mouvement naturel.
 
 <p align="center">
-  <img src="docs/images/readme/ref-3way.gif" alt="Previs, AI video reference et prise Seedance 2.5 du même plan" width="100%">
+  <img src="../../docs/images/readme/ref-3way.gif" alt="Previs, AI video reference et prise Seedance 2.5 du même plan" width="100%">
   <br>
   <sub><b>Previs</b> mise en place, animée et filmée dans CozyClay · <b>AI video reference</b> une image en mosaïque légère sur quatre, un flou de mouvement entre les deux · <b>Prise Seedance 2.5</b> même caméra, mêmes coupes, une personne à la place d'un mannequin</sub>
 </p>
@@ -124,7 +124,7 @@ la scène avec son propre mouvement naturel.
 - **AI video reference (zip).** La vidéo de référence, un `prompt.txt` avec le mouvement de caméra et les coupes de chaque plan, et la scène sous forme de données. L'agent qui a construit la scène écrit ce qui se passe dans chaque plan et à quel moment.
 - **Tout s'annule.** Chaque modification, y compris chaque changement fait par l'agent, est une étape d'annulation.
 
-Tout ce qui concerne 3.3 se trouve dans le [journal des modifications](CHANGELOG.md).
+Tout ce qui concerne 3.3 se trouve dans le [journal des modifications](../../CHANGELOG.md).
 
 ## Réalisez avec l'IA : votre agent construit la scène sous vos yeux
 
@@ -156,7 +156,7 @@ de GPU, de Python ni de téléchargement de modèle. Le studio s'ouvre sur `http
 - [CozyClay pour Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) (si Windows affiche « Windows a protégé votre ordinateur », choisissez Informations complémentaires, puis Exécuter quand même)
 
 > **Vous demandez à un agent IA de l'installer ?** Donnez-lui le lien de ce dépôt. Ses instructions sont dans
-> [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md).
+> [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md).
 
 <details>
 <summary><b>Mise à jour</b></summary>
@@ -190,7 +190,7 @@ npm run dev     # http://127.0.0.1:5180/app/
 npm test
 ```
 
-Les règles de contribution sont dans [`AGENTS.md`](AGENTS.md). Ouvrez les pull requests vers `main`. Les nouveaux contributeurs signent le [CLA](CLA.md) en commentant leur pull request.
+Les règles de contribution sont dans [`AGENTS.md`](../../AGENTS.md). Ouvrez les pull requests vers `main`. Les nouveaux contributeurs signent le [CLA](../../CLA.md) en commentant leur pull request.
 
 </details>
 
@@ -207,20 +207,19 @@ Les règles de contribution sont dans [`AGENTS.md`](AGENTS.md). Ouvrez les pull 
 
 | Lire | Pour |
 | --- | --- |
-| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | Installer, lancer et connecter, écrit pour les agents IA |
-| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay live`, fournisseurs de modèles, sessions |
-| [`mcp/README.md`](mcp/README.md) | Outils MCP et protocole en direct |
-| [`docs/studio-ui-ia.md`](docs/studio-ui-ia.md) | Chaque contrôle et son emplacement |
-| [`docs/privacy.md`](docs/privacy.md) | Télémétrie anonyme et comment la désactiver (`cclay telemetry off`) |
+| [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) | Installer, lancer et connecter, écrit pour les agents IA |
+| [`docs/agent-cli.md`](../../docs/agent-cli.md) | `cclay live`, fournisseurs de modèles, sessions |
+| [`mcp/README.md`](../../mcp/README.md) | Outils MCP et protocole en direct |
+| [`docs/studio-ui-ia.md`](../../docs/studio-ui-ia.md) | Chaque contrôle et son emplacement |
+| [`docs/privacy.md`](../../docs/privacy.md) | Télémétrie anonyme et comment la désactiver (`cclay telemetry off`) |
 
 ## Skills pour agents
 
-Ce dépôt fournit une marketplace de plugins indépendante de l'agent dans [`.agents/plugins/`](.agents/plugins/marketplace.json) : des skills pour la previs dans le navigateur (mise en place, poses, caméras, coupes) et pour piloter le MCP de CozyClay depuis un agent de code, plus un `.mcp.json` fourni qui lance `npx -y cozyclay mcp`.
+Ce dépôt fournit une marketplace de plugins indépendante de l'agent dans [`.agents/plugins/`](../../.agents/plugins/marketplace.json) : des skills pour la previs dans le navigateur (mise en place, poses, caméras, coupes) et pour piloter le MCP de CozyClay depuis un agent de code, plus un `.mcp.json` fourni qui lance `npx -y cozyclay mcp`.
 
-Dans les agents qui prennent en charge `.agents/plugins`, ajoutez ce dépôt comme marketplace et installez-y le plugin `cozyclay`. Le même plugin se trouve dans [`plugins/cozyclay`](plugins/cozyclay) pour les hôtes qui lisent les manifestes Claude Code ou Codex (par exemple `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`). Les notes détaillées d'installation et d'exécution pour n'importe quel agent restent dans [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md).
+Dans les agents qui prennent en charge `.agents/plugins`, ajoutez ce dépôt comme marketplace et installez-y le plugin `cozyclay`. Le même plugin se trouve dans [`plugins/cozyclay`](../../plugins/cozyclay) pour les hôtes qui lisent les manifestes Claude Code ou Codex (par exemple `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`). Les notes détaillées d'installation et d'exécution pour n'importe quel agent restent dans [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md).
 
 ## Licence
 
-AGPL-3.0-or-later. Voir [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md) et
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Créé par [Doyun](https://github.com/HaD0Yun) chez
-[NomaDamas](https://github.com/NomaDamas).
+AGPL-3.0-or-later. Voir [`LICENSE`](../../LICENSE), [`LICENSING.md`](../../LICENSING.md) et
+[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Créé par [Doyun Ha](https://github.com/HaD0Yun).

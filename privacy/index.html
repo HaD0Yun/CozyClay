@@ -6,12 +6,13 @@
     <meta name="description" content="What cozyclay.org and the cozyclay npm package collect (anonymous usage analytics via PostHog, no cookies, no project files, masked session replay on the hosted studio only), how to opt out, and what the hosted demo stores." />
     <meta name="theme-color" content="#232323" />
     <link rel="canonical" href="https://cozyclay.org/privacy/" />
+    <link rel="alternate" type="text/markdown" href="https://cozyclay.org/privacy/index.md" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="icon" href="/favicon.ico" sizes="48x48 96x96 192x192" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="/site.css" />
 
-    <meta property="og:type" content="article" />
+    <meta property="og:type" content="website" />
     <meta property="og:site_name" content="CozyClay" />
     <meta property="og:title" content="CozyClay privacy: analytics and telemetry disclosure" />
     <meta property="og:description" content="What cozyclay.org and the cozyclay npm package collect (anonymous usage analytics via PostHog, no cookies, no project files, masked session replay on the hosted studio only), how to opt out, and what the hosted demo stores." />
@@ -29,13 +30,54 @@
     <script type="application/ld+json">
 {
       "@context": "https://schema.org",
-      "@type": "WebPage",
-      "description": "What cozyclay.org and the cozyclay npm package collect (anonymous usage analytics via PostHog, no cookies, no project files, masked session replay on the hosted studio only), how to opt out, and what the hosted demo stores.",
-      "image": "https://cozyclay.org/media/cozyclay-demo-poster.jpg",
-      "mainEntityOfPage": "https://cozyclay.org/privacy/",
-      "datePublished": "2026-10-25",
-      "dateModified": "2026-10-25",
-      "name": "Privacy"
+      "@graph": [
+            {
+                  "@type": "Organization",
+                  "@id": "https://cozyclay.org/#organization",
+                  "name": "CozyClay",
+                  "url": "https://cozyclay.org/",
+                  "logo": {
+                        "@type": "ImageObject",
+                        "url": "https://cozyclay.org/media/cozyclay-logo.png"
+                  },
+                  "sameAs": [
+                        "https://github.com/HaD0Yun/CozyClay",
+                        "https://www.npmjs.com/package/cozyclay",
+                        "https://discord.gg/CDKmnABgMk",
+                        "https://x.com/Yun_HDY",
+                        "https://www.threads.net/@d0yunha"
+                  ]
+            },
+            {
+                  "@type": "BreadcrumbList",
+                  "itemListElement": [
+                        {
+                              "@type": "ListItem",
+                              "position": 1,
+                              "name": "Home",
+                              "item": "https://cozyclay.org/"
+                        },
+                        {
+                              "@type": "ListItem",
+                              "position": 2,
+                              "name": "Privacy",
+                              "item": "https://cozyclay.org/privacy/"
+                        }
+                  ]
+            },
+            {
+                  "@type": "WebPage",
+                  "name": "Privacy",
+                  "description": "What cozyclay.org and the cozyclay npm package collect (anonymous usage analytics via PostHog, no cookies, no project files, masked session replay on the hosted studio only), how to opt out, and what the hosted demo stores.",
+                  "url": "https://cozyclay.org/privacy/",
+                  "image": "https://cozyclay.org/media/cozyclay-demo-poster.jpg",
+                  "datePublished": "2026-10-25",
+                  "dateModified": "2026-12-01",
+                  "publisher": {
+                        "@id": "https://cozyclay.org/#organization"
+                  }
+            }
+      ]
 }
     </script>
   </head>
@@ -44,10 +86,10 @@
       <div class="wrap">
         <a class="brand" href="/">CozyClay</a>
         <nav>
-          <a href="/app/">Try it</a>
-          <a href="/greybox-to-video/">Greybox to video</a>
-          <a href="/previs-software/">Previs software</a>
-          <a href="/ai-camera-control/">Camera control</a>
+          <a href="/studio/">3D Studio</a>
+          <a href="/ai-video-canvas/">Desktop Canvas</a>
+          <a href="/compare/">Compare</a>
+          <a href="/greybox-to-video/">Guides</a>
           <a href="https://github.com/HaD0Yun/CozyClay">GitHub</a>
         </nav>
       </div>
@@ -241,11 +283,15 @@ cclay telemetry on</code></pre>
     <footer class="site">
       <div class="wrap">
         <p>
-          <a href="https://github.com/HaD0Yun/CozyClay">Source code (AGPL)</a> ·
-          <a href="https://www.npmjs.com/package/cozyclay">npm</a> ·
-          <a href="/privacy/">Privacy</a>
+          <a href="/">Desktop</a> ·
+          <a href="/studio/">3D Studio</a> ·
+          <a href="/compare/">Compare</a> ·
+          <a href="/tools/ai-video-cost-calculator/">Cost calculator</a> ·
+          <a href="/privacy/">Privacy</a> ·
+          <a href="https://github.com/HaD0Yun/CozyClay">GitHub</a> ·
+          <a href="https://www.npmjs.com/package/cozyclay">npm</a>
         </p>
-        <p>CozyClay is not affiliated with or endorsed by NVIDIA, ByteDance, Kuaishou, Google or Unity Technologies.</p>
+        <p>CozyClay is not affiliated with or endorsed by NVIDIA, ByteDance, Kuaishou, Google, Runway, Higgsfield, Krea, FLORA, Blender Foundation or Previs Pro.</p>
       </div>
     </footer>
   </body>

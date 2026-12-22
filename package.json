@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "node tools/dev-full.mjs --host 127.0.0.1 --port 5180",
     "dev:ui": "vite",
-    "build": "vite build && node tools/prune-dist.mjs && node tools/sitemap.mjs && node tools/github-stars.mjs",
+    "build": "vite build && node tools/prune-dist.mjs && node tools/sitemap.mjs && node tools/github-stars.mjs && node tools/build-llm-markdown.mjs",
     "build:pose-wasm": "cargo build --release --manifest-path native/pose-rs/Cargo.toml --target wasm32-unknown-unknown && cp native/pose-rs/target/wasm32-unknown-unknown/release/pose_rs.wasm src/motion3/compiler/pose-rs.wasm",
     "lint": "node tools/check-knip.mjs && node tools/check-loc.mjs && node tools/check-eslint.mjs",
     "lint:update": "node tools/check-knip.mjs --update && node tools/check-loc.mjs --update && node tools/check-eslint.mjs --update",
@@ -153,13 +153,23 @@
     "webgl",
     "motion",
     "storyboard",
-    "previz"
+    "previz",
+    "ai-video",
+    "camera-control",
+    "greybox",
+    "seedance",
+    "mcp",
+    "previsualization"
   ],
+  "author": {
+    "name": "Doyun Ha",
+    "url": "https://github.com/HaD0Yun"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/HaD0Yun/CozyClay.git"
   },
-  "homepage": "https://cozyclay.org/",
+  "homepage": "https://cozyclay.org/studio/",
   "bugs": {
     "url": "https://github.com/HaD0Yun/CozyClay/issues"
   },

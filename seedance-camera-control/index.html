@@ -3,9 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="How to get the same camera out of Seedance 2.5 on every take: block the shot in 3D, export a flat greybox clip as the reference, and keep the prompt for materials and light. Includes what Seedance accepts, what to strip from the export, and what a missed take costs." />
+    <meta name="description" content="Get repeatable camera moves in Seedance 2.5 by blocking shots in 3D and sending a flat greybox clip instead of camera prompts. What to include and strip." />
     <meta name="theme-color" content="#232323" />
     <link rel="canonical" href="https://cozyclay.org/seedance-camera-control/" />
+    <link rel="alternate" type="text/markdown" href="https://cozyclay.org/seedance-camera-control/index.md" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="icon" href="/favicon.ico" sizes="48x48 96x96 192x192" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -14,41 +15,72 @@
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="CozyClay" />
     <meta property="og:title" content="Seedance 2.5 camera control: send a reference clip, not a camera prompt" />
-    <meta property="og:description" content="How to get the same camera out of Seedance 2.5 on every take: block the shot in 3D, export a flat greybox clip as the reference, and keep the prompt for materials and light. Includes what Seedance accepts, what to strip from the export, and what a missed take costs." />
+    <meta property="og:description" content="Get repeatable camera moves in Seedance 2.5 by blocking shots in 3D and sending a flat greybox clip instead of camera prompts. What to include and strip." />
     <meta property="og:url" content="https://cozyclay.org/seedance-camera-control/" />
     <meta property="og:image" content="https://cozyclay.org/media/cozyclay-seedance-vs-greybox-poster.jpg" />
-    <meta property="og:image:width" content="1920" />
-    <meta property="og:image:height" content="1080" />
+    <meta property="og:image:width" content="1104" />
+    <meta property="og:image:height" content="946" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Seedance 2.5 camera control: send a reference clip, not a camera prompt" />
-    <meta name="twitter:description" content="How to get the same camera out of Seedance 2.5 on every take: block the shot in 3D, export a flat greybox clip as the reference, and keep the prompt for materials and light. Includes what Seedance accepts, what to strip from the export, and what a missed take costs." />
+    <meta name="twitter:description" content="Get repeatable camera moves in Seedance 2.5 by blocking shots in 3D and sending a flat greybox clip instead of camera prompts. What to include and strip." />
     <meta name="twitter:image" content="https://cozyclay.org/media/cozyclay-seedance-vs-greybox-poster.jpg" />
 
-    <title>Seedance 2.5 camera control — a reference clip beats a camera prompt</title>
+    <title>Seedance 2.5 camera control: greybox clip vs camera prompt</title>
     <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "6a4384d1375d4ffc8a30a6346a8ad1a0"}'></script>
     <script type="application/ld+json">
 {
       "@context": "https://schema.org",
-      "@type": "Article",
-      "headline": "Seedance 2.5 camera control: send a reference clip, not a camera prompt",
-      "description": "How to get the same camera out of Seedance 2.5 on every take: block the shot in 3D, export a flat greybox clip as the reference, and keep the prompt for materials and light. Includes what Seedance accepts, what to strip from the export, and what a missed take costs.",
-      "image": "https://cozyclay.org/media/cozyclay-seedance-vs-greybox-poster.jpg",
-      "mainEntityOfPage": "https://cozyclay.org/seedance-camera-control/",
-      "datePublished": "2026-09-10",
-      "dateModified": "2026-09-10",
-      "author": {
-            "@type": "Organization",
-            "name": "CozyClay",
-            "url": "https://cozyclay.org/"
-      },
-      "publisher": {
-            "@type": "Organization",
-            "name": "CozyClay",
-            "logo": {
-                  "@type": "ImageObject",
-                  "url": "https://cozyclay.org/media/cozyclay-logo.png"
+      "@graph": [
+            {
+                  "@type": "Organization",
+                  "@id": "https://cozyclay.org/#organization",
+                  "name": "CozyClay",
+                  "url": "https://cozyclay.org/",
+                  "logo": {
+                        "@type": "ImageObject",
+                        "url": "https://cozyclay.org/media/cozyclay-logo.png"
+                  },
+                  "sameAs": [
+                        "https://github.com/HaD0Yun/CozyClay",
+                        "https://www.npmjs.com/package/cozyclay",
+                        "https://discord.gg/CDKmnABgMk",
+                        "https://x.com/Yun_HDY",
+                        "https://www.threads.net/@d0yunha"
+                  ]
+            },
+            {
+                  "@type": "BreadcrumbList",
+                  "itemListElement": [
+                        {
+                              "@type": "ListItem",
+                              "position": 1,
+                              "name": "Home",
+                              "item": "https://cozyclay.org/"
+                        },
+                        {
+                              "@type": "ListItem",
+                              "position": 2,
+                              "name": "Seedance 2.5 camera control",
+                              "item": "https://cozyclay.org/seedance-camera-control/"
+                        }
+                  ]
+            },
+            {
+                  "@type": "Article",
+                  "headline": "Seedance 2.5 camera control: send a reference clip, not a camera prompt",
+                  "description": "Get repeatable camera moves in Seedance 2.5 by blocking shots in 3D and sending a flat greybox clip instead of camera prompts. What to include and strip.",
+                  "image": "https://cozyclay.org/media/cozyclay-seedance-vs-greybox-poster.jpg",
+                  "mainEntityOfPage": "https://cozyclay.org/seedance-camera-control/",
+                  "datePublished": "2026-09-10",
+                  "dateModified": "2026-12-22",
+                  "author": {
+                        "@id": "https://cozyclay.org/#organization"
+                  },
+                  "publisher": {
+                        "@id": "https://cozyclay.org/#organization"
+                  }
             }
-      }
+      ]
 }
     </script>
   </head>
@@ -57,10 +89,10 @@
       <div class="wrap">
         <a class="brand" href="/">CozyClay</a>
         <nav>
-          <a href="/app/">Try it</a>
-          <a href="/greybox-to-video/">Greybox to video</a>
-          <a href="/previs-software/">Previs software</a>
-          <a href="/ai-camera-control/">Camera control</a>
+          <a href="/studio/">3D Studio</a>
+          <a href="/ai-video-canvas/">Desktop Canvas</a>
+          <a href="/compare/">Compare</a>
+          <a href="/greybox-to-video/">Guides</a>
           <a href="https://github.com/HaD0Yun/CozyClay">GitHub</a>
         </nav>
       </div>
@@ -73,9 +105,9 @@
           Seedance will give you a low angle. It will not give you the same low angle twice unless you
           show it one. Here is the reference-clip workflow, what to put in the clip, and what to leave out.
         </p>
-        <p class="meta">Updated September 2026 · 5 min read</p>
+        <p class="meta">Updated December 2026 · 5 min read</p>
         <div class="reel">
-          <video src="/media/cozyclay-seedance-vs-greybox.mp4" poster="/media/cozyclay-seedance-vs-greybox-poster.jpg" width="1104" height="946" autoplay muted loop playsinline preload="metadata"></video>
+          <video data-desktop-autoplay src="/media/cozyclay-seedance-vs-greybox.mp4" poster="/media/cozyclay-seedance-vs-greybox-poster.jpg" width="1104" height="946" controls muted loop playsinline preload="none"></video>
         </div>
         <p class="reel-note">Top: a greybox blocked in CozyClay, exported flat. Bottom: Seedance 2.5 from that clip. The pillar, the fall and the camera all hold.</p>
       </div>
@@ -144,13 +176,15 @@
         <h2>Making the clip</h2>
         <p>
           Any 3D tool that renders flat can make the reference. Blender works with a clay material and a
-          workbench render. CozyClay, open source and in the browser, exports the flat clip directly with the
+          workbench render (see <a href="/compare/cozyclay-vs-blender-for-previs/">CozyClay vs Blender for previs</a>).
+          <a href="/studio/">CozyClay Studio</a>, open source and in the browser, exports the flat clip directly with the
           delivery ratio and a camera timeline built in; the reel at the top of this page came out of it.
-          The <a href="/app/">browser studio</a> runs it in a tab, and
-          <code>npx cozyclay</code> runs it locally.
+          Open the <a href="/app/">browser editor</a> in a tab, run <code>npx cozyclay</code> locally, or model
+          re-roll savings in the <a href="/tools/ai-video-cost-calculator/">AI video cost calculator</a>.
         </p>
         <div class="cta">
-          <a class="btn primary" href="/app/">Try it in your browser</a>
+          <a class="btn primary" href="/studio/">Explore 3D Studio</a>
+          <a class="btn ghost" href="/app/">Open browser editor</a>
           <a class="btn ghost" href="https://github.com/HaD0Yun/CozyClay">View on GitHub</a>
         </div>
       </section>
@@ -178,21 +212,37 @@
       <section>
         <h2>Related</h2>
         <div class="related">
+          <a href="/studio/">CozyClay 3D Studio<small>Browser previs built for AI video models</small></a>
           <a href="/greybox-to-video/">Greybox to AI video<small>Block it grey, then generate</small></a>
-          <a href="/ai-camera-control/">Camera control for AI video<small>Why prompts drift, what models accept</small></a>
+          <a href="/tools/ai-video-cost-calculator/">AI video cost calculator<small>Compare subscriptions, credits and re-rolls</small></a>
           <a href="/previs-software/">Previs software compared<small>Free, open source and browser options</small></a>
         </div>
       </section>
+      <script>
+        if (window.matchMedia("(min-width: 721px) and (prefers-reduced-motion: no-preference)").matches && "IntersectionObserver" in window) {
+          var io = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+              var v = entry.target;
+              if (entry.isIntersecting) { v.play().catch(function () {}); } else { v.pause(); }
+            });
+          }, { threshold: 0.25 });
+          document.querySelectorAll("video[data-desktop-autoplay]").forEach(function (v) { io.observe(v); });
+        }
+      </script>
     </main>
 
     <footer class="site">
       <div class="wrap">
         <p>
-          <a href="https://github.com/HaD0Yun/CozyClay">Source code (AGPL)</a> ·
-          <a href="https://www.npmjs.com/package/cozyclay">npm</a> ·
-          <a href="/privacy/">Privacy</a>
+          <a href="/">Desktop</a> ·
+          <a href="/studio/">3D Studio</a> ·
+          <a href="/compare/">Compare</a> ·
+          <a href="/tools/ai-video-cost-calculator/">Cost calculator</a> ·
+          <a href="/privacy/">Privacy</a> ·
+          <a href="https://github.com/HaD0Yun/CozyClay">GitHub</a> ·
+          <a href="https://www.npmjs.com/package/cozyclay">npm</a>
         </p>
-        <p>CozyClay is not affiliated with or endorsed by NVIDIA, ByteDance, Kuaishou, Google or Unity Technologies.</p>
+        <p>CozyClay is not affiliated with or endorsed by NVIDIA, ByteDance, Kuaishou, Google, Runway, Higgsfield, Krea, FLORA, Blender Foundation or Previs Pro.</p>
       </div>
     </footer>
   </body>

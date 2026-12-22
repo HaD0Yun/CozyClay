@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Estimate total AI video seconds, clips and monthly spend: compare your existing subscriptions in CozyClay Desktop against cloud credit-wrapper markups." />
+    <meta name="theme-color" content="#232323" />
+    <link rel="canonical" href="https://cozyclay.org/tools/ai-video-cost-calculator/" />
+    <link rel="alternate" type="text/markdown" href="https://cozyclay.org/tools/ai-video-cost-calculator/index.md" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48 96x96 192x192" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/site.css" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CozyClay" />
+    <meta property="og:title" content="AI video cost calculator: BYO subscriptions vs credit wrappers" />
+    <meta property="og:description" content="Estimate total AI video seconds, clips and monthly spend: compare your existing subscriptions in CozyClay Desktop against cloud credit-wrapper markups." />
+    <meta property="og:url" content="https://cozyclay.org/tools/ai-video-cost-calculator/" />
+    <meta property="og:image" content="https://cozyclay.org/media/desktop-share.jpg?v=2" />
+    <meta property="og:image:width" content="2400" />
+    <meta property="og:image:height" content="1260" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="AI video cost calculator: BYO subscriptions vs credit wrappers" />
+    <meta name="twitter:description" content="Estimate total AI video seconds, clips and monthly spend: compare your existing subscriptions in CozyClay Desktop against cloud credit-wrapper markups." />
+    <meta name="twitter:image" content="https://cozyclay.org/media/desktop-share.jpg?v=2" />
+
+    <title>AI video cost calculator: subscriptions vs wrapper credits</title>
+    <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "6a4384d1375d4ffc8a30a6346a8ad1a0"}'></script>
+    <script type="application/ld+json">
+{
+      "@context": "https://schema.org",
+      "@graph": [
+            {
+                  "@type": "Organization",
+                  "@id": "https://cozyclay.org/#organization",
+                  "name": "CozyClay",
+                  "url": "https://cozyclay.org/",
+                  "logo": {
+                        "@type": "ImageObject",
+                        "url": "https://cozyclay.org/media/cozyclay-logo.png"
+                  },
+                  "sameAs": [
+                        "https://github.com/HaD0Yun/CozyClay",
+                        "https://www.npmjs.com/package/cozyclay",
+                        "https://discord.gg/CDKmnABgMk",
+                        "https://x.com/Yun_HDY",
+                        "https://www.threads.net/@d0yunha"
+                  ]
+            },
+            {
+                  "@type": "BreadcrumbList",
+                  "itemListElement": [
+                        {
+                              "@type": "ListItem",
+                              "position": 1,
+                              "name": "Home",
+                              "item": "https://cozyclay.org/"
+                        },
+                        {
+                              "@type": "ListItem",
+                              "position": 2,
+                              "name": "AI video cost calculator",
+                              "item": "https://cozyclay.org/tools/ai-video-cost-calculator/"
+                        }
+                  ]
+            },
+            {
+                  "@type": "WebApplication",
+                  "name": "AI video cost calculator",
+                  "description": "Estimate total AI video seconds, clips and monthly spend: compare your existing subscriptions in CozyClay Desktop against cloud credit-wrapper markups.",
+                  "url": "https://cozyclay.org/tools/ai-video-cost-calculator/",
+                  "image": "https://cozyclay.org/media/desktop-share.jpg?v=2",
+                  "applicationCategory": "UtilitiesApplication",
+                  "operatingSystem": "Any",
+                  "isAccessibleForFree": true,
+                  "offers": {
+                        "@type": "Offer",
+                        "price": "0",
+                        "priceCurrency": "USD"
+                  },
+                  "datePublished": "2026-12-22",
+                  "dateModified": "2026-12-22",
+                  "publisher": {
+                        "@id": "https://cozyclay.org/#organization"
+                  }
+            }
+      ]
+}
+    </script>
+  </head>
+  <body>
+    <header class="site">
+      <div class="wrap">
+        <a class="brand" href="/">CozyClay</a>
+        <nav>
+          <a href="/studio/">3D Studio</a>
+          <a href="/ai-video-canvas/">Desktop Canvas</a>
+          <a href="/compare/">Compare</a>
+          <a href="/greybox-to-video/">Guides</a>
+          <a href="https://github.com/HaD0Yun/CozyClay">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap article">
+      <style>
+        .calc-presets { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 22px; }
+        .calc-presets button {
+          background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+          border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer;
+        }
+        .calc-presets button[aria-pressed="true"] {
+          background: var(--clay); color: #1b1b1b; border-color: var(--clay); font-weight: 600;
+        }
+        .calc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin: 0 0 26px; }
+        .calc-field { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+        .calc-field label { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; color: var(--clay); font-size: 14px; margin-bottom: 8px; gap: 10px; }
+        .calc-field label span { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+        .calc-field input[type="number"], .calc-field input[type="range"] { width: 100%; }
+        .calc-field input[type="number"] {
+          background: var(--bg); color: var(--ink); border: 1px solid var(--line);
+          border-radius: 6px; padding: 8px 10px; font: inherit; font-size: 15px;
+        }
+        .calc-field small { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; }
+        .calc-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 22px 0; }
+        .calc-stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+        .calc-stat.highlight { border-color: var(--accent); }
+        .calc-stat .k { color: var(--muted); font-size: 13px; margin: 0 0 6px; }
+        .calc-stat .v { color: var(--clay); font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin: 0 0 4px; line-height: 1.15; }
+        .calc-stat .s { color: var(--muted); font-size: 13px; margin: 0; }
+      </style>
+
+      <div class="hero">
+        <h1>AI video cost calculator</h1>
+        <p class="lede">
+          Compare using your existing AI video subscriptions in CozyClay Desktop against paying per-second wrapper
+          credits on a cloud canvas, and see how 3D previs blocking cuts wasted takes.
+        </p>
+        <p class="meta">User-configurable estimate · All rates are editable to match your own plans</p>
+      </div>
+
+      <section>
+        <h2>1. Pick a project size or enter custom numbers</h2>
+        <div class="calc-presets" role="group" aria-label="Project presets">
+          <button type="button" data-preset="ad" aria-pressed="false">15s ad (3 shots)</button>
+          <button type="button" data-preset="film" aria-pressed="true">60s film (12 shots)</button>
+          <button type="button" data-preset="short" aria-pressed="false">3-min short (36 shots)</button>
+        </div>
+
+        <div class="calc-grid">
+          <div class="calc-field">
+            <label for="calc-shots">Final shots in project <span id="out-shots-label">12</span></label>
+            <input id="calc-shots" type="number" min="1" max="500" step="1" value="12" />
+            <small>Number of distinct shots you need to cut together.</small>
+          </div>
+
+          <div class="calc-field">
+            <label for="calc-len">Seconds per generated clip <span id="out-len-label">5 s</span></label>
+            <input id="calc-len" type="number" min="1" max="30" step="1" value="5" />
+            <small>Typical AI video clips run 5 seconds (1080p).</small>
+          </div>
+
+          <div class="calc-field">
+            <label for="calc-takes">Takes per shot (without 3D previs) <span id="out-takes-label">3.0x</span></label>
+            <input id="calc-takes" type="range" min="1" max="8" step="0.5" value="3" />
+            <small>Prompt-only camera moves often need 3+ takes before framing holds.</small>
+          </div>
+
+          <div class="calc-field">
+            <label for="calc-previs-takes">Takes per shot (with 3D previs) <span id="out-previs-label">1.5x</span></label>
+            <input id="calc-previs-takes" type="range" min="1" max="5" step="0.5" value="1.5" />
+            <small>Blocking camera and pose in <a href="/studio/">CozyClay Studio</a> moves framing misses to the free step.</small>
+          </div>
+
+          <div class="calc-field">
+            <label for="calc-sub">Your existing monthly subscriptions <span id="out-sub-label">$60/mo</span></label>
+            <input id="calc-sub" type="number" min="0" max="2000" step="5" value="60" />
+            <small>Total you already pay across Artlist, Kling, Runway or Higgsfield. CozyClay Desktop adds $0 platform markup during early access.</small>
+          </div>
+
+          <div class="calc-field">
+            <label for="calc-rate">Base model rate ($ / generated sec) <span id="out-rate-label">$0.55/s</span></label>
+            <input id="calc-rate" type="number" min="0.05" max="5" step="0.05" value="0.55" />
+            <small>User-configurable benchmark (for reference, 1080p Seedance 2.5 list pricing on BytePlus works out to ~$0.57/s).</small>
+          </div>
+
+          <div class="calc-field">
+            <label for="calc-markup">Cloud wrapper credit markup <span id="out-markup-label">25%</span></label>
+            <input id="calc-markup" type="range" min="0" max="80" step="5" value="25" />
+            <small>Adjustable estimate for cloud canvas credit margin above base model API cost.</small>
+          </div>
+        </div>
+
+        <h2>2. Estimated output and cost breakdown</h2>
+        <div class="calc-results" aria-live="polite">
+          <div class="calc-stat">
+            <p class="k">Total generated volume (no previs)</p>
+            <p class="v" id="res-volume">180 s</p>
+            <p class="s" id="res-clips">36 generated clips (12 shots × 3.0 takes)</p>
+          </div>
+
+          <div class="calc-stat highlight">
+            <p class="k">Existing subscriptions in CozyClay Desktop</p>
+            <p class="v" id="res-desktop">$60</p>
+            <p class="s">Your current monthly plan total + $0 CozyClay markup (subject to each service's plan limits)</p>
+          </div>
+
+          <div class="calc-stat">
+            <p class="k">Cloud wrapper credits (no previs)</p>
+            <p class="v" id="res-wrapper">$124</p>
+            <p class="s" id="res-wrapper-detail">$99 base model + $25 wrapper markup (25%)</p>
+          </div>
+
+          <div class="calc-stat highlight">
+            <p class="k">With CozyClay 3D Studio previs</p>
+            <p class="v" id="res-previs">$62</p>
+            <p class="s" id="res-previs-detail">90 s (18 clips) at 1.5x takes: saves 90 s and $62 in wrapper credits</p>
+          </div>
+        </div>
+
+        <p class="note">
+          These figures are user-configurable estimates, not vendor quotes. Direct subscription plans vary in
+          included monthly credits and fair-use caps; check your own providers' current pricing pages.
+        </p>
+      </section>
+
+      <section>
+        <h2>Why two levers control your AI video bill</h2>
+        <ol>
+          <li>
+            <strong>Stop paying twice for model access.</strong> If you already subscribe to Artlist, Kling, Runway or
+            Higgsfield, moving to a cloud wrapper canvas means buying a second pool of marked-up credits just to get a
+            spatial workspace. <a href="/ai-video-canvas/">CozyClay Desktop</a> puts your existing web accounts on one
+            local Mac canvas with no extra credit layer.
+          </li>
+          <li>
+            <strong>Cut re-rolls before you hit Generate.</strong> Every missed camera angle or broken actor eyeline
+            burns full generation seconds. Blocking the shot first in free open-source
+            <a href="/studio/">CozyClay 3D Studio</a> lets you iterate on framing and bone-level pose for $0, then
+            spend credits only on lighting, materials and performance.
+          </li>
+        </ol>
+        <div class="cta">
+          <a class="btn primary" href="https://discord.gg/CDKmnABgMk">Join Discord for Desktop early access</a>
+          <a class="btn ghost" href="/studio/">Try 3D Studio free</a>
+          <a class="btn ghost" href="/compare/">Compare alternatives</a>
+        </div>
+      </section>
+
+      <section>
+        <h2>Related</h2>
+        <div class="related">
+          <a href="/ai-video-canvas/">Unified AI video canvas for Mac<small>How CozyClay Desktop works with your existing plans</small></a>
+          <a href="/greybox-to-video/">Greybox to AI video<small>Why blocking a shot in 3D reduces missed takes</small></a>
+          <a href="/seedance-camera-control/">Seedance 2.5 camera control<small>Reference clips vs camera prompts</small></a>
+          <a href="/compare/">Compare CozyClay<small>Desktop vs Higgsfield, Krea, FLORA, Nomi</small></a>
+        </div>
+      </section>
+
+      <script>
+        (function () {
+          var presets = {
+            ad: { shots: 3, len: 5 },
+            film: { shots: 12, len: 5 },
+            short: { shots: 36, len: 5 }
+          };
+
+          var elShots = document.getElementById("calc-shots");
+          var elLen = document.getElementById("calc-len");
+          var elTakes = document.getElementById("calc-takes");
+          var elPrevis = document.getElementById("calc-previs-takes");
+          var elSub = document.getElementById("calc-sub");
+          var elRate = document.getElementById("calc-rate");
+          var elMarkup = document.getElementById("calc-markup");
+          var presetBtns = document.querySelectorAll(".calc-presets button");
+
+          function fmtMoney(n) {
+            return "$" + Math.round(n).toLocaleString("en-US");
+          }
+
+          function update() {
+            var shots = Math.max(1, Number(elShots.value) || 1);
+            var len = Math.max(1, Number(elLen.value) || 1);
+            var takes = Math.max(1, Number(elTakes.value) || 1);
+            var previsTakes = Math.max(1, Number(elPrevis.value) || 1);
+            var sub = Math.max(0, Number(elSub.value) || 0);
+            var rate = Math.max(0, Number(elRate.value) || 0);
+            var markupPct = Math.max(0, Number(elMarkup.value) || 0);
+
+            document.getElementById("out-shots-label").textContent = String(shots);
+            document.getElementById("out-len-label").textContent = len + " s";
+            document.getElementById("out-takes-label").textContent = takes.toFixed(1) + "x";
+            document.getElementById("out-previs-label").textContent = previsTakes.toFixed(1) + "x";
+            document.getElementById("out-sub-label").textContent = fmtMoney(sub) + "/mo";
+            document.getElementById("out-rate-label").textContent = "$" + rate.toFixed(2) + "/s";
+            document.getElementById("out-markup-label").textContent = markupPct + "%";
+
+            var clips = Math.round(shots * takes);
+            var secs = clips * len;
+            var baseCost = secs * rate;
+            var markupCost = baseCost * (markupPct / 100);
+            var wrapperTotal = baseCost + markupCost;
+
+            var previsClips = Math.round(shots * previsTakes);
+            var previsSecs = previsClips * len;
+            var previsWrapperTotal = previsSecs * rate * (1 + markupPct / 100);
+            var savedSecs = Math.max(0, secs - previsSecs);
+            var savedMoney = Math.max(0, wrapperTotal - previsWrapperTotal);
+
+            document.getElementById("res-volume").textContent = secs.toLocaleString("en-US") + " s";
+            document.getElementById("res-clips").textContent =
+              clips.toLocaleString("en-US") + " generated clips (" + shots + " shots \u00d7 " + takes.toFixed(1) + " takes)";
+            document.getElementById("res-desktop").textContent = fmtMoney(sub);
+            document.getElementById("res-wrapper").textContent = fmtMoney(wrapperTotal);
+            document.getElementById("res-wrapper-detail").textContent =
+              fmtMoney(baseCost) + " base model + " + fmtMoney(markupCost) + " wrapper markup (" + markupPct + "%)";
+            document.getElementById("res-previs").textContent = fmtMoney(previsWrapperTotal);
+            document.getElementById("res-previs-detail").textContent =
+              previsSecs.toLocaleString("en-US") + " s (" + previsClips.toLocaleString("en-US") + " clips) at " +
+              previsTakes.toFixed(1) + "x takes: saves " + savedSecs.toLocaleString("en-US") + " s and " +
+              fmtMoney(savedMoney) + " in wrapper credits";
+          }
+
+          presetBtns.forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              var p = presets[btn.getAttribute("data-preset")];
+              if (!p) return;
+              elShots.value = p.shots;
+              elLen.value = p.len;
+              presetBtns.forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+              update();
+            });
+          });
+
+          [elShots, elLen, elTakes, elPrevis, elSub, elRate, elMarkup].forEach(function (el) {
+            el.addEventListener("input", function () {
+              if (el === elShots || el === elLen) {
+                presetBtns.forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+              }
+              update();
+            });
+          });
+
+          update();
+        })();
+      </script>
+    </main>
+
+    <footer class="site">
+      <div class="wrap">
+        <p>
+          <a href="/">Desktop</a> ·
+          <a href="/studio/">3D Studio</a> ·
+          <a href="/compare/">Compare</a> ·
+          <a href="/tools/ai-video-cost-calculator/">Cost calculator</a> ·
+          <a href="/privacy/">Privacy</a> ·
+          <a href="https://github.com/HaD0Yun/CozyClay">GitHub</a> ·
+          <a href="https://www.npmjs.com/package/cozyclay">npm</a>
+        </p>
+        <p>CozyClay is not affiliated with or endorsed by NVIDIA, ByteDance, Kuaishou, Google, Runway, Higgsfield, Krea, FLORA, Blender Foundation or Previs Pro.</p>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -3,10 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Free, open source previs software that runs in the browser. Block a scene, pose characters, and author camera moves and cuts, then hand the same shots to an AI video model. No Blender, no Unity — one command." />
+    <meta name="description" content="Free, open-source 3D previs in your browser. Block scenes, pose characters, author camera moves and cuts, and export references for AI video models." />
     <meta name="theme-color" content="#141312" />
     <meta name="apple-mobile-web-app-title" content="CozyClay" />
     <link rel="canonical" href="https://cozyclay.org/studio/" />
+    <link rel="preload" as="image" href="/media/chase-previs-poster.jpg" fetchpriority="high" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="icon" href="/favicon.ico" sizes="48x48 96x96 192x192" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -41,21 +42,86 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "CozyClay Studio",
-        "url": "https://cozyclay.org/studio/",
-        "applicationCategory": "DesignApplication",
-        "applicationSubCategory": "3D previsualization",
-        "operatingSystem": "Any (Chromium-based browser)",
-        "softwareVersion": "%COZYCLAY_VERSION%",
-        "description": "CozyClay is an open-source, browser-based 3D staging studio. Block a scene, pose characters, sequence motion prompts on a timeline, and preview generated motion in one local workspace that handles like the Unity Editor.",
-        "image": "https://cozyclay.org/media/cozyclay-33-og.jpg",
-        "screenshot": "https://cozyclay.org/media/cozyclay-33-og.jpg",
-        "logo": "https://cozyclay.org/media/cozyclay-logo.png",
-        "license": "https://github.com/HaD0Yun/CozyClay/blob/main/LICENSE",
-        "codeRepository": "https://github.com/HaD0Yun/CozyClay",
-        "programmingLanguage": ["JavaScript", "TypeScript"],
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://cozyclay.org/#organization",
+            "name": "CozyClay",
+            "url": "https://cozyclay.org/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://cozyclay.org/media/cozyclay-logo.png"
+            },
+            "founder": {
+              "@type": "Person",
+              "name": "Doyun Ha",
+              "url": "https://github.com/HaD0Yun"
+            },
+            "sameAs": [
+              "https://github.com/HaD0Yun/CozyClay",
+              "https://www.npmjs.com/package/cozyclay",
+              "https://discord.gg/CDKmnABgMk",
+              "https://x.com/Yun_HDY",
+              "https://www.threads.net/@d0yunha"
+            ]
+          },
+          {
+            "@type": ["WebApplication", "SoftwareApplication"],
+            "@id": "https://cozyclay.org/studio/#app",
+            "name": "CozyClay Studio",
+            "url": "https://cozyclay.org/studio/",
+            "applicationCategory": "DesignApplication",
+            "applicationSubCategory": "3D previsualization",
+            "operatingSystem": "Any (Chromium-based browser)",
+            "softwareVersion": "%COZYCLAY_VERSION%",
+            "isAccessibleForFree": true,
+            "description": "Free open-source 3D previs software in the browser with bone-level pose control, camera blocking, and reference export for AI video models.",
+            "image": "https://cozyclay.org/media/cozyclay-33-og.jpg",
+            "screenshot": "https://cozyclay.org/media/cozyclay-33-og.jpg",
+            "license": "https://www.gnu.org/licenses/agpl-3.0.en.html",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "publisher": { "@id": "https://cozyclay.org/#organization" },
+            "creator": { "@id": "https://cozyclay.org/#organization" }
+          },
+          {
+            "@type": "SoftwareSourceCode",
+            "@id": "https://cozyclay.org/studio/#source",
+            "name": "CozyClay",
+            "codeRepository": "https://github.com/HaD0Yun/CozyClay",
+            "programmingLanguage": "JavaScript",
+            "runtimePlatform": "WebGL / Three.js / Node.js",
+            "license": "https://www.gnu.org/licenses/agpl-3.0.en.html",
+            "targetProduct": { "@id": "https://cozyclay.org/studio/#app" }
+          },
+          {
+            "@type": "VideoObject",
+            "@id": "https://cozyclay.org/studio/#chase-demo",
+            "name": "CozyClay 3.3 Night Chase Previs to Seedance 2.5 Take",
+            "description": "Side-by-side comparison of a 3D previs blocked in CozyClay 3.3 and the Seedance 2.5 take generated from its mosaic-and-blur reference export.",
+            "thumbnailUrl": "https://cozyclay.org/media/chase-previs-poster.jpg",
+            "contentUrl": "https://cozyclay.org/media/chase-take.mp4",
+            "uploadDate": "2026-12-01T00:00:00Z",
+            "creator": { "@id": "https://cozyclay.org/#organization" }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "@id": "https://cozyclay.org/studio/#breadcrumb",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Home",
+                "item": "https://cozyclay.org/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "name": "3D Studio",
+                "item": "https://cozyclay.org/studio/"
+              }
+            ]
+          }
+        ]
       }
     </script>
 
@@ -397,8 +463,8 @@
       <section class="hero" id="stage">
         <div class="stage">
         <div class="compare" id="compare" style="--pos: 50%">
-          <video class="cmp-a" src="/media/chase-previs.mp4" poster="/media/chase-previs-poster.jpg" width="1280" height="720" autoplay muted loop playsinline preload="metadata"></video>
-          <div class="cmp-take"><video class="cmp-b" src="/media/chase-take.mp4" poster="/media/chase-take-poster.jpg" width="1280" height="720" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video></div>
+          <video class="cmp-a" src="/media/chase-previs.mp4" poster="/media/chase-previs-poster.jpg" width="1280" height="720" muted loop playsinline preload="none"></video>
+          <div class="cmp-take"><video class="cmp-b" src="/media/chase-take.mp4" poster="/media/chase-take-poster.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-hidden="true"></video></div>
           <div class="cmp-line" aria-hidden="true"><span class="cmp-knob"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></span></div>
           <input class="cmp-range" type="range" min="0" max="100" step="1" value="50" aria-label="Compare the CozyClay previs with the Seedance 2.5 take" />
           <span class="tag tag-l" aria-hidden="true">CozyClay 3.3 previs</span>
@@ -708,7 +774,7 @@ npm run dev</code></pre>
                 <summary>Having trouble?</summary>
                 <p><strong>Command not found?</strong> Finish the Node.js installer, then close and reopen your terminal.</p>
                 <p><strong>Download failed?</strong> Check your internet connection and run the command again.</p>
-                <p><strong>Browser did not open?</strong> Once the terminal says the Studio is running, <a href="http://127.0.0.1:5180/app/" target="_blank" rel="noopener">open the local Studio</a>.</p>
+                <p><strong>Browser did not open?</strong> Once the terminal says the Studio is running, open <code>http://127.0.0.1:5180/app/</code> in your browser.</p>
               </details>
               <button type="button" class="linkish install-back" data-install-next="1">← Back to Node.js setup</button>
           </section>
@@ -721,6 +787,7 @@ npm run dev</code></pre>
       setupInstall();
       (() => {
         const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const canAutoplay = !still && matchMedia("(min-width: 721px)").matches;
 
         // Quick start: one code block at a time.
         const tabs = document.querySelectorAll("#start-tabs button");
@@ -755,12 +822,25 @@ npm run dev</code></pre>
           const box = compare.getBoundingClientRect();
           setPos(((event.clientX - box.left) / box.width) * 100);
         };
+        let dragStartX = 0;
+        let dragged = false;
         compare.addEventListener("pointerdown", (event) => {
+          dragStartX = event.clientX;
+          dragged = false;
           compare.setPointerCapture(event.pointerId);
           fromPointer(event);
         });
         compare.addEventListener("pointermove", (event) => {
-          if (compare.hasPointerCapture(event.pointerId)) fromPointer(event);
+          if (compare.hasPointerCapture(event.pointerId)) {
+            if (Math.abs(event.clientX - dragStartX) > 6) dragged = true;
+            fromPointer(event);
+          }
+        });
+        compare.addEventListener("pointerup", () => {
+          if (!dragged && greybox.paused && !still) {
+            greybox.play().catch(() => {});
+            take.play().catch(() => {});
+          }
         });
         range.addEventListener("input", () => setPos(Number(range.value)));
 
@@ -797,7 +877,7 @@ npm run dev</code></pre>
             clip.src = `/media/${name}.mp4`;
             clip.load();
           });
-          if (!wasPaused && !still) { greybox.play().catch(() => {}); take.play().catch(() => {}); }
+          if ((!wasPaused || !canAutoplay) && !still) { greybox.play().catch(() => {}); take.play().catch(() => {}); }
         }));
 
         // Sequencer strip: transport, frame number and playhead, read from the clip.
@@ -843,7 +923,13 @@ npm run dev</code></pre>
         greybox.addEventListener("seeked", () => { syncTake(); drawSeq(); });
         greybox.addEventListener("play", () => { syncTake(); drawToggle(); });
         greybox.addEventListener("pause", () => { syncTake(); drawToggle(); });
-        if (still) { greybox.pause(); take.pause(); }
+        if (canAutoplay) {
+          greybox.play().catch(() => {});
+          take.play().catch(() => {});
+        } else {
+          greybox.pause();
+          take.pause();
+        }
         drawToggle();
 
         // How it works: each clip plays only while it is on screen.
@@ -867,7 +953,7 @@ npm run dev</code></pre>
           <a href="/privacy/">Privacy</a>
         </p>
         <p class="legal">
-          Made by <a href="https://github.com/NomaDamas">NomaDamas</a>. Not affiliated with or endorsed by NVIDIA or Unity Technologies.
+          Made by <a href="https://github.com/HaD0Yun">Doyun Ha</a>. Not affiliated with or endorsed by NVIDIA or Unity Technologies.
         </p>
       </div>
     </footer>

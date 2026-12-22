@@ -37,6 +37,18 @@ function missingImports(packedRoot) {
 	return missing;
 }
 
+function verifyRootReadme(packedRoot) {
+	const rootEntries = readdirSync(packedRoot);
+	if (!rootEntries.includes("README.md")) {
+		throw new Error("npm tarball is missing package/README.md at root");
+	}
+	const extraReadmes = rootEntries.filter((name) => name !== "README.md" && /^readme\..+\.md$/i.test(name));
+	if (extraReadmes.length > 0) {
+		throw new Error(`npm tarball carries localized root README files: ${extraReadmes.map((name) => `package/${name}`).join(", ")} (move localized READMEs under docs/i18n/ so npmjs.com displays package/README.md)`);
+	}
+	console.log("package tarball README PASS (package/README.md present at root and zero package/README.*.md files)");
+}
+
 // The lowvis development files stay in the repository and out of the package: package.json#files leaves the source
 // ones out (bin/package-signature.mjs ignores the same paths) and tools/prune-dist.mjs takes the clips out of dist/.
 const DEVELOPMENT_ONLY = ["tools/lowvis", "src/lowvis/engine-m3", "src/lowvis/engine-simple/demos", "src/lowvis/kick-cc-free.js", "src/lowvis/viewer/main.js", "dist/lowvis"];
@@ -91,6 +103,7 @@ try {
 	const shipped = DEVELOPMENT_ONLY.filter((path) => existsSync(join(packedRoot, path)));
 	if (shipped.length > 0) throw new Error(`npm tarball carries development-only files: ${shipped.join(", ")} (package.json#files, tools/prune-dist.mjs)`);
 	console.log("package tarball development files PASS (no lowvis bench, sheet, demo or clip is in the tarball)");
+	verifyRootReadme(packedRoot);
 	if (!importsOnly) await verifyPoserModel(packedRoot);
 	if (!importsOnly) await verifySignature(packedRoot);
 } finally {
