@@ -317,13 +317,19 @@
 .app[data-shell="glass"] .v2-sequencer .tl-seq-action,
 .app[data-shell="glass"] .v2-sequencer .tl-head-group .tl-btn {
 	height: 26px;
-	padding: 0 10px;
 	border: 0;
 	border-radius: 13px;
 	background: none;
 	box-shadow: none;
 	color: var(--text-soft);
 	font: 500 12px var(--sans);
+}
+.app[data-shell="glass"] .v2-sequencer .tl-head-group .tl-btn { padding: 0 10px; }
+.app[data-shell="glass"] .v2-sequencer .tl-seq-action {
+	display: inline-grid;
+	place-items: center;
+	width: 30px;
+	padding: 0;
 }
 .app[data-shell="glass"] .v2-sequencer .tl-seq-action:hover:not(:disabled),
 .app[data-shell="glass"] .v2-sequencer .tl-head-group .tl-btn:hover:not(:disabled) { background: var(--chip-fill); color: var(--text-1); }
@@ -399,7 +405,8 @@
 	display: flex;
 	flex-direction: column;
 	width: var(--shell-camera);
-	padding: 0 14px 12px;
+	/* Include the one-pixel divider in the preview's 14px inset. */
+	padding: 0 14px 12px 13px;
 	box-shadow: inset .5px 0 0 var(--divider-strong);
 	color: var(--text-1);
 	font-family: var(--sans);
@@ -409,7 +416,8 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	height: 48px;
+	/* Reserve 84px below the preview; compress the header first on short docks. */
+	height: calc(var(--shell-dock) - var(--shot-slot-h) - 84px);
 }
 .app[data-shell="glass"] .dock-shot-card svg {
 	flex: none;

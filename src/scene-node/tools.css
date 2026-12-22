@@ -15,12 +15,6 @@
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
-.app[data-shell="glass"] .v2-sequencer .tl-seq-action {
-	display: inline-grid;
-	place-items: center;
-	width: 30px;
-	padding: 0;
-}
 @container (min-width: 460px) {
 	.app[data-shell="glass"] .v2-sequencer .tl-head .tl-sequencer-actions:not(:empty) { display: flex; }
 	.app[data-shell="glass"] .v2-sequencer .tl-head .tl-seq-action.cut { display: inline-grid; }

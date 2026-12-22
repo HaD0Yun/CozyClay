@@ -169,6 +169,7 @@
 	background: var(--glass-text-panel-flat);
 	box-shadow: 0 0 0 1px var(--glass-text-panel-flat);
 	opacity: 1;
+	transition: opacity .12s;
 }
 .v2-sequencer .tl-shot-block:not(.active, .selected, :hover) .tl-crane-knob { border-color: var(--grip-hover); }
 .v2-sequencer .tl-shot-block .tl-crane-knob:is(.selected, :hover, :focus-visible) {

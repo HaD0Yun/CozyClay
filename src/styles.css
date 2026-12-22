@@ -141,14 +141,6 @@ select {
 
 /* ------------------------------------------------------------ app shell --- */
 
-.app {
-	display: flex;
-	flex-direction: column;
-	height: 100vh;
-	width: 100%;
-	overflow: hidden;
-}
-
 .topbar {
 	position: relative;
 	height: 48px;
@@ -370,7 +362,6 @@ select {
 .vp-shot-preview-tag {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
 	cursor: default;
 }
 /* the live-recording cue: one static red dot, no motion */
@@ -3180,12 +3171,6 @@ input[type=range]::-moz-range-thumb {
 /* ------------------------------------------------------- responsive ------ */
 
 @media (max-width: 1040px) {
-	.app {
-		height: auto;
-		min-height: 100vh;
-		overflow-x: hidden;
-		width: 100%;
-	}
 	html,
 	body,
 	#root {

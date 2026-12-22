@@ -858,17 +858,8 @@
 	background: var(--select, #e8a33d);
 }
 
-/* In a Shot box the height graph is a ~20 px strip: the points are small dots ON the curve, quiet on other
-   shots and full on the selected or hovered one, and their hit area stays a full finger wide. Hovering a curve
-   thickens it and the cursor says which way it moves. The axis labels have no room. */
-.v2-sequencer .tl-shot-block .tl-crane-knob {
-	width: 7px;
-	height: 7px;
-	border: 1.5px solid var(--tl-camera-rail, #302a40);
-	box-shadow: none;
-	opacity: .5;
-	transition: opacity .12s;
-}
+/* In a Shot box the height graph is a ~20 px strip: the points are small dots ON the curve,
+   their hit area stays a full finger wide, and hovering a curve thickens it. */
 .v2-sequencer .tl-shot-block .sg-shot.height { z-index: 2; }
 .v2-sequencer .tl-shot-block .tl-crane-knob::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
 .v2-sequencer .tl-shot-block .tl-crane-knob.selected { width: 9px; height: 9px; }
