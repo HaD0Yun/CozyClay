@@ -118,7 +118,7 @@ try {
 	srv.listen(0, "127.0.0.1", () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
 });
 const dead = { file, port: await closedPort() };
-	await assert.rejects(run(dead, "scene_capture", { reference: "unknown" }), /Invalid argument: reference/);
+	await assert.rejects(run(dead, "scene_capture", { reference: "" }), /Invalid argument: reference/);
 	await assert.rejects(run(dead, "scene_capture", { reference: "environment", frame: 0 }), /Choose either reference/);
 	await assert.rejects(run(dead, "scene_control", {}), /Scene editor unavailable/);
 	await assert.rejects(run(dead, "scene_export", {}), /Scene editor unavailable/);

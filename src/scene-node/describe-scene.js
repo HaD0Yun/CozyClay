@@ -58,6 +58,7 @@ function describeCharacter(row) {
 		...(row.hidden ? { hidden: true } : {}),
 		...(row.parent != null ? { parent: row.parent } : {}),
 		...(row.tint ? { tint: row.tint } : {}),
+		...(row.identityImage ? { reference: true } : {}),
 		...(keys.length ? { keyFrames: keys.map(k => k.frame) } : {}),
 	};
 }

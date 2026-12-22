@@ -6,7 +6,7 @@ const text = { type: "string" };
 const find = { ...text, minLength: 1 };
 const retry = { ...text, pattern: "^[a-f0-9]{12}$", description: "Only after a failed batch returns a retry code. Send it with just the corrected entries, in the indicated order." };
 const frame = { type: "integer", minimum: 0, maximum: 28799 };
-const reference = { type: "string", enum: ["environment"], description: "Return the scene's stored reference picture instead of rendering frames (currently: \"environment\")." };
+const reference = { type: "string", minLength: 1, maxLength: 256, description: "Instead of a frame, the reference picture the user gave: \"environment\" for the place, or a character's ID. scene_status marks them." };
 const inspect = { type: "array", items: { ...find, maxLength: 256 }, minItems: 1, maxItems: 8,
 	description: "Root names or editor IDs. Append /childName or /0 for a part. Get world bounds and normalized screen centers (top left 0,0) at each frame. Measures bounds, not occlusion." };
 const frames = { type: "array", items: frame, minItems: 1, maxItems: 8, description: "Optional zero-based 24 fps frames in row-major order, returned as one JPEG." };
@@ -37,7 +37,7 @@ export const tools = [
 		{ steps }, []),
 	spec("export", "Export the scene through its shot camera as an MP4 video, the whole length or one shot. Takes about as long as the film plays.",
 		{ shotId: find, height: { type: "integer", minimum: 240, maximum: 2160, description: "Lines of the picture, 720 by default." } }, []),
-	spec("capture", "Shot JPEG at frame or contact sheet of frames (defaults to the playhead, does not move it), or the scene's stored reference picture when reference:\"environment\" is requested.", { frame, frames, inspect, reference }, []),
+	spec("capture", "Shot JPEG at frame or contact sheet of frames (defaults to the playhead, does not move it), or a reference picture the user gave.", { frame, frames, inspect, reference }, []),
 ];
 
 function validate(field, value, key = "arguments") {
@@ -62,7 +62,6 @@ function validate(field, value, key = "arguments") {
 	} else if (field.type === "integer") {
 		if (Number.isInteger(value) && value >= field.minimum && value <= field.maximum) return;
 	} else if (typeof value === "string" && value.length >= (field.minLength ?? 0) && value.length <= (field.maxLength ?? Infinity)
-		&& (!field.enum || field.enum.includes(value))
 		&& (!field.pattern || new RegExp(field.pattern).test(value))) return;
 	throw new Error("Invalid argument: " + key);
 }

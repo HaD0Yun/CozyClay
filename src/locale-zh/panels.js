@@ -104,7 +104,7 @@ export const ZH_PANELS = {
 	"Cleared the current motion and applied the pose": "已清除当前动作并应用姿势",
 	"Pose applied": "已应用姿势",
 	"Identity image": "身份图片",
-	"A character sheet or photo of this person. It travels with every framing capture so a render keeps the same face, hair and wardrobe.": "此人物的角色设定图或照片。它会随每次构图截图一起发送，让渲染保持相同的面孔、发型和服装。",
+	"A character sheet or photo of this person. It is kept with the scene, and the agent looks at it to match the face, hair and wardrobe.": "此人物的设定图或照片。随场景保存，智能体会参考它来匹配面部、发型和服装。",
 	"Identity reference": "身份参考",
 	"Identity image set": "已设置身份图片",
 	"Untitled Project": "未命名项目",

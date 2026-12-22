@@ -70,15 +70,12 @@ async function capture(session, { frame = playbackFrame(), frames, inspect, acti
 	} finally { target.dispose(); }
 }
 
-function captureReference(view, kind) {
-	if (kind !== "environment") throw new Error("Unknown reference: " + kind);
-	const dataUrl = view.environmentImage;
-	if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
-		throw new Error("No environment reference picture is set on this scene.");
-	}
-	const match = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl);
-	if (!match) throw new Error("Stored environment reference picture is unreadable.");
-	return { reference: "environment", mimeType: match[1].toLowerCase(), image: match[2] };
+/** A picture the user gave as a reference: of the place ("environment"), or of a character (its ID). */
+function captureReference(view, of) {
+	const picture = of === "environment" ? view.environmentImage : view.characters.find(row => row.id === of)?.identityImage;
+	const match = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(picture ?? "");
+	if (!match) throw new Error("No reference picture is set for " + JSON.stringify(of) + ". scene_status marks what has one with reference.");
+	return { reference: of, mimeType: match[1].toLowerCase(), image: match[2] };
 }
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 50));
