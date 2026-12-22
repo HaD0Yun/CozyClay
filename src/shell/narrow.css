@@ -13,7 +13,7 @@
 		--shell-center-left: var(--shell-gap);
 		--shell-center-right: var(--shell-gap);
 		--shell-stage-top: 100px;
-		--shell-panel-height: min(240px, 28dvh);
+		--shell-panel-height: min(240px, 32dvh);
 		--shell-panel-space: 0px;
 		--shell-center-bottom: calc(var(--shell-dock) + var(--shell-dock-bottom) + var(--shell-gap) + var(--shell-panel-space));
 		height: 100dvh;
@@ -78,7 +78,28 @@
 	.app[data-shell="glass"] .studio-left-column .hierarchy-list {
 		min-height: 0;
 		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-color: var(--text-3, #636369) transparent;
 	}
+	/* Compact the narrow Details header and lay Pose sections across the wide bottom sheet
+	   so primary controls sit in view above the timeline and scrolling stays clearly above the dock. */
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .details-panel-head {
+		height: 30px;
+		min-height: 30px;
+	}
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .inspector-scroll { padding-bottom: 8px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .v2-details-section.v2-details-section { padding-bottom: 2px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .v2-details-section.v2-details-section .foldout-head { height: 22px; padding: 0 12px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .v2-details-section.v2-details-section .foldout-body { padding: 2px 12px 6px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .pose-details {
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+		align-items: start;
+		gap: 6px;
+		padding: 2px 0 4px;
+	}
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .pose-details .pose-section { gap: 2px; padding: 5px 8px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .pose-details .pose-row { min-height: 18px; font-size: 11px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .pose-details .pose-actions .btn { min-height: 24px; height: 24px; line-height: 24px; }
 	.app[data-shell="glass"][data-left-collapsed] .studio-left-column {
 		background: var(--glass-panel);
 		box-shadow: var(--panel-shadow);
