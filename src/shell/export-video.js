@@ -12,10 +12,27 @@ import { exportOffscreenVideo } from "../offscreen-export.js";
 import { saveExport } from "../export-workspace.js";
 import { ko } from "../locale.js";
 
+function exportSlug(text, fallback, maxLength) {
+	const raw = String(text ?? "").trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+	if (!raw) return fallback;
+	if (raw.length <= maxLength) return raw;
+	const cut = raw.slice(0, maxLength);
+	const boundary = cut.lastIndexOf("-");
+	return (boundary >= Math.floor(maxLength / 2) ? cut.slice(0, boundary) : cut).replace(/-+$/g, "") || fallback;
+}
+
+/** Short MP4 file name: scene alone for the whole film, scene + shot for one shot. */
+export function videoExportFileName({ sceneName, shotName = null, shotIndex = null } = {}) {
+	const scene = exportSlug(sceneName, "scene", 36);
+	if (shotName == null && shotIndex == null) return `cozyclay-${scene}.mp4`;
+	const fallback = Number.isInteger(shotIndex) && shotIndex >= 0 ? `shot-${shotIndex + 1}` : "shot";
+	return `cozyclay-${scene}-${exportSlug(shotName, fallback, 32)}.mp4`;
+}
+
 export function createVideoExports(inputs) {
 	const { characters, activeChar, motion, tlFrameCount, recRef, shots, playbackScene, sceneObjects, shotOutput,
-		projectName, withExportFrame, shotCamRef, updateExportStatus, exportBoundary, executeExportRequest,
-		exportRequest, moveSequence, setRecordedVideoName, setToast } = inputs;
+		scenes, activeSceneId, projectName, withExportFrame, shotCamRef, updateExportStatus, exportBoundary,
+		executeExportRequest, exportRequest, setRecordedVideoName, setToast } = inputs;
 	function currentRecordFrameCount() {
 		const contentExtent = timelineContentExtent(
 			characters,
@@ -29,9 +46,12 @@ export function createVideoExports(inputs) {
 		return contentExtent > 0 ? contentExtent : tlFrameCount;
 	}
 
-	// Both passes use the same inclusive range. Only a requested shot trims it.
+	// Both passes use the same inclusive range. Only a requested shot trims it and names the shot.
 	function videoRange(shot = null) {
-		if (shot) return { startFrame: shot.startFrame, endFrame: shot.endFrame };
+		if (shot) {
+			const index = shots.findIndex((entry) => entry.id === shot.id);
+			return { startFrame: shot.startFrame, endFrame: shot.endFrame, shotName: shot.name, shotIndex: index >= 0 ? index : 0 };
+		}
 		return { startFrame: 0, endFrame: Math.max(0, timelineSpan(currentRecordFrameCount(), shots) - 1) };
 	}
 
@@ -66,11 +86,11 @@ export function createVideoExports(inputs) {
 			return exportBoundary(job);
 		}];
 	}
-	async function runShotExport({ startFrame = 0, endFrame, download = true, passKind = null, depthRange = null, depthCurve = "log", fileName = null, decorate = undefined } = {}, job = null) {
+	async function runShotExport({ startFrame = 0, endFrame, download = true, passKind = null, depthRange = null, depthCurve = "log", fileName = null, decorate = undefined, shotName = null, shotIndex = null } = {}, job = null) {
 		const resolvedEndFrame = endFrame ?? Math.max(0, currentRecordFrameCount() - 1);
 		// Preserve the download-free browser seam, without a nested lifecycle.
 		if (!job) return executeExportRequest(exportRequest(passKind === "depth" ? "depth_video" : "video",
-			(ownedJob) => runShotExport({ startFrame, endFrame: resolvedEndFrame, download, passKind, depthRange, depthCurve, fileName, decorate }, ownedJob),
+			(ownedJob) => runShotExport({ startFrame, endFrame: resolvedEndFrame, download, passKind, depthRange, depthCurve, fileName, decorate, shotName, shotIndex }, ownedJob),
 			{ external: true, download }));
 		job.controller.signal.throwIfAborted();
 		const output = job.request.context.output;
@@ -96,9 +116,8 @@ export function createVideoExports(inputs) {
 		});
 		job.controller.signal.throwIfAborted();
 		if (download) {
-			const slate = (moveSequence?.slate ?? "shot").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "shot";
-
-			const name = fileName ?? `cozyclay-${slate}.mp4`;
+			const sceneName = scenes?.find((entry) => entry.id === activeSceneId)?.name || projectName;
+			const name = fileName ?? videoExportFileName({ sceneName, shotName, shotIndex });
 			await saveExport(result.blob, name);
 			setRecordedVideoName?.(name);
 			setToast((isKo, ko) => ko(`${name} exported · ${result.frameCount} frames`, `${name} 내보냄 · ${result.frameCount}프레임`, `已导出 ${name} · ${result.frameCount} 帧`));
