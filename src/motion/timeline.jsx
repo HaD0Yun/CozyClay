@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { frameFromClientX, groupKeyRuns, KEY_RUN_MIN, rangePinBandGeometry, shotBlockGeometry } from "./timeline-coordinates.js";
-import { createPlaybackClock } from "./playback-clock.js";
+import { startPlaybackClock } from "./playback-clock.js";
 import { startPlaybackRun } from "../playback-telemetry.js";
 
 import { ko } from "../locale.js";
@@ -1195,22 +1195,16 @@ export default function Timeline({
 		pendingScrollRef.current = 0; // at 1× the surface fits exactly: no scroll
 	}
 
-	// Rendering can delay timers. Advance by elapsed presentation time rather
-	// than one frame per callback, otherwise a 24fps take becomes slow motion.
+	// Advance by elapsed presentation time, even when rendering stalls.
 	useEffect(() => {
 		if (!playing) return;
-		const elapsedFrames = createPlaybackClock(fps, playbackSpeed, performance.now());
 		// playback:summary: steps > 1 is a late tick (an estimate of dropped frames, not a measured one).
 		const run = startPlaybackRun(fps, playbackSpeed);
-		const id = window.setInterval(
-			() => {
-				const steps = elapsedFrames(performance.now());
-				run.tick(steps);
-				if (steps) handlers.current.onAdvance?.(steps);
-			},
-			1000 / Math.max(1, fps * playbackSpeed),
-		);
-		return () => { window.clearInterval(id); run.end(); };
+		const stop = startPlaybackClock(fps, playbackSpeed, steps => {
+			run.tick(steps);
+			handlers.current.onAdvance?.(steps);
+		});
+		return () => { stop(); run.end(); };
 	}, [playing, fps, playbackSpeed]);
 
 	// Space toggles playback, j/k step the playhead, p toggles waypoint mode —

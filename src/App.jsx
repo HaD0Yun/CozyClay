@@ -1905,10 +1905,10 @@ export default function App() {
 		setSubjectVisible(subjectVisibleRef.current);
 	} });
 
-	// Keep the imperative frame in step with the playhead for live playback;
-	// the export overwrites it per captured frame and restores nothing, which
-	// is correct — the next render puts it back.
-	propFrameRef.current = tlFrame;
+	// A cut re-renders App while tlFrame still holds the last paused frame.
+	// Use the live playhead here and for the timeline below so a render can't
+	// rewind the camera and props until the next tick. Export overrides this per capture.
+	propFrameRef.current = playbackFrame();
 	// A held object's gizmo drag edits its motion; its live preview rides the take tracks (held-object-edit.jsx).
 	const heldEdit = useHeldObjectEdit({ selected: selectedSceneObject, objects: sceneObjects, tracks: objectTracksOf(appContext.storeDomain("motion"), appContext.live.characters), frame: tlFrame, frameCount: tlFrameCount, fps: tlFps, motion: appContext.storeDomain("motion"), run: runStudioAction });
 	// Routed records and everything grouped under them (object-travel.js).
@@ -2277,7 +2277,7 @@ export default function App() {
 		// keyLight rides the live stage envelope: it is authored, undoable and
 		// patchable state, so every reader sees the body the save path writes.
 		stage: { shotAspect: shotAspectKey, cameraPresetId, sensorId, hasCharSheet, environmentImage, environment, style, hasEnvSheet, keyLight, lighting, floor },
-		timeline: { currentFrame: tlFrame, frameCount: tlFrameCount, fps: tlFps },
+		timeline: { currentFrame: playbackFrame(), frameCount: tlFrameCount, fps: tlFps },
 		activeCharacterId: characters.length ? activeCharacterId : null,
 		partColours: partColoursEnabled ? PART_COLOURS : null,
 		waypoints,
@@ -2687,7 +2687,7 @@ export default function App() {
 	const [recState, setRecState] = useState("idle"); // "idle" | "recording"
 	const recRef = useRef(null);
 	const tlFrameRef = useRef(0);
-	tlFrameRef.current = tlFrame;
+	tlFrameRef.current = playbackFrame();
 	const [exportStatus, setExportStatus] = useState(null);
 	const retryExportRef = useRef(null);
 	const frameExportRef = useRef(null);
