@@ -34,7 +34,7 @@ expect("a forced template gets its own model id", forced.model === `rig-${"ab".r
 expect("a file without bones is refused", /뼈대가 없/.test(refusal(() => adaptCharacterScene(new THREE.Group(), { assetId })) ?? ""));
 const twin = await parse(bytes);
 twin.getObjectByName(names.LeftHand).name = names.RightHand;
-expect("two bones of one name are refused", /same name/.test(refusal(() => adaptCharacterScene(twin, { assetId })) ?? ""));
+expect("two bones of one name are refused", /이름이 같은 뼈/.test(refusal(() => adaptCharacterScene(twin, { assetId })) ?? ""));
 const helper = await parse(bytes), knee = helper.getObjectByName(names.LeftLeg), group = new THREE.Group();
 knee.parent.add(group); group.add(knee);
 expect("a non-bone node between two bones is refused", /not a bone/.test(refusal(() => adaptCharacterScene(helper, { assetId })) ?? ""));
