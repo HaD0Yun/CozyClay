@@ -174,9 +174,15 @@
           </div>
 
           <div class="calc-field">
+            <label for="calc-projects">Projects per month <span id="out-projects-label">2 / mo</span></label>
+            <input id="calc-projects" type="number" min="1" max="30" step="1" value="2" />
+            <small>All totals below compare full monthly spend on the same 30-day basis.</small>
+          </div>
+
+          <div class="calc-field">
             <label for="calc-sub">Your existing monthly subscriptions <span id="out-sub-label">$60/mo</span></label>
             <input id="calc-sub" type="number" min="0" max="2000" step="5" value="60" />
-            <small>Total you already pay across Artlist, Kling, Runway or Higgsfield. CozyClay Desktop adds $0 platform markup during early access.</small>
+            <small>Total you already pay per month across Artlist, Kling, Runway or Higgsfield. CozyClay Desktop adds $0 platform markup during early access.</small>
           </div>
 
           <div class="calc-field">
@@ -192,30 +198,30 @@
           </div>
         </div>
 
-        <h2>2. Estimated output and cost breakdown</h2>
+        <h2>2. Estimated monthly output and cost breakdown</h2>
         <div class="calc-results" aria-live="polite">
           <div class="calc-stat">
-            <p class="k">Total generated volume (no previs)</p>
-            <p class="v" id="res-volume">180 s</p>
-            <p class="s" id="res-clips">36 generated clips (12 shots × 3.0 takes)</p>
+            <p class="k">Monthly generated volume (no previs)</p>
+            <p class="v" id="res-volume">360 s / mo</p>
+            <p class="s" id="res-clips">72 clips/mo (2 projects × 12 shots × 3.0 takes)</p>
           </div>
 
           <div class="calc-stat highlight">
             <p class="k">Existing subscriptions in CozyClay Desktop</p>
-            <p class="v" id="res-desktop">$60</p>
-            <p class="s">Your current monthly plan total + $0 CozyClay markup (subject to each service's plan limits)</p>
+            <p class="v" id="res-desktop">$60 / mo</p>
+            <p class="s">Your monthly plan total + $0 CozyClay markup (subject to each service's monthly credit/fair-use limits)</p>
           </div>
 
           <div class="calc-stat">
             <p class="k">Cloud wrapper credits (no previs)</p>
-            <p class="v" id="res-wrapper">$124</p>
-            <p class="s" id="res-wrapper-detail">$99 base model + $25 wrapper markup (25%)</p>
+            <p class="v" id="res-wrapper">$248 / mo</p>
+            <p class="s" id="res-wrapper-detail">$124/project · $198 base + $50 markup (25%) per month (excludes any base wrapper seat fee)</p>
           </div>
 
           <div class="calc-stat highlight">
-            <p class="k">With CozyClay 3D Studio previs</p>
-            <p class="v" id="res-previs">$62</p>
-            <p class="s" id="res-previs-detail">90 s (18 clips) at 1.5x takes: saves 90 s and $62 in wrapper credits</p>
+            <p class="k">Cloud wrapper with CozyClay 3D Studio previs</p>
+            <p class="v" id="res-previs">$124 / mo</p>
+            <p class="s" id="res-previs-detail">180 s/mo (36 clips) at 1.5x takes: saves 180 s and $124/mo in wrapper credits</p>
           </div>
         </div>
 
@@ -270,6 +276,7 @@
           var elLen = document.getElementById("calc-len");
           var elTakes = document.getElementById("calc-takes");
           var elPrevis = document.getElementById("calc-previs-takes");
+          var elProjects = document.getElementById("calc-projects");
           var elSub = document.getElementById("calc-sub");
           var elRate = document.getElementById("calc-rate");
           var elMarkup = document.getElementById("calc-markup");
@@ -284,6 +291,7 @@
             var len = Math.max(1, Number(elLen.value) || 1);
             var takes = Math.max(1, Number(elTakes.value) || 1);
             var previsTakes = Math.max(1, Number(elPrevis.value) || 1);
+            var projects = Math.max(1, Number(elProjects.value) || 1);
             var sub = Math.max(0, Number(elSub.value) || 0);
             var rate = Math.max(0, Number(elRate.value) || 0);
             var markupPct = Math.max(0, Number(elMarkup.value) || 0);
@@ -292,34 +300,39 @@
             document.getElementById("out-len-label").textContent = len + " s";
             document.getElementById("out-takes-label").textContent = takes.toFixed(1) + "x";
             document.getElementById("out-previs-label").textContent = previsTakes.toFixed(1) + "x";
+            document.getElementById("out-projects-label").textContent = projects + " / mo";
             document.getElementById("out-sub-label").textContent = fmtMoney(sub) + "/mo";
             document.getElementById("out-rate-label").textContent = "$" + rate.toFixed(2) + "/s";
             document.getElementById("out-markup-label").textContent = markupPct + "%";
 
-            var clips = Math.round(shots * takes);
+            var clipsPerProject = Math.round(shots * takes);
+            var clips = clipsPerProject * projects;
             var secs = clips * len;
             var baseCost = secs * rate;
             var markupCost = baseCost * (markupPct / 100);
-            var wrapperTotal = baseCost + markupCost;
+            var wrapperMonthly = baseCost + markupCost;
+            var wrapperPerProject = wrapperMonthly / projects;
 
-            var previsClips = Math.round(shots * previsTakes);
+            var previsClips = Math.round(shots * previsTakes) * projects;
             var previsSecs = previsClips * len;
-            var previsWrapperTotal = previsSecs * rate * (1 + markupPct / 100);
+            var previsWrapperMonthly = previsSecs * rate * (1 + markupPct / 100);
             var savedSecs = Math.max(0, secs - previsSecs);
-            var savedMoney = Math.max(0, wrapperTotal - previsWrapperTotal);
+            var savedMoney = Math.max(0, wrapperMonthly - previsWrapperMonthly);
 
-            document.getElementById("res-volume").textContent = secs.toLocaleString("en-US") + " s";
+            document.getElementById("res-volume").textContent = secs.toLocaleString("en-US") + " s / mo";
             document.getElementById("res-clips").textContent =
-              clips.toLocaleString("en-US") + " generated clips (" + shots + " shots \u00d7 " + takes.toFixed(1) + " takes)";
-            document.getElementById("res-desktop").textContent = fmtMoney(sub);
-            document.getElementById("res-wrapper").textContent = fmtMoney(wrapperTotal);
+              clips.toLocaleString("en-US") + " clips/mo (" + projects + " project" + (projects === 1 ? "" : "s") +
+              " \u00d7 " + shots + " shots \u00d7 " + takes.toFixed(1) + " takes)";
+            document.getElementById("res-desktop").textContent = fmtMoney(sub) + " / mo";
+            document.getElementById("res-wrapper").textContent = fmtMoney(wrapperMonthly) + " / mo";
             document.getElementById("res-wrapper-detail").textContent =
-              fmtMoney(baseCost) + " base model + " + fmtMoney(markupCost) + " wrapper markup (" + markupPct + "%)";
-            document.getElementById("res-previs").textContent = fmtMoney(previsWrapperTotal);
+              fmtMoney(wrapperPerProject) + "/project \u00b7 " + fmtMoney(baseCost) + " base + " + fmtMoney(markupCost) +
+              " markup (" + markupPct + "%) per month (excludes any base wrapper seat fee)";
+            document.getElementById("res-previs").textContent = fmtMoney(previsWrapperMonthly) + " / mo";
             document.getElementById("res-previs-detail").textContent =
-              previsSecs.toLocaleString("en-US") + " s (" + previsClips.toLocaleString("en-US") + " clips) at " +
+              previsSecs.toLocaleString("en-US") + " s/mo (" + previsClips.toLocaleString("en-US") + " clips) at " +
               previsTakes.toFixed(1) + "x takes: saves " + savedSecs.toLocaleString("en-US") + " s and " +
-              fmtMoney(savedMoney) + " in wrapper credits";
+              fmtMoney(savedMoney) + "/mo in wrapper credits";
           }
 
           presetBtns.forEach(function (btn) {
@@ -333,7 +346,7 @@
             });
           });
 
-          [elShots, elLen, elTakes, elPrevis, elSub, elRate, elMarkup].forEach(function (el) {
+          [elShots, elLen, elTakes, elPrevis, elProjects, elSub, elRate, elMarkup].forEach(function (el) {
             el.addEventListener("input", function () {
               if (el === elShots || el === elLen) {
                 presetBtns.forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
