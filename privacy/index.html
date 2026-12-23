@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="What cozyclay.org and the cozyclay npm package collect (anonymous usage analytics via PostHog, no cookies, no project files, masked session replay on the hosted studio only), how to opt out, and what the hosted demo stores." />
+    <meta name="description" content="What cozyclay.org, the cozyclay npm package and the Desktop app collect (anonymous usage analytics via PostHog, no cookies, masked session replay on the hosted studio only; account-linked diagnostics and country in the Desktop app), how to opt out, and what the hosted demo stores." />
     <meta name="theme-color" content="#232323" />
     <link rel="canonical" href="https://cozyclay.org/privacy/" />
     <link rel="alternate" type="text/markdown" href="https://cozyclay.org/privacy/index.md" />
@@ -15,14 +15,14 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="CozyClay" />
     <meta property="og:title" content="CozyClay privacy: analytics and telemetry disclosure" />
-    <meta property="og:description" content="What cozyclay.org and the cozyclay npm package collect (anonymous usage analytics via PostHog, no cookies, no project files, masked session replay on the hosted studio only), how to opt out, and what the hosted demo stores." />
+    <meta property="og:description" content="What cozyclay.org, the cozyclay npm package and the Desktop app collect (anonymous usage analytics via PostHog, no cookies, masked session replay on the hosted studio only; account-linked diagnostics and country in the Desktop app), how to opt out, and what the hosted demo stores." />
     <meta property="og:url" content="https://cozyclay.org/privacy/" />
     <meta property="og:image" content="https://cozyclay.org/media/cozyclay-demo-poster.jpg" />
     <meta property="og:image:width" content="1920" />
     <meta property="og:image:height" content="1080" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="CozyClay privacy: analytics and telemetry disclosure" />
-    <meta name="twitter:description" content="What cozyclay.org and the cozyclay npm package collect (anonymous usage analytics via PostHog, no cookies, no project files, masked session replay on the hosted studio only), how to opt out, and what the hosted demo stores." />
+    <meta name="twitter:description" content="What cozyclay.org, the cozyclay npm package and the Desktop app collect (anonymous usage analytics via PostHog, no cookies, masked session replay on the hosted studio only; account-linked diagnostics and country in the Desktop app), how to opt out, and what the hosted demo stores." />
     <meta name="twitter:image" content="https://cozyclay.org/media/cozyclay-demo-poster.jpg" />
 
     <title>Privacy — CozyClay</title>
@@ -68,11 +68,11 @@
             {
                   "@type": "WebPage",
                   "name": "Privacy",
-                  "description": "What cozyclay.org and the cozyclay npm package collect (anonymous usage analytics via PostHog, no cookies, no project files, masked session replay on the hosted studio only), how to opt out, and what the hosted demo stores.",
+                  "description": "What cozyclay.org, the cozyclay npm package and the Desktop app collect (anonymous usage analytics via PostHog, no cookies, masked session replay on the hosted studio only; account-linked diagnostics and country in the Desktop app), how to opt out, and what the hosted demo stores.",
                   "url": "https://cozyclay.org/privacy/",
                   "image": "https://cozyclay.org/media/cozyclay-demo-poster.jpg",
                   "datePublished": "2026-10-25",
-                  "dateModified": "2026-12-01",
+                  "dateModified": "2026-12-23",
                   "publisher": {
                         "@id": "https://cozyclay.org/#organization"
                   }
@@ -98,8 +98,8 @@
     <main class="wrap article">
       <div class="hero">
         <h1>Privacy</h1>
-        <p class="lede">Short version: anonymous usage counts, no cookies, never your project files. The hosted studio records masked session replays; the landing page and the npm app never do. Every part of it can be turned off.</p>
-        <p class="meta">Effective November 18, 2026</p>
+        <p class="lede">Short version: on the website and in the 3D Studio, anonymous usage counts, no cookies, never your project files. The hosted studio records masked session replays; the landing page and the npm app never do. Every part of that can be turned off. The Desktop app needs an account, and its diagnostics are tied to that account until you <a href="#desktop">turn them off</a>.</p>
+        <p class="meta">Effective December 23, 2026</p>
       </div>
 
       <section>
@@ -256,6 +256,55 @@ cclay telemetry on</code></pre>
         <p class="note">Workflow run_id, Agent turn_id and MCP request_id values are fresh random 32-character hexadecimal values held only for one execution. Execution telemetry contains only closed categories, outcomes and elapsed-time buckets; missing telemetry is left unknown, and a disconnected MCP editor is not backfilled.</p>
       </section>
 
+      <section id="desktop">
+        <h2>The Desktop app</h2>
+        <p>
+          <strong>Your account.</strong> You sign in with Google. We keep your Google account ID, email address, name and profile
+          picture address, when you signed up and were last seen, the app version, and which versions you downloaded.
+          For the computer the app is active on we keep its name, its operating system and a hashed device ID, so
+          that one account can be held to one computer.
+        </p>
+        <p>
+          <strong>Early Access diagnostics</strong> (Settings, General, Privacy; on by default). The app sends error and crash reports,
+          failed actions with their error code, provider and model, the AI provider and sign-in method of chat
+          rounds that worked, and app events such as start, sign-in, setup steps, pictures and videos requested or made, and how
+          a browser task ended with the name of its site. Each comes with the app version, operating system,
+          processor type, hashed device ID and a session ID. While you are signed in, <strong>these are
+          linked to your account</strong>. Before you sign in, they are kept with a keyed hash of your IP address instead,
+          which only limits how much can be sent. The app removes prompts, keys, cookies, email addresses, your home folder
+          and full page addresses before sending. Diagnostics are kept for 90 days.
+        </p>
+        <p>
+          <strong>Your country.</strong> When a signed-in app sends diagnostics, the service also keeps the two-letter country code
+          that Cloudflare reads from the connection, such as KR or US, on your account. It does not keep the IP
+          address with it. We use it to see how many people use the app in each country. Only the latest
+          country is kept, and it is cleared after 90 days without diagnostics.
+        </p>
+        <p>
+          <strong>Share usage data</strong> (same place; on by default). Anonymous counts go to PostHog: sessions, setup steps,
+          projects, chat turns, generations, browser tasks and exports, with their outcome, model name and
+          bucketed time and size. They use the random installation identifier described under the npm package, are
+          never linked to your account, and ask PostHog not to look up a country. Turning this off removes the identifier.
+        </p>
+        <p>
+          <strong>Content that passes through our servers.</strong> Some features need it, and only when you use them:
+        </p>
+        <ul>
+          <li>Free pictures: your prompt and reference pictures go through our image server to OpenAI. Our server does not store
+          them. It keeps the finished picture for 10 minutes, in case the connection drops, and a record of the request without its content for about 7 days.</li>
+          <li>Source videos, for a video model that only takes a link: the video is uploaded to a temporary public address that is
+          hard to guess, and deleted when the job is done or within about a day.</li>
+          <li>Videos made with credits from CozyClay: your prompt and source pictures go through our server to the service that makes the video.</li>
+          <li>Feedback: the message you write, your contact if you add it, and the app details, screen state, log and last
+          messages you leave ticked.</li>
+        </ul>
+        <p>
+          <strong>Turning it off.</strong> Both switches are in Settings, General, Privacy. "View what was sent" there lists the last 50
+          diagnostics events. With diagnostics off, nothing more is sent and no new country is kept; what was already
+          stored goes after 90 days.
+        </p>
+      </section>
+
       <section>
         <h2>The hosted demo (Google sign-in)</h2>
         <p>
@@ -272,8 +321,9 @@ cclay telemetry on</code></pre>
       <section>
         <h2>Your rights and contact</h2>
         <p>
-          Nothing collected is tied to a person, so there is nothing to look up by name; opting out and
-          clearing site data is the complete remedy. For anything else, open an issue on
+          What the website and the npm package collect is not tied to a person, so there is nothing to look up by
+          name; opting out and clearing site data is the complete remedy. A Desktop account is tied to you: email
+          from its address to see or delete the account, its diagnostics and its country. For anything else, open an issue on
           <a href="https://github.com/HaD0Yun/CozyClay/issues">GitHub</a> or email
           <a href="mailto:doyunha16@gmail.com">doyunha16@gmail.com</a>.
         </p>
