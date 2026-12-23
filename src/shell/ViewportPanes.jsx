@@ -91,7 +91,6 @@ export function ViewportPanes(props) {
 
 		<div
 			ref={shotPreviewRef}
-			hidden={playMode}
 			className="vp-pane vp-shot-preview"
 			style={{ "--shot-aspect": shotOutput.aspect }}
 		>

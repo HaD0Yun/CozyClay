@@ -142,7 +142,22 @@ try {
 	const capUndo = (await uncut.tool("capture", { frame: 0 })).image;
 	assert.equal(capUndo, capClose, "one undo restores the framing before the Cam preset");
 
-	console.log("PASS rail position edit, keyed/locked roll, module Frame all bounds, Recenter, uncut lens notice, Top inset, and Shot/Cam presets with undo");
+	// 6. The shot card keeps its picture while the film plays: nothing moves here, so it is the picture of the still.
+	const still = await open();
+	await still.tool("control", { steps: [{ action: "shot.create", args: {} }, { action: "playhead", args: { frame: 19 } }] });
+	await b.afterPaint(); await b.afterPaint();
+	const card = await b.evaluate("(() => { const r = document.querySelector('.dock-shot-frame').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; })()");
+	const cardPicture = async () => (await b.send("Page.captureScreenshot", { format: "png", clip: card })).data;
+	const paused = await cardPicture();
+	await b.evaluate("[...document.querySelectorAll('.tl-transport button')].find(e => /재생|Play/.test(e.ariaLabel || e.title)).dataset.qa = 'play'");
+	await b.click("[data-qa=play]");
+	await b.waitFor("window.__cozyclay.tlFrame > 25");
+	const playing = await cardPicture();
+	const frame = await b.evaluate("window.__cozyclay.tlFrame");
+	await b.waitFor(`window.__cozyclay.tlFrame > ${frame}`);
+	assert.equal(playing, paused, "the shot card shows the shot while it plays");
+
+	console.log("PASS rail position edit, keyed/locked roll, module Frame all bounds, Recenter, uncut lens notice, Top inset, Shot/Cam presets with undo, and the shot card in playback");
 } finally {
 	b.close();
 	host.dispose();

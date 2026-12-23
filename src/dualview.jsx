@@ -400,7 +400,7 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 		// it. Only the ink pass waits for the gesture to settle.
 		const drawPreviewCard = () => {
 			const previewEl = shotPreviewRef?.current;
-			if (!previewEl || previewEl.hidden) return;
+			if (!previewEl) return;
 			const previewRect = rectOf(previewEl);
 			// The inset card's header strip (src/shell/viewport.css) is chrome:
 			// the frame is drawn into the card body below it.
