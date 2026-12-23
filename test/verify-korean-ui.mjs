@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The editor defaults to Korean. A stored language takes precedence.
+// The editor defaults to English, also in a Korean browser. A stored language takes precedence.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -77,11 +77,11 @@ async function loadLocaleModule(storedValue, browserLanguage = "ko-KR", storageT
 	}
 }
 
-const noChoice = await loadLocaleModule(null, "en-US");
-assert.equal(noChoice.LOCALE, "ko");
-assert.equal(noChoice.isKo, true);
-assert.equal((await loadLocaleModule("ko-KR")).LOCALE, "ko");
-assert.equal((await loadLocaleModule(null, "en-US", true)).LOCALE, "ko");
+const noChoice = await loadLocaleModule(null, "ko-KR");
+assert.equal(noChoice.LOCALE, "en", "a Korean browser starts in English without a saved choice");
+assert.equal(noChoice.isKo, false);
+assert.equal((await loadLocaleModule("ko-KR", "ko-KR")).LOCALE, "en", "an invalid stored value falls back to English");
+assert.equal((await loadLocaleModule(null, "ko-KR", true)).LOCALE, "en", "unavailable storage falls back to English");
 const enLocale = await loadLocaleModule("en");
 assert.equal(enLocale.LOCALE, "en");
 assert.equal(enLocale.isKo, false);

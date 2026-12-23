@@ -79,7 +79,7 @@ try {
 		const details = await evaluate(`(() => {
 			const element = document.querySelector('[data-testid="webgl-unavailable"]');
 			const style = getComputedStyle(element);
-			return { locale: localStorage.getItem("cozyclay.locale") || "ko", text: element.querySelector("strong").textContent, visible: style.display !== 'none' && style.visibility !== 'hidden' && element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0 };
+			return { locale: localStorage.getItem("cozyclay.locale") || "en", text: element.querySelector("strong").textContent, visible: style.display !== 'none' && style.visibility !== 'hidden' && element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0 };
 		})()`);
 		assert.equal(details.visible, true, "WebGL-unavailable overlay is visible");
 		assert.equal(details.text, {

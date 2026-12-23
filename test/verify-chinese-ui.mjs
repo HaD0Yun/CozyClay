@@ -116,10 +116,10 @@ async function loadLocale(storedValue, { storageThrows = false } = {}) {
 }
 
 const unset = await loadLocale(null);
-assert.equal(unset.LOCALE, "ko");
+assert.equal(unset.LOCALE, "en", "a Chinese browser starts in English without a saved choice");
 assert.equal(unset.isZh, false);
-assert.equal((await loadLocale("zh-CN")).LOCALE, "ko");
-assert.equal((await loadLocale(null, { storageThrows: true })).LOCALE, "ko");
+assert.equal((await loadLocale("zh-CN")).LOCALE, "en", "an invalid stored value falls back to English");
+assert.equal((await loadLocale(null, { storageThrows: true })).LOCALE, "en", "unavailable storage falls back to English");
 const zh = await loadLocale("zh");
 assert.equal(zh.LOCALE, "zh", "a saved zh choice selects Chinese");
 assert.equal(zh.isKo, false, "Chinese is not Korean");

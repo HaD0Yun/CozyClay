@@ -38,7 +38,7 @@ const moved = parse();
 let copy = null;
 moved.traverse(o => { if (!copy && o.isBone && o.parent?.isBone && o.parent.name === o.name) copy = o; });
 copy.position.x += 1;
-expect("a same-name bone off its parent's place is still refused", /이름이 같은 뼈/.test(refusal(() => adaptCharacterScene(moved, { assetId })) ?? ""));
+expect("a same-name bone off its parent's place is still refused", /same name/.test(refusal(() => adaptCharacterScene(moved, { assetId })) ?? ""));
 
 // --- (b) playback ---------------------------------------------------------------------------------------------------------
 const entry = createCharacterEntry({ id: "char-9", x: 0, ...fields }, 0);

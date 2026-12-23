@@ -1,4 +1,5 @@
-// The editor opens in Korean unless a language has already been chosen.
+// The editor opens in English unless a language has already been chosen,
+// whatever language the browser or the operating system is set to.
 // The locale is fixed for the lifetime of the page — every label goes through
 // ko() at render time, so switching saves the choice and reloads.
 //
@@ -19,7 +20,7 @@ function stored() {
 	}
 }
 
-export const LOCALE = (stored() ?? "ko");
+export const LOCALE = stored() ?? "en";
 export const isKo = LOCALE === "ko";
 export const isZh = LOCALE === "zh";
 

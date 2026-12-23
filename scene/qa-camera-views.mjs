@@ -127,14 +127,14 @@ try {
 	const uncut = await open();
 	const capBefore = (await uncut.tool("capture", { frame: 0 })).image;
 	await b.click("[data-testid=view-camera-trigger]");
-	await pickSelect("샷 프리셋", "closeup");
+	await pickSelect("Shot preset", "closeup");
 	await b.afterPaint(); await b.afterPaint();
 	assert.equal((await uncut.tool("status")).cuts.length, 1, "Shot preset on uncut frame creates a shot");
 	const capClose = (await uncut.tool("capture", { frame: 0 })).image;
 	assert.notEqual(capClose, capBefore, "Shot preset updates scene_capture");
-	await pickSelect("카메라 프리셋", "mocapLocomotion");
+	await pickSelect("Camera preset", "mocapLocomotion");
 	await b.afterPaint(); await b.afterPaint();
-	assert.equal(await b.evaluate("document.querySelector('[role=menu] select[aria-label=\"카메라 프리셋\"]')?.value"), "mocapLocomotion", "Cam preset keeps its selection");
+	assert.equal(await b.evaluate("document.querySelector('[role=menu] select[aria-label=\"Camera preset\"]')?.value"), "mocapLocomotion", "Cam preset keeps its selection");
 	const capMocap = (await uncut.tool("capture", { frame: 0 })).image;
 	assert.notEqual(capMocap, capClose, "Cam preset frames the shot and updates scene_capture");
 	await uncut.tool("control", { steps: [{ action: "undo", args: {} }] });

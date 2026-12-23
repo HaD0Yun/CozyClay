@@ -31,10 +31,10 @@ expect("model id per file and template", fields.model === `rig-${"ab".repeat(8)}
 expect("maps Hips to the file's pelvis", report.retarget.Hips.source === names.Hips && sources.includes(names.Hips), report.retarget.Hips.source);
 const forced = adaptCharacterScene(source, { assetId, template: "ue5" });
 expect("a forced template gets its own model id", forced.model === `rig-${"ab".repeat(8)}-ue5` && forced.rigImport.template === "ue5", forced.model);
-expect("a file without bones is refused", /뼈대가 없/.test(refusal(() => adaptCharacterScene(new THREE.Group(), { assetId })) ?? ""));
+expect("a file without bones is refused", /no skeleton/.test(refusal(() => adaptCharacterScene(new THREE.Group(), { assetId })) ?? ""));
 const twin = await parse(bytes);
 twin.getObjectByName(names.LeftHand).name = names.RightHand;
-expect("two bones of one name are refused", /이름이 같은 뼈/.test(refusal(() => adaptCharacterScene(twin, { assetId })) ?? ""));
+expect("two bones of one name are refused", /same name/.test(refusal(() => adaptCharacterScene(twin, { assetId })) ?? ""));
 const helper = await parse(bytes), knee = helper.getObjectByName(names.LeftLeg), group = new THREE.Group();
 knee.parent.add(group); group.add(knee);
 expect("a non-bone node between two bones is refused", /not a bone/.test(refusal(() => adaptCharacterScene(helper, { assetId })) ?? ""));

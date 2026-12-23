@@ -41,7 +41,7 @@ assert.ok(!existsSync("dist/site/lowvis"));
 assert.ok(!existsSync("dist/site/workflow"));
 assert.ok(!readFileSync("dist/scene-node/scene/index.html", "utf8").includes("register-sw.js"));
 pass("studio opts out of browser page translation; landing does not");
-assert.match(index, /<html lang="ko"[ >]/);
+assert.match(index, /<html lang="en"[ >]/);
 assert.match(index, /rel="manifest" href="\/manifest\.webmanifest"/);
 assert.match(index, /name="theme-color" content="#0a0a0a"/);
 assert.match(index, /rel="apple-touch-icon"/);
