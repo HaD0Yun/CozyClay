@@ -48,7 +48,7 @@ async function click(selector) {
 	await b.click(selector);
 }
 async function save() {
-	await click("[data-testid=menu-file]");
+	await click("[data-testid=menu-main]");
 	await click("[data-testid=topbar-save]");
 	await b.waitFor(exists("[data-testid=project-save-status].status-saved"));
 	await b.afterPaint();

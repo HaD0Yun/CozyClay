@@ -75,8 +75,10 @@
 		align-items: center;
 		gap: 2px;
 	}
-	.v2-topbar .menubar-slot { position: relative; display: flex; }
 	.v2-topbar .menubar-trigger {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 		padding: var(--menubar-trigger-pad);
 		border: 0;
 		border-radius: var(--r-1, 4px);

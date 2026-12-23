@@ -77,40 +77,41 @@ const pressKey = async (key, code, keyCode, text) => {
 
 const DIALOG = ".v2-preferences__dialog";
 const dialogCount = `document.querySelectorAll('${DIALOG}').length`;
-const EDIT = "[data-testid=menu-edit]";
+const MENU = "[data-testid=menu-main]";
 const PREFERENCES = "[data-testid=menu-preferences]";
-expect("the studio top bar renders the Edit menu", await waitFor(`!!document.querySelector('${EDIT}')`, 30000));
+expect("the studio top bar renders its one menu", await waitFor(`!!document.querySelector('${MENU}')`, 30000));
 expect("Preferences starts closed", (await evaluate(dialogCount)) === 0);
-await clickAt(await rectCentre(EDIT));
-expect("Edit offers the Preferences item", await waitFor(`!!document.querySelector('${PREFERENCES}')`));
+await clickAt(await rectCentre(MENU));
+expect("the menu offers the Preferences item", await waitFor(`!!document.querySelector('${PREFERENCES}')`));
 expect(
 	"the item carries a text label, never an icon alone",
 	/\p{Letter}/u.test(await evaluate(`document.querySelector('${PREFERENCES}').textContent`)),
 );
-await clickAt(await rectCentre(EDIT));
-expect("clicking Edit again closes it", await waitFor("!document.querySelector('.menubar-menu')"));
+await clickAt(await rectCentre(MENU));
+expect("clicking the menu again closes it", await waitFor("!document.querySelector('.menubar-menu')"));
 
 // The stage consumes its own presses, and Escape leaves a flyout before the menu that holds it.
-await clickAt(await rectCentre(EDIT));
+await clickAt(await rectCentre(MENU));
 await waitFor("document.querySelector('.menubar-menu')");
 await clickAt(await rectCentre(".viewport canvas"));
 expect("a press on the 3D view closes the menu", await waitFor("!document.querySelector('.menubar-menu')"));
-await clickAt(await rectCentre("[data-testid=menu-file]"));
+await clickAt(await rectCentre("[data-testid=menu-main]"));
 await waitFor("document.querySelector('[data-testid=topbar-export]')");
 await clickAt(await rectCentre("[data-testid=topbar-export]"));
 await waitFor("document.querySelector('.export-menu')");
 await pressKey("Escape", "Escape", 27);
 expect("Escape closes the Export flyout first", await waitFor("!document.querySelector('.export-menu') && document.querySelector('.menubar-menu')"));
 await pressKey("Escape", "Escape", 27);
-expect("and then the File menu", await waitFor("!document.querySelector('.menubar-menu')"));
+expect("and then the menu", await waitFor("!document.querySelector('.menubar-menu')"));
 
 
 /* ------------------------------------------- keyboard reachability ---- */
-await evaluate(`document.querySelector('${EDIT}').focus()`);
+await evaluate(`document.querySelector('${MENU}').focus()`);
 await pressKey("ArrowDown", "ArrowDown", 40);
-expect("ArrowDown on the focused Edit trigger opens Edit with focus inside", await waitFor("document.activeElement?.closest('.menubar-menu[data-menu=edit]') != null"));
+expect("ArrowDown on the focused menu opens it with focus inside", await waitFor("document.activeElement?.closest('.menubar-menu[data-menu=main]') != null"));
 await pressKey("End", "End", 35);
-expect("End reaches Preferences…", await waitFor(`document.activeElement === document.querySelector('${PREFERENCES}')`));
+for (let i = 0; i < 2; i++) await pressKey("ArrowUp", "ArrowUp", 38);
+expect("End and two steps up reach Preferences…", await waitFor(`document.activeElement === document.querySelector('${PREFERENCES}')`));
 await pressKey("Enter", "Enter", 13, "\r");
 expect("Enter opens exactly one Preferences dialog", await waitFor(`${dialogCount} === 1`, 4000));
 expect("keyboard focus enters Preferences", await waitFor(`document.activeElement?.closest('${DIALOG}')`, 3000));
@@ -150,11 +151,11 @@ expect("the list omits the obsolete End shortcut", !settingsKeys.some(([key]) =>
 await pressKey("Escape", "Escape", 27);
 expect("Escape closes Preferences", await waitFor(`${dialogCount} === 0`, 4000));
 expect(
-	"Escape returns focus to the Edit menu that opened Preferences",
-	await waitFor(`document.activeElement === document.querySelector('${EDIT}')`, 3000),
+	"Escape returns focus to the menu that opened Preferences",
+	await waitFor(`document.activeElement === document.querySelector('${MENU}')`, 3000),
 );
 
-await clickAt(await rectCentre(EDIT));
+await clickAt(await rectCentre(MENU));
 expect("Edit offers Preferences again", await waitFor(`document.querySelector('${PREFERENCES}')`));
 await clickAt(await rectCentre(PREFERENCES));
 expect("clicking Preferences reopens exactly one dialog", await waitFor(`${dialogCount} === 1`, 4000));
@@ -169,9 +170,9 @@ expect("the viewport sees both changes immediately", await waitFor(`
 await pressKey("Escape", "Escape", 27);
 expect("Escape dismisses Show and restores focus", await waitFor(`!document.querySelector('.view-menu') && document.activeElement === document.querySelector('${show}')`));
 await clickAt(await rectCentre(show));
-await clickAt(await rectCentre("[data-testid=menu-help]"));
+await clickAt(await rectCentre("[data-testid=menu-main]"));
 expect("another menu dismisses Show", await waitFor("!document.querySelector('.view-menu')"));
-const helpKeys = await readShortcuts("[data-menu=help] [role=menuitem]", "[data-dialog=shortcuts] .menubar-shortcuts");
+const helpKeys = await readShortcuts("[data-testid=menu-shortcuts]", "[data-dialog=shortcuts] .menubar-shortcuts");
 expect("Help and Preferences show the same shortcut keys and actions", JSON.stringify(helpKeys) === JSON.stringify(settingsKeys));
 await pressKey("Escape", "Escape", 27);
 

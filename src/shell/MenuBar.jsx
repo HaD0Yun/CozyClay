@@ -182,12 +182,6 @@ export function ProjectFileItems({ close }) {
 	</>;
 }
 
-const MENUS = [
-	{ id: "file", label: () => ko("File", "파일") },
-	{ id: "edit", label: () => ko("Edit", "편집") },
-	{ id: "help", label: () => ko("Help", "도움말") },
-];
-
 export default function MenuBar() {
 	const shell = useStudioShell();
 	const {
@@ -197,23 +191,21 @@ export default function MenuBar() {
 		castDomain, preferencesOpen, setPreferencesOpen,
 		setToast,
 	} = shell;
-	const [open, setOpen] = useState(null);
+	const [open, setOpen] = useState(false);
 	// The Export menu opened with Alt (Option) held also lists its other formats (ExportMoreItems.jsx).
 	const [exportEvery, setExportEvery] = useState(false);
 	const [focusFirst, setFocusFirst] = useState(false);
 	const [dialog, setDialog] = useState(null);
 	const rootRef = useRef(null);
 	const menuRef = useRef(null);
-	const triggerRefs = useRef({});
-	const anchorRef = useRef(null);
-	anchorRef.current = open ? triggerRefs.current[open] : null;
+	const triggerRef = useRef(null);
 	const exportOpenRef = useRef(exportMenuOpen);
 	exportOpenRef.current = exportMenuOpen;
 	const recording = recState === "recording";
 	const packReason = shots.length ? "" : ko("Add a shot first — a pack describes one cut", "샷을 먼저 추가하세요 — 팩은 컷 하나를 설명합니다");
 
-	// Export's flyout lives in File, so an open Export menu opens File; each open is counted.
-	useEffect(() => { if (exportMenuOpen) setOpen("file"); }, [exportMenuOpen]);
+	// Export is a flyout of the menu, so an open Export menu opens it; each open is counted.
+	useEffect(() => { if (exportMenuOpen) setOpen(true); }, [exportMenuOpen]);
 	useExportMenuTelemetry(exportMenuOpen, shell);
 
 	/** Escape and ArrowLeft leave the Export flyout for its trigger; false when it is not open. */
@@ -225,11 +217,10 @@ export default function MenuBar() {
 		return true;
 	};
 	const closeMenus = (focusTrigger) => {
-		const was = open;
 		closeExport();
-		setOpen(null);
+		setOpen(false);
 		setFlyoutFocus(false);
-		if (focusTrigger && was) triggerRefs.current[was]?.focus();
+		if (focusTrigger) triggerRef.current?.focus();
 	};
 
 	// Keyboard focus follows the Export flyout into its first item.
@@ -237,14 +228,14 @@ export default function MenuBar() {
 	const focusedFirst = useRef(() => setFocusFirst(false)).current;
 	const focusedFlyout = useRef(() => setFlyoutFocus(false)).current;
 
-	// Restore keyboard focus to Edit if the dialog did not leave it elsewhere.
+	// Restore keyboard focus to the menu if the dialog did not leave it elsewhere.
 	const preferencesWasOpen = useRef(preferencesOpen);
 	useEffect(() => {
 		const was = preferencesWasOpen.current;
 		preferencesWasOpen.current = preferencesOpen;
 		if (!was || preferencesOpen) return;
 		const active = document.activeElement;
-		if (!active || active === document.body || !active.isConnected) triggerRefs.current.edit?.focus();
+		if (!active || active === document.body || !active.isConnected) triggerRef.current?.focus();
 	}, [preferencesOpen]);
 
 	// ⌘S saves and ⌘E exports the keyframe pack (G7), from anywhere in the studio.
@@ -268,19 +259,11 @@ export default function MenuBar() {
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, []);
 
-	const move = (step) => {
-		const at = MENUS.findIndex((menu) => menu.id === open);
-		const next = MENUS[(at + step + MENUS.length) % MENUS.length].id;
-		closeMenus(false);
-		setOpen(next);
-		setFocusFirst(true);
-		triggerRefs.current[next]?.focus();
-	};
 	const onMenuKey = (event) => {
 		const inFlyout = document.activeElement?.closest?.(".export-menu");
 		if (event.key === "ArrowRight") {
 			event.preventDefault();
-			if (document.activeElement?.id === "export-menu-trigger") {
+			if (!inFlyout && document.activeElement?.id === "export-menu-trigger") {
 				if (exportMenuOpen) {
 					const flyout = menuRef.current?.querySelector(".export-menu");
 					if (flyout) menuItems(flyout)[0]?.focus();
@@ -289,19 +272,17 @@ export default function MenuBar() {
 					setExportEvery(event.altKey);
 					setExportMenuOpen(true);
 				}
-			} else if (!inFlyout) move(1);
+			}
 		} else if (event.key === "ArrowLeft") {
 			event.preventDefault();
 			if (inFlyout) closeExport();
-			else move(-1);
 		}
 	};
 	const item = (onSelect) => () => {
 		closeMenus(false);
 		onSelect();
 	};
-	const content = {
-		file: (
+	const content = (
 			<>
 				<ProjectFileItems close={() => closeMenus(false)} />{!hostProjects && <RecentProjects close={() => closeMenus(false)} />}
 				<hr className="menubar-separator" />
@@ -375,10 +356,7 @@ export default function MenuBar() {
 						</ExportFlyout>
 					)}
 				</div>
-			</>
-		),
-		edit: (
-			<>
+				<hr className="menubar-separator" />
 				<button type="button" role="menuitem" className="menubar-item" data-fid="menu_undo" onClick={item(() => castDomain.undoScene("menu"))}>
 					<span className="menubar-item-label">{ko("Undo", "실행 취소")}</span>
 					<Shortcut keys={`${MOD}Z`} />
@@ -391,71 +369,54 @@ export default function MenuBar() {
 				<button type="button" role="menuitem" className="menubar-item" data-testid="menu-preferences" onClick={item(() => setPreferencesOpen(true))}>
 					<span className="menubar-item-label">{ko("Preferences…", "환경설정…")}</span>
 				</button>
-			</>
-		),
-		help: (
-			<>
-				<button type="button" role="menuitem" className="menubar-item" onClick={item(() => { setDialog("shortcuts"); if (admit("help:shortcuts_opened", 3)) track("help:shortcuts_opened"); })}>
+				<hr className="menubar-separator" />
+				<button type="button" role="menuitem" className="menubar-item" data-testid="menu-shortcuts" onClick={item(() => { setDialog("shortcuts"); if (admit("help:shortcuts_opened", 3)) track("help:shortcuts_opened"); })}>
 					<span className="menubar-item-label">{ko("Keyboard shortcuts", "단축키")}</span></button>
 				<button type="button" role="menuitem" className="menubar-item" onClick={item(() => setDialog("about"))}>
 					<span className="menubar-item-label">{ko("About Cozy Clay", "Cozy Clay 정보")}</span>
 				</button>
 			</>
-		),
-	};
+	);
 
 	return (
 		<nav className="menubar" aria-label={ko("Menu bar", "메뉴 막대")} ref={rootRef}>
-			{MENUS.map((menu) => (
-				<div className="menubar-slot" key={menu.id}>
-					<button
-						type="button"
-						className="menubar-trigger"
-						data-testid={`menu-${menu.id}`}
-						ref={(node) => { triggerRefs.current[menu.id] = node; }}
-						aria-haspopup="menu"
-						aria-expanded={open === menu.id}
-						onPointerEnter={() => {
-							if (open && open !== menu.id) {
-								closeMenus(false);
-								setOpen(menu.id);
-							}
-						}}
-						onKeyDown={(event) => {
-							if (event.key !== "ArrowDown") return;
-							event.preventDefault();
-							setOpen(menu.id);
-							setFocusFirst(true);
-						}}
-						onClick={(event) => {
-							if (open === menu.id) closeMenus(false);
-							else {
-								closeMenus(false);
-								setOpen(menu.id);
-								// Keyboard activation (detail 0) moves focus into the menu.
-								if (event.detail === 0) setFocusFirst(true);
-							}
-						}}
-					>
-						{menu.label()}
-					</button>
-				</div>
-			))}
+			<button
+				type="button"
+				className="menubar-trigger"
+				data-testid="menu-main"
+				ref={triggerRef}
+				aria-haspopup="menu"
+				aria-expanded={open}
+				onKeyDown={(event) => {
+					if (event.key !== "ArrowDown") return;
+					event.preventDefault();
+					setOpen(true);
+					setFocusFirst(true);
+				}}
+				onClick={(event) => {
+					closeMenus(false);
+					setOpen(!open);
+					// Keyboard activation (detail 0) moves focus into the menu.
+					if (!open && event.detail === 0) setFocusFirst(true);
+				}}
+			>
+				<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden="true"><path d="M2 3.5h10M2 7h10M2 10.5h10" /></svg>
+				{ko("Menu", "메뉴", "菜单")}
+			</button>
 			{open && (
 				<MenuPopover
-					key={open}
 					menuRef={menuRef}
-					anchorRef={anchorRef}
+					anchorRef={triggerRef}
 					ignoreRef={rootRef}
-					data-menu={open}
-					label={MENUS.find((menu) => menu.id === open).label()}
+					data-menu="main"
+					label={ko("Menu", "메뉴", "菜单")}
 					closeFlyout={closeExport}
 					onClose={closeMenus}
 					onKeyDown={onMenuKey}
 					autoFocus={focusFirst}
 					onAutoFocused={focusedFirst}
 				>
-					{content[open]}
+					{content}
 				</MenuPopover>
 			)}
 			{dialog && <MenuDialog kind={dialog} onClose={() => setDialog(null)} />}

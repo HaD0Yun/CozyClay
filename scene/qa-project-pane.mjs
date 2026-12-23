@@ -32,7 +32,7 @@ async function click(selector) {
 	await b.afterPaint();
 }
 async function file(item) {
-	await click("[data-testid=menu-file]");
+	await click("[data-testid=menu-main]");
 	await click("[data-testid=" + item + "]");
 }
 try {
@@ -100,7 +100,7 @@ try {
 	assert.equal(await b.evaluate(savedScene + ".id"), blankId);
 	assert.equal(await b.evaluate(shotLook), true);
 	await b.escape();
-	await click("[data-testid=menu-file]");
+	await click("[data-testid=menu-main]");
 	assert.equal(await b.evaluate(exists("[data-testid=menubar-new]")), false);
 	await click("[data-testid=topbar-save]");
 	await b.sample("!!window.savedText");

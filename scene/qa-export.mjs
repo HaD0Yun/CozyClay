@@ -93,7 +93,7 @@ try {
 	await b.waitFor("window.__cozyclay?.editorCam && document.querySelectorAll('.tl-shot-block').length === 2");
 	const initial = await b.evaluate("window.__cozyclay.tlFrame");
 	const render = async (selector, index) => {
-		await b.click("[data-testid=menu-file]");
+		await b.click("[data-testid=menu-main]");
 		await b.click("[data-testid=topbar-export]");
 		await b.arm("window.downloads.length > " + index, 40000);
 		await b.click("[data-testid=" + selector + "]");

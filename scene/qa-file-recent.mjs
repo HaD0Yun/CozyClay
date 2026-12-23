@@ -20,27 +20,27 @@ async function exercise(width, height) {
 		window.__saveName = "recent-a.cclayproject";
 		window.showSaveFilePicker = async () => root.getFileHandle(window.__saveName, { create: true });
 	})()`);
-	await click("[data-testid=menu-file]");
+	await click("[data-testid=menu-main]");
 	await click("[data-testid=topbar-save]");
 	await b.waitFor("document.querySelector('.project-title')?.textContent === 'recent-a'");
 	await b.evaluate("window.__saveName = 'recent-b.cclayproject'; true");
-	await click("[data-testid=menu-file]");
+	await click("[data-testid=menu-main]");
 	await click("[data-testid=menubar-save-as]");
 	await b.waitFor("document.querySelector('.project-title')?.textContent === 'recent-b'");
 
 	// Open File directly without touching the Outliner (hidden at 788x598).
-	await click("[data-testid=menu-file]");
-	await b.waitFor("document.querySelectorAll('[data-menu=file] .project-recent-row').length >= 2");
-	const names = await b.evaluate("[...document.querySelectorAll('[data-menu=file] .project-recent-row button:first-child')].map(n => n.textContent.trim())");
+	await click("[data-testid=menu-main]");
+	await b.waitFor("document.querySelectorAll('[data-menu=main] .project-recent-row').length >= 2");
+	const names = await b.evaluate("[...document.querySelectorAll('[data-menu=main] .project-recent-row button:first-child')].map(n => n.textContent.trim())");
 	assert.ok(names.includes("recent-a") && names.includes("recent-b"), `${width}x${height}: expected both recent files in File menu, got ${JSON.stringify(names)}`);
 
 	// Open recent-a from the File menu and verify it loads and dismisses the menu.
 	const idx = names.indexOf("recent-a");
-	const pos = await b.evaluate(`(() => { const n = document.querySelectorAll('[data-menu=file] .project-recent-row button:first-child')[${idx}]; const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+	const pos = await b.evaluate(`(() => { const n = document.querySelectorAll('[data-menu=main] .project-recent-row button:first-child')[${idx}]; const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 	await b.mouse("mouseMoved", pos);
 	await b.mouse("mousePressed", { ...pos, button: "left", buttons: 1, clickCount: 1 });
 	await b.mouse("mouseReleased", { ...pos, button: "left", buttons: 0, clickCount: 1 });
-	await b.waitFor("document.querySelector('.project-title')?.textContent === 'recent-a' && !document.querySelector('[data-menu=file]')");
+	await b.waitFor("document.querySelector('.project-title')?.textContent === 'recent-a' && !document.querySelector('[data-menu=main]')");
 	console.log(`PASS File menu lists and opens recent projects at ${width}x${height}`);
 }
 

@@ -114,7 +114,7 @@ await send("Page.reload");
 if (!await waitFor("document.documentElement.lang === 'en' && !!document.querySelector('.project-menu-trigger')", 30000)) throw new Error("English studio did not load");
 expect("the topbar renders the project menu trigger", await waitFor("!!document.querySelector('.project-menu-trigger')", 30000));
 // #523 (G7): Save and Export moved into the top bar's File menu.
-await clickAt(await rectCentre("[data-testid=menu-file]"));
+await clickAt(await rectCentre("[data-testid=menu-main]"));
 expect("File › Save is the direct Save action", await waitFor("!!document.querySelector('.menubar-menu [data-testid=topbar-save]')"));
 // #193: the Export action is the Export ▸ menu trigger. It keeps the
 // data-testid and carries the menu handle as an id, and — R3 — it is never
@@ -124,7 +124,7 @@ expect(
 	"the Export trigger is enabled in a fresh project",
 	(await evaluate("document.querySelector('[data-testid=topbar-export]').disabled")) === false,
 );
-await clickAt(await rectCentre("[data-testid=menu-file]"));
+await clickAt(await rectCentre("[data-testid=menu-main]"));
 expect("clicking File again closes it", await waitFor("!document.querySelector('.menubar-menu')"));
 expect(
 	"the status bar exposes an understandable save status",
@@ -222,7 +222,7 @@ await openMenu();
 await clickAt(await rectCentre(openItem));
 expect("the copy carries the new name", await waitFor("(document.querySelector('.project-menu-trigger')?.textContent || '').includes('Storyboard QA - Animation')"));
 expect("one toast says it is a copy", await waitFor("[...document.querySelectorAll('.toast, [role=status]')].some((node) => node.textContent.includes('This is a copy: the original file is unchanged.'))"));
-await clickAt(await rectCentre("[data-testid=menu-file]"));
+await clickAt(await rectCentre("[data-testid=menu-main]"));
 await clickAt(await rectCentre("[data-testid=topbar-save]"));
 expect("the animation copy saves under its own name", await waitFor("document.querySelector('.project-menu-trigger')?.textContent.includes('copy')"));
 expect(
@@ -236,8 +236,8 @@ expect(
 		return !("previsMode" in project) && scene.shotDocument.shots.length === 3 && scene.shotDocument.shots.every(shot => !("kind" in shot) && !("caption" in shot));
 	})()`),
 );
-await clickAt(await rectCentre("[data-testid=menu-file]"));
-expect("the File menu reopens after saving", await waitFor("!!document.querySelector('[data-menu=file] [data-testid=menubar-new]')"));
+await clickAt(await rectCentre("[data-testid=menu-main]"));
+expect("the File menu reopens after saving", await waitFor("!!document.querySelector('[data-menu=main] [data-testid=menubar-new]')"));
 expect("the File menu has no Export as Animation project", !(await evaluate("!!document.querySelector('[data-testid=export-animation-project]')")));
 const copyShot = await screenshot("storyboard-open-as-copy");
 console.log(`QA_SCREENSHOT ${copyShot}`);
@@ -266,7 +266,7 @@ expect("removing the last row focuses the preceding command", await evaluate("do
 await pressEscape();
 
 async function nameWithHiddenOutliner(name) {
-	await clickAt(await rectCentre("[data-testid=menu-file]"));
+	await clickAt(await rectCentre("[data-testid=menu-main]"));
 	await clickAt(await rectCentre(newItem));
 	expect(name + " shows a focused name field", await waitFor("document.activeElement.matches('.project-name-input') && document.activeElement.offsetWidth > 0"));
 	await send("Input.insertText", { text: name });
