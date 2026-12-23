@@ -1,3 +1,5 @@
+import { PerspectiveCamera } from "three";
+import { surfacePointIn } from "./surface-pick.js";
 import { createCameraBlock, removeCameraRail, updateCameraBlock } from "../camera-block.js";
 import { addShotAtFrame, appendShotGrowingTake, cutAtFrame, duplicateShot, removeShot, reorderShot, resizeShot,
 	renameShot, moveCameraKey, removeCameraKey, shotAtFrame } from "../cuts.js";
@@ -42,7 +44,24 @@ function keyAt(row, key) {
 	return { ...old, id: old?.id ?? createStableItemId("camera-key"), ...key };
 }
 
-export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg, setTlFrame, manualCameraOverrideRef, source }) {
+/** Nobody to follow: the rail holds what the shot had in the middle of its picture. */
+function heldAim(row, { cameraSubjects, cameraReadoutAt, shotCamRef }) {
+	if (cameraSubjects.at(row, row.startFrame).length) return null;
+	const held = cameraReadoutAt(row.startFrame).camera;
+	let camera = shotCamRef.current, scene = camera;
+	while (scene.parent) scene = scene.parent;
+	if (held) {
+		camera = new PerspectiveCamera();
+		camera.position.copy(held.pos);
+		camera.rotation.set(held.pitch, held.yaw, 0, "YXZ");
+		camera.updateMatrixWorld();
+	}
+	const [x, y, z] = surfacePointIn(scene, camera, { x: 0, y: 0 });
+	return { point: { x, y, z } };
+}
+
+export function shotActions(editor, view) {
+	const { captureCurrentFraming, filmback, setFovDeg, setTlFrame, manualCameraOverrideRef, source } = view;
 	const read = () => timelineOf(editor.scene());
 	const write = update => {
 		editor.edit(scene => {
@@ -110,7 +129,7 @@ export function shotActions(editor, { captureCurrentFraming, filmback, setFovDeg
 		}, true),
 		"shot.set": ({ id, set }) => patch(id, row => ({ ...row, ...set })),
 		"shot.setCamera": ({ shotId, patch: fields }) => patch(shotId, row => ({ ...row, camera: updateCameraBlock(row.camera, fields) })),
-		"shot.setCameraRail": ({ shotId, points, aim = null }) => patch(shotId, row => drawRail(row, points, aim)),
+		"shot.setCameraRail": ({ shotId, points, aim = null }) => patch(shotId, row => drawRail(row, points, aim ?? heldAim(row, view))),
 		"shot.clearCameraRail": ({ shotId }) => patch(shotId, row => ({ ...row, camera: removeCameraRail(row.camera) })),
 		"shot.setOptics": ({ shotId, optics }) => patch(shotId, row => ({ ...row, optics: repairOptics(optics) })),
 		"shot.setReview": ({ shotId, review }) => patch(shotId, row => ({ ...row, review: repairReview(review, row) })),

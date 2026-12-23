@@ -55,6 +55,11 @@ export function buildShotCameraTracks({ shots, subjectTrack, fps, yawDeg = 0, ya
 		if (!built.samples) continue;
 		// a crane mark's turn applies where the dolly is on the rail (its arc progress), not by frame
 		built.samples.forEach((sample, offset) => { combined[built.from + offset] = built.rail ? applyRailHead(sample, camera.head, railTurnAt(camera.craneHeight, sample.s / built.rail)) : sample; });
+		// Before and after its ride the dolly stands at that end of the rail, unless the shot has keys of its own there.
+		if (built.rail && !shot.cameraKeys?.length) {
+			const last = built.from + built.samples.length - 1;
+			combined.fill(combined[built.from], shot.startFrame, built.from).fill(combined[last], last + 1, shot.endFrame + 1);
+		}
 	}
 	return combined;
 }

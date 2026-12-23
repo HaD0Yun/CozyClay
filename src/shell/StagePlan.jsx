@@ -2,9 +2,7 @@ import { insertPathMark, strokeToPathPoints, pathMetrics, createObjectPath } fro
 import { ko } from "../locale.js";
 import { simplifyStroke } from "../camera-follow.js";
 import { PlanBoard } from "../planview.jsx";
-import { useThree } from "@react-three/fiber";
 import FloorStroke3D from "../scene-node/FloorStroke3D.jsx";
-import { surfacePointIn } from "../scene-node/surface-pick.js";
 
 export function StagePlan(props) {
 	const { planHostRef, planCamRef, workspaceLayout, setPlanZoom, railDraw, pathDraw,
@@ -13,14 +11,7 @@ export function StagePlan(props) {
 		settleObjects, setSelectedHierarchyId, charKeyToHierarchyId, stageSceneObjects, selectedSceneObjectId,
 		changeSceneObject, beginSceneTransaction, endSceneTransaction, railCurve, routeOwner, pathPointIndex,
 		setPathPointIndex, planPathTokenRef, setToast, motion, subjectTrack, keyLight, shotsDomain, pathTarget,
-		setPathDraw, commitManualCameraFraming, activeShot, lookThroughShot, editorCamRef, mainPaneRef, shotOutput } = props;
-	const scene = useThree((state) => state.scene);
-	const drawRail = (stroke) => {
-		// Nobody to follow: the rail holds what the shot had in the middle of its picture.
-		const alone = !cameraSubjects.at(activeShot, activeShot.startFrame).length;
-		const [x, y, z] = alone ? surfacePointIn(scene, shotCamRef.current, { x: 0, y: 0 }) : [];
-		shotsDomain.drawCameraRail(stroke, alone ? { point: { x, y, z } } : null);
-	};
+		setPathDraw, commitManualCameraFraming, lookThroughShot, editorCamRef, mainPaneRef, shotOutput } = props;
 	const pathHeight = pathTarget && !pathTarget.attach ? pathTarget.y ?? 0 : 0;
 	const drawPath = (stroke) => {
 		if (!pathTarget) return;
@@ -46,7 +37,7 @@ export function StagePlan(props) {
 	};
 	return (<>
 		<FloorStroke3D armed={railDraw || pathDraw} camRef={lookThroughShot ? shotCamRef : editorCamRef} paneRef={mainPaneRef}
-			shotAspect={lookThroughShot ? shotOutput.aspect : null} height={railDraw ? 0 : pathHeight} onStroke={railDraw ? drawRail : drawPath} />
+			shotAspect={lookThroughShot ? shotOutput.aspect : null} height={railDraw ? 0 : pathHeight} onStroke={railDraw ? shotsDomain.drawCameraRail : drawPath} />
 		<PlanBoard
 			hostRef={planHostRef}
 			planCamRef={planCamRef}
@@ -110,7 +101,7 @@ export function StagePlan(props) {
 			}}
 			subjectTrack={motion ? subjectTrack : null}
 			keyLight={keyLight}
-			onRailStroke={drawRail}
+			onRailStroke={shotsDomain.drawCameraRail}
 			onPathStroke={drawPath}
 			onCameraChange={commitManualCameraFraming}
 		/>
