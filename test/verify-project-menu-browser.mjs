@@ -277,11 +277,16 @@ await clickAt(await rectCentre("[data-testid=shell-left-toggle]"));
 await nameWithHiddenOutliner("Folded Outliner");
 await clickAt(await rectCentre("[data-testid=shell-left-toggle]"));
 const desktop = await evaluate("({ width: innerWidth, height: innerHeight })");
-await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
-// The menu moves with the new width: press it where the finished layout puts it.
-await evaluate("new Promise(done => { const laidOut = () => innerWidth === 390 ? requestAnimationFrame(() => requestAnimationFrame(() => done(true))) : addEventListener('resize', laidOut, { once: true }); laidOut(); })");
+// A resize moves the menu's trigger and closes an open menu, and innerWidth changes before the page hears of it:
+// go on once the page has, and is laid out.
+async function resizeTo(size) {
+	await evaluate("window.__resized = new Promise(done => addEventListener('resize', () => requestAnimationFrame(() => requestAnimationFrame(() => done(true))), { once: true })); true");
+	await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 1, mobile: false });
+	await evaluate("window.__resized");
+}
+await resizeTo({ width: 390, height: 844 });
 await nameWithHiddenOutliner("Narrow window");
-await send("Emulation.setDeviceMetricsOverride", { ...desktop, deviceScaleFactor: 1, mobile: false });
+await resizeTo(desktop);
 expect("the desktop outliner is visible before selecting an object", await waitFor("innerWidth === " + desktop.width + " && document.querySelector('.v2-outliner')?.offsetWidth > 0"));
 
 await clickAt(await rectCentre("[data-testid=viewport-add]"));
