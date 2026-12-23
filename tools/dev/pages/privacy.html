@@ -173,49 +173,10 @@ cclay telemetry on</code></pre>
       <section id="desktop">
         <h2>The Desktop app</h2>
         <p>
-          <strong>Your account.</strong> You sign in with Google. We keep your Google account ID, email address, name and profile
-          picture address, when you signed up and were last seen, the app version, and which versions you downloaded.
-          For the computer the app is active on we keep its name, its operating system and a hashed device ID, so
-          that one account can be held to one computer.
-        </p>
-        <p>
-          <strong>Early Access diagnostics</strong> (Settings, General, Privacy; on by default). The app sends error and crash reports,
-          failed actions with their error code, provider and model, the AI provider and sign-in method of chat
-          rounds that worked, and app events such as start, sign-in, setup steps, pictures and videos requested or made, and how
-          a browser task ended with the name of its site. Each comes with the app version, operating system,
-          processor type, hashed device ID and a session ID. While you are signed in, <strong>these are
-          linked to your account</strong>. Before you sign in, they are kept with a keyed hash of your IP address instead,
-          which only limits how much can be sent. The app removes prompts, keys, cookies, email addresses, your home folder
-          and full page addresses before sending. Diagnostics are kept for 90 days.
-        </p>
-        <p>
-          <strong>Your country.</strong> When a signed-in app sends diagnostics, the service also keeps the two-letter country code
-          that Cloudflare reads from the connection, such as KR or US, on your account. It does not keep the IP
-          address with it. We use it to see how many people use the app in each country. Only the latest
-          country is kept, and it is cleared after 90 days without diagnostics.
-        </p>
-        <p>
-          <strong>Share usage data</strong> (same place; on by default). Anonymous counts go to PostHog: sessions, setup steps,
-          projects, chat turns, generations, browser tasks and exports, with their outcome, model name and
-          bucketed time and size. They use the random installation identifier described under the npm package, are
-          never linked to your account, and ask PostHog not to look up a country. Turning this off removes the identifier.
-        </p>
-        <p>
-          <strong>Content that passes through our servers.</strong> Some features need it, and only when you use them:
-        </p>
-        <ul>
-          <li>Free pictures: your prompt and reference pictures go through our image server to OpenAI. Our server does not store
-          them. It keeps the finished picture for 10 minutes, in case the connection drops, and a record of the request without its content for about 7 days.</li>
-          <li>Source videos, for a video model that only takes a link: the video is uploaded to a temporary public address that is
-          hard to guess, and deleted when the job is done or within about a day.</li>
-          <li>Videos made with credits from CozyClay: your prompt and source pictures go through our server to the service that makes the video.</li>
-          <li>Feedback: the message you write, your contact if you add it, and the app details, screen state, log and last
-          messages you leave ticked.</li>
-        </ul>
-        <p>
-          <strong>Turning it off.</strong> Both switches are in Settings, General, Privacy. "View what was sent" there lists the last 50
-          diagnostics events. With diagnostics off, nothing more is sent and no new country is kept; what was already
-          stored goes after 90 days.
+          You sign in with Google, and we keep your basic profile and your computer's name. Diagnostics and your country
+          (two letters, no IP address) are linked to your account and kept for 90 days. Turn them off in Settings,
+          General, Privacy; the anonymous usage counts have their own switch there. Free pictures, some videos and feedback pass through our servers.
+          Email us to see or delete your account.
         </p>
       </section>
 
