@@ -130,5 +130,13 @@ export function spinBasis(axis, view, pivot, radius) {
 		tangent: axis.clone(), binormal: view.clone().cross(axis).normalize() };
 }
 
-/** Whether the shot camera's body is a thing in the view: from its own place it would hide the shot and take its clicks. */
-export const standsApart = (eye, camera) => eye.distanceTo(camera) > 0.25;
+const toBody = new THREE.Vector3();
+/** How much of the shot camera's body the view shows: 1 whole, 0 from its own place, a trace from behind it along its
+ * sight, where it would hide the picture it takes. `body` faces -Z, as cameras do. */
+export function bodyShown(eye, body) {
+	const { x, y, z } = body.getWorldPosition(toBody).sub(eye), distance = Math.hypot(x, y, z);
+	if (distance <= 0.25) return 0;
+	const e = body.matrixWorld.elements;
+	const along = -(x * e[8] + y * e[9] + z * e[10]) / distance;
+	return THREE.MathUtils.clamp((0.97 - along) / 0.09, 0.12, 1);
+}

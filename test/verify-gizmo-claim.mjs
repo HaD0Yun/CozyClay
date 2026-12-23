@@ -16,6 +16,7 @@
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { HANDLE_PROXY_FLAG, claimsPress, isPressClaimer } from "../src/gizmo-claim.js";
+import { bodyShown } from "../src/object-gizmo-parts.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {
@@ -116,6 +117,12 @@ for (const [key, value] of [["pathAxis", "y"], ["pathIndex", 0], ["craneAxis", "
 const ghost = new THREE.Mesh();
 ghost.userData.shotCameraPick = true;
 expect("the camera ghost never claims", !isPressClaimer(ghost));
+const body = new THREE.Group(); // looks down -Z from (0, 1, 0)
+body.position.set(0, 1, 0);
+body.updateMatrixWorld();
+const shownFrom = (x, y, z) => bodyShown(new THREE.Vector3(x, y, z), body);
+expect("the camera's body is whole from the side and from before it", shownFrom(3, 1, 0) === 1 && shownFrom(0, 1, -3) === 1 && shownFrom(3, 2, 3) === 1);
+expect("from its own place it is not there, from behind its sight a press goes through it", shownFrom(0, 1, 0.1) === 0 && shownFrom(0, 1, 3) > 0 && shownFrom(0, 1, 3) < 0.5);
 expect("an unmarked mesh never claims", !isPressClaimer(new THREE.Mesh()));
 
 /* ----------------------------- the wiring ------------------------------ */

@@ -7,7 +7,7 @@ import { HANDLE_PROXY_FLAG, claimsPress } from "./gizmo-claim.js";
 import { CUTOUT_KIND, rotatePatch, scalePatch, screenRotatePatch, translatePatch, wrapAngle } from "./scene-objects.js";
 import { viewportTools } from "./viewport-tools.js";
 import { ACTIVE_COLOR, ARROW_LEN, AXES, AXIS_VECTORS, BOX_SIZE, CARD_CORNERS, CENTRE_BOX, CORNER_BOX, FAR_HALF_ALPHA, GROUND, PICK_CENTRE_R, PICK_CORNER_R, PICK_SHAFT_R, PICK_TUBE_R,
-	PLANES, PLANE_OFFSET, PLANE_SIZE, RING_R, RING_TUBE, SCREEN_RING_R, SCREEN_SCALE, SHAFT_R, TIP_LEN, TIP_R, gizmoOrigin, handleKey, meantHandle, spinBasis, standsApart } from "./object-gizmo-parts.js";
+	PLANES, PLANE_OFFSET, PLANE_SIZE, RING_R, RING_TUBE, SCREEN_RING_R, SCREEN_SCALE, SHAFT_R, TIP_LEN, TIP_R, gizmoOrigin, handleKey, meantHandle, spinBasis, bodyShown } from "./object-gizmo-parts.js";
 
 /**
  * The transform gizmo for the selected scene object — the thing every 3D tool
@@ -150,7 +150,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 				}
 				if (node.userData?.shotCameraPick) {
 					ghostId = "__shotcam__";
-					return standsApart(tools.raycaster.ray.origin, node.getWorldPosition(tools.delta)); // not the body around the view's own eye
+					return bodyShown(tools.raycaster.ray.origin, node.parent) > 0.5; // a press goes through the body where the view does
 				}
 				if (node.userData?.keyLightPick) {
 					ghostId = "__keylight__";

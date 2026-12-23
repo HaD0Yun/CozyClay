@@ -122,6 +122,7 @@ export function SceneCameras({ view }) {
 		<ShotLookApplier camRef={shotCamRef} look={look} />
 		<ShotCameraGhost
 			camRef={shotCamRef}
+			aspect={view.shotOutput.aspect}
 			visible={!preview && !lookThroughShot && !ikMode && !posing}
 			selected={shotCameraSelected}
 		/>
