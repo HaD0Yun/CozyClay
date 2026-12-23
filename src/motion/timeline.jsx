@@ -7,7 +7,7 @@ import { startPlaybackRun } from "../playback-telemetry.js";
 import { ko } from "../locale.js";
 import ShotTitle from "./ShotTitle.jsx";
 import { buildRail, craneHeightAt } from "../camera-follow.js";
-import { RAIL_FOLLOW_MIN_FRAMES, resolveRailSchedule } from "../camera-rail-schedule.js";
+import { RAIL_FOLLOW_MIN_FRAMES, railSpeed } from "../camera-rail-schedule.js";
 import { insertPathMark, pathMarks, pathMetrics, pathProgressAt, MAX_PATH_LEAN } from "../object-path.js";
 import { NumberField } from "../ui.jsx";
 import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, segmentAt, CUT_MIN_GAP } from "../speed-envelope.js";
@@ -15,7 +15,7 @@ import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLan
 import { ShotFilmstrip, useFilmstrip } from "../scene-node/ShotFilmstrip.jsx";
 import { frameReadout, shotStripStyle, useCameraMarkers } from "../scene-node/camera-keys.js";
 import ToolLabel from "../scene-node/ToolLabel.jsx";
-import { CurveSwitch, ShotOptions } from "../scene-node/CameraTools.jsx";
+import { CurveSwitch, ShotOptions, ShotSpeed } from "../scene-node/CameraTools.jsx";
 import ShotActions from "./ShotActions.jsx";
 import "./timeline.css";
 
@@ -66,12 +66,6 @@ const CAMERA_BLOCK_DEFAULTS = {
 	pitchOffsetDeg: 0,
 	orbitOffsetDeg: 0,
 };
-// A rail is ridden on the shot clock (its rail range's, when set): the dolly is on the rail's head at the first of those
-// frames and on its end at the last, so its speed is the rail's length over the frames between, on average (the speed
-// curve shapes it along the way). The frames are the ones the camera rides (camera-direction.js resolves the same
-// schedule). Nothing caps it (camera-follow.js); null without a rail or while the rail is not ridden.
-const railSpeed = (shot, railLength, fps) => { const ride = resolveRailSchedule({ railFollow: shot.camera?.railFollow, cameraRail: shot.camera?.cameraRail, frameCount: shot.endFrame - shot.startFrame + 1 }), frames = ride.endFrame - ride.startFrame; return railLength != null && frames > 0 ? railLength / (frames / fps) : null; };
-
 function cameraBlockMode(shot) {
 	const mode = shot?.camera?.mode;
 	if (mode === "keys" || mode === "follow" || mode === "rail") return mode;
@@ -805,7 +799,7 @@ function CameraBlockEditor({
 			? { points: [{ t: 0, height: follow.height }, { t: 1, height: follow.height }] }
 			: null);
 	const patchCamera = (patch) => onChange?.(patch);
-	const patchFollow = (patch) => onChange?.({ followCam: { ...follow, ...patch } }); const speed = mode === "rail" ? railSpeed(shot, railLength, fps) : null;
+	const patchFollow = (patch) => onChange?.({ followCam: { ...follow, ...patch } });
 	const numberValue = (event) => Number(event.currentTarget.value);
 	const metric = (value, places = 1) => Number(value).toFixed(places);
 	const previewLabel = previewing ? ko("Stop", "정지") : ko("Preview", "미리보기");
@@ -821,8 +815,8 @@ function CameraBlockEditor({
 				<ToolLabel icon={previewing ? "stop" : "preview"}>{previewLabel}</ToolLabel>
 			</button>
 			<button type="button" data-testid={"sequencer-draw-rail"} className={"tl-camera-tool tl-rail-draw" + (railDraw ? " active" : "")}
-				aria-pressed={railDraw} title={drawLabel} onClick={() => onRailDrawToggle?.()}>
-				<ToolLabel icon={railDraw ? "cancel" : "path"}>{drawLabel}</ToolLabel>
+				aria-pressed={railDraw} title={drawLabel} aria-label={drawLabel} onClick={() => onRailDrawToggle?.()}>
+				<ToolLabel icon={railDraw ? "cancel" : "path"}>{railDraw ? drawLabel : ko("Draw rail", "레일 그리기")}</ToolLabel>
 			</button>
 
 			{curve && curve.mode === "speed" && (curve.canCut || curve.canReset) && (
@@ -851,13 +845,7 @@ function CameraBlockEditor({
 				<output className="tl-camera-metric">{metric(follow.distance, 2)}</output>
 				<small>m</small>
 			</label>
-			{speed != null && (
-				<label title={ko(`The rail is ridden in the shot's time, or its rail range's: its length over that time, ${metric(speed)} m/s on average. Shorten the shot or the range, or lengthen the rail, to ride it faster.`, `레일은 샷 시간(레일 구간이 있으면 그 시간) 동안 달려요. 길이를 그 시간으로 나눈 평균 ${metric(speed)} m/s입니다. 더 빠르게 하려면 샷이나 구간을 줄이거나 레일을 늘리세요.`, `轨道在镜头时长（设置了轨道区间时为区间时长）内走完：长度除以该时长，平均 ${metric(speed)} m/s。缩短镜头或区间，或加长轨道，即可更快。`)}>
-					<span>{ko("Speed", "속도")}</span>
-					<output className="tl-camera-metric" data-testid="camera-rail-speed">{metric(speed)}</output>
-					<small>m/s</small>
-				</label>
-			)}
+			{mode === "rail" && <ShotSpeed key={"speed:" + shot.id} shot={shot} railLength={railLength} fps={fps} onChange={patchCamera} />}
 			{!(mode === "rail" && crane) && (
 				<label title={ko("Read automatically from the camera position", "현재 카메라 위치에서 자동으로 읽습니다")}>
 					<span>{ko("Height", "높이")}</span>
@@ -935,6 +923,7 @@ function CameraBlockEditor({
 				>
 					{follow.railStartMode === "head" ? ko("Head start", "시작점 출발") : ko("Nearest", "가까운 지점")}
 				</button>
+				{mode === "rail" && <ShotSpeed shot={shot} railLength={railLength} fps={fps} onChange={patchCamera} />}
 				<label title={ko("Set how softly the rig catches up", "카메라가 얼마나 부드럽게 따라붙는지 정합니다")}>
 					<span>{ko("Damping", "댐핑")}</span>
 					<input type="number" min="0.1" max="3" step="0.05" value={follow.response} onChange={(event) => patchFollow({ response: numberValue(event) })} />
@@ -1548,17 +1537,17 @@ export default function Timeline({
 									title={ko("Split the selected Camera Cut at the playhead", "선택한 카메라 컷을 재생 헤드에서 나눕니다")}
 									onClick={() => activeShotForCut && handlers.current.onShotSplit?.(activeShotForCut.id)}
 								>
-									<ToolLabel icon="cut">{ko("Cut", "컷")}</ToolLabel>
+									<ToolLabel icon="cut">{ko("Split", "나누기", "拆分")}</ToolLabel>
 								</button>}
 								{!shotCutDisabled && <button
 									type="button"
 									className="tl-seq-action"
 									data-testid="sequencer-add-track"
 									disabled={shotCutDisabled}
-									title={ko("Add a Camera Cut track block", "카메라 컷 트랙 블록 추가")}
+									title={ko("Add a shot at the playhead, or after the last one", "재생 위치나 마지막 샷 뒤에 샷을 추가합니다", "在播放头处或最后一个镜头之后添加镜头")}
 									onClick={() => handlers.current.onShotCut?.()}
 								>
-									<ToolLabel icon="track">{ko("+ Track", "+ 트랙")}</ToolLabel>
+									<ToolLabel icon="track">{ko("Add shot", "샷 추가", "添加镜头")}</ToolLabel>
 								</button>}
 							</>) }
 						</div>
@@ -1723,7 +1712,7 @@ export default function Timeline({
 										const lastFrame = shot.endFrame;
 										const modeLabel = mode === "rail" ? "RAIL" : mode === "follow" ? "FOLLOW" : `KEYS ${keyCount}`;
 										const detailLabel = mode === "rail"
-											? `${follow.railStartMode === "head" ? "HEAD" : "NEAREST"} · ${(railSpeed(shot, railLengthByShot.get(shot.id), fps) ?? 0).toFixed(1)} m/s · PITCH ${signedDegrees(railShownPitchDeg(shot.camera, follow.pitchOffsetDeg))}${shot.camera?.head?.follow === false ? " · FIXED" : ""}`
+											? `${follow.railStartMode === "head" ? "HEAD" : "NEAREST"} · ${(railSpeed(shot.camera, shot.endFrame - shot.startFrame + 1, railLengthByShot.get(shot.id), fps) ?? 0).toFixed(1)} m/s · PITCH ${signedDegrees(railShownPitchDeg(shot.camera, follow.pitchOffsetDeg))}${shot.camera?.head?.follow === false ? " · FIXED" : ""}`
 											: mode === "follow"
 												? `${Number(follow.distance).toFixed(1)} m · PITCH ${signedDegrees(follow.pitchOffsetDeg)}`
 												: null;

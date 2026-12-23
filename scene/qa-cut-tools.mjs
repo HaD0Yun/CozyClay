@@ -101,6 +101,7 @@ try {
 		await click(settings);
 		assert.ok(await visible(panel));
 		assert.ok(await visible(panel + " label small"), "show units");
+		assert.ok(await visible(panel + " .tl-shot-speed input"), width + "px ride speed");
 		assert.deepEqual(await unreachable(), [], width + "px settings");
 		await b.escape();
 		await afterPaint();

@@ -1,6 +1,33 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ko } from "../locale.js";
 import ToolLabel from "./ToolLabel.jsx";
+import { railSpeed, rideAtSpeed } from "../camera-rail-schedule.js";
+
+const shown = speed => String(Number(speed.toFixed(speed < 1 ? 2 : 1)));
+
+/** The whole ride's speed. The curve keeps its shape and the other shots their place: faster arrives earlier. */
+export function ShotSpeed({ shot, railLength, fps, onChange }) {
+	const [typed, setTyped] = useState(null);
+	const frames = shot.endFrame - shot.startFrame + 1, speed = railSpeed(shot.camera, frames, railLength, fps);
+	if (speed == null) return null;
+	const apply = text => {
+		const railFollow = Number(text) > 0 && Number(text) !== Number(shown(speed)) ? rideAtSpeed(shot.camera, frames, railLength, fps, Number(text)) : null;
+		if (railFollow) onChange({ railFollow });
+	};
+	const commit = () => { if (typed !== null) apply(typed); setTyped(null); };
+	return <label className="tl-shot-speed" title={ko("How fast the camera rides the whole rail. Faster arrives earlier and stays there; slower takes up to the whole shot.", "카메라가 레일 전체를 달리는 속도예요. 올리면 더 빨리 도착해서 멈춰 있고, 내리면 샷 끝까지 천천히 달려요.", "摄像机走完整条轨道的速度。调高会更早到达并停住，调低则最多用满整个镜头。")}>
+		<span>{ko("Speed", "속도", "速度")}</span>
+		<input type="number" min="0.1" max="50" step="0.1" data-testid="camera-rail-speed" value={typed ?? shown(speed)}
+			onChange={event => {
+				// The wheel and the arrow keys step it at once; a typed number waits until it is whole.
+				if (event.nativeEvent.inputType) setTyped(event.currentTarget.value);
+				else { setTyped(null); apply(event.currentTarget.value); }
+			}}
+			onKeyDown={event => { if (event.key === "Enter") commit(); if (event.key === "Escape") setTyped(null); }}
+			onBlur={commit} />
+		<small>m/s</small>
+	</label>;
+}
 
 // Changing the reading affects every rail in the lane, including those
 // outside the selected shot. It never selects a shot or moves the playhead.

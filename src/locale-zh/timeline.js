@@ -84,8 +84,6 @@ export const ZH_TIMELINE = {
 	"Next frame (j)": "下一帧 (j)",
 	"Sequencer actions": "序列编辑器操作",
 	"Split the selected Camera Cut at the playhead": "在播放头处拆分所选摄影机剪辑",
-	"Add a Camera Cut track block": "添加摄影机剪辑轨道块",
-	"+ Track": "+ 轨道",
 	"Pose correction tools": "姿势修正工具",
 	"Load a rig to edit poses": "请加载骨架以编辑姿势",
 	"Foot snap": "脚部吸附",

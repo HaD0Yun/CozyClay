@@ -142,7 +142,33 @@ try {
 	const capUndo = (await uncut.tool("capture", { frame: 0 })).image;
 	assert.equal(capUndo, capClose, "one undo restores the framing before the Cam preset");
 
-	// 6. The shot card keeps its picture while the film plays: nothing moves here, so it is the picture of the still.
+	// 6. A rail an agent draws in a scene without people is ridden, looking at what the shot had in its middle; its speed
+	// is one field: twice as fast arrives in half the time and stays there, and a wheel notch is one undo step.
+	const ride = await open();
+	const shotId = (await ride.tool("control", { steps: [{ action: "shot.create", args: {} }] })).cuts[0].id;
+	await ride.tool("control", { steps: [{ action: "shot.setCameraRail", args: { shotId, points: [{ x: -1.9, z: -0.6 }, { x: -1.7, z: 0.8 }, { x: -1, z: 2 }] } }] });
+	const ridden = async frame => { await b.evaluate(`window.__cozyclay.setFrame(${frame})`); await b.afterPaint(); await b.afterPaint(); const { x, z } = await shotPose(); return [x, z]; };
+	assert.deepEqual([await ridden(0), await ridden(39)], [[-1.9, -0.6], [-1, 2]], "the camera rides the rail from end to end");
+	const field = ".tl-camera-editor > .tl-shot-speed input", speed = () => b.evaluate(`Number(document.querySelector("${field}").value)`);
+	await b.click('[data-node-id="camera"] .hierarchy-row');
+	await b.waitFor(`document.querySelector("${field}")`);
+	const pace = await speed();
+	await b.click(field);
+	await b.evaluate("document.activeElement.select()");
+	await b.send("Input.insertText", { text: String(pace * 2) });
+	for (const type of ["keyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+	assert.notDeepEqual(await ridden(10), [-1, 2], "still under way");
+	assert.deepEqual([await ridden(21), await ridden(39)], [[-1, 2], [-1, 2]], "twice as fast: there at half time, and it stays");
+	assert.equal(await b.evaluate(`document.querySelectorAll("${field}").length`), 1, "one speed field");
+	const fast = await speed(), spot = await b.evaluate(`(() => { const r = document.querySelector("${field}").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+	await b.mouse("mouseWheel", { ...spot, deltaX: 0, deltaY: -40 });
+	await b.afterPaint(); await b.afterPaint();
+	assert.ok(await speed() > fast, "a wheel notch makes it faster");
+	await ride.tool("control", { steps: [{ action: "undo", args: {} }] });
+	await b.afterPaint(); await b.afterPaint();
+	assert.equal(await speed(), fast);
+
+	// 7. The shot card keeps its picture while the film plays: nothing moves here, so it is the picture of the still.
 	const still = await open();
 	await still.tool("control", { steps: [{ action: "shot.create", args: {} }, { action: "playhead", args: { frame: 19 } }] });
 	await b.afterPaint(); await b.afterPaint();
@@ -157,7 +183,7 @@ try {
 	await b.waitFor(`window.__cozyclay.tlFrame > ${frame}`);
 	assert.equal(playing, paused, "the shot card shows the shot while it plays");
 
-	console.log("PASS rail position edit, keyed/locked roll, module Frame all bounds, Recenter, uncut lens notice, Top inset, Shot/Cam presets with undo, and the shot card in playback");
+	console.log("PASS rail position edit, keyed/locked roll, module Frame all bounds, Recenter, uncut lens notice, Top inset, Shot/Cam presets with undo, an agent's rail and its speed, and the shot card in playback");
 } finally {
 	b.close();
 	host.dispose();
