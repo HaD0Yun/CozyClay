@@ -16,7 +16,10 @@ Breaking changes
   `agent-brief`, `stage-pictures` and `stage-video`.
 - The editor keeps its scenes apart from those of a 3.x Studio. Work 3.x kept
   only in the browser is listed under Recent work and opens as a copy.
-  `.cclayproject` files from 3.x open as before.
+  `.cclayproject` files from 3.x open as before. Motion a 3.x agent wrote out
+  frame by frame plays on, with what it carries, hand fixes and speed. Motion
+  kept only as a recipe for the retired compiler stays in the project, and
+  the editor says which figures stand still.
 
 Scenes and agents
 
@@ -37,6 +40,8 @@ Scenes and agents
   with the request. A refused argument says what was expected.
 - An object added by hand no longer takes the ID of an object in the module,
   so an agent that measures or moves `cube` gets the one it wrote.
+- `npx cozyclay` opens `scene/content.js` of the folder it runs in, and the
+  example where there is none.
 - The Claude Code and Codex plugins start CozyClay with `npx`, so they need no
   global install.
 
@@ -51,6 +56,13 @@ Editor
 - Pencil strokes are drawn in 3D, and agents can read them as points.
 - Video export goes up to 2160 lines, next to depth and blur and mosaic
   references.
+
+Analytics and privacy
+
+- `cli:launched`, the one anonymous event of the npm package, is also sent when
+  the editor of `cclay scene serve` or `cozyclay mcp` is opened, and says which
+  one it was (`launch_entry`). `cclay telemetry off` and `DO_NOT_TRACK=1` stop
+  it as before.
 
 Size
 
