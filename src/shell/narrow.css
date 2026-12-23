@@ -150,6 +150,7 @@
 		height: 21px;
 		min-height: 21px;
 	}
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-label:not(#_):not(#_):not(#_) { display: none; }
 	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail > .vp-overlay-left,
 	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail > .vp-overlay-right {
 		width: 23px;
@@ -195,5 +196,5 @@
 	.app[data-shell="glass"] .dock-shot-frame { display: none; }
 	.app[data-shell="glass"] .dock-shot-head { grid-column: 1; grid-row: 1; height: 32px; min-width: 0; }
 	.app[data-shell="glass"] .dock-shot-foot { grid-column: 2; grid-row: 1; height: 32px; margin: 0; min-width: 0; }
-	.app[data-shell="glass"] .dock-shot-ratios { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+	.app[data-shell="glass"] .dock-shot-ratios { grid: 1fr / repeat(5, minmax(0, 1fr)); grid-area: 2 / 1 / auto / -1; }
 }

@@ -15,6 +15,7 @@ export default function PencilCell() {
 			onClick={() => toggleViewportTool("annotate")}
 		>
 			<FiEdit3 className="vp-icon" size={13} aria-hidden="true" />
+			<span className="vp-label">{ko("Pencil", "펜슬")}</span>
 		</button>
 	);
 }

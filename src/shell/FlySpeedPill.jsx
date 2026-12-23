@@ -129,6 +129,7 @@ export default function FlySpeedPill({ flySpeed, setFlySpeed }) {
 			>
 				<RailIcon name="speed" size={14} />
 				<span className="vp-speed-value">{shown(flySpeed, 1)}×</span>
+				<span className="vp-label">{ko("Speed", "속도")}</span>
 			</button>
 			{open && (
 				<div className="vp-menu vp-speed-menu" role="dialog" aria-label={ko("Fly speed", "비행 속도")}>

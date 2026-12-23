@@ -5177,7 +5177,6 @@ input[type=range] {
 	white-space: nowrap;
 }
 
-.viewport-toolbar-field > span { display: none; }
 
 .viewport-toolbar-field select {
 	height: 21px;
@@ -5191,8 +5190,6 @@ input[type=range] {
 	font-size: 10px;
 }
 
-.viewport-toolbar-field.shot-field select { width: 92px; }
-.viewport-toolbar-field.ratio-field select { width: 64px; }
 
 .viewport-fov-control input {
 	width: 54px;

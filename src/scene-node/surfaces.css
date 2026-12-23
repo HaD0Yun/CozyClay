@@ -63,12 +63,8 @@
 		top: var(--tool-top);
 		border-radius: var(--r-2);
 		right: var(--tool-inset);
-		width: 32px;
 		padding-block: 4px;
 	}
-	/* Keep the lens value inside the rail, even at three digits. */
-	& .vp-overlay-rail:has([data-vp-menu="lens"]) { width: 40px; }
-	& .vp-overlay-rail [data-vp-menu="lens"] .vp-value { width: 36px; }
 	& .menubar-trigger { height: 22px; }
 	& .menubar-trigger, & .vp-overlay-rail :is(button, .vp-value) {
 		border-radius: var(--r-1);

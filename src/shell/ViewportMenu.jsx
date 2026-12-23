@@ -57,7 +57,7 @@ export function ShadingMenu({ menu, resetAutoColor }) {
 				aria-haspopup="menu" aria-expanded={menu.open === "shading"} aria-label={shadingLabel}
 				title={shadingLabel} onClick={() => menu.toggle("shading")}>
 				<RailIcon name={sketch?.enabled ? "refine" : "shading"} />
-				<span className="vp-label">{sketch?.enabled ? sketchLabel : originalLabel}</span>
+				<span className="vp-label">{shadingLabel}</span>
 			</button>
 			{menu.open === "shading" && (
 				<div className="vp-menu" role="menu" aria-label={shadingLabel}>

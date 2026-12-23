@@ -402,22 +402,21 @@
 	right: 0;
 	bottom: 0;
 	box-sizing: border-box;
-	display: flex;
-	flex-direction: column;
+	display: grid;
+	grid-template: 28px minmax(60px, 1fr) 28px / minmax(0, 1fr) 48px;
+	column-gap: 8px;
 	width: var(--shell-camera);
 	/* Include the one-pixel divider in the preview's 14px inset. */
-	padding: 0 14px 12px 13px;
+	padding: 0 14px 6px 13px;
 	box-shadow: inset .5px 0 0 var(--divider-strong);
 	color: var(--text-1);
 	font-family: var(--sans);
 }
 .app[data-shell="glass"] .dock-shot-head {
-	flex: none;
+	grid-column: 1 / -1;
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	/* Reserve 84px below the preview; compress the header first on short docks. */
-	height: calc(var(--shell-dock) - var(--shot-slot-h) - 84px);
 }
 .app[data-shell="glass"] .dock-shot-card svg {
 	flex: none;
@@ -431,20 +430,15 @@
 }
 .app[data-shell="glass"] .dock-shot-title { flex: 1 1 auto; font: 600 12px var(--sans); }
 .app[data-shell="glass"] .dock-shot-frame {
-	flex: 1 1 auto;
-	min-height: 60px;
 	/* Only reserves the slot: the picture (.vp-shot-preview, glass.css) is
 	   the shot aspect fitted into it, and carries its own hairline. */
 	background: none;
 }
 .app[data-shell="glass"] .dock-shot-ratios {
-	flex: none;
 	box-sizing: border-box;
 	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
-	gap: 2px;
-	height: 28px;
-	margin-top: 8px;
+	grid-auto-rows: minmax(0, 1fr);
+	gap: 1px;
 	padding: 2px;
 	border-radius: 14px;
 	background: var(--chip-fill);
@@ -465,12 +459,12 @@
 	font-weight: 600;
 }
 .app[data-shell="glass"] .dock-shot-foot {
-	flex: none;
+	grid-column: 1 / -1;
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	height: 28px;
-	margin-top: 8px;
+	margin-top: 4px;
 }
 .app[data-shell="glass"] .dock-shot-name {
 	flex: 1 1 auto;
@@ -688,7 +682,7 @@
 .app[data-shell="glass"] .v2-outliner .hierarchy-label { font-weight: 400; }
 /* The scene switch heads the tree: its name in the section-label style. */
 .app[data-shell="glass"] .v2-outliner .hierarchy-row-wrap .hierarchy-scene-pill .trigger {
-	height: 28px;
+	height: 22px;
 	padding: 0 4px;
 	color: var(--text-2);
 	font: 600 11px var(--sans);

@@ -48,8 +48,8 @@ export default function ViewportToolbar() {
 		],
 		pose: poseTools({ ikEditTool, setIkEditTool }),
 		camera: [
-			{ key: "W", id: "move", name: ko("Move camera", "카메라 이동"), active: gizmoMode === "move", pick: () => setGizmoMode("move") },
-			{ key: "E", id: "rotate", name: ko("Rotate camera", "카메라 회전"), active: gizmoMode === "rotate", pick: () => setGizmoMode("rotate") },
+			{ key: "W", id: "move", name: ko("Move camera", "카메라 이동"), label: ko("Move", "이동"), active: gizmoMode === "move", pick: () => setGizmoMode("move") },
+			{ key: "E", id: "rotate", name: ko("Rotate camera", "카메라 회전"), label: ko("Rotate", "회전"), active: gizmoMode === "rotate", pick: () => setGizmoMode("rotate") },
 		],
 	}[workflowMode] ?? [];
 
@@ -72,8 +72,7 @@ export default function ViewportToolbar() {
 			)}
 			onClick={() => setSnapEnabled((value) => !value)}
 		>
-			<span className="vp-value-part"><RailIcon name="grid" size={14} />{SNAP_MOVE}</span>
-			<span className="vp-value-part"><RailIcon name="angle" size={14} />{SNAP_TURN}</span>
+			<RailIcon name="grid" size={14} /><span className="vp-label">{ko("Snap", "스냅", "吸附")}</span>
 		</button>
 	) : workflowMode === "camera" ? (
 		<>
@@ -84,10 +83,11 @@ export default function ViewportToolbar() {
 					data-testid="lens-value"
 					aria-haspopup="menu"
 					aria-expanded={menu.open === "lens"}
-					title={ko("Lens — pick a prime or set the field of view", "렌즈 — 단렌즈를 고르거나 화각을 조절")}
+					title={ko("Lens — pick a prime or set the field of view", "렌즈 — 초점 거리를 고르거나 화각을 조절")}
 					onClick={() => menu.toggle("lens")}
 				>
 					{formatLens(shot.focalMm)}
+					<span className="vp-label">{ko("Lens", "렌즈")}</span>
 				</button>
 				{menu.open === "lens" && (
 					<div className="vp-menu" role="menu" aria-label={ko("Lens", "렌즈")}>
@@ -127,6 +127,7 @@ export default function ViewportToolbar() {
 					onClick={() => menu.toggle("ratio")}
 				>
 					{aspectLabel.replace(/:1$/, "")}
+					<span className="vp-label">{ko("Ratio", "비율", "比例")}</span>
 				</button>
 				{menu.open === "ratio" && (
 					<div className="vp-menu" role="menu" aria-label={ko("Output aspect ratio", "출력 화면 비율")}>
@@ -149,7 +150,6 @@ export default function ViewportToolbar() {
 
 	return (
 		<div className="viewport-titlebar" data-testid="viewport-overlays">
-
 			<div className="vp-overlay-rail"><div className="vp-overlay-left">
 				<div className="vp-menu-wrap" data-vp-menu="add">
 					<button
@@ -171,7 +171,6 @@ export default function ViewportToolbar() {
 						</div>
 					)}
 				</div>
-
 				{tools.length > 0 && <span className="vp-toolbar-divider" aria-hidden="true" />}
 				<div className="vp-tool-keys" role="group" aria-label={ko("Tools", "도구")} data-transform-controls>
 					{tools.map((tool) => (
@@ -188,6 +187,7 @@ export default function ViewportToolbar() {
 							onClick={(event) => clickTool(tool, event.currentTarget, workflowMode)}
 						>
 							<RailIcon name={tool.id} />
+							<span className="vp-label">{tool.label ?? tool.name}</span>
 							<span className="vp-tool-letter">{tool.key}</span>
 						</button>
 					))}<PencilCell />
@@ -213,23 +213,23 @@ export default function ViewportToolbar() {
 							onClick={() => menu.toggle("camera-view")}
 						>
 							<RailIcon name="view" />
-							<span className="vp-label">{ko("Perspective", "원근")}</span>
+							<span className="vp-label">{ko("View", "보기")}</span>
 						</button>
 						{menu.open === "camera-view" && (
 							<div className="vp-menu" role="menu" aria-label={ko("Views and shot cameras", "보기와 샷 카메라")}>
 								<span className="vp-menu-label">{ko("View", "보기")}</span>
 								<MenuItem checked onClick={menu.close}>{ko("Perspective", "원근")}</MenuItem>
-								<MenuItem role="menuitem" data-testid="view-frame-all" onClick={() => { frameAll(); menu.close(); }}>{ko("Frame all (Home)", "전체 프레임 (Home)")}</MenuItem>
-								<MenuItem role="menuitem" data-testid="view-front" onClick={() => { setAxisView("front"); menu.close(); }}>{ko("Front", "정면")}</MenuItem>
-								<MenuItem role="menuitem" data-testid="view-side" onClick={() => { setAxisView("side"); menu.close(); }}>{ko("Side", "측면")}</MenuItem>
-								<MenuItem role="menuitem" data-testid="view-top-axis" onClick={() => { setAxisView("top"); menu.close(); }}>{ko("Top view", "상면")}</MenuItem>
+								<MenuItem role="menuitem" data-testid="view-frame-all" onClick={() => { frameAll(); menu.close(); }}>{ko("Frame all (Home)", "전체 보기 (Home)")}</MenuItem>
+								<MenuItem role="menuitem" data-testid="view-front" onClick={() => { setAxisView("front"); menu.close(); }}>{ko("Front", "앞에서")}</MenuItem>
+								<MenuItem role="menuitem" data-testid="view-side" onClick={() => { setAxisView("side"); menu.close(); }}>{ko("Side", "옆에서")}</MenuItem>
+								<MenuItem role="menuitem" data-testid="view-top-axis" onClick={() => { setAxisView("top"); menu.close(); }}>{ko("Top view", "위에서")}</MenuItem>
 								<MenuItem
 									role="menuitemcheckbox"
 									checked={!workspaceLayout.insetCollapsed}
-									title={ko("Show the Top-View inset", "탑뷰 인셋 표시")}
+									title={ko("Show the Top-View inset", "위에서 본 작은 창을 띄웁니다")}
 									onClick={() => runStudioAction("view.setInset", { collapsed: !workspaceLayout.insetCollapsed })}
 								>
-									{ko("Top", "탑")}
+									{ko("Top-View inset", "탑뷰 작은 창", "顶视小窗")}
 								</MenuItem>
 								{shots.length > 0 && <span className="vp-menu-label">{ko("Shot cameras", "샷 카메라")}</span>}
 								{shots.map((entry) => (
@@ -321,7 +321,7 @@ export default function ViewportToolbar() {
 									className={"view-menu-item grid-view-switch" + (gridView ? " active" : "")}
 									aria-checked={gridView}
 									aria-pressed={gridView}
-									title={ko("Blender-style viewport — themed background with a reference grid instead of the deck", "Blender식 뷰포트 — 데크 대신 테마 배경과 기준 그리드")}
+									title={ko("Blender-style viewport — themed background with a reference grid instead of the deck", "바닥에 기준 격자를 그립니다")}
 									onClick={() => setGridView((v) => !v)}
 								>
 									<span className="view-menu-mark" aria-hidden="true">{gridView ? "✓" : ""}</span>
