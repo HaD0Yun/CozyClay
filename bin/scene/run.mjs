@@ -189,11 +189,12 @@ async function execute(options) {
 	return result;
 }
 
-export async function runScene(argv) {
+/** `reportLaunch(command)` gives what a page of the editor this run serves is reported with. */
+export async function runScene(argv, { reportLaunch } = {}) {
 	try {
 		const options = parse(argv);
 		if (!options) { console.log(usage); return; }
-		const result = await execute(options);
+		const result = await execute({ ...options, onOpen: reportLaunch?.(options.action) });
 		if (result) console.log(JSON.stringify(result));
 	} catch (error) {
 		console.error(error.message);

@@ -1498,7 +1498,10 @@ Exclude `internal_qa = true` with
   studio page is first served. Compare its unique ids with `app:session_started` to see how many npm
   runs the browser-side analytics miss (blockers, closed tabs). Properties: `distribution`,
   `app_version`, `origin_kind`, `os`, `install_kind`, `launch_host`, `internal_qa`, `first_launch`,
-  and `update_status` from 3.3.7 (see Definition changes).
+  and `update_status` from 3.3.7 (see Definition changes). From 4.0.0 it is also sent by
+  `cclay scene serve` and `cozyclay mcp`, once their editor page is opened, and carries
+  `launch_entry` (`studio`, `serve` or `mcp`). For a series across 3.x and 4.x count
+  `launch_entry` `studio` or missing.
 - `app:session_started` is sent by npm installs only. Hosted sessions start
   with `$pageview`; use it in place of `app:session_started` there.
 - Hosted rows carry `app_version` from the deployed package version as of

@@ -63,7 +63,7 @@
 
 ## Quick start
 
-Needs Node.js 22.19 or newer and a Chromium browser. This opens the editor.
+Needs Node.js 22.19 or newer and a Chromium browser. This opens `scene/content.js` of the folder you are in, or an example scene.
 
 ```sh
 npx cozyclay

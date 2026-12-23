@@ -1,6 +1,6 @@
 export const HELP = `cozyclay - browser-based 3D staging studio
 
-  npx cozyclay              start the studio and open it
+  npx cozyclay              open scene/content.js of this folder, or the example
   cclay --file PATH         watch a trusted Three.js scene (default port 5196)
   cclay scene init          create scene/content.js without overwriting it
   cclay scene --help        read, edit, inspect and capture a scene

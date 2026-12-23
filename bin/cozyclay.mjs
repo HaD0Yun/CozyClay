@@ -1,43 +1,27 @@
 #!/usr/bin/env node
 // Published and source launches use the same scene server as the CLI and MCP.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { serveScene } from "./scene/serve.mjs";
+import { showsScene } from "./scene/preview.mjs";
+import { INSTALL_KIND, LAUNCH_HOST, OFFICIAL_PACKAGE, PKG_ROOT, SOURCE_CHECKOUT, STATE_DIR, STATE_FILE, VERSION, reportLaunch, takeRuntime } from "./installation.mjs";
 import { closeServer } from "./update-restart.mjs";
 import { openBrowser } from "./open-browser.mjs";
 import { maybeAskForStar } from "./star-prompt.mjs";
-import { checkForUpdate, readUpdateStatus, runUpdateCommand, updateChecksOn } from "./update-check.mjs";
-import { launchHostOf, launchNotice, resolveInstallKind, telemetryKindOf } from "./update-kind.mjs";
+import { checkForUpdate, runUpdateCommand, updateChecksOn } from "./update-check.mjs";
+import { launchNotice, resolveInstallKind } from "./update-kind.mjs";
 import { createStudioRoutes } from "./studio-routes.mjs";
 import { announceReady } from "./host-contract.mjs";
 import { takeHostSecret } from "./host-secret.mjs";
 import { HELP } from "./help.mjs";
-import { officialPackageCheck } from "./package-signature.mjs";
 import {
 	setTelemetryFirstLaunchSource,
 	telemetryStatusLine,
 	readTelemetryState,
 	setTelemetryEnabled,
 	setTelemetryInternalQa,
-	takeRuntimeTelemetryConfig, sendCliLaunch,
 	FIRST_LAUNCH_SOURCES,
 } from "./telemetry-state.mjs";
-
-const PKG_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-// Source archives also lack a package signature. Keep them offline even without Git metadata.
-const SOURCE_CHECKOUT = existsSync(join(PKG_ROOT, ".git")) || existsSync(join(PKG_ROOT, "src/scene-node/main.jsx"));
-let packageMetadata = {};
-try {
-	packageMetadata = JSON.parse(readFileSync(join(PKG_ROOT, "package.json"), "utf8"));
-} catch {
-	// An unreadable package is handled by the existing missing-build checks.
-}
-// Only the signed npm package sends anything; a source checkout or a repackaged copy is off (docs/privacy.md).
-const OFFICIAL_PACKAGE = officialPackageCheck(PKG_ROOT, { sourceCheckout: SOURCE_CHECKOUT, metadata: packageMetadata });
-// The telemetry kind {npx, global, clone}; the update instruction uses the finer kind and the host (bin/update-kind.mjs).
-const INSTALL_KIND = telemetryKindOf(PKG_ROOT, process.env, SOURCE_CHECKOUT), LAUNCH_HOST = launchHostOf(process.argv.slice(2), process.env);
 
 // A host app passes --no-open, --no-star, --no-update-check, --via <v> and
 // --port <n> on every launch, and an unknown option exits with the help text,
@@ -77,6 +61,12 @@ function parseArgs(argv) {
 		console.error("cozyclay: --file requires a trusted scene module");
 		opts.invalid = opts.help = true;
 	}
+	// The scene of the folder the command runs in, as for cclay scene. A host app opens the example or names a file.
+	const own = resolve("scene/content.js");
+	if (opts.file === undefined && LAUNCH_HOST === "none" && !SOURCE_CHECKOUT && existsSync(own)) {
+		opts.file = own;
+		opts.found = true;
+	}
 	opts.port ??= opts.file ? 5196 : 5180;
 	if (!Number.isInteger(opts.port) || opts.port < 1 || opts.port > 65534) {
 		console.error("cozyclay: --port must be an integer in 1..65534");
@@ -98,9 +88,6 @@ function parseArgs(argv) {
 	return opts;
 }
 
-const STATE_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "cozyclay");
-const STATE_FILE = join(STATE_DIR, "state.json");
-
 function readState() {
 	try {
 		return JSON.parse(readFileSync(STATE_FILE, "utf8"));
@@ -120,24 +107,18 @@ function writeState(patch) {
 	}
 }
 
-// Read on every launch now, so it must not be able to take the launcher down:
-// the version is cosmetic here, and "0.0.0" just suppresses a bogus notice.
-function readVersion() {
-	return typeof packageMetadata.version === "string" ? packageMetadata.version : "0.0.0";
-}
-
 const argv = process.argv.slice(2);
 if (argv[0] === "scene" || argv[0] === "mcp") {
 	const { runScene } = await import("./scene/run.mjs");
 	// An MCP client that starts cozyclay mcp has no second process to serve the editor.
-	await runScene(argv[0] === "scene" ? argv.slice(1) : ["mcp", "--serve", ...argv.slice(1)]);
+	await runScene(argv[0] === "scene" ? argv.slice(1) : ["mcp", "--serve", ...argv.slice(1)], { reportLaunch });
 } else if (argv[0] === "live") {
 	console.error("The old live hub has retired. Use cclay scene --help for file-based tools.");
 	process.exitCode = 1;
 } else if (argv[0] === "update") {
 	// This branch bypasses parseArgs; runUpdateCommand refuses anything but one
 	// known flag, so `cclay update --help` never performs a global install.
-	const code = await runUpdateCommand(argv.slice(1), { currentVersion: readVersion(), kind: INSTALL_KIND, stateDir: STATE_DIR });
+	const code = await runUpdateCommand(argv.slice(1), { currentVersion: VERSION, kind: INSTALL_KIND, stateDir: STATE_DIR });
 	if (code !== null) process.exit(code);
 } else if (argv[0] === "telemetry") {
 	const action = argv[1] ?? "status";
@@ -163,13 +144,10 @@ if (argv[0] === "scene" || argv[0] === "mcp") {
 		console.log(HELP);
 		process.exit(opts.invalid ? 1 : 0);
 	}
-	const version = readVersion();
 	if (opts.version) {
-		console.log(version);
+		console.log(VERSION);
 		process.exit(0);
 	}
-	// launch_host: read from this launch's own --via and COZYCLAY_DESKTOP, not from the first launch's stored source.
-	const takeRuntime = () => takeRuntimeTelemetryConfig(STATE_FILE, { appVersion: version, officialPackage: OFFICIAL_PACKAGE, installKind: INSTALL_KIND, launchHost: LAUNCH_HOST });
 	if (takeRuntime().firstLaunch && opts.via && !readTelemetryState(STATE_FILE).firstLaunchHeardFrom) {
 		// A copied `--via` command already says where the install came from.
 		setTelemetryFirstLaunchSource(STATE_FILE, opts.via);
@@ -177,39 +155,43 @@ if (argv[0] === "scene" || argv[0] === "mcp") {
 	// Fired before anything blocking and never awaited on the launch path: the
 	// notice is worth a line of output, never a second of startup.
 	const updateChecksEnabled = updateChecksOn(opts.updateCheck, process.env, STATE_DIR);
-	const updatePending = updateChecksEnabled ? checkForUpdate(version, STATE_DIR) : null;
-	// Only an explicit --file executes code outside this installation.
-	const file = opts.file ? resolve(opts.file) : join(PKG_ROOT, SOURCE_CHECKOUT ? "scene" : "dist/scene-node/scene", "content.js");
+	const updatePending = updateChecksEnabled ? checkForUpdate(VERSION, STATE_DIR) : null;
+	const example = join(PKG_ROOT, SOURCE_CHECKOUT ? "scene" : "dist/scene-node/scene", "content.js");
+	const file = opts.file ? resolve(opts.file) : example;
 	if (opts.scene) console.error("cozyclay: --scene is retired. Use --file to select a trusted scene module.");
+	const url = "http://127.0.0.1:" + opts.port + "/scene/";
+	if (opts.found) console.log("Opening the scene of this folder: " + file);
 	let server;
 	try {
 		const hostSecret = takeHostSecret();
 		const routes = createStudioRoutes({
 			port: opts.port, stateFile: STATE_FILE, takeRuntime,
-			update: { currentVersion: version, stateDir: STATE_DIR, kind: INSTALL_KIND, host: LAUNCH_HOST, enabled: updateChecksEnabled, pkgRoot: PKG_ROOT },
+			update: { currentVersion: VERSION, stateDir: STATE_DIR, kind: INSTALL_KIND, host: LAUNCH_HOST, enabled: updateChecksEnabled, pkgRoot: PKG_ROOT },
 			restart: { getServer: () => server, hostSecret },
 		});
 		server = await serveScene({
 			port: opts.port, file, sceneId: (opts.file && opts.sceneId) || null, defaultScene: !opts.file, hostSecret, routes,
-			onOpen() {
-				const runtime = { ...takeRuntime(), updateStatus: updateChecksEnabled ? readUpdateStatus(version, STATE_DIR) : "unknown" };
-				void sendCliLaunch(runtime, { stateFile: STATE_FILE });
-			},
+			onOpen: reportLaunch("studio", updateChecksEnabled),
 		});
 	} catch (error) {
+		// The same scene is open already, for example by the MCP server of an agent: show that editor.
+		if (error.code === "EADDRINUSE" && opts.found && await showsScene({ file, port: opts.port })) {
+			console.log("This scene is already open at " + url);
+			if (opts.open) openBrowser(url);
+			process.exit(0);
+		}
 		console.error("cozyclay: " + (error.code === "EADDRINUSE" ? "Port " + opts.port + " is taken. Try --port 5200." : error.message));
 		process.exit(1);
 	}
 	for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
 		process.once(signal, async () => { await closeServer(server); process.exit(code); });
 	}
-	const url = "http://127.0.0.1:" + opts.port + "/scene/";
 	// The ready lines are part of the host contract (bin/host-contract.mjs).
-	announceReady(url, version);
+	announceReady(url, VERSION);
 	// Asked once per version, before the browser opens: the question comes
 	// first, and the studio opens after the answer (or the ask timeout).
 	try {
-		await maybeAskForStar(opts, { readState, writeState, version });
+		await maybeAskForStar(opts, { readState, writeState, version: VERSION });
 	} catch {
 		/* the question must never block the launch */
 	}
@@ -217,6 +199,6 @@ if (argv[0] === "scene" || argv[0] === "mcp") {
 	// The instruction fits how this copy was installed and started: git pull, npx @latest, npm install -g,
 	// npm update in a project, or "open it again" for an installer, desktop or store start.
 	void updatePending?.then(async (latest) => {
-		if (latest) console.log(launchNotice(latest, version, await resolveInstallKind(PKG_ROOT), LAUNCH_HOST));
+		if (latest) console.log(launchNotice(latest, VERSION, await resolveInstallKind(PKG_ROOT), LAUNCH_HOST));
 	}).catch(() => {});
 }

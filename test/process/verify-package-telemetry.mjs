@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { once } from "node:events";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 import { terminateOwned } from "../../tools/process-supervisor.mjs";
 import { computePackageDigest } from "../../bin/package-signature.mjs";
@@ -206,7 +209,7 @@ try {
 					url: "/e/", event: "cli:launched", distinct_id: installationId,
 					properties: {
 						distribution: "npm", app_version: packageMetadata.version, origin_kind: "local", os: osLabel, install_kind: "npx",
-						launch_host: expected ?? "none", internal_qa: false, first_launch: first, update_status: "unknown",
+						launch_host: expected ?? "none", launch_entry: "studio", internal_qa: false, first_launch: first, update_status: "unknown",
 						$process_person_profile: false,
 					},
 				});
@@ -236,7 +239,63 @@ try {
 			assert.deepEqual(await sentToSink(0), []);
 		});
 	}
-	console.log("PASS signed launch, opt-out, source checkout and privacy boundary");
+
+	// The editor is the same one whoever serves it: `cozyclay` in a folder, cclay scene serve, or an agent's MCP server.
+	const launcher = join(packageRoot, "bin", "cozyclay.mjs"), quiet = { COZYCLAY_NO_UPDATE_CHECK: "1", COZYCLAY_DESKTOP: "" };
+	const telemetryOn = { ...process.env, CI: "", GITHUB_ACTIONS: "", COZYCLAY_TELEMETRY: "", DO_NOT_TRACK: "", XDG_CONFIG_HOME: stateRoot, ...quiet };
+	const project = join(stateRoot, "project"), empty = join(stateRoot, "empty"), own = join(project, "scene", "content.js");
+	const example = readFileSync(join(packageRoot, "dist/scene-node/scene/content.js"), "utf8");
+	mkdirSync(join(project, "scene"), { recursive: true });
+	mkdirSync(empty);
+	const folderScene = example.replace("export default", "// the folder's own scene\nexport default");
+	assert.notEqual(folderScene, example);
+	writeFileSync(own, folderScene);
+	async function served(args, { cwd, env = {}, line = /CozyClay is running at (http:\/\/[^\s]+)/ }, check) {
+		const child = spawn(process.execPath, [launcher, ...args], { cwd, env: { ...telemetryOn, ...env }, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
+		const output = outputWatcher(child);
+		try { await check(new URL((await output.waitFor(line))[1]).origin, output.all()); }
+		finally { await terminateOwned(child); }
+	}
+	const entries = async expected => (await sentToSink(expected.length)).map(event => event.properties.launch_entry);
+	const sceneOf = async origin => (await fetch(origin + "/scene/content.js")).text();
+	const plain = async () => ["--port", String(await freePort()), "--no-open", "--no-star", "--no-update-check"];
+
+	await served(await plain(), { cwd: project }, async (origin, said) => {
+		assert.match(said, /Opening the scene of this folder/);
+		assert.equal(await sceneOf(origin), folderScene, "cozyclay opens the scene of the folder it runs in");
+		assert.deepEqual(await entries([]), [], "nothing is counted before a page is open");
+		await fetch(origin + "/scene/");
+		assert.deepEqual(await entries(["studio"]), ["studio"]);
+	});
+	await served(await plain(), { cwd: empty }, async (origin, said) => {
+		assert.doesNotMatch(said, /this folder/);
+		assert.equal(await sceneOf(origin), example, "a folder without a scene gets the example");
+	});
+	await served(await plain(), { cwd: project, env: { COZYCLAY_DESKTOP: "1" } }, async origin => {
+		assert.equal(await sceneOf(origin), example, "a host app names its scene or gets the example");
+	});
+	await served([...await plain(), "--file", own], { cwd: empty }, async origin => assert.equal(await sceneOf(origin), folderScene));
+	const serve = ["scene", "serve", "--port", "0"], address = /(http:\/\/127[^\s]+)/;
+	await served(serve, { cwd: project, line: address }, async origin => {
+		await fetch(origin + "/scene/");
+		await fetch(origin + "/scene/");
+		assert.deepEqual(await entries(["serve"]), ["serve"]);
+	});
+	await served(serve, { cwd: project, line: address, env: { DO_NOT_TRACK: "1" } }, async origin => {
+		await fetch(origin + "/scene/");
+		assert.deepEqual(await entries([]), []);
+	});
+	for (const [env, expected] of [[{}, ["mcp"]], [{ COZYCLAY_TELEMETRY: "0" }, []]]) {
+		const agent = new Client({ name: "telemetry", version: "1" });
+		await agent.connect(new StdioClientTransport({ command: process.execPath, args: [launcher, "mcp", "--port", "0"], cwd: project, env: { ...telemetryOn, ...env }, stderr: "ignore" }));
+		try {
+			const status = JSON.parse((await agent.callTool({ name: "scene_status", arguments: {} })).content[0].text);
+			assert.deepEqual(await entries([]), [], "an agent that only works on the file opens no editor");
+			await fetch(status.url);
+			assert.deepEqual(await entries(expected), expected);
+		} finally { await agent.close(); }
+	}
+	console.log("PASS signed launch, its three entries, the folder's own scene, opt-out, source checkout and privacy boundary");
 } finally {
 	sink.closeAllConnections();
 	sink.close();
