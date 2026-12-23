@@ -46,7 +46,7 @@ async function verifyTokens(label) {
 	}
 }
 for (const os of ["mac", "win", "linux"]) {
-	await evaluate(`document.querySelector('[data-os="${os}"]').click(); document.querySelector('[data-install-next="2"]').click();`);
+	await evaluate(`document.querySelector('button[data-os="${os}"]').click(); document.querySelector('[data-install-next="2"]').click();`);
 	const command = `${os === "win" ? "npx.cmd" : "npx"} --yes cozyclay@latest --via site`;
 	expect(`${os} shows its launch command`, await evaluate(`document.querySelector("#install-command").textContent === ${JSON.stringify(command)}`));
 	expect(`${os} Quick start shows the same command`, await evaluate(`document.querySelector("[data-launch-command]").textContent === ${JSON.stringify(command)} && document.querySelector("[data-launch-copy]").dataset.copy === ${JSON.stringify(command)}`));
@@ -62,7 +62,7 @@ for (const os of ["mac", "win", "linux"]) {
 await evaluate('document.querySelector(\'[data-install-next="2"]\').click(); window.__copyBlocked = true; document.querySelector("[data-install-copy]").click()');
 expect("blocked clipboard explains manual copy", await waitFor('document.querySelector("#install-status").dataset.state === "error"'));
 expect("manual copy selects the command", await evaluate('window.getSelection().toString() === document.querySelector("#install-command").textContent'));
-await evaluate('document.querySelector(\'[data-os="win"]\').click()');
+await evaluate('document.querySelector(\'button[data-os="win"]\').click()');
 expect("OS changes clear stale copy feedback", await evaluate('document.querySelector("#install-status").dataset.state === "" && !document.querySelector("[data-install-copy]").disabled'));
 await evaluate('document.querySelector("[data-install-close]").click()');
 expect("close dismisses the dialog", await evaluate('!document.querySelector("#install").open'));
@@ -77,7 +77,7 @@ expect("Escape closes the dialog", await waitFor('!document.querySelector("#inst
 await browser.navigate(`${origin}/index.html?from=studio#install`);
 if (!await waitFor('location.search === "?from=studio" && document.querySelector("#install")?.open')) throw new Error("install entry from the Studio did not open");
 for (const os of ["mac", "win", "linux"]) {
-	await evaluate(`document.querySelector('[data-os="${os}"]').click(); document.querySelector('[data-install-next="2"]').click();`);
+	await evaluate(`document.querySelector('button[data-os="${os}"]').click(); document.querySelector('[data-install-next="2"]').click();`);
 	const command = `${os === "win" ? "npx.cmd" : "npx"} --yes cozyclay@latest --via playground`;
 	expect(`from the Studio: ${os} shows the playground command`, await evaluate(`document.querySelector("#install-command").textContent === ${JSON.stringify(command)}`), await evaluate('document.querySelector("#install-command").textContent'));
 	expect(`from the Studio: ${os} Quick start shows the same command`, await evaluate(`document.querySelector("[data-launch-command]").textContent === ${JSON.stringify(command)} && document.querySelector("[data-launch-copy]").dataset.copy === ${JSON.stringify(command)}`));
