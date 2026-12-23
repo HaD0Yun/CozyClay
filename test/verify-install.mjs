@@ -101,7 +101,7 @@ assert.match(html, /\[data-touch\] :is\(\[data-install-open\]/);
 assert.match(html, /Run anyway/);
 assert.match(html, /data-install-step="2" hidden/);
 assert.match(html, /id="install-status"[^>]*role="status"/);
-assert.match(html, /http:\/\/127\.0\.0\.1:5180\/app\//);
+assert.match(html, /http:\/\/127\.0\.0\.1:5180\/scene\//, "the page names the address the launcher prints");
 assert.match(html, /Keep (?:this |the )?terminal (?:window )?open/i);
 assert.match(html, /class="[^"]*copy" data-copy="[^"]*--via site" data-install-copy/);
 assert.ok(html.includes('button.copy[data-copy]:not([data-install-copy])'));
