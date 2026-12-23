@@ -3,13 +3,13 @@
 // or the editor's development dependencies, then use its public entry points.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const temp = mkdtempSync(join(tmpdir(), "cozyclay-isolation-"));
+const temp = realpathSync(mkdtempSync(join(tmpdir(), "cozyclay-isolation-"))); // macOS keeps its temp folder behind a link
 const root = join(temp, "node_modules", "cozyclay");
 const cli = join(root, "bin", "cozyclay.mjs");
 const entry = join(root, "bin", "scene", "cli.mjs");
@@ -39,7 +39,7 @@ try {
 	assert.equal(config.args[0], entry);
 	await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, "mcp", "--file", file], cwd: temp }));
 	assert.deepEqual((await client.listTools()).tools.map(t => t.name),
-		["scene_read", "scene_edit", "scene_write", "scene_status", "scene_capture"]);
+		["scene_read", "scene_edit", "scene_write", "scene_status", "scene_control", "scene_export", "scene_capture"]);
 	const result = await client.callTool({ name: "scene_read", arguments: {} });
 	assert.deepEqual(JSON.parse(result.content[0].text), saved);
 	console.log("PASS offline npm install and scene file round trip over CLI and MCP");
