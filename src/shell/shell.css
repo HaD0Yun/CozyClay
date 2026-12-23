@@ -62,6 +62,7 @@
 		bottom: calc(var(--shell-center-bottom) + 12px);
 		left: calc((var(--shell-center-left) + 100% - var(--shell-center-right)) / 2);
 	}
+	.app:has(.statusbar-float) .toast:not(.friction-hint-near, .scene-runtime-error) { bottom: calc(var(--shell-center-bottom) + 52px); }
 	.app .workspace {
 		position: absolute;
 		inset: 0;

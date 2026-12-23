@@ -109,7 +109,7 @@
 	.app[data-shell="glass"] :is(.shell-left-toggle, .shell-splitter, .timeline-splitter) { display: none; }
 	.app[data-shell="glass"] .brandbar {
 		left: var(--shell-gap);
-		right: var(--shell-gap);
+		right: calc(var(--shell-gap) + 56px); /* clear of the tool rail */
 		max-width: none;
 	}
 	.app[data-shell="glass"] .v2-statusbar .export-status strong {
