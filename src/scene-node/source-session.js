@@ -2,7 +2,7 @@ import {
 	LEGACY_SCENE_STORAGE_KEY, LEGACY_SCENES_STORAGE_KEYS, SCENES_STORAGE_KEY,
 	createSceneDocument, loadSceneDocumentFromStorage, serializeSceneDocument,
 } from "../scenes.js";
-import { loadProjectSession, storeProjectSession } from "../project.js";
+import { createProjectDocument, loadProjectSession, storeProjectSession } from "../project.js";
 import { ko } from "../locale.js";
 import { setPlaybackFrame } from "../motion/playback-frame-store.js";
 import { sourceUpdate } from "./source-update.js";
@@ -14,13 +14,27 @@ const key = "cozyclay.scene-source.v1";
 const studioKeys = [SCENES_STORAGE_KEY, ...LEGACY_SCENES_STORAGE_KEYS, LEGACY_SCENE_STORAGE_KEY];
 export const untitledProject = () => ko("Untitled Project", "제목 없는 프로젝트", "未命名项目");
 
+const studioStore = storage => !storage.getItem(key) && studioKeys.some(name => storage.getItem(name));
+
+/** The scenes a 3.x Studio kept in this browser and never in a file: { name, read }, or null. They stay where they
+ * are. `read` gives them as the text of a project file, which opens as a copy. */
+export function earlierWork(storage = globalThis.localStorage) {
+	try {
+		if (!studioStore(storage)) return null;
+		const { status, document } = loadSceneDocumentFromStorage({ getItem: name => storage.getItem(name), setItem() {} });
+		if (status !== "valid" && status !== "migrated") return null;
+		const session = loadProjectSession(storage), name = session?.name ?? untitledProject();
+		return { name, read: () => ({ text: JSON.stringify(createProjectDocument({ ...session, name, scenesDocument: document })) }) };
+	} catch { return null; }
+}
+
 function storageFor(scope) {
 	// A host's scene brings its own store, kept in the scene's folder.
 	if (typeof scope === "object") return scope;
-	// Older Studio tabs wrote a different document to this origin. Only use
-	// the unscoped key for a clean checkout or a previous scene-editor save.
+	// Older Studio tabs wrote a different document to this origin (earlierWork). Only
+	// use the unscoped key for a clean checkout or a previous scene-editor save.
 	try {
-		if (!scope && (localStorage.getItem(key) || (!hasHostProjectFiles() && !studioKeys.some(name => localStorage.getItem(name))))) return localStorage;
+		if (!scope && (localStorage.getItem(key) || (!hasHostProjectFiles() && !studioStore(localStorage)))) return localStorage;
 	} catch { /* loadSaved handles denied persistence */ }
 	scope ||= "bundled";
 	const prefix = "cozyclay." + scope + ".";

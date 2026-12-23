@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ko } from "../locale.js";
 import { usePopover } from "../popover.js";
 import { loadRecentProjects, removeRecentProject } from "../project.js";
+import { earlierWork } from "../scene-node/source-session.js";
 import ResourceStatus from "../resource-status.jsx";
 import { MenuPopover, ProjectFileItems } from "../shell/MenuBar.jsx";
 import { useStudioShell } from "../shell/studio-shell-context.js";
@@ -10,9 +11,9 @@ import "./details.css";
 
 export function RecentProjects({ close }) {
 	const { runStudioAction } = useStudioShell();
-	const [recent, setRecent] = useState([]);
+	const [recent, setRecent] = useState([]), [earlier] = useState(() => earlierWork());
 	useEffect(() => { void loadRecentProjects().then(setRecent); }, []);
-	if (!recent.length) return null;
+	if (!recent.length && !earlier) return null;
 	const label = ko("Recent work", "최근 작업");
 	return <div role="group" aria-label={label} className="project-recent">
 		<div className="project-recent-label">{label}</div>
@@ -31,6 +32,13 @@ export function RecentProjects({ close }) {
 					setRecent(rows => rows.filter(row => row.name !== name));
 				}}>×</button>
 		</div>)}
+		{earlier && <div className="project-recent-row">
+			<button type="button" role="menuitem" className="menubar-item"
+				title={ko("Work an earlier CozyClay kept in this browser. Opens as a copy.", "이전 버전 CozyClay가 이 브라우저에 저장한 작업이에요. 복사본으로 열어요.", "旧版 CozyClay 保存在此浏览器中的作品。将以副本打开。")}
+				onClick={() => { close(); runStudioAction("project.open", { handle: earlier }); }}>
+				<span>{earlier.name} · CozyClay 3</span>
+			</button>
+		</div>}
 	</div>;
 }
 

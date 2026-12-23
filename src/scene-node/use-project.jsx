@@ -106,7 +106,8 @@ export function useProject(live) {
 		let candidate;
 		try {
 			let selected;
-			if (entry) {
+			if (entry?.read) selected = { handle: null, file: entry.read() };
+			else if (entry) {
 				if ((await requestHandlePermission(entry)) !== "granted") throw new Error(ko("Could not open the project.", "파일을 열 수 없어요.", "无法打开项目。"));
 				selected = { handle: entry, file: await readProjectFile(entry) };
 			} else selected = await pickProjectToOpen();
