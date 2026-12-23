@@ -13,6 +13,7 @@ import { shotAtFrame } from "../cuts.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { proxyRefusal } from "../character-kind.js";
 import { sameJson } from "../same-json.js";
+import { savedTake, savedTracks } from "../domains/motion/saved-take.js";
 import { land } from "./landing.js";
 
 const selectablePoses = [DEFAULT_POSE];
@@ -55,7 +56,9 @@ export function characterRows(characters, { tlFrame, shots, partColoursEnabled, 
 			position: [at.x, entry.y ?? 0, at.z], rot: at.rot, posture: at.posture,
 			id: entry.id, pickId: entry.id, model: entry.model, entry, parent: entry.parent,
 			tint: entry.tint ?? defaultCharacterTint(entry, index), colour: entry.tint ?? defaultCharacterColour(entry, index),
-			partColoursEnabled, partColoursMode, scale: bodyScale(entry), pose: entry.pose ?? DEFAULT_POSE,
+			partColoursEnabled, partColoursMode, scale: bodyScale(entry),
+			// without a pose the figure leaves its bones to the motion (stage-characters.jsx)
+			pose: entry.take ? null : entry.pose ?? DEFAULT_POSE,
 			...(isProxyFigure(entry) ? {} : { onRig: rig => setMounted(prev => prev[entry.id] === rig ? prev : { ...prev, [entry.id]: rig }) }),
 		}];
 	});
@@ -68,7 +71,7 @@ export function useSceneCast(editor, view) {
 	const castDomain = useMemo(() => ({ ...owner, activeId: activeChar.id }), [owner, activeChar.id]);
 	const [mounted, setMounted] = useState({});
 	const characters = useMemo(() => registerCastRigs(entries).map(entry => ({
-		...entry, placementKeys: placementRows(entry.ikEdits?.keys),
+		...entry, placementKeys: placementRows(entry.ikEdits?.keys), take: savedTake(entry.motionTake),
 	})), [entries]);
 	const rigs = useMemo(() => Object.fromEntries(characters.filter(entry => !entry.hidden && !isProxyFigure(entry) && mounted[entry.id])
 		.map(entry => [entry.id, mounted[entry.id]])), [characters, mounted]);
@@ -76,6 +79,7 @@ export function useSceneCast(editor, view) {
 	const characterViews = useMemo(() => characterRows(characters, { tlFrame, shots, partColoursEnabled, partColoursMode, setMounted }), [characters, partColoursEnabled, partColoursMode, shots, tlFrame]);
 	const gizmoView = characterGizmoView({ selected: !!characterIdFromHierarchyId(selectedHierarchyId), characters,
 		activeCharacterId: activeChar.id, activeCharacter: activeChar, activeId: activeChar.id, shots, frame: tlFrame });
+	const objectTracks = useMemo(() => savedTracks(entries), [entries]);
 	const attachFrameAtRef = useRef(null), carrierRegistryRef = useRef(new Set());
 	const attachFrameRef = useMemo(() => ({ current: (id, bone, out) => attachFrameMatrix(rigs[id] ?? null, bone, out) }), [rigs]);
 	const sceneObjectLookupRef = useMemo(() => ({ current: new Map(sceneObjects.map(object => [object.id, object])) }), [sceneObjects]);
@@ -116,7 +120,7 @@ export function useSceneCast(editor, view) {
 		exitPreview();
 	}
 	return {
-		...view, characters, rigs, characterViews, activeRig: rigs[activeChar.id], activeCharacterId: activeChar.id,
+		...view, characters, rigs, characterViews, objectTracks, activeRig: rigs[activeChar.id], activeCharacterId: activeChar.id,
 		activeChar: characters.find(row => row.id === activeChar.id) ?? activeChar, castDomain,
 		rigMountEpoch: view.glRecovery.epoch, attachFrameRef, attachFrameAtRef, syncCarriers, carrierRegistryRef, sceneObjectLookupRef,
 		gizmoView, characterGizmoObject: characterGizmoObject(gizmoView, activeChar), moveGizmo, moveCharacter, removeCharacter,

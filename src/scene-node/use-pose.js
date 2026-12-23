@@ -103,7 +103,7 @@ export function usePose(editor, view) {
 			const rig = rigs[entry.id];
 			if (!rig || entry.hidden) continue;
 			const state = poseState(rig, entry.ikEdits?.keys ?? noKeys, cache);
-			if (state) result.set(entry.id, state);
+			if (state) result.set(entry.id, { ...state, take: entry.take });
 		}
 		return result;
 	}, [characters, rigs, cache]);
@@ -136,7 +136,7 @@ export function usePose(editor, view) {
 		write(characterId, keys.map(row => row.frame === from ? { ...row, frame: to } : row));
 		return true;
 	}
-	const pose = createPoseKeys({ appContext: editor.app, rigFor: id => states.get(id)?.rig, visibleMotion: () => null,
+	const pose = createPoseKeys({ appContext: editor.app, rigFor: id => states.get(id)?.rig, visibleMotion: id => states.get(id)?.take ?? null,
 		editKeys: (id, mutate) => {
 			const draft = { keys: decodeMotionKeys(layer(id).ikKeys) };
 			mutate(draft);
@@ -144,7 +144,7 @@ export function usePose(editor, view) {
 		}, run: editor.perform });
 	function poseAt(frame, seed = true) {
 		for (const [id, current] of states) {
-			pose.poseRig(id, current.rig, current, current, null, frame);
+			pose.poseRig(id, current.rig, current, current, current.take, frame);
 			current.rig.updateMatrixWorld(true);
 			if (seed && ikMode && id === activeId) ikSeedTargets(current.chains, current);
 		}

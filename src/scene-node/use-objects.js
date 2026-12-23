@@ -14,7 +14,7 @@ import { land } from "./landing.js";
 
 export function useObjects(editor, view) {
 	const { selectedSceneObject, selectedSceneObjectId, sceneObjects, autoColor, source, characters,
-		setSelectedHierarchyId, setGizmoMode, tlFrame, tlFrameCount, tlFps } = view;
+		setSelectedHierarchyId, setGizmoMode, tlFrame, tlFrameCount, tlFps, objectTracks } = view;
 	const [pathDraw, setPathDraw] = useState(false), [pathPointIndex, setPathPointIndex] = useState(null);
 	const [renameRequest, setRenameRequest] = useState(null);
 	const pathDragTokenRef = useRef(null), planPathTokenRef = useRef(null), timingTokenRef = useRef(null);
@@ -25,8 +25,8 @@ export function useObjects(editor, view) {
 	}), [sceneObjects, autoColor]);
 	const routeOwner = routeOwnerFor(sceneObjects, selectedSceneObjectId);
 	const pathTarget = selectedSceneObject?.attach ? null : routeOwner ?? selectedSceneObject;
-	const animated = useMemo(() => sceneObjectsAt(sceneObjects, tlFrame, { frameCount: tlFrameCount, fps: tlFps }),
-		[sceneObjects, tlFrame, tlFrameCount, tlFps]);
+	const animated = useMemo(() => sceneObjectsAt(sceneObjects, tlFrame, { frameCount: tlFrameCount, fps: tlFps, objectTracks }),
+		[sceneObjects, tlFrame, tlFrameCount, tlFps, objectTracks]);
 	const gizmoSceneObject = animated.find(row => row.id === selectedSceneObjectId) ?? selectedSceneObject;
 	const [recentObjectColors, setRecent] = useState([]), [objectColorDraft, setObjectColorDraft] = useState(null);
 	const [selectedPath, setSelectedPath] = useState(pathTarget?.id);

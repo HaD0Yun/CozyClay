@@ -14,6 +14,7 @@ import { sameJson } from "../same-json.js";
 import { createSession } from "./session.js";
 import { untitledProject } from "./source-session.js";
 import { paneView, rememberPaneView } from "./pane-view.js";
+import { lostMotions } from "../domains/motion/saved-take.js";
 
 function useLocalCopy(editor, blocked, storage) {
 	useEffect(() => {
@@ -123,7 +124,9 @@ export function useProject(live) {
 			if (editor.read() !== approved && !canReplace()) return;
 			install(next, doc, target, { pinned: candidate === live ? null : candidate });
 			candidate = null;
-			if (!target && selected.handle) editor.notify(ko("This is a copy: the original file is unchanged.", "복사본을 열었어요. 원본 파일은 그대로예요.", "已打开副本，原始文件保持不变。"));
+			const lost = lostMotions(doc);
+			if (lost) editor.notify(ko(`${lost} figure(s) and what they move stand still: their motion needs CozyClay 3 (npx cozyclay@3.3.10). It stays in the project.`, `인물 ${lost}명과 그 모션이 움직이던 물건은 움직이지 않아요. 이 모션은 CozyClay 3(npx cozyclay@3.3.10)에서만 재생돼요. 프로젝트에는 그대로 남아 있어요.`, `${lost} 个人物及其带动的物体保持静止：其动作需要 CozyClay 3（npx cozyclay@3.3.10）。动作仍保存在项目中。`));
+			else if (!target && selected.handle) editor.notify(ko("This is a copy: the original file is unchanged.", "복사본을 열었어요. 원본 파일은 그대로예요.", "已打开副本，原始文件保持不变。"));
 			if (target) await rememberRecentProject(target, next.name);
 		} catch (error) { if (error.name !== "AbortError") editor.notify(error.message); }
 		finally {
