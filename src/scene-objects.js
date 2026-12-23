@@ -310,7 +310,7 @@ export function createSceneObject(kind, existing = [], placement = {}, text = un
 		// A light kind (point-light, spot-light) is a preset of the one light renderer.
 		renderer: entry.renderer ?? kind,
 		x: TRANSFORM_LIMITS.x(Number(placement.x) || 0),
-		y: entry.placeY ?? 0,
+		y: Number.isFinite(placement.y) ? TRANSFORM_LIMITS.y(placement.y) : entry.placeY ?? 0,
 		z: TRANSFORM_LIMITS.z(Number(placement.z) || 0),
 		rot: TRANSFORM_LIMITS.rot(Number(placement.rot) || 0),
 		rotX: 0,

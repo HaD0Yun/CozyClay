@@ -168,6 +168,15 @@ try {
 	await b.afterPaint(); await b.afterPaint();
 	assert.equal(await speed(), fast);
 
+	// A preset frames the thing that is picked, not the middle of the scene.
+	const picked = (await ride.tool("control", { steps: [{ action: "object.add", args: { kind: "sphere", placement: { x: 6, y: 2, z: -4 } } }] })).objects.at(-1);
+	assert.deepEqual(picked.position, [6, 2, -4], "it stands where it was put, height included");
+	await b.waitFor(`document.querySelector('.inspector-sidebar').dataset.inspector === 'object:${picked.id}'`);
+	for (const preset of ["wide", "closeup"]) await ride.tool("control", { steps: [{ action: "shot.frame", args: { preset } }] });
+	await b.afterPaint(); await b.afterPaint();
+	const near = await shotPose();
+	assert.ok(Math.abs(Math.hypot(near.x - 6, near.y - 2.5, near.z + 4) - 1.3) < 0.05, "a close-up of the sphere: " + JSON.stringify(near));
+
 	// 7. The shot card keeps its picture while the film plays: nothing moves here, so it is the picture of the still.
 	const still = await open();
 	await still.tool("control", { steps: [{ action: "shot.create", args: {} }, { action: "playhead", args: { frame: 19 } }] });
