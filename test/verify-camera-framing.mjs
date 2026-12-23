@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { boundFraming, presetFraming, shiftRailPatch } from "../src/scene-node/camera-framing.js";
+import { boundFraming, boundOfScene, presetFraming, shiftRailPatch } from "../src/scene-node/camera-framing.js";
 
 const filmback = { sensorId: "fullFrame", aspectRatio: 16 / 9 };
 const origin = { x: 0, y: 0, z: 0, height: 1.8 };
@@ -31,4 +31,10 @@ assert.deepEqual(moved.cameraRail, [{ x: 0.8, z: 5.5 }, { x: 0.8, z: 3.5 }]);
 assert.deepEqual(moved.craneHeight.points.map((p) => p.height), [0.1, 0.1]);
 assert.equal("head" in moved, false);
 
+// Framing the whole scene leaves out the widest thing only when the eye cannot stand back far enough to see it all.
+const things = [{ x: 0, y: 1, z: 0, radius: 1 }, { x: 6, y: 1, z: 0, radius: 1 }], lawn = { x: -20, y: 0, z: -30, radius: 62 }, near = radius => radius <= 30;
+assert.deepEqual(boundOfScene([lawn, ...things], near), { target: { x: 3, y: 1, z: 0 }, radius: 4 });
+assert.ok(boundOfScene([lawn, ...things], () => true).radius > 62);
+assert.equal(boundOfScene([lawn], near).radius, 62, "a scene of one wide thing keeps it");
+assert.equal(boundOfScene([], near), null);
 console.log("PASS camera framing: shot presets, cam presets, bound framing, and rail shift");

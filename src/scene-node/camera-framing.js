@@ -3,6 +3,20 @@ import { headFromLook } from "../camera-rail-head.js";
 import { CAMERA_PRESETS, cameraPresetFraming } from "../camera-move.js";
 import { PRESETS } from "../stage-startup-defaults.js";
 
+const spread = rows => {
+	const target = { x: 0, y: 0, z: 0 };
+	for (const row of rows) for (const axis of ["x", "y", "z"]) target[axis] += row[axis] / rows.length;
+	return { target, radius: Math.max(1, ...rows.map(row => Math.hypot(row.x - target.x, row.y - target.y, row.z - target.z) + row.radius)) };
+};
+/** The ball around the scene's things ({x, y, z, radius} each), or null. While the eye cannot stand far enough away to
+ * see it whole (`fits(radius)`), the widest thing is left out: a lawn or a sky must not push the eye past its own sight. */
+export function boundOfScene(rows, fits) {
+	if (!rows.length) return null;
+	const things = rows.toSorted((a, b) => a.radius - b.radius);
+	while (things.length > 1 && !fits(spread(things).radius)) things.pop();
+	return spread(things);
+}
+
 export function presetFraming(key, target, filmback) {
 	if (CAMERA_PRESETS[key]) {
 		const framed = cameraPresetFraming(key, target, filmback);

@@ -5,6 +5,7 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { characterRowId, parseRigNodeId, characterRowExists } from "../hierarchy-model.js";
 import { readAutoColor, writeAutoColor } from "../auto-color.js";
 import { readSketch, saveSketch } from "./sketch.js";
+import { boundOfScene } from "./camera-framing.js";
 import { sceneObjectIdFromHierarchy, isEffectivelyHidden } from "../scene-objects.js";
 import { GUIDE_MODES, readStoredGuideMode, writeStoredGuideMode } from "../shot-guides.js";
 import { readStoredGridView, writeStoredGridView } from "../grid-view.js";
@@ -190,10 +191,8 @@ export function useControls(editor, scene, source, resume, storage) {
 				return { x: center.x, y: center.y, z: center.z, radius: reach };
 			}),
 		];
-		if (!rows.length) return null;
-		const target = rows.reduce((sum, row) => ({ x: sum.x + row.x / rows.length, y: sum.y + row.y / rows.length, z: sum.z + row.z / rows.length }), { x: 0, y: 0, z: 0 });
-		const radius = Math.max(1, ...rows.map(row => Math.hypot(row.x - target.x, row.y - target.y, row.z - target.z) + row.radius));
-		return { target, radius };
+		const eye = editorCamRef.current;
+		return boundOfScene(rows, radius => !eye || distanceToShow(eye, radius, radius, openStageRect()) + radius <= eye.far);
 	}
 	function wholeSceneFrame() { return sceneBounds() ?? { target: { x: 0, y: 1, z: 0 }, radius: 2 }; }
 	function frameAll() { const { target, radius } = wholeSceneFrame(); frameWorldTarget(target, radius); }
