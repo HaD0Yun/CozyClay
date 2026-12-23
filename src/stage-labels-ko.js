@@ -1,6 +1,6 @@
 import { ko } from "./locale.js";
 import { CUSTOM_MOVE } from "./shot.js";
-import { CUTOUT_KIND, MESH_KIND } from "./scene-objects.js";
+import { CUTOUT_KIND, EMPTY_KIND, MESH_KIND } from "./scene-objects.js";
 
 export const RIG_HIERARCHY_FOCUS = {
 	"rig.torso": "spine",
@@ -117,6 +117,7 @@ const SCENE_RENDERER_LABELS_KO = new Map([
 	["cylinder", ko("cylinder", "원기둥")],
 	["cone", ko("cone", "원뿔")],
 	["plane", ko("plane", "평면")],
+	[EMPTY_KIND, ko("empty", "빈 오브젝트", "空对象")],
 	[CUTOUT_KIND, ko("cutout", "컷아웃")],
 	[MESH_KIND, ko("Mesh", "모델", "模型")],
 	["sculpt", ko("Sculpt", "조형")],

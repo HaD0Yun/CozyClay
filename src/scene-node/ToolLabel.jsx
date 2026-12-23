@@ -3,6 +3,7 @@
 // translated name in the accessibility tree, including when it changes.
 const icons = {
 	chevron: "M5.75 3.5 10.25 8l-4.5 4.5",
+	fold: "M3.5 5.75 8 10.25l4.5-4.5",
 	cut: "M6 11.2 14 3M6 4.8 14 13M6.3 4.2a2.15 2.15 0 1 1-4.3 0 2.15 2.15 0 0 1 4.3 0Zm0 7.6a2.15 2.15 0 1 1-4.3 0 2.15 2.15 0 0 1 4.3 0Z",
 	copy: "M6.5 6h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1ZM3 10H2V3a1 1 0 0 1 1-1h7v1.5",
 	remove: "M2.5 4h11M6 4V2h4v2M4 4l.65 9a1 1 0 0 0 1 1h4.7a1 1 0 0 0 1-1L12 4M6.7 7l.15 4M9.3 7l-.15 4",

@@ -2,7 +2,7 @@ import { ko } from "./locale.js";
 import { EMPTY_KIND, OBJECT_MENU_ENTRIES } from "./scene-objects.js";
 
 const GROUP_LABELS_KO = {
-	Transform: "변환",
+	Transform: "묶음",
 	Lights: "조명",
 	Effects: "효과",
 	Text: "텍스트",

@@ -34,7 +34,7 @@ export default function CharacterTransformPanel({ workflowMode, isCharacterSelec
 					key={workflowMode === "motion" ? "placement" : "transform"}
 					hidden={!isCharacterSelection}
 					defaultOpen={workflowMode === "motion"}
-					title={workflowMode === "motion" ? ko("Placement", "배치") : ko("Transform", "변환")}
+					title={workflowMode === "motion" ? ko("Placement", "배치") : ko("Transform", "위치와 크기")}
 				>
 					{workflowMode === "motion" ? (
 						<div className="placement-fields v2-details-panel">

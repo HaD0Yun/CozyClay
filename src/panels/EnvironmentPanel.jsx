@@ -7,7 +7,7 @@ import ReferenceImageField from "./ReferenceImageField.jsx";
 export default function EnvironmentPanel(props) {
 	const { run, begin, commit } = useStageTransaction();
 	return (
-<Foldout hidden={props.selectedHierarchyId !== "environment"} title={ko("Environment", "환경")}>
+<Foldout hidden={props.selectedHierarchyId !== "environment"}>
 						<label className="check details-toggle-row">
 							<span>{ko("I have an environment sheet", "환경 시트가 있어요")}</span>
 							<input type="checkbox" checked={props.hasEnvSheet} onChange={(event) => run("stage.setEnvironment", { hasEnvSheet: event.target.checked })} />

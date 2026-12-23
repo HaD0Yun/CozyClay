@@ -912,7 +912,7 @@ function CameraBlockEditor({
 					title={ko("Keep the camera at the captured distance from the subject", "카메라와 피사체 사이의 현재 거리를 유지합니다")}
 					onClick={() => patchCamera({ mode: mode === "follow" ? "keys" : "follow" })}
 				>
-					{mode === "follow" ? ko("Follow On", "팔로우 켜짐") : ko("Follow Off", "팔로우 꺼짐")}
+					{mode === "follow" ? ko("Follow On", "따라가기 켜짐") : ko("Follow Off", "따라가기 꺼짐")}
 				</button>
 				<button
 					type="button"
@@ -921,16 +921,16 @@ function CameraBlockEditor({
 					title={ko("Choose whether the dolly starts at the rail head or the nearest useful point", "돌리가 레일 시작점 또는 가까운 지점에서 출발하도록 정합니다")}
 					onClick={() => patchFollow({ railStartMode: follow.railStartMode === "head" ? "nearest" : "head" })}
 				>
-					{follow.railStartMode === "head" ? ko("Head start", "시작점 출발") : ko("Nearest", "가까운 지점")}
+					{follow.railStartMode === "head" ? ko("Head start", "레일 처음부터") : ko("Nearest", "가까운 곳부터")}
 				</button>
 				{mode === "rail" && <ShotSpeed shot={shot} railLength={railLength} fps={fps} onChange={patchCamera} />}
 				<label title={ko("Set how softly the rig catches up", "카메라가 얼마나 부드럽게 따라붙는지 정합니다")}>
-					<span>{ko("Damping", "댐핑")}</span>
+					<span>{ko("Damping", "부드러움")}</span>
 					<input type="number" min="0.1" max="3" step="0.05" value={follow.response} onChange={(event) => patchFollow({ response: numberValue(event) })} />
 					<small>s</small>
 				</label>
 				<label title={ko("Aim ahead of subject travel", "피사체 진행 방향을 미리 조준합니다")}>
-					<span>{ko("Look-ahead", "조준 선행")}</span>
+					<span>{ko("Look-ahead", "앞서 보기")}</span>
 					<input type="number" min="0" max="1" step="0.05" value={follow.lead} onChange={(event) => patchFollow({ lead: numberValue(event) })} />
 					<small>s</small>
 				</label>
@@ -1592,7 +1592,7 @@ export default function Timeline({
 							title={ko("Collapse timeline", "타임라인 접기")}
 							onClick={() => setExpanded(false)}
 						>
-							▾
+							<ToolLabel icon="fold" />
 						</button>
 					</div>
 
@@ -1664,7 +1664,7 @@ export default function Timeline({
 											<span className="tl-track-subrow">{cutsControl || <span className="tl-track-chip camera" data-lane-label="Camera Cuts">{ko("Camera Cuts", "카메라 컷")}</span>}</span>
 											<span className="tl-track-subrow indent">
 												{hasCurve ? <CurveSwitch mode={cameraCurve} onModeChange={setCameraCurve} hasCrane={shots.some(s => s.camera?.craneHeight)} />
-													: <span className="tl-track-chip crane" data-lane-label="Crane">{ko("Keys", "키", "关键帧")}</span>}
+													: <span className="tl-track-chip crane" data-lane-label="Crane">{ko("Keys", "카메라 키", "关键帧")}</span>}
 											</span>
 										</span>
 									)}
@@ -1700,7 +1700,7 @@ export default function Timeline({
 									{name === IK_LANE && <NotePins displayFrameCount={displayFrameCount} />}
 									{name === SHOTS_LANE && shots.length === 0 && (
 										<div className="tl-shot-empty">
-											<span>{ko("No shots yet — use + Add shot in the lane header to create one.", "아직 샷이 없습니다 — 레인 헤더의 + 샷 추가로 만들어 보세요.")}</span>
+											<span>{ko("No shots yet — use + Add shot in the lane header to create one.", "아직 샷이 없습니다. 샷 추가를 누르면 지금 카메라로 첫 샷을 만듭니다.")}</span>
 										</div>
 									)}
 									{name === SHOTS_LANE && shots.map((shot, index) => {
@@ -1914,7 +1914,7 @@ export default function Timeline({
 						title={ko("Expand timeline", "타임라인 펼치기")}
 						onClick={() => setExpanded(true)}
 					>
-						▸
+						<ToolLabel icon="chevron" />
 					</button>
 				</div>
 			)}

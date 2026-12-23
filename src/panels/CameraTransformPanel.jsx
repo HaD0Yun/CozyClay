@@ -21,7 +21,7 @@ export default function CameraTransformPanel({ isCameraSelection }) {
 		: ko("Add a shot to edit camera roll.", "카메라 롤을 편집하려면 샷을 추가하세요.", "添加镜头以编辑摄影机横滚。");
 	const set = (patch) => setShotCameraTransform?.(patch);
 	return (
-		<Foldout hidden={!isCameraSelection} title={ko("Transform", "변환")}>
+		<Foldout hidden={!isCameraSelection} title={ko("Transform", "위치와 회전")}>
 			<div data-testid="camera-transform">
 				<Vector3Row
 					label={ko("Position", "위치")}

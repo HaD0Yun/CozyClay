@@ -92,3 +92,5 @@
 		background: currentColor;
 	}
 }
+/* A fold or submenu mark, smaller than a tool's own icon. */
+:is(.menubar-item-sub, .vp-inset-tag) .scene-tool-icon { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; }

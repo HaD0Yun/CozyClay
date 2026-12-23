@@ -48,7 +48,7 @@ export default function ObjectTransformPanel({
 	};
 	useEffect(() => () => finish(false), [selectedSceneObject?.id]);
 	return (
-<Foldout hidden={!selectedSceneObject} title={ko("Transform", "변환")}>
+<Foldout hidden={!selectedSceneObject} title={ko("Transform", "위치와 크기")}>
 						{selectedSceneObject && (
 							<>
 								<label className="check snap-toggle details-toggle-row" title={ko("Hold Ctrl to invert", "Ctrl을 누르면 반대로 적용", "按住 Ctrl 反转")}>

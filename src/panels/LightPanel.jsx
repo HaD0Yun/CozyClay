@@ -15,11 +15,11 @@ export default function LightPanel({ keyLightSelected, keyLight, lighting, scene
 	// One look in one undo step; sky and exposure then tweak it like any slider.
 	const setLighting = (patch) => run("run.update", { txId: begin("stage.set"), args: { lighting: patch } });
 	return (
-<Foldout hidden={!keyLightSelected} title={ko("Light", "조명")}>
+<Foldout hidden={!keyLightSelected}>
 						<p className={sceneLit ? "inspector-empty" : "hint v2-details-hint"}>{sceneLit
-							? ko("This scene's code sets its own light and sky. Ask the agent to change them, or add a light with +.", "이 씬은 코드가 조명과 하늘을 정합니다. 에이전트에게 바꿔 달라고 하거나 +로 조명을 추가하세요.", "此场景由代码设定灯光与天空。请让智能体修改，或用 + 添加灯光。")
+							? ko("This scene's code sets its own light and sky. Ask the agent to change them, or add a light with +.", "이 장면의 조명과 하늘은 코드가 정합니다. 에이전트에게 바꿔 달라고 하거나, 오른쪽 도구의 추가(+)에서 조명을 더하세요.", "此场景由代码设定灯光与天空。请让智能体修改，或用 + 添加灯光。")
 							: ko("Drag the sun in the scene to move the light. Shadows and warmth follow it.", "씬의 해를 드래그해 조명을 옮깁니다. 그림자와 빛의 방향이 따라옵니다.")}</p>
-						<fieldset className="light-stage-controls" disabled={sceneLit}>
+						{!sceneLit && <>
 						{lighting && <Field label={ko("Look", "조명 룩")}>
 							<Dropdown value={lighting.preset} ariaLabel={ko("Lighting look", "조명 룩")} options={LIGHTING_PRESETS.map((value) => ({ value, label: LOOK_LABELS[value] }))}
 								onChange={(preset) => run("stage.applyLighting", { preset })} />
@@ -44,7 +44,7 @@ export default function LightPanel({ keyLightSelected, keyLight, lighting, scene
 						<button className="btn ghost" onClick={() => run("stage.setKeyLight", { keyLight: createKeyLight(null) })}>
 							{ko("Reset light", "조명 초기화")}
 						</button>
-						</fieldset>
+						</>}
 					</Foldout>
 	);
 }

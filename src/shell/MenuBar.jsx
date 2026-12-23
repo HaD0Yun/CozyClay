@@ -4,6 +4,7 @@ import { useStudioShell } from "./studio-shell-context.js";
 import SourceOffer from "../source-offer.jsx"; import { RecentProjects } from "../panels/ProjectPanel.jsx";
 import ExportMoreItems from "./ExportMoreItems.jsx"; import ExportAspectChoice from "./ExportAspectChoice.jsx";
 import { ko } from "../locale.js";
+import ToolLabel from "../scene-node/ToolLabel.jsx";
 import { track } from "../analytics.js";
 import { admit } from "../analytics-friction.js";
 import { appVersion } from "../app-version.js";
@@ -307,7 +308,7 @@ export default function MenuBar() {
 						onClick={(e) => { exportShotIdRef.current = null; setExportEvery(e.altKey); setExportMenuOpen(true); }}
 					>
 						<span className="menubar-item-label">{ko("Export", "내보내기")}</span>
-						<span className="menubar-item-sub" aria-hidden="true">▸</span>
+						<span className="menubar-item-sub" aria-hidden="true"><ToolLabel icon="chevron" /></span>
 					</button>
 					{exportMenuOpen && (
 						<ExportFlyout anchorRef={exportMenuTriggerRef} autoFocus={flyoutFocus} onAutoFocused={focusedFlyout}>

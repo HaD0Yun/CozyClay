@@ -1,6 +1,7 @@
 import { guideGeometry } from "../shot-guides.js";
 import { slateLineKo } from "../stage-labels-ko.js";
 import { ko } from "../locale.js";
+import ToolLabel from "../scene-node/ToolLabel.jsx";
 import { planZoomLabel } from "../plan-navigation.js";
 
 /**
@@ -72,7 +73,7 @@ export function ViewportPanes(props) {
 						runStudioAction("view.setInset", { collapsed: !workspaceLayout.insetCollapsed });
 					}}
 				>
-					{workspaceLayout.insetCollapsed ? "▸" : "▾"}
+					<ToolLabel icon={workspaceLayout.insetCollapsed ? "chevron" : "fold"} />
 				</span>
 				{ikMode ? ko("Shot view", "샷 뷰") : ko("Top-View", "탑뷰")}
 				{!ikMode && planZoomShown !== 1 && !workspaceLayout.insetCollapsed && (
