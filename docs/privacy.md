@@ -134,6 +134,13 @@ launcher writes only after the studio page confirms it sent `install:first_launc
 Session duration and action counts are buckets, and project
 events never include names, paths, prompts, or timestamps.
 
+## The Desktop app
+
+CozyClay Desktop has its own disclosure on [cozyclay.org/privacy](https://cozyclay.org/privacy/#desktop). Unlike the
+events above, its Early Access diagnostics are linked to the signed-in account, and the account keeps the two-letter
+country code Cloudflare reads when they arrive (never the IP address with it). Both are kept for 90 days and stop when
+Early Access diagnostics is turned off in Settings, General, Privacy.
+
 ## Controls
 
 The npm package prints this disclosure once on first launch. Control it at any
