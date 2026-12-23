@@ -1,5 +1,6 @@
 import { Box3, Vector3 } from "three";
 import { placementInFront } from "../scene-objects.js";
+import { openStageRect } from "./open-stage.js";
 
 const BODY = { width: 0.6, depth: 0.6 }, BODY_HEIGHT = 1.8;
 // A light, an effect or an Empty has no size of its own; its handle and its picture still need room.
@@ -23,13 +24,15 @@ function landing(view, { footprint = BODY, height = BODY_HEIGHT, y = 0 }) {
 		.filter(({ min, max }) => max.x - min.x < SCENERY && max.z - min.z < SCENERY);
 	const top = eye.y + Math.hypot(spot.x - eye.x, spot.z - eye.z) * Math.tan(Math.min(1.4, pitch + camera.fov * Math.PI / 180 * 0.35));
 	const hung = y && Math.round(Math.min(y, Math.max(0.5, top)) * 20) / 20;
-	// To the right and the left in turn, 5 m each way, then in rows behind.
+	// To the right and the left in turn, as far as the picture shows and 5 m at most, then in rows behind.
+	const stage = openStageRect(), seen = Math.hypot(spot.x - eye.x, spot.z - eye.z) * Math.tan(camera.fov * Math.PI / 360) * (stage ? stage.width / stage.height : 1) * 0.75;
+	const row = 2 * Math.floor(Math.min(5, Math.max(0.5, seen - footprint.width / 2)) / 0.5) + 1;
 	const beside = step => {
-		const inRow = step % 21, aside = Math.ceil(inRow / 2) * (inRow % 2 ? 0.5 : -0.5), behind = Math.floor(step / 21);
+		const inRow = step % row, aside = Math.ceil(inRow / 2) * (inRow % 2 ? 0.5 : -0.5), behind = Math.floor(step / row);
 		return { x: Math.round((spot.x + Math.cos(yaw) * aside - Math.sin(yaw) * behind) * 20) / 20,
 			z: Math.round((spot.z - Math.sin(yaw) * aside - Math.cos(yaw) * behind) * 20) / 20, y: hung, footprint, height };
 	};
-	const free = Array.from({ length: 21 * 12 }, (_, step) => beside(step)).find(place => {
+	const free = Array.from({ length: row * 12 }, (_, step) => beside(step)).find(place => {
 		const box = standing(place);
 		return !taken.some(other => other.intersectsBox(box));
 	});

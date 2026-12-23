@@ -23,7 +23,7 @@ try {
 		await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
 		await b.navigate(`http://127.0.0.1:${port}/scene/`);
 		await b.waitFor("window.__cozyclay?.shotCam && document.querySelector('.hierarchy-row')");
-		const before = new Set((await tool("status")).objects.map(row => row.id)), count = 6; // Empty, Text, three lights, Effect
+		const before = new Set((await tool("status")).objects.map(row => row.id)), count = 12; // six shapes, Empty, Text, three lights, Effect
 		for (let i = 0; i < count; i++) {
 			await press("[data-testid=viewport-add]");
 			await b.evaluate(`document.querySelectorAll('.add-object-menu [role=menuitem]')[${i}].dataset.qa = "next"`);
