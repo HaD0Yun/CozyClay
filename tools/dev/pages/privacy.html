@@ -5,14 +5,15 @@
   "title": "Privacy — CozyClay",
   "og_title": "CozyClay privacy: analytics and telemetry disclosure",
   "headline": "Privacy",
-  "description": "What cozyclay.org and the cozyclay npm package collect (anonymous usage analytics via PostHog, no cookies, no project files), how to opt out, and what the hosted demo stores.",
-  "published": "2026-10-25"
+  "description": "What cozyclay.org, the cozyclay npm package and the Desktop app collect (anonymous usage analytics via PostHog, no cookies; account-linked diagnostics and country in the Desktop app), how to opt out, and what the hosted demo stores.",
+  "published": "2026-10-25",
+  "modified": "2026-12-23"
 }
 ---
       <div class="hero">
         <h1>Privacy</h1>
-        <p class="lede">The scene editor runs without analytics or session recording. The website counts visits and button clicks. The official package can count launches.</p>
-        <p class="meta">Scene editor and launcher</p>
+        <p class="lede">The scene editor runs without analytics or session recording. The website counts visits and button clicks. The official package can count launches. The Desktop app needs an account, and its diagnostics are tied to that account until you <a href="#desktop">turn them off</a>.</p>
+        <p class="meta">Effective December 23, 2026</p>
       </div>
 
       <section>
@@ -115,6 +116,16 @@ cclay telemetry on</code></pre>
           the npm registry and fetch public release notes from api.github.com when a newer version is available.</p>
       </section>
 
+      <section id="desktop">
+        <h2>The Desktop app</h2>
+        <p>
+          You sign in with Google, and we keep your basic profile and your computer's name. Diagnostics and your country
+          (two letters, no IP address) are linked to your account and kept for 90 days. Turn them off in Settings,
+          General, Privacy; the anonymous usage counts have their own switch there. Free pictures, some videos and feedback pass through our servers.
+          Email us to see or delete your account.
+        </p>
+      </section>
+
       <section>
         <h2>The hosted demo (Google sign-in)</h2>
         <p>
@@ -131,8 +142,9 @@ cclay telemetry on</code></pre>
       <section>
         <h2>Your rights and contact</h2>
         <p>
-          Nothing collected is tied to a person, so there is nothing to look up by name; opting out and
-          clearing site data is the complete remedy. For anything else, open an issue on
+          What the website and the npm package collect is not tied to a person, so there is nothing to look up by
+          name; opting out and clearing site data is the complete remedy. A Desktop account is tied to you: email
+          from its address to see or delete the account, its diagnostics and its country. For anything else, open an issue on
           <a href="https://github.com/HaD0Yun/CozyClay/issues">GitHub</a> or email
           <a href="mailto:doyunha16@gmail.com">doyunha16@gmail.com</a>.
         </p>

@@ -72,6 +72,13 @@ and `cclay telemetry status` says `off (source checkout)` there.)
 
 The event carries `distribution`, `origin_kind`, `app_version`, the operating system, `internal_qa`, `first_launch`, `install_kind`, `launch_host`, `launch_entry` and `update_status`. An MCP server whose editor is never opened sends nothing. The event contains no prompt text, file names, paths, project content or user-entered text. The launcher's update check is separate. It can contact the npm registry and fetch public release notes from `api.github.com` when a newer version is available.
 
+## The Desktop app
+
+CozyClay Desktop has its own disclosure on [cozyclay.org/privacy](https://cozyclay.org/privacy/#desktop). Unlike the
+events above, its Early Access diagnostics are linked to the signed-in account, and the account keeps the two-letter
+country code Cloudflare reads when they arrive (never the IP address with it). Both are kept for 90 days and stop when
+Early Access diagnostics is turned off in Settings, General, Privacy.
+
 ## Controls
 
 ```bash
