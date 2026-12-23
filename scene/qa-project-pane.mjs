@@ -61,12 +61,12 @@ try {
 
 	await click("[data-testid=viewport-add]");
 	await click(".add-object-group .add-object-item:first-of-type");
-	await b.waitFor(dirty);
+	await b.sample(savedScene + ".objects.length", "value === 2");
+	assert.equal(await b.evaluate(dirty), false, "an edit kept beside the scene is not called unsaved");
 	await b.evaluate("window.refusals = 0; window.confirm = () => { window.refusals++; return false; }; true");
 	await file("menubar-new");
 	assert.equal(await b.evaluate("window.refusals"), 1);
 	assert.equal(await b.evaluate(title), "Crescent Sea");
-	assert.ok(await b.evaluate(dirty));
 	await visit(assigned);
 	assert.equal(await b.evaluate(savedScene + ".objects.length"), 2);
 	console.log("PASS cancelling New keeps the edited scene and its local copy");
@@ -114,6 +114,9 @@ try {
 	assert.deepEqual(await b.evaluate("window.calls"), [
 		"save:Untitled Project.cclayproject", "write:qa", "open", "read:qa", "read:qa", "write:qa",
 	]);
+	await click("[data-testid=viewport-add]");
+	await click(".add-object-group .add-object-item:first-of-type");
+	await b.waitFor(dirty); // the user's own file waits for Save
 	await b.evaluate(`window.cozyclayHost.projectFiles.write = () => new Promise(resolve => { window.resumeWrite = resolve; }); true`);
 	await file("topbar-save");
 	await b.waitFor("!!window.resumeWrite");

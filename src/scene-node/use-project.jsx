@@ -75,8 +75,10 @@ export function useProject(live) {
 	useLocalCopy(editor, blocked, storage);
 	useEffect(() => () => embedded?.retire(embedded, editor), [embedded, editor]);
 	const projectDirty = useMemo(() => baseline !== document && !sameJson(baseline, document), [baseline, document]);
+	// Edits keep themselves beside the scene. Only a file the user opened or saved, or a copy, waits for File > Save.
+	const unsaved = projectDirty && (!!handle || blocked);
 	function canReplace() {
-		return editor.read() === baseline || window.confirm(ko("Discard unsaved changes?", "저장하지 않은 변경 사항을 버릴까요?", "放弃未保存的更改？"));
+		return editor.read() === baseline || window.confirm(unsaved ? ko("Discard unsaved changes?", "저장하지 않은 변경 사항을 버릴까요?", "放弃未保存的更改？") : ko("Leave this scene?", "지금 장면을 닫을까요?", "离开当前场景？"));
 	}
 	function install(next, doc, target, { pinned = null, naming = false, apart = false } = {}) {
 		const replacement = session(doc, next, target, pinned, apart);
@@ -155,7 +157,7 @@ export function useProject(live) {
 	}
 	const text = projectSaveState === "saving" ? ko("Saving…", "저장 중…", "保存中…")
 		: projectSaveState === "error" ? ko("Save failed", "저장 실패", "保存失败")
-		: projectDirty ? ko("Unsaved changes", "저장 안 된 변경 사항", "未保存的更改") : ko("Saved", "저장됨", "已保存");
+		: unsaved ? ko("Unsaved changes", "저장 안 된 변경 사항", "未保存的更改") : ko("Saved", "저장됨", "已保存");
 	function create() {
 		if (hostProjects || busy.current || !canReplace()) return;
 		const name = untitledProject();
@@ -180,8 +182,8 @@ export function useProject(live) {
 			project: rename ? { ...project, name: title } : project });
 	}
 	return { editor, key, document, actions, refresh, busy, embedded, source, storage: blocked ? null : storage, resume: loaded.resume,
-		fields: { projectName: project.name, castStyle: project.castStyle, projectDirty, hostProjects,
+		fields: { projectName: project.name, castStyle: project.castStyle, projectDirty: unsaved, hostProjects,
 			projectSaveState, projectManifest, finishNaming: loaded.naming ? finishNaming : null,
-			saveStatus: { state: projectSaveState, text, dirty: projectDirty, name: project.name } },
+			saveStatus: { state: projectSaveState, text, dirty: unsaved, name: project.name } },
 	};
 }
