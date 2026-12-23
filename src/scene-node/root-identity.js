@@ -2,6 +2,9 @@
 // names, so retain their first editor IDs across live edits and saved files.
 const keyed = "three-id:";
 
+/** The cozyId an editor ID stands for, or undefined for an object the module does not own. */
+export const moduleKey = id => typeof id === "string" && id.startsWith(keyed) ? decodeURIComponent(id.slice(keyed.length)) : undefined;
+
 function shape(root) {
 	// A hint for a pure rename in a legacy file. Never use it across scenes
 	// or to choose between two similar roots. Ignore animated transforms.

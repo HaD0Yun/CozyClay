@@ -16,4 +16,5 @@ assert.equal(nameHolder([row], row.name.normalize("NFD")), row);
 assert.equal(nameHolder([row], "연_날리기"), row);
 assert.equal(nameHolder([row], row.name, row.id), null);
 assert.equal(freshObjectId("cube", [{ id: "cube" }, { id: "cube-2" }]), "cube-3");
+assert.equal(freshObjectId("cube", [{ id: "three-id:cube" }]), "cube-2", "an added cube does not answer to the module's own cozyId");
 console.log("PASS object metadata, names and identifiers survive legacy imports");

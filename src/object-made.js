@@ -1,10 +1,12 @@
 // Older projects can retain object provenance without a running agent.
+import { moduleKey } from "./scene-node/root-identity.js";
+
 const NOTE_MAX = 120;
 const TEXT_MAX = 80;
 
-/** `base`, `base-2`, ... the first one no row of `existing` has. */
+/** `base`, `base-2`, ... the first one no row of `existing` has, as its ID or as the cozyId agents call it by. */
 export function freshObjectId(base, existing = []) {
-	const ids = new Set(existing.map(row => row?.id));
+	const ids = new Set(existing.flatMap(row => [row?.id, moduleKey(row?.id)]));
 	let id = base;
 	for (let n = 2; ids.has(id); n += 1) id = `${base}-${n}`;
 	return id;

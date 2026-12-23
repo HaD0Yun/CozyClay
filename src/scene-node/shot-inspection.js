@@ -1,4 +1,5 @@
 import { Box3, Vector3 } from "three";
+import { moduleKey } from "./root-identity.js";
 
 const round = n => Math.round(n * 10000) / 10000;
 const vector = v => v.toArray().map(round);
@@ -50,13 +51,9 @@ export function shotInspector(view, ids) {
 		const low = alias.toLowerCase();
 		if (!lowerNames.has(low)) lowerNames.set(low, id);
 	};
-	for (const row of view.source.identities.roots) {
+	for (const row of [...view.source.identities.roots, ...view.sceneObjects]) {
 		register(row.name, row.id);
-		if (row.id.startsWith("three-id:")) register(row.id.slice("three-id:".length), row.id);
-	}
-	for (const row of view.sceneObjects) {
-		register(row.name, row.id);
-		if (row.id.startsWith("three-id:")) register(row.id.slice("three-id:".length), row.id);
+		register(moduleKey(row.id), row.id);
 	}
 	const targets = ids.map(key => ({ key, ...lookup(key, rows, names, lowerNames) }));
 	return (scene, camera) => ({
