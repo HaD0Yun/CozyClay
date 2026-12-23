@@ -3,7 +3,7 @@ import { updateShotMetrics } from "../stage-gizmo.js";
 import { objectSize } from "../scene-objects.js";
 import { PerspectiveCamera, OrthographicCamera } from "@react-three/drei";
 import { ShotRig, MoveRig, FollowCamRig, EditorCamSeed, CameraGlide, ShotLookApplier } from "../stage-canvas-rigs.jsx";
-import { ShotCameraGhost } from "../stage-editor-gizmos.jsx";
+import { ShotCameraGhost } from "./ShotCameraGhost.jsx";
 import { RailRecordingRig } from "../use-rail-recording.jsx";
 import { FlyControls } from "../controls.jsx";
 import { SourceCamera } from "./SourceCamera.jsx";
@@ -14,7 +14,7 @@ export function SceneCameras({ view }) {
 		hasCameraKeys, preview, posing, tlFrame, tlFps, cameraKeys, playbackScene, flyingRef, manualCameraOverrideRef,
 		finishCameraMove, railRecording, activeShot, playMode, poserLook, editorLook, selectedSceneObject,
 		commitManualCameraFraming, flySpeed, setFlySpeed, source, activeChar, mainPaneRef, camGlide, setCamGlide,
-		shotOutput, shotCameraSelected, setFovDeg } = view;
+		shotCameraSelected, setFovDeg } = view;
 	return <>
 		<PerspectiveCamera
 			ref={shotCamRef}
@@ -122,8 +122,6 @@ export function SceneCameras({ view }) {
 		<ShotLookApplier camRef={shotCamRef} look={look} />
 		<ShotCameraGhost
 			camRef={shotCamRef}
-			fovDeg={fovDeg}
-			aspect={shotOutput.aspect}
 			visible={!preview && !lookThroughShot && !ikMode && !posing}
 			selected={shotCameraSelected}
 		/>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Line } from "@react-three/drei"; import { Text } from "./scene-node/viewport-label.jsx";
 import * as THREE from "three";
-import { GIZMO_LAYER } from "./dualview.jsx"; import { standsApart } from "./object-gizmo-parts.js";
+import { GIZMO_LAYER } from "./dualview.jsx";
 import { RailGuide, RailPoint, RailStroke } from "./scene-node/rail-guide.jsx";
 import { craneHeightAt, prepareRailBend, railPoint } from "./camera-follow.js";
 import { floorDragStart } from "./rail-dot-drag.js"; import { railTurnAt } from "./camera-rail-head.js";
@@ -165,62 +165,6 @@ export function KeyLightPuck({ keyLight, selected, visible, paneRef, camRef, onS
 					camRef={camRef}
 				/>
 			)}
-		</group>
-	);
-}
-
-/**
- * The shot camera drawn as an object in the editor view: a body and a short
- * frustum wireframe on GIZMO_LAYER, synced from the live camera every frame.
- * Preview, capture and PlayView draws all drop GIZMO_LAYER, so the ghost can
- * never reach a recorded frame.
- */
-export function ShotCameraGhost({ camRef, fovDeg, aspect, visible, selected }) {
-	const groupRef = useRef(null);
-	const invalidate = useThree((state) => state.invalidate);
-	const frustum = useMemo(() => {
-		const depth = 0.62;
-		const h = Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2) * depth;
-		const w = h * aspect;
-		const corners = [[-w, h], [w, h], [w, -h], [-w, -h]];
-		const points = [];
-		for (const [x, y] of corners) points.push(0, 0, 0, x, y, -depth);
-		for (let i = 0; i < 4; i++) {
-			const [ax, ay] = corners[i];
-			const [bx, by] = corners[(i + 1) % 4];
-			points.push(ax, ay, -depth, bx, by, -depth);
-		}
-		return new Float32Array(points);
-	}, [fovDeg, aspect]);
-	useEffect(() => {
-		groupRef.current?.traverse((node) => node.layers?.set(GIZMO_LAYER));
-		invalidate();
-	}, [visible, frustum, selected, invalidate]);
-	useFrame(({ camera }) => {
-		const cam = camRef.current, group = groupRef.current;
-		if (!cam || !group) return;
-		group.position.copy(cam.position);
-		group.quaternion.copy(cam.quaternion);
-		group.traverse((part) => { if (part.isMesh) part.visible = standsApart(camera.position, cam.position); });
-	});
-	if (!visible) return null;
-	return (
-		<group ref={groupRef}>
-			<mesh userData={{ shotCameraPick: true }} position={[0, 0, 0.06]}>
-				<boxGeometry args={[0.15, 0.11, 0.2]} />
-				<meshBasicMaterial color={selected ? "#ffb454" : "#3b6ea5"} />
-			</mesh>
-			{/* the lens: a short cone opening toward the view direction */}
-			<mesh userData={{ shotCameraPick: true }} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -0.075]}>
-				<coneGeometry args={[0.052, 0.09, 20, 1, true]} />
-				<meshBasicMaterial color={selected ? "#e09a3e" : "#2f5a8a"} side={THREE.DoubleSide} />
-			</mesh>
-			<lineSegments key={`${fovDeg}:${aspect}`}>
-				<bufferGeometry>
-					<bufferAttribute attach="attributes-position" array={frustum} count={frustum.length / 3} itemSize={3} />
-				</bufferGeometry>
-				<lineBasicMaterial color={selected ? "#ffb454" : "#6f9cc9"} transparent opacity={0.85} />
-			</lineSegments>
 		</group>
 	);
 }
