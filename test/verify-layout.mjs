@@ -158,7 +158,7 @@ expect("recording encodes with WebCodecs, explicit timestamps and a fixed frame 
 expect("recording no longer uses MediaRecorder or a wall-clock capture loop", !app.includes("MediaRecorder") && !offscreenExport.includes("performance.now()") && !app.includes("captureStream"));
 expect("pre-motion timeline initializes to 15 seconds", app.includes("const DEFAULT_DURATION_S = 15"));
 expect("motion preview stays at native 1x speed", app.includes("const DEFAULT_PLAYBACK_SPEED = 1") && app.includes("playbackSpeed={DEFAULT_PLAYBACK_SPEED}"));
-expect("timeline cadence and v2 readout expose native preview speed", timeline.includes("fps * playbackSpeed") && timeline.includes('data-testid="sequencer-frame-readout"') && timeline.includes('padStart(4, "0")'));
+expect("timeline cadence and v2 readout expose native preview speed", timeline.includes("startPlaybackClock(fps, playbackSpeed,") && timeline.includes('data-testid="sequencer-frame-readout"') && timeline.includes('padStart(4, "0")'));
 expect("legacy greeting demo migration is removed", !app.includes("GREETING_DEMO_MIGRATION_KEY") && !app.includes('id: "demo-rise"'));
 // v2 removed the Details "Generate all blocks" button, so the top bar is the only generate home and runs the blocks when any has text.
 // Prompt Blocks starts collapsed and can sit below the fold, so selecting a

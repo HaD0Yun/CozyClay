@@ -13,3 +13,17 @@ export function createPlaybackClock(fps, speed, startMs) {
 		return steps;
 	};
 }
+
+// An integer-ms interval can fire just before a frame is due, then miss
+// the deadline by a whole frame. Sample the same clock at display refresh.
+export function startPlaybackClock(fps, speed, advance, display = window) {
+	const elapsedFrames = createPlaybackClock(fps, speed, display.performance.now());
+	let id = display.requestAnimationFrame(tick);
+	function tick(time) {
+		// Queue first so a synchronous stop inside advance can cancel the next tick.
+		id = display.requestAnimationFrame(tick);
+		const steps = elapsedFrames(time);
+		if (steps) advance(steps);
+	}
+	return () => display.cancelAnimationFrame(id);
+}

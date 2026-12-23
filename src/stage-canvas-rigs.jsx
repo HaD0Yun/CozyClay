@@ -169,7 +169,8 @@ export function MoveRig({ playing, following, followFrame, frameRef, fps, keys, 
 			look.current.yaw = f.yaw;
 			look.current.pitch = f.pitch;
 			look.current.roll = ((f.rollDeg ?? 0) * Math.PI) / 180;
-			if (Math.abs(cam.fov - f.fovDeg) > 1e-3) {
+			// A tiny last eased step still needs to land on the same lens as a seek.
+			if (Math.abs(cam.fov - f.fovDeg) > 1e-7) {
 				cam.fov = f.fovDeg;
 				cam.updateProjectionMatrix();
 			}
