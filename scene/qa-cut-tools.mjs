@@ -93,7 +93,7 @@ try {
 	await b.click('[data-node-id="character:char-1"] .hierarchy-row');
 	await b.waitFor("document.querySelector('[data-testid=timeline-note-add]')");
 	await click(".tl-shot-block.active .tl-crane-knob:nth-of-type(2)");
-	for (const [width, height] of [[1776, 1236], [1280, 810], [1024, 790], [960, 810], [601, 850], [390, 840], [320, 770]]) {
+	for (const [width, height] of [[1776, 1236], [1440, 900], [1345, 810], [1280, 810], [1024, 790], [960, 810], [601, 850], [390, 840], [320, 770]]) {
 		await resize(width, height);
 		assert.ok(await visible(".tl-point-height input"), width + "px point editing");
 		assert.ok(await visible("[data-testid=sequencer-draw-rail]"), width + "px rail drawing");
@@ -107,7 +107,7 @@ try {
 		await afterPaint();
 		assert.equal(await visible(panel), false);
 	}
-	console.log("PASS Stable cuts, point selection, inspector, height/speed and settings with and without a character at seven widths");
+	console.log("PASS Stable cuts, point selection, inspector, height/speed and settings with and without a character at nine widths");
 } finally {
 	b.close();
 }

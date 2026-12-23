@@ -141,3 +141,22 @@
 @container scene-dock (740px <= width < 900px) {
 	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) { padding: 0 2px; }
 }
+/* The English names are the longest: with a camera point picked they need about 1000px under the icons and 1280px beside them. */
+@container scene-dock (740px <= width < 1000px) {
+	:root:lang(en) .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) {
+		width: 28px;
+		height: 28px;
+		padding: 0;
+		& .scene-tool-name { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+	}
+}
+@container scene-dock (1080px <= width < 1280px) {
+	:root:lang(en) .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-camera-editor:has(> .tl-point-height) > .tl-shot-speed { display: none; }
+	:root:lang(en) .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) {
+		flex-direction: column;
+		gap: 1px;
+		height: 32px;
+		padding: 0 5px;
+		& .scene-tool-name { font-size: 9.5px; }
+	}
+}
