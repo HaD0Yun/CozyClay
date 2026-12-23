@@ -204,7 +204,12 @@ export function useCamera(view) {
 	function applyPreset(key) {
 		const framed = presetFraming(key, framingTarget(), filmback);
 		if (!framed) return;
-		if (framed.presetKey) setPreset(framed.presetKey);
+		if (framed.presetKey) {
+			// This framing is the preset applied, on the picked thing: ShotRig must not lay the preset over it on the scene's subject.
+			shotPresetAppliedRef.current = `${framed.presetKey}:${nonce}`;
+			shotCameraPosRef.current = framed.pos;
+			setPreset(framed.presetKey);
+		}
 		commitFraming(framed);
 	}
 	function recenterShot() {

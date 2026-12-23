@@ -25,10 +25,12 @@ export function presetFraming(key, target, filmback) {
 	const p = PRESETS[key];
 	if (!p) return null;
 	const az = (p.azimuth * Math.PI) / 180, el = (p.elevation * Math.PI) / 180;
-	const horizontal = p.distance * Math.cos(el), targetY = target.fromObject ? target.y : p.targetY;
+	// A thing wider than the preset's distance is seen from outside it.
+	const distance = target.fromObject ? Math.max(p.distance, target.height * 0.8 + 0.5) : p.distance;
+	const horizontal = distance * Math.cos(el), targetY = target.fromObject ? target.y : p.targetY;
 	const pos = {
 		x: target.x + horizontal * Math.sin(az),
-		y: p.height ?? Math.max(targetY + p.distance * Math.sin(el), 0.15),
+		y: target.fromObject ? Math.max(targetY + distance * Math.sin(el), 0.15) : p.height ?? Math.max(targetY + distance * Math.sin(el), 0.15),
 		z: target.z + horizontal * Math.cos(az),
 	};
 	const { yaw, pitch } = aimAngles(pos, { x: target.x, y: targetY, z: target.z });

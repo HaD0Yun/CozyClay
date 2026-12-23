@@ -17,6 +17,7 @@ import { characterIdFromHierarchyId } from "../hierarchy-model.js";
 import { applyLightingRecipe, createKeyLight, normalizeLighting } from "../stage-lighting.js";
 import { distanceToShow, openStageRect } from "./open-stage.js";
 import { sameJson } from "../same-json.js";
+import { objectSize } from "../object-size.js";
 
 export function useControls(editor, scene, source, resume, storage) {
 	const { stage, objects: sceneObjects } = scene, { shotAspect: shotAspectKey, sensorId, characters, keyLight } = stage;
@@ -180,8 +181,8 @@ export function useControls(editor, scene, source, resume, storage) {
 		const bound = entry && source?.instances.bounds(entry.id);
 		if (bound) return bound;
 		if (!entry) return null;
-		const size = Math.max(entry.height ?? 1, entry.footprint?.width ?? 1, entry.footprint?.depth ?? 1);
-		return { center: { x: entry.x, y: (entry.y ?? 0) + (entry.height ?? 1) / 2, z: entry.z }, reach: size / 2 };
+		const { width, height, depth } = objectSize(entry);
+		return { center: { x: entry.x, y: (entry.y ?? 0) + height / 2, z: entry.z }, reach: Math.max(width, height, depth) / 2 };
 	}
 	function sceneBounds() {
 		const rows = [

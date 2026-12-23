@@ -31,6 +31,12 @@ assert.deepEqual(moved.cameraRail, [{ x: 0.8, z: 5.5 }, { x: 0.8, z: 3.5 }]);
 assert.deepEqual(moved.craneHeight.points.map((p) => p.height), [0.1, 0.1]);
 assert.equal("head" in moved, false);
 
+// A preset on a picked thing aims at it, from outside it whatever its size.
+for (const [height, y] of [[0.5, 1.2], [5, 2.5]]) for (const key of ["closeup", "medium", "wide", "low", "high"]) {
+	const { pos } = presetFraming(key, { x: 3, y, z: 1.6, height, fromObject: true }, filmback);
+	assert.ok(Math.hypot(pos.x - 3, pos.y - y, pos.z - 1.6) > height / 2, `${key} of a ${height} m thing stands outside it`);
+}
+
 // Framing the whole scene leaves out the widest thing only when the eye cannot stand back far enough to see it all.
 const things = [{ x: 0, y: 1, z: 0, radius: 1 }, { x: 6, y: 1, z: 0, radius: 1 }], lawn = { x: -20, y: 0, z: -30, radius: 62 }, near = radius => radius <= 30;
 assert.deepEqual(boundOfScene([lawn, ...things], near), { target: { x: 3, y: 1, z: 0 }, radius: 4 });
