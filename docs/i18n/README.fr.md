@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
+  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ja.md">日本語</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
@@ -25,28 +25,32 @@
 <p align="center">
   <a href="#démarrage-rapide"><b>Installer CozyClay</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
-  <a href="https://discord.gg/HFmXEPnv95">Discord</a> ·
-  <a href="CHANGELOG.md">Journal des modifications</a>
+  <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
+  <a href="../../CHANGELOG.md">Journal des modifications</a>
 </p>
 
+> **Ce dépôt est le 3D Studio open source** (blocking, poses, caméra et coupes dans le navigateur).
+> **CozyClay Desktop** (l’app Mac avec canevas, agent et comptes vidéo IA) est un produit distinct et n’est pas développé ici.
+> Questions, bugs et Early Access pour Desktop : **[rejoignez le Discord](https://discord.gg/CDKmnABgMk)**.
+
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+  <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="docs/images/readme-hero.gif" alt="À gauche : une poursuite de nuit mise en place dans CozyClay 3.3. À droite : la prise Seedance 2.5 réalisée à partir de celle-ci." width="100%"></a>
+  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="À gauche : une poursuite de nuit mise en place dans CozyClay 3.3. À droite : la prise Seedance 2.5 réalisée à partir de celle-ci." width="100%"></a>
   <br>
   <sub><b>À gauche :</b> previs CozyClay 3.3. <b>À droite :</b> la prise Seedance 2.5 réalisée à partir de celle-ci.</sub>
 </p>
 
 <table>
   <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-stones.gif" alt="Pas japonais : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-wheelbarrow.gif" alt="Brouette sur une rampe : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-subway.gif" alt="Breakdance dans le métro : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="Pas japonais : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="Brouette sur une rampe : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="Breakdance dans le métro : previs en haut, prise Seedance 2.5 en bas" width="100%"></a></td>
   </tr>
   <tr>
     <td align="center"><sub>Pas japonais</sub></td>
@@ -89,20 +93,19 @@ Les applications publiées peuvent différer de cette branche. [macOS](https://g
 
 | Lire | Pour |
 | --- | --- |
-| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | Installer, lancer et connecter, écrit pour les agents IA |
-| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay scene` |
-| [`mcp/README.md`](mcp/README.md) | Outils MCP et protocole en direct |
-| [`scene/README.md`](scene/README.md) | `cclay-scene` |
-| [`docs/privacy.md`](docs/privacy.md) | Télémétrie anonyme et comment la désactiver (`cclay telemetry off`) |
+| [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) | Installer, lancer et connecter, écrit pour les agents IA |
+| [`docs/agent-cli.md`](../agent-cli.md) | `cclay scene` |
+| [`mcp/README.md`](../../mcp/README.md) | Outils MCP et protocole en direct |
+| [`scene/README.md`](../../scene/README.md) | `cclay-scene` |
+| [`docs/privacy.md`](../privacy.md) | Télémétrie anonyme et comment la désactiver (`cclay telemetry off`) |
 
-Les règles de contribution sont dans [`AGENTS.md`](AGENTS.md). Ouvrez les pull requests vers `main`. Les nouveaux contributeurs signent le [CLA](CLA.md) en commentant leur pull request.
+Les règles de contribution sont dans [`AGENTS.md`](../../AGENTS.md). Ouvrez les pull requests vers `main`. Les nouveaux contributeurs signent le [CLA](../../CLA.md) en commentant leur pull request.
 
 ## Skills pour agents
 
-Une fois cette version installée, le module lance `cclay scene mcp` dans le dossier du projet. [`plugins/cozyclay`](plugins/cozyclay) · [`.agents/plugins`](.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)
+Une fois cette version installée, le module lance `cclay scene mcp` dans le dossier du projet. [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## Licence
 
-AGPL-3.0-or-later. Voir [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md) et
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Créé par [Doyun](https://github.com/HaD0Yun) chez
-[NomaDamas](https://github.com/NomaDamas).
+AGPL-3.0-or-later. Voir [`LICENSE`](../../LICENSE), [`LICENSING.md`](../../LICENSING.md) et
+[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Créé par [Doyun Ha](https://github.com/HaD0Yun).

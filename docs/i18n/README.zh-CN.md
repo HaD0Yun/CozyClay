@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
+  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ja.md">日本語</a> ·
   <b>简体中文</b> ·
@@ -25,28 +25,32 @@
 <p align="center">
   <a href="#快速开始"><b>安装 CozyClay</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
-  <a href="https://discord.gg/HFmXEPnv95">Discord</a> ·
-  <a href="CHANGELOG.md">更新日志</a>
+  <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
+  <a href="../../CHANGELOG.md">更新日志</a>
 </p>
 
+> **本仓库是开源的 3D Studio** (在浏览器中搭场景、摆姿势、设置机位和剪辑点).
+> **CozyClay Desktop** (带画布、智能体和 AI 视频账号的 Mac 应用) 是另一款产品，不在本仓库开发。
+> Desktop 的问题、Bug 和 Early Access: **[请加入 Discord](https://discord.gg/CDKmnABgMk)**.
+
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+  <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="docs/images/readme-hero.gif" alt="左：在 CozyClay 3.3 里排好的夜间追逐戏。右：据此生成的 Seedance 2.5 成片。" width="100%"></a>
+  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="左：在 CozyClay 3.3 里排好的夜间追逐戏。右：据此生成的 Seedance 2.5 成片。" width="100%"></a>
   <br>
   <sub><b>左：</b>CozyClay 3.3 预演。<b>右：</b>据此生成的 Seedance 2.5 成片。</sub>
 </p>
 
 <table>
   <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-stones.gif" alt="踩石过河：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-wheelbarrow.gif" alt="推车上坡：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-subway.gif" alt="地铁霹雳舞：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="踩石过河：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="推车上坡：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="地铁霹雳舞：上为预演，下为 Seedance 2.5 成片" width="100%"></a></td>
   </tr>
   <tr>
     <td align="center"><sub>踩石过河</sub></td>
@@ -89,20 +93,19 @@ node bin/scene/cli.mjs config --port 5180
 
 | 阅读 | 内容 |
 | --- | --- |
-| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | 写给 AI 智能体的安装、运行和连接说明 |
-| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay scene` |
-| [`mcp/README.md`](mcp/README.md) | MCP 工具与实时协议 |
-| [`scene/README.md`](scene/README.md) | `cclay-scene` |
-| [`docs/privacy.md`](docs/privacy.md) | 匿名遥测及关闭方法（`cclay telemetry off`） |
+| [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) | 写给 AI 智能体的安装、运行和连接说明 |
+| [`docs/agent-cli.md`](../agent-cli.md) | `cclay scene` |
+| [`mcp/README.md`](../../mcp/README.md) | MCP 工具与实时协议 |
+| [`scene/README.md`](../../scene/README.md) | `cclay-scene` |
+| [`docs/privacy.md`](../privacy.md) | 匿名遥测及关闭方法（`cclay telemetry off`） |
 
-贡献规则在 [`AGENTS.md`](AGENTS.md)。请向 `main` 提交拉取请求。首次贡献者请在自己的拉取请求下留言，签署 [CLA](CLA.md)。
+贡献规则在 [`AGENTS.md`](../../AGENTS.md)。请向 `main` 提交拉取请求。首次贡献者请在自己的拉取请求下留言，签署 [CLA](../../CLA.md)。
 
 ## 智能体技能
 
-安装此版本后，插件会在项目目录运行 `cclay scene mcp`。 [`plugins/cozyclay`](plugins/cozyclay) · [`.agents/plugins`](.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)
+安装此版本后，插件会在项目目录运行 `cclay scene mcp`。 [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## License
 
-AGPL-3.0-or-later。参见 [`LICENSE`](LICENSE)、[`LICENSING.md`](LICENSING.md) 和
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。由 [NomaDamas](https://github.com/NomaDamas) 的
-[Doyun](https://github.com/HaD0Yun) 制作。
+AGPL-3.0-or-later。参见 [`LICENSE`](../../LICENSE)、[`LICENSING.md`](../../LICENSING.md) 和
+[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)。由 [Doyun Ha](https://github.com/HaD0Yun) 制作。

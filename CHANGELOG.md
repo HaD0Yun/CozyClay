@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.3.10 - undefined
+## 3.3.10 - 2026-12-14
 
 - Allowed `POST /agent/image` without `imageDataUrl` so text-only picture generation works via ChatGPT sign-in (`codex.generateImage`) alongside frame edits. (#1521)
 

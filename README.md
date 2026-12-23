@@ -4,15 +4,15 @@
 
 <p align="center">
   <b>English</b> ·
-  <a href="README.ko.md">한국어</a> ·
-  <a href="README.ja.md">日本語</a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="README.zh-TW.md">繁體中文</a> ·
-  <a href="README.es.md">Español</a> ·
-  <a href="README.fr.md">Français</a> ·
-  <a href="README.de.md">Deutsch</a> ·
-  <a href="README.pt-BR.md">Português (BR)</a> ·
-  <a href="README.ru.md">Русский</a>
+  <a href="docs/i18n/README.ko.md">한국어</a> ·
+  <a href="docs/i18n/README.ja.md">日本語</a> ·
+  <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
+  <a href="docs/i18n/README.zh-TW.md">繁體中文</a> ·
+  <a href="docs/i18n/README.es.md">Español</a> ·
+  <a href="docs/i18n/README.fr.md">Français</a> ·
+  <a href="docs/i18n/README.de.md">Deutsch</a> ·
+  <a href="docs/i18n/README.pt-BR.md">Português (BR)</a> ·
+  <a href="docs/i18n/README.ru.md">Русский</a>
 </p>
 
 <h1 align="center">Block the shot in 3D, then generate it</h1>
@@ -25,9 +25,13 @@
 <p align="center">
   <a href="#quick-start"><b>Install CozyClay</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
-  <a href="https://discord.gg/HFmXEPnv95">Discord</a> ·
+  <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
+
+> **This repository is the open source 3D Studio** (block, pose, camera and cuts in the browser).
+> **CozyClay Desktop** (the Mac app with the canvas, agent and AI video accounts) is a separate product and is not developed here.
+> Desktop questions, bugs and Early Access: **[join the Discord](https://discord.gg/CDKmnABgMk)**.
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
@@ -104,5 +108,4 @@ With this build installed, the plugin runs `cclay scene mcp` from the project di
 ## License
 
 AGPL-3.0-or-later. See [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md) and
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Made by [Doyun](https://github.com/HaD0Yun) at
-[NomaDamas](https://github.com/NomaDamas).
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Made by [Doyun Ha](https://github.com/HaD0Yun).

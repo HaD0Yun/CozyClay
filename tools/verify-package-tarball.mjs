@@ -61,6 +61,18 @@ function verifyScene(root) {
 	console.log("package scene and unsigned digest PASS");
 }
 
+function verifyRootReadme(packedRoot) {
+	const rootEntries = readdirSync(packedRoot);
+	if (!rootEntries.includes("README.md")) {
+		throw new Error("npm tarball is missing package/README.md at root");
+	}
+	const extraReadmes = rootEntries.filter((name) => name !== "README.md" && /^readme\..+\.md$/i.test(name));
+	if (extraReadmes.length > 0) {
+		throw new Error(`npm tarball carries localized root README files: ${extraReadmes.map((name) => `package/${name}`).join(", ")} (move localized READMEs under docs/i18n/ so npmjs.com displays package/README.md)`);
+	}
+	console.log("package tarball README PASS (package/README.md present at root and zero package/README.*.md files)");
+}
+
 async function verifySignature(packedRoot) {
 	const metadataPath = join(packedRoot, "package.json");
 	const markerPath = join(packedRoot, "dist", "cozyclay-package.json");
@@ -96,6 +108,7 @@ try {
 	const missing = missingImports(packedRoot);
 	if (missing.length > 0) throw new Error(`npm tarball is missing modules its bin/ code imports:\n  ${missing.join("\n  ")}`);
 	console.log("package tarball imports PASS (every relative import in bin/ resolves inside the tarball)");
+	verifyRootReadme(packedRoot);
 	verifyScene(packedRoot);
 	if (!importsOnly) await verifySignature(packedRoot);
 } finally {

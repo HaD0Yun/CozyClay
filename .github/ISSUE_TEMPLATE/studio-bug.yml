@@ -1,0 +1,31 @@
+name: 3D Studio bug
+description: Something is broken in the open source 3D Studio (npx cozyclay, cozyclay.org/studio, MCP).
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This tracker is for the open source 3D Studio only.
+        For CozyClay Desktop (the Mac app), please use the Discord: https://discord.gg/CDKmnABgMk
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: CozyClay version
+      description: "`npx cozyclay --version`, or the version shown in the Studio."
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS, browser and Node.js version
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots

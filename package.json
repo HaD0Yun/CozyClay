@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5180",
     "dev:ui": "vite",
-    "build": "npm run build:scene && vite build && node tools/sitemap.mjs && node tools/github-stars.mjs",
+    "build": "npm run build:scene && vite build && node tools/sitemap.mjs && node tools/github-stars.mjs && node tools/build-llm-markdown.mjs",
     "build:scene": "vite build -c scene/vite.config.js",
     "pack:scene": "npm run build:scene && node tools/pack-scene.mjs",
     "lint": "node tools/check-knip.mjs && node tools/check-loc.mjs && node tools/check-eslint.mjs",
@@ -118,13 +118,23 @@
     "webgl",
     "motion",
     "storyboard",
-    "previz"
+    "previz",
+    "ai-video",
+    "camera-control",
+    "greybox",
+    "seedance",
+    "mcp",
+    "previsualization"
   ],
+  "author": {
+    "name": "Doyun Ha",
+    "url": "https://github.com/HaD0Yun"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/HaD0Yun/CozyClay.git"
   },
-  "homepage": "https://cozyclay.org/",
+  "homepage": "https://cozyclay.org/studio/",
   "bugs": {
     "url": "https://github.com/HaD0Yun/CozyClay/issues"
   },

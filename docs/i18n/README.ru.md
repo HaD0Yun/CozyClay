@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
+  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ja.md">日本語</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
@@ -25,28 +25,32 @@
 <p align="center">
   <a href="#быстрый-старт"><b>Установить CozyClay</b></a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
-  <a href="https://discord.gg/HFmXEPnv95">Discord</a> ·
-  <a href="CHANGELOG.md">Список изменений</a>
+  <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
+  <a href="../../CHANGELOG.md">Список изменений</a>
 </p>
 
+> **Этот репозиторий — открытая 3D Studio** (блокинг, позы, камера и склейки в браузере).
+> **CozyClay Desktop** (приложение для Mac с холстом, агентом и аккаунтами ИИ-видео) — отдельный продукт, здесь он не разрабатывается.
+> Вопросы, ошибки и Early Access по Desktop: **[заходите в Discord](https://discord.gg/CDKmnABgMk)**.
+
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+  <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
   <img alt="Node 22.19+" src="https://img.shields.io/badge/node-22.19%2B-brightgreen">
   <a href="https://github.com/HaD0Yun/CozyClay/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/HaD0Yun/CozyClay?style=flat"></a>
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="docs/images/readme-hero.gif" alt="Слева: ночная погоня, разведённая в CozyClay 3.3. Справа: дубль Seedance 2.5, снятый по ней." width="100%"></a>
+  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="Слева: ночная погоня, разведённая в CozyClay 3.3. Справа: дубль Seedance 2.5, снятый по ней." width="100%"></a>
   <br>
   <sub><b>Слева:</b> превиз в CozyClay 3.3. <b>Справа:</b> дубль Seedance 2.5, снятый по нему.</sub>
 </p>
 
 <table>
   <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-stones.gif" alt="Камни через ручей: сверху превиз, снизу дубль Seedance 2.5" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-wheelbarrow.gif" alt="Тачка на рампе: сверху превиз, снизу дубль Seedance 2.5" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="docs/images/readme/scene-subway.gif" alt="Брейкданс в метро: сверху превиз, снизу дубль Seedance 2.5" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="Камни через ручей: сверху превиз, снизу дубль Seedance 2.5" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="Тачка на рампе: сверху превиз, снизу дубль Seedance 2.5" width="100%"></a></td>
+    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="Брейкданс в метро: сверху превиз, снизу дубль Seedance 2.5" width="100%"></a></td>
   </tr>
   <tr>
     <td align="center"><sub>Камни через ручей</sub></td>
@@ -89,20 +93,19 @@ node bin/scene/cli.mjs config --port 5180
 
 | Читать | О чём |
 | --- | --- |
-| [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md) | Установка, запуск и подключение, написано для ИИ-агентов |
-| [`docs/agent-cli.md`](docs/agent-cli.md) | `cclay scene` |
-| [`mcp/README.md`](mcp/README.md) | Инструменты MCP и live-протокол |
-| [`scene/README.md`](scene/README.md) | `cclay-scene` |
-| [`docs/privacy.md`](docs/privacy.md) | Анонимная телеметрия и как её отключить (`cclay telemetry off`) |
+| [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) | Установка, запуск и подключение, написано для ИИ-агентов |
+| [`docs/agent-cli.md`](../agent-cli.md) | `cclay scene` |
+| [`mcp/README.md`](../../mcp/README.md) | Инструменты MCP и live-протокол |
+| [`scene/README.md`](../../scene/README.md) | `cclay-scene` |
+| [`docs/privacy.md`](../privacy.md) | Анонимная телеметрия и как её отключить (`cclay telemetry off`) |
 
-Правила участия описаны в [`AGENTS.md`](AGENTS.md). Открывайте пул-реквесты в `main`. Новые участники подписывают [CLA](CLA.md) комментарием в своём пул-реквесте.
+Правила участия описаны в [`AGENTS.md`](../../AGENTS.md). Открывайте пул-реквесты в `main`. Новые участники подписывают [CLA](../../CLA.md) комментарием в своём пул-реквесте.
 
 ## Скиллы для агентов
 
-После установки этой версии плагин запускает `cclay scene mcp` из каталога проекта. [`plugins/cozyclay`](plugins/cozyclay) · [`.agents/plugins`](.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)
+После установки этой версии плагин запускает `cclay scene mcp` из каталога проекта. [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## Лицензия
 
-AGPL-3.0-or-later. См. [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md) и
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Сделано [Doyun](https://github.com/HaD0Yun) в
-[NomaDamas](https://github.com/NomaDamas).
+AGPL-3.0-or-later. См. [`LICENSE`](../../LICENSE), [`LICENSING.md`](../../LICENSING.md) и
+[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Сделано [Doyun Ha](https://github.com/HaD0Yun).

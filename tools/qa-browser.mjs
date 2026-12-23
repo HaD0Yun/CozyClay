@@ -29,10 +29,15 @@ const chromeCandidates = [
 ].filter(Boolean);
 const chromePath = chromeCandidates.find(existsSync);
 if (!chromePath) throw new Error("Google Chrome/Chromium not found; set CHROME_PATH");
-const chromeFlags = String(process.env.QA_CHROME_FLAGS || process.env.CHROME_FLAGS || "")
-	.trim()
-	.split(/\s+/)
-	.filter(Boolean);
+// A Linux runner has no GPU. Newer Chrome no longer falls back to software GL by itself, so
+// WebGL context creation fails and the stage never mounts unless SwiftShader is asked for.
+// Flags a caller passes for something else keep it; a caller that picks its own renderer replaces it.
+const customFlags = String(process.env.QA_CHROME_FLAGS || process.env.CHROME_FLAGS || "").trim().split(/\s+/).filter(Boolean);
+const picksRenderer = customFlags.some((flag) => /^--(use-angle|use-gl|disable-gpu|enable-unsafe-swiftshader)\b/.test(flag));
+const chromeFlags = [
+	...(process.platform === "linux" && !picksRenderer ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : []),
+	...customFlags,
+];
 
 let port = Number(process.env.CDP_PORT || 0);
 const pageUrl = process.env.QA_URL || "http://127.0.0.1:5180/scene/";

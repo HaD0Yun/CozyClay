@@ -6,11 +6,42 @@ Disallow: /demo/
 # AI answer engines are welcome to read and cite this site.
 User-agent: OAI-SearchBot
 Allow: /
+Disallow: /d/
+Disallow: /demo/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /d/
+Disallow: /demo/
 
 User-agent: Claude-SearchBot
 Allow: /
+Disallow: /d/
+Disallow: /demo/
+
+User-agent: Claude-User
+Allow: /
+Disallow: /d/
+Disallow: /demo/
 
 User-agent: PerplexityBot
 Allow: /
+Disallow: /d/
+Disallow: /demo/
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /d/
+Disallow: /demo/
+
+User-agent: ShapBot
+Allow: /
+Disallow: /d/
+Disallow: /demo/
+
+User-agent: Shap-User
+Allow: /
+Disallow: /d/
+Disallow: /demo/
 
 Sitemap: https://cozyclay.org/sitemap.xml

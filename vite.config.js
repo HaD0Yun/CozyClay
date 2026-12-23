@@ -6,7 +6,9 @@ import { resolve } from "node:path";
 import { scenePreview } from "./bin/scene/serve.mjs";
 
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
-const pages = ["", "studio/", "ai-camera-control/", "greybox-to-video/", "previs-software/", "seedance-camera-control/", "privacy/"];
+const pages = ["", "studio/", "ai-camera-control/", "greybox-to-video/", "previs-software/", "seedance-camera-control/", "privacy/",
+	"ai-video-canvas/", "compare/", "compare/cozyclay-vs-higgsfield/", "compare/cozyclay-vs-krea/", "compare/cozyclay-vs-flora/", "compare/cozyclay-vs-nomi/",
+	"compare/cozyclay-vs-blender-for-previs/", "compare/cozyclay-vs-previs-pro/", "tools/ai-video-cost-calculator/"];
 const scene = resolve("scene/content.js");
 
 // Serve raw scene bytes through the same revision protocol as the installer.

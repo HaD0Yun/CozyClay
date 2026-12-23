@@ -3,9 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="A grey blockout is the most reliable thing you can hand a video model. What a greybox is, why Seedance, Kling and Veo read it better than a camera prompt, and the block-then-generate loop that stops you paying for missed takes." />
+    <meta name="description" content="A grey blockout gives AI video models exact framing and camera motion. How greybox-to-video works with Seedance, Kling and Veo without wasted takes." />
     <meta name="theme-color" content="#232323" />
     <link rel="canonical" href="https://cozyclay.org/greybox-to-video/" />
+    <link rel="alternate" type="text/markdown" href="https://cozyclay.org/greybox-to-video/index.md" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="icon" href="/favicon.ico" sizes="48x48 96x96 192x192" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -14,41 +15,72 @@
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="CozyClay" />
     <meta property="og:title" content="Greybox to AI video: block the shot grey, then generate" />
-    <meta property="og:description" content="A grey blockout is the most reliable thing you can hand a video model. What a greybox is, why Seedance, Kling and Veo read it better than a camera prompt, and the block-then-generate loop that stops you paying for missed takes." />
+    <meta property="og:description" content="A grey blockout gives AI video models exact framing and camera motion. How greybox-to-video works with Seedance, Kling and Veo without wasted takes." />
     <meta property="og:url" content="https://cozyclay.org/greybox-to-video/" />
     <meta property="og:image" content="https://cozyclay.org/media/cozyclay-seedance-vs-greybox-poster.jpg" />
-    <meta property="og:image:width" content="1920" />
-    <meta property="og:image:height" content="1080" />
+    <meta property="og:image:width" content="1104" />
+    <meta property="og:image:height" content="946" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Greybox to AI video: block the shot grey, then generate" />
-    <meta name="twitter:description" content="A grey blockout is the most reliable thing you can hand a video model. What a greybox is, why Seedance, Kling and Veo read it better than a camera prompt, and the block-then-generate loop that stops you paying for missed takes." />
+    <meta name="twitter:description" content="A grey blockout gives AI video models exact framing and camera motion. How greybox-to-video works with Seedance, Kling and Veo without wasted takes." />
     <meta name="twitter:image" content="https://cozyclay.org/media/cozyclay-seedance-vs-greybox-poster.jpg" />
 
-    <title>Greybox to AI video — block it grey, then generate</title>
+    <title>Greybox to AI video: block it grey, then generate</title>
     <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "6a4384d1375d4ffc8a30a6346a8ad1a0"}'></script>
     <script type="application/ld+json">
 {
       "@context": "https://schema.org",
-      "@type": "Article",
-      "headline": "Greybox to AI video: block the shot grey, then generate",
-      "description": "A grey blockout is the most reliable thing you can hand a video model. What a greybox is, why Seedance, Kling and Veo read it better than a camera prompt, and the block-then-generate loop that stops you paying for missed takes.",
-      "image": "https://cozyclay.org/media/cozyclay-seedance-vs-greybox-poster.jpg",
-      "mainEntityOfPage": "https://cozyclay.org/greybox-to-video/",
-      "datePublished": "2026-09-10",
-      "dateModified": "2026-09-10",
-      "author": {
-            "@type": "Organization",
-            "name": "CozyClay",
-            "url": "https://cozyclay.org/"
-      },
-      "publisher": {
-            "@type": "Organization",
-            "name": "CozyClay",
-            "logo": {
-                  "@type": "ImageObject",
-                  "url": "https://cozyclay.org/media/cozyclay-logo.png"
+      "@graph": [
+            {
+                  "@type": "Organization",
+                  "@id": "https://cozyclay.org/#organization",
+                  "name": "CozyClay",
+                  "url": "https://cozyclay.org/",
+                  "logo": {
+                        "@type": "ImageObject",
+                        "url": "https://cozyclay.org/media/cozyclay-logo.png"
+                  },
+                  "sameAs": [
+                        "https://github.com/HaD0Yun/CozyClay",
+                        "https://www.npmjs.com/package/cozyclay",
+                        "https://discord.gg/CDKmnABgMk",
+                        "https://x.com/Yun_HDY",
+                        "https://www.threads.net/@d0yunha"
+                  ]
+            },
+            {
+                  "@type": "BreadcrumbList",
+                  "itemListElement": [
+                        {
+                              "@type": "ListItem",
+                              "position": 1,
+                              "name": "Home",
+                              "item": "https://cozyclay.org/"
+                        },
+                        {
+                              "@type": "ListItem",
+                              "position": 2,
+                              "name": "Greybox to AI video",
+                              "item": "https://cozyclay.org/greybox-to-video/"
+                        }
+                  ]
+            },
+            {
+                  "@type": "Article",
+                  "headline": "Greybox to AI video: block the shot grey, then generate",
+                  "description": "A grey blockout gives AI video models exact framing and camera motion. How greybox-to-video works with Seedance, Kling and Veo without wasted takes.",
+                  "image": "https://cozyclay.org/media/cozyclay-seedance-vs-greybox-poster.jpg",
+                  "mainEntityOfPage": "https://cozyclay.org/greybox-to-video/",
+                  "datePublished": "2026-09-10",
+                  "dateModified": "2026-12-22",
+                  "author": {
+                        "@id": "https://cozyclay.org/#organization"
+                  },
+                  "publisher": {
+                        "@id": "https://cozyclay.org/#organization"
+                  }
             }
-      }
+      ]
 }
     </script>
   </head>
@@ -57,10 +89,10 @@
       <div class="wrap">
         <a class="brand" href="/">CozyClay</a>
         <nav>
-          <a href="/app/">Try it</a>
-          <a href="/greybox-to-video/">Greybox to video</a>
-          <a href="/previs-software/">Previs software</a>
-          <a href="/ai-camera-control/">Camera control</a>
+          <a href="/studio/">3D Studio</a>
+          <a href="/ai-video-canvas/">Desktop Canvas</a>
+          <a href="/compare/">Compare</a>
+          <a href="/greybox-to-video/">Guides</a>
           <a href="https://github.com/HaD0Yun/CozyClay">GitHub</a>
         </nav>
       </div>
@@ -73,17 +105,17 @@
           Grey boxes, one character, a camera. That is the whole input. The model fills in the
           concrete, the coat and the weather, and keeps the shot you blocked.
         </p>
-        <p class="meta">Updated September 2026 · 6 min read</p>
+        <p class="meta">Updated December 2026 · 6 min read</p>
         <div class="reels">
           <div>
             <div class="reel">
-              <video src="/media/cozyclay-demo.mp4" poster="/media/cozyclay-demo-poster.jpg" width="1920" height="1080" autoplay muted loop playsinline preload="metadata"></video>
+              <video data-desktop-autoplay src="/media/cozyclay-demo.mp4" poster="/media/cozyclay-demo-poster.jpg" width="1920" height="1080" controls muted loop playsinline preload="none"></video>
             </div>
             <p class="reel-note">Greybox left of the wipe, Seedance 2.5 on the right. Same camera on every cut.</p>
           </div>
           <div>
             <div class="reel">
-              <video src="/media/cozyclay-seedance-vs-greybox.mp4" poster="/media/cozyclay-seedance-vs-greybox-poster.jpg" width="1104" height="946" autoplay muted loop playsinline preload="metadata"></video>
+              <video data-desktop-autoplay src="/media/cozyclay-seedance-vs-greybox.mp4" poster="/media/cozyclay-seedance-vs-greybox-poster.jpg" width="1104" height="946" controls muted loop playsinline preload="none"></video>
             </div>
             <p class="reel-note">Top: the blockout. Bottom: the generation. The pillar, the fall and the framing all survive.</p>
           </div>
@@ -93,7 +125,7 @@
       <section>
         <h2>What a greybox is</h2>
         <p>
-          A greybox (greybox, blockout, white model, clay render — same thing) is a 3D scene built from
+          A greybox (greybox, blockout, white model, clay render: same thing) is a 3D scene built from
           untextured primitives: cubes for buildings, a cylinder for a lamp post, a flat plane for the
           street, a stand-in figure for the actor. Game studios have blocked levels this way for decades,
           and film previs departments do the same thing with slightly nicer boxes. Nothing in it is meant
@@ -178,18 +210,20 @@
             </tbody>
           </table>
         </div>
-        <p class="note">Model capabilities change monthly; this table reflects what each accepts as of September 2026. The workflow does not change: give the model pixels, not adjectives.</p>
+        <p class="note">Model capabilities change monthly; this table was updated December 2026. The workflow does not change: give the model pixels, not adjectives.</p>
       </section>
 
       <section>
         <h2>Do it in the browser</h2>
         <p>
-          CozyClay is open source previs that runs in a Chromium tab. It exists for exactly this loop: block,
-          camera, export, generate. The <a href="/app/">browser studio</a> runs it in a tab, and
-          <code>npx cozyclay</code> runs it on your machine.
+          <a href="/studio/">CozyClay Studio</a> is open-source 3D previs that runs in a Chromium tab. It exists for
+          exactly this loop: block, pose, set the camera, export, generate. Open the <a href="/app/">browser editor</a>
+          directly, run <code>npx cozyclay</code> on your machine, or estimate how many wasted takes blocking saves
+          with the <a href="/tools/ai-video-cost-calculator/">AI video cost calculator</a>.
         </p>
         <div class="cta">
-          <a class="btn primary" href="/app/">Try it in your browser</a>
+          <a class="btn primary" href="/studio/">Explore 3D Studio</a>
+          <a class="btn ghost" href="/app/">Open browser editor</a>
           <a class="btn ghost" href="https://github.com/HaD0Yun/CozyClay">View on GitHub</a>
         </div>
       </section>
@@ -202,7 +236,7 @@
         </details>
         <details>
           <summary>Do I need Blender for this?</summary>
-          <p>No. Any tool that can place boxes, a figure and a camera and export a flat render works. Blender does it; so does CozyClay in a browser with nothing installed. The model only sees the export.</p>
+          <p>No. Any tool that can place boxes, a figure and a camera and export a flat render works. Blender does it; so does CozyClay in a browser with nothing installed. See <a href="/compare/cozyclay-vs-blender-for-previs/">CozyClay vs Blender for previs</a> for the tradeoffs.</p>
         </details>
         <details>
           <summary>Why not just prompt "low angle, slow dolly in"?</summary>
@@ -217,21 +251,37 @@
       <section>
         <h2>Related</h2>
         <div class="related">
+          <a href="/studio/">CozyClay 3D Studio<small>Free browser previs with bone-level pose control</small></a>
           <a href="/seedance-camera-control/">Seedance 2.5 camera control<small>Reference clip beats camera prompts</small></a>
-          <a href="/ai-camera-control/">Camera control for AI video<small>Why prompts drift, what models accept</small></a>
+          <a href="/compare/cozyclay-vs-blender-for-previs/">CozyClay vs Blender for previs<small>Fast AI video blocking vs full 3D suite</small></a>
           <a href="/previs-software/">Previs software compared<small>Free, open source and browser options</small></a>
         </div>
       </section>
+      <script>
+        if (window.matchMedia("(min-width: 721px) and (prefers-reduced-motion: no-preference)").matches && "IntersectionObserver" in window) {
+          var io = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+              var v = entry.target;
+              if (entry.isIntersecting) { v.play().catch(function () {}); } else { v.pause(); }
+            });
+          }, { threshold: 0.25 });
+          document.querySelectorAll("video[data-desktop-autoplay]").forEach(function (v) { io.observe(v); });
+        }
+      </script>
     </main>
 
     <footer class="site">
       <div class="wrap">
         <p>
-          <a href="https://github.com/HaD0Yun/CozyClay">Source code (AGPL)</a> ·
-          <a href="https://www.npmjs.com/package/cozyclay">npm</a> ·
-          <a href="/privacy/">Privacy</a>
+          <a href="/">Desktop</a> ·
+          <a href="/studio/">3D Studio</a> ·
+          <a href="/compare/">Compare</a> ·
+          <a href="/tools/ai-video-cost-calculator/">Cost calculator</a> ·
+          <a href="/privacy/">Privacy</a> ·
+          <a href="https://github.com/HaD0Yun/CozyClay">GitHub</a> ·
+          <a href="https://www.npmjs.com/package/cozyclay">npm</a>
         </p>
-        <p>CozyClay is not affiliated with or endorsed by NVIDIA, ByteDance, Kuaishou, Google or Unity Technologies.</p>
+        <p>CozyClay is not affiliated with or endorsed by NVIDIA, ByteDance, Kuaishou, Google, Runway, Higgsfield, Krea, FLORA, Blender Foundation or Previs Pro.</p>
       </div>
     </footer>
   </body>

@@ -1,11 +1,15 @@
 {
   "path": "/seedance-camera-control/",
-  "title": "Seedance 2.5 camera control — a reference clip beats a camera prompt",
+  "title": "Seedance 2.5 camera control: greybox clip vs camera prompt",
   "og_title": "Seedance 2.5 camera control: send a reference clip, not a camera prompt",
   "headline": "Seedance 2.5 camera control: send a reference clip, not a camera prompt",
-  "description": "How to get the same camera out of Seedance 2.5 on every take: block the shot in 3D, export a flat greybox clip as the reference, and keep the prompt for materials and light. Includes what Seedance accepts, what to strip from the export, and what a missed take costs.",
+  "breadcrumb": "Seedance 2.5 camera control",
+  "description": "Get repeatable camera moves in Seedance 2.5 by blocking shots in 3D and sending a flat greybox clip instead of camera prompts. What to include and strip.",
   "published": "2026-09-10",
-  "image": "https://cozyclay.org/media/cozyclay-seedance-vs-greybox-poster.jpg"
+  "modified": "2026-12-22",
+  "image": "https://cozyclay.org/media/cozyclay-seedance-vs-greybox-poster.jpg",
+  "image_width": 1104,
+  "image_height": 946
 }
 ---
       <div class="hero">
@@ -14,9 +18,9 @@
           Seedance will give you a low angle. It will not give you the same low angle twice unless you
           show it one. Here is the reference-clip workflow, what to put in the clip, and what to leave out.
         </p>
-        <p class="meta">Updated September 2026 · 5 min read</p>
+        <p class="meta">Updated December 2026 · 5 min read</p>
         <div class="reel">
-          <video src="/media/cozyclay-seedance-vs-greybox.mp4" poster="/media/cozyclay-seedance-vs-greybox-poster.jpg" width="1104" height="946" autoplay muted loop playsinline preload="metadata"></video>
+          <video data-desktop-autoplay src="/media/cozyclay-seedance-vs-greybox.mp4" poster="/media/cozyclay-seedance-vs-greybox-poster.jpg" width="1104" height="946" controls muted loop playsinline preload="none"></video>
         </div>
         <p class="reel-note">Top: a greybox blocked in CozyClay, exported flat. Bottom: Seedance 2.5 from that clip. The pillar, the fall and the camera all hold.</p>
       </div>
@@ -85,13 +89,15 @@
         <h2>Making the clip</h2>
         <p>
           Any 3D tool that renders flat can make the reference. Blender works with a clay material and a
-          workbench render. CozyClay, open source and in the browser, exports the flat clip directly with the
+          workbench render (see <a href="/compare/cozyclay-vs-blender-for-previs/">CozyClay vs Blender for previs</a>).
+          <a href="/studio/">CozyClay Studio</a>, open source and in the browser, exports the flat clip directly with the
           delivery ratio and a camera timeline built in; the reel at the top of this page came out of it.
-          The <a href="/app/">browser studio</a> runs it in a tab, and
-          <code>npx cozyclay</code> runs it locally.
+          Open the <a href="/app/">browser editor</a> in a tab, run <code>npx cozyclay</code> locally, or model
+          re-roll savings in the <a href="/tools/ai-video-cost-calculator/">AI video cost calculator</a>.
         </p>
         <div class="cta">
-          <a class="btn primary" href="/app/">Try it in your browser</a>
+          <a class="btn primary" href="/studio/">Explore 3D Studio</a>
+          <a class="btn ghost" href="/app/">Open browser editor</a>
           <a class="btn ghost" href="https://github.com/HaD0Yun/CozyClay">View on GitHub</a>
         </div>
       </section>
@@ -119,8 +125,20 @@
       <section>
         <h2>Related</h2>
         <div class="related">
+          <a href="/studio/">CozyClay 3D Studio<small>Browser previs built for AI video models</small></a>
           <a href="/greybox-to-video/">Greybox to AI video<small>Block it grey, then generate</small></a>
-          <a href="/ai-camera-control/">Camera control for AI video<small>Why prompts drift, what models accept</small></a>
+          <a href="/tools/ai-video-cost-calculator/">AI video cost calculator<small>Compare subscriptions, credits and re-rolls</small></a>
           <a href="/previs-software/">Previs software compared<small>Free, open source and browser options</small></a>
         </div>
       </section>
+      <script>
+        if (window.matchMedia("(min-width: 721px) and (prefers-reduced-motion: no-preference)").matches && "IntersectionObserver" in window) {
+          var io = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+              var v = entry.target;
+              if (entry.isIntersecting) { v.play().catch(function () {}); } else { v.pause(); }
+            });
+          }, { threshold: 0.25 });
+          document.querySelectorAll("video[data-desktop-autoplay]").forEach(function (v) { io.observe(v); });
+        }
+      </script>
