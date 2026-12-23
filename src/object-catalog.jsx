@@ -2,6 +2,7 @@ import { ko } from "./locale.js";
 import { EMPTY_KIND, OBJECT_MENU_ENTRIES } from "./scene-objects.js";
 
 const GROUP_LABELS_KO = {
+	Primitives: "기본 도형",
 	Transform: "묶음",
 	Lights: "조명",
 	Effects: "효과",
@@ -57,7 +58,7 @@ function buildObjectMenuGroups() {
  * menu both use it so the two can never drift apart. */
 export function CatalogueEntries({ onPick }) {
 	return buildObjectMenuGroups().map((group) => (
-		<div className="add-object-group" key={group.name}>
+		<div className="add-object-group" data-group={group.name} key={group.name}>
 			<span className="add-object-heading">{displayObjectGroupName(group.name)}</span>
 			{group.entries.map((entry) => (
 				<button
@@ -65,6 +66,7 @@ export function CatalogueEntries({ onPick }) {
 					role="menuitem"
 					key={entry.kind}
 					className="add-object-item"
+					data-add={entry.kind}
 					onClick={() => onPick(entry.kind)}
 				>
 					<span className={`add-object-swatch ${entry.kind}`} style={{ background: entry.color }} aria-hidden="true" />

@@ -167,8 +167,8 @@ export function isEmptyObject(object) {
 	return object?.renderer === EMPTY_KIND || object?.renderer === LIGHT_KIND;
 }
 
-// Legacy primitive descriptions remain available when reading saved scenes.
-export const OBJECT_MENU_ENTRIES = Object.freeze([EMPTY_ENTRY, TEXT_ENTRY, ...LIGHT_MENU_ENTRIES, EFFECT_ENTRY]);
+// The add menu, the shapes a scene is blocked out with first.
+export const OBJECT_MENU_ENTRIES = Object.freeze([...OBJECT_LIBRARY, EMPTY_ENTRY, TEXT_ENTRY, ...LIGHT_MENU_ENTRIES, EFFECT_ENTRY]);
 
 /**
  * The entry for every kind that can exist in a scene: the catalogue plus the

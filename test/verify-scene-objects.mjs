@@ -765,8 +765,6 @@ expect(
 	JSON.stringify(travellingCooker.path),
 );
 
-expect("presets only load from existing scenes", OBJECT_LIBRARY.every(entry => !OBJECT_MENU_ENTRIES.includes(entry)));
-
 if (failures) process.exit(1);
 console.log("all scene object checks PASS");
 

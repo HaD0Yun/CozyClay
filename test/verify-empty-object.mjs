@@ -58,9 +58,9 @@ await check("an empty is creatable and is a zero-size node record", () => {
 	assert.deepEqual(objectSize(empty), { width: 0, height: 0, depth: 0 });
 });
 
-await check("the create menu keeps empty transforms without primitive models; the library contract is unchanged", () => {
+await check("the create menu offers the shapes and an empty; the library contract is unchanged", () => {
 	assert.ok(OBJECT_MENU_ENTRIES.some((entry) => entry.kind === EMPTY_KIND && entry.group === "Transform"));
-	assert.ok(!OBJECT_MENU_ENTRIES.some((entry) => entry.kind === "cube"));
+	assert.ok(OBJECT_LIBRARY.every((entry) => OBJECT_MENU_ENTRIES.includes(entry)));
 	assert.ok(!OBJECT_LIBRARY.some((entry) => entry.kind === EMPTY_KIND), "OBJECT_LIBRARY (sized catalogue) never lists a zero-size entry");
 	assert.ok(elementByPath("object.renderer").enum.includes("empty"));
 });

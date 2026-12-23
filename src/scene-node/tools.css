@@ -94,3 +94,17 @@
 }
 /* A fold or submenu mark, smaller than a tool's own icon. */
 :is(.menubar-item-sub, .vp-inset-tag) .scene-tool-icon { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; }
+/* The shapes stand in two short rows, each as its own outline over its name. */
+.add-object-group.add-object-group[data-group="Primitives"] {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	& .add-object-heading { grid-column: 1 / -1; }
+	& .add-object-item { flex-direction: column; justify-content: center; gap: 4px; height: 46px; padding: 0; }
+	& .add-object-item small { display: none; }
+	& .add-object-swatch { width: 18px; height: 18px; border: 0; border-radius: 0; }
+	& .sphere { border-radius: 50%; }
+	& .capsule { width: 10px; border-radius: 5px; }
+	& .cylinder { width: 14px; border-radius: 7px / 3px; }
+	& .cone { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+	& .plane { clip-path: polygon(28% 30%, 100% 30%, 72% 70%, 0 70%); }
+}

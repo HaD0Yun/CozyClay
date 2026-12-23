@@ -73,7 +73,7 @@ try {
 	assert.equal(await b.evaluate("!!document.querySelector('.dock-tabs,.assets-pane,[data-asset-key]')"), false);
 	await b.click("[data-testid=viewport-add]");
 	await b.waitFor("document.querySelector('[data-add=import-character]')");
-	assert.equal(await b.evaluate("!!document.querySelector('[data-add=character],[data-add=capsule],.add-object-swatch.cube')"), false);
+	assert.equal(await b.evaluate("!!document.querySelector('[data-add=character]')"), false);
 	assert.ok(await b.evaluate("document.querySelector('.bottom-timeline').offsetHeight > 0"));
 	console.log("PASS timeline and file imports without preset tiles");
 } finally { b.close(); }
