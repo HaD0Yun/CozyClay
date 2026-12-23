@@ -63,6 +63,24 @@
 
 ## 빠른 시작
 
+Node.js 22.19 이상과 Chromium 브라우저가 필요합니다. 아래 명령으로 편집기를 엽니다.
+
+```sh
+npx cozyclay
+```
+
+코딩 에이전트가 장면을 만들게 하고 과정을 지켜보려면 플러그인을 추가합니다.
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
 Three.js 파일 하나로 장면을 만들고 저장할 때마다 편집기에서 확인합니다. 카메라 레일과 컷을 다듬고 전체 구간을 영상이나 뎁스로 내보낼 수 있습니다.
 
 Node.js 22.19 이상에서 저장소 루트에 다음 명령을 입력합니다.
@@ -93,7 +111,7 @@ node bin/scene/cli.mjs config --port 5180
 
 | 문서 | 내용 |
 | --- | --- |
-| [독립 장면 편집기](../../scene/README.md) | 내장 채팅 없이 `cclay scene serve`로 열고 `cclay scene mcp`로 외부 에이전트 연결 |
+| [독립 장면 편집기](../../scene/README.md) | `cclay scene serve`로 열고 `cclay mcp`로 외부 에이전트 연결 |
 | [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) | AI 에이전트를 위해 쓴 설치·실행·연결 안내 |
 | [`docs/agent-cli.md`](../agent-cli.md) | `cclay scene` |
 | [`mcp/README.md`](../../mcp/README.md) | MCP 도구와 라이브 프로토콜 |
@@ -104,7 +122,7 @@ node bin/scene/cli.mjs config --port 5180
 
 ## 에이전트 스킬
 
-이 버전을 설치하면 플러그인이 프로젝트 폴더에서 `cclay scene mcp`를 실행합니다. [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
+플러그인은 프로젝트 폴더에서 `npx cozyclay mcp`를 실행하며, 장면을 저장하기 전에는 포트를 열지 않습니다. [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## License
 

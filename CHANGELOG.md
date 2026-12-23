@@ -1,5 +1,62 @@
 # Changelog
 
+## 4.0.0 - unreleased
+
+The Studio becomes one light Three.js editor that a person steers by hand and any coding agent steers over MCP or the command line. A scene is one file in your project.
+
+Breaking changes
+
+- The built-in agent panel, its sign-ins and API keys, `cclay live`, the
+  motion compiler and the automatic pose model are gone. Use the agent of
+  your own client: Claude Code, Codex, or CozyClay Desktop.
+- `cozyclay mcp` serves seven scene tools in place of the 27 Studio tools.
+  Settings that start `npx -y cozyclay mcp` still work and get the new tools.
+- The npm subpaths `./src/*` and `./mcp/*` are no longer entry points. Host
+  apps use `bin/scene/host.mjs`. The host contract is version 2, without
+  `agent-brief`, `stage-pictures` and `stage-video`.
+- The editor keeps its scenes apart from those of a 3.x Studio. Work 3.x kept
+  only in the browser is listed under Recent work and opens as a copy.
+  `.cclayproject` files from 3.x open as before.
+
+Scenes and agents
+
+- A scene is one Three.js module, normally `scene/content.js`. Every save
+  appears in the open editor. Camera rails, cuts, keys and hand edits are
+  kept beside the file and survive an agent's rewrite of it.
+- `scene_read`, `scene_edit` and `scene_write` check the revision, so an
+  agent never overwrites a save it has not seen. A module that does not load
+  is taken back, and the agent corrects its version instead of sending it
+  again.
+- `scene_capture` returns up to eight frames as one picture, `scene_status`
+  measures objects without drawing, `scene_control` uses the editor's own
+  undoable controls, and `scene_export` writes the film as an MP4.
+- `cozyclay mcp` needs no setup. It leaves an empty folder untouched until the
+  first save, brings its own editor, shares one that already shows the same
+  scene, and takes a free port beside another project.
+- Asking for more review frames than fit no longer loses the scene that came
+  with the request. A refused argument says what was expected.
+- An object added by hand no longer takes the ID of an object in the module,
+  so an agent that measures or moves `cube` gets the one it wrote.
+- The Claude Code and Codex plugins start CozyClay with `npx`, so they need no
+  global install.
+
+Editor
+
+- One menu replaces File, Edit and Help, and the tools say their names. The
+  basic shapes are in the Add menu, and a new thing lands inside the picture.
+- The shot camera shows its picture as a pane. The shot card keeps playing, a
+  rail's speed is one number, and a shot preset frames the picked thing.
+  (#1501)
+- Dense camera keys are read as the move they make. (#1518)
+- Pencil strokes are drawn in 3D, and agents can read them as points.
+- Video export goes up to 2160 lines, next to depth and blur and mosaic
+  references.
+
+Size
+
+- The npm download is 1.4 MB (was 93 MB) and has no dependencies. Installed,
+  it takes 4 MB (was 641 MB on an Apple silicon Mac).
+
 ## 3.3.10 - 2026-12-14
 
 - Allowed `POST /agent/image` without `imageDataUrl` so text-only picture generation works via ChatGPT sign-in (`codex.generateImage`) alongside frame edits. (#1521)

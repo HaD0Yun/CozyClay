@@ -1,6 +1,6 @@
 {
   "name": "cozyclay",
-  "version": "3.3.7",
+  "version": "3.3.10",
   "description": "Edit one local Three.js scene over MCP, preview changes in CozyClay and review camera cuts.",
   "author": {
     "name": "HaD0Yun",

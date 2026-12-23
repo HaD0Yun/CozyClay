@@ -63,6 +63,24 @@
 
 ## 快速開始
 
+需要 Node.js 22.19 或更新版本以及 Chromium 瀏覽器。以下指令會開啟編輯器。
+
+```sh
+npx cozyclay
+```
+
+想讓程式代理建立場景並即時查看，請加入外掛。
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
 用一個 Three.js 檔案建立場景，每次儲存後都能在編輯器中查看。調整攝影機軌道與剪接點，將整條時間軸匯出為影片或深度影片。
 
 使用 Node.js 22.19 以上版本，在儲存庫根目錄執行下列指令。
@@ -103,7 +121,7 @@ node bin/scene/cli.mjs config --port 5180
 
 ## 代理技能
 
-安裝此版本後，外掛會在專案目錄執行 `cclay scene mcp`。 [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
+外掛會在專案目錄執行 `npx cozyclay mcp`，儲存場景之前不會開啟連接埠。 [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## License
 

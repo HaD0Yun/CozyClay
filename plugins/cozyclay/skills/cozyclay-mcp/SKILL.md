@@ -5,12 +5,12 @@ description: Connect an external MCP client to a local CozyClay scene, edit its 
 
 # Connect one trusted scene
 
-Use a build whose `cclay scene --help` lists `config` and `mcp`. From a checkout, use `npm ci` and `npm run build:scene`, then substitute `node bin/scene/cli.mjs` for `cclay scene`. The preview runs JavaScript. Connect only files and tools the user trusts.
+The plugin's `cozyclay` server edits `scene/content.js` in the project directory and brings the editor for it. The editor runs that file as JavaScript. Connect only files and tools the user trusts.
 
-1. Work from the project directory. Select the existing `scene/content.js`, or create it with `cclay scene init` for a new project. Supply the same `--file PATH` and `--port PORT` on all commands when using custom values.
-2. Start `cclay scene serve` and open its printed URL in the user's preview. The plugin's bundled configuration runs `cclay scene mcp` for the default file in that directory on port 5196.
-3. If the client starts elsewhere or needs a different file, use the entry from `cclay scene config` instead. It includes absolute paths. Use `config --serve` when the client should start the server itself. Avoid running two servers on the same port.
-4. Call `scene_read` for the source and revision. Check `scene_status` for a connected editor with the source scene selected. An offline save can succeed even when no preview is open.
+1. Call `scene_read` for the source and revision. With no file yet it returns the starter, and the first `scene_edit` or `scene_write` with that revision creates the file.
+2. After the first save, call `scene_status`. While `connected` is false, open its `url` in the user's browser or give it to the user. A save succeeds without an open editor. Captures, measurements, `scene_control` and `scene_export` need one.
+3. For another file, or a client that starts elsewhere, add the entry `npx -y cozyclay@4 scene config --serve --file PATH` prints. It has absolute paths.
+4. Without MCP, use the same operations as `npx -y cozyclay@4 scene --help` lists. An older global `cclay` may not know `scene`.
 
 ## Edit and verify
 

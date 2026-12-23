@@ -1,6 +1,6 @@
 {
   "name": "cozyclay",
-  "version": "3.3.7",
+  "version": "3.3.10",
   "description": "Edit one local Three.js scene over MCP, preview changes in CozyClay and review camera cuts.",
   "author": {
     "name": "HaD0Yun",
@@ -23,7 +23,7 @@
   "interface": {
     "displayName": "CozyClay",
     "shortDescription": "Edit a Three.js scene and inspect live camera shots.",
-    "longDescription": "Build one trusted scene module in small steps. Check the editor after each save, measure object positions and review shots as images. The plugin uses the installed cclay command in the project directory. Use cclay scene config for custom files and ports.",
+    "longDescription": "Build one trusted scene module in small steps. Check the editor after each save, measure object positions and review shots as images. The plugin starts its own editor for scene/content.js in the project directory. Use cclay scene config for other files and ports.",
     "developerName": "HaD0Yun",
     "category": "Productivity",
     "capabilities": [

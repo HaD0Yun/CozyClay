@@ -63,6 +63,24 @@
 
 ## 快速开始
 
+需要 Node.js 22.19 或更高版本以及 Chromium 浏览器。以下命令会打开编辑器。
+
+```sh
+npx cozyclay
+```
+
+想让编程智能体搭建场景并实时查看，请添加插件。
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
 用一个 Three.js 文件构建场景，每次保存后都能在编辑器中查看。调整相机轨道和剪辑点，将整个时间轴导出为视频或深度视频。
 
 在仓库根目录使用 Node.js 22.19 或更高版本运行以下命令。
@@ -103,7 +121,7 @@ node bin/scene/cli.mjs config --port 5180
 
 ## 智能体技能
 
-安装此版本后，插件会在项目目录运行 `cclay scene mcp`。 [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
+插件会在项目目录运行 `npx cozyclay mcp`，保存场景之前不会打开端口。 [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## License
 

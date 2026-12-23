@@ -63,6 +63,24 @@
 
 ## クイックスタート
 
+Node.js 22.19 以降と Chromium 系ブラウザーが必要です。次のコマンドでエディターを開きます。
+
+```sh
+npx cozyclay
+```
+
+コーディングエージェントにシーンを作らせて見守るには、プラグインを追加します。
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
 Three.js のファイルひとつでシーンを作り、保存するたびにエディターで確認できます。カメラレールとカットを調整し、全編を動画または深度映像として書き出せます。
 
 Node.js 22.19 以降を使い、リポジトリのルートで次のコマンドを実行します。
@@ -103,7 +121,7 @@ node bin/scene/cli.mjs config --port 5180
 
 ## エージェントスキル
 
-このバージョンをインストールすると、プラグインはプロジェクトのフォルダーで `cclay scene mcp` を実行します。 [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
+プラグインはプロジェクトのフォルダーで `npx cozyclay mcp` を実行し、シーンを保存するまでポートを開きません。 [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## License
 

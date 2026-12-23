@@ -11,6 +11,7 @@ Follow the [setup guide](../INSTALL_FOR_AGENTS.md) to start an editor in the sce
 | Read the active shot and object list | `cclay scene status` |
 | Inspect the starter cube | `cclay scene status --inspect Cube --frames 0,24` |
 | Capture a sheet of frames | `cclay scene capture --frames 0,24 --out review.jpg` |
+| Serve the MCP tools with their own editor | `cclay mcp` |
 | Print absolute paths for a client-owned server | `cclay scene config --serve` |
 
 Use `--file PATH` to select a different module. Keep the same file and port for the entire session. Supply `--revision` from the last read or successful edit when writing. The `edit` command accepts a JSON object on standard input containing `find` and `replace`, or `edits` with an array of pairs. The `write` command reads the full JavaScript module on standard input.

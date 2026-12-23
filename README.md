@@ -63,9 +63,27 @@
 
 ## Quick start
 
+Needs Node.js 22.19 or newer and a Chromium browser. This opens the editor.
+
+```sh
+npx cozyclay
+```
+
+To let a coding agent build the scene while you watch, add the plugin.
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
 Build a scene in one Three.js file. Watch each save in the editor, adjust the camera rails and cuts, and export the full timeline as video, depth or a blur and mosaic reference.
 
-From the repository root with Node.js 22.19 or newer, run
+To run it from source instead, use the repository root.
 
 ```sh
 npm ci
@@ -103,7 +121,7 @@ Contribution rules are in [`AGENTS.md`](AGENTS.md). Open pull requests against `
 
 ## Agent skills
 
-With this build installed, the plugin runs `cclay scene mcp` from the project directory. [`plugins/cozyclay`](plugins/cozyclay) · [`.agents/plugins`](.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)
+The plugin starts `npx cozyclay mcp` in the project directory and opens no port until a scene is saved. [`plugins/cozyclay`](plugins/cozyclay) · [`.agents/plugins`](.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](INSTALL_FOR_AGENTS.md)
 
 ## License
 

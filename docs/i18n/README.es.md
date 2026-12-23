@@ -63,6 +63,24 @@
 
 ## Inicio rápido
 
+Necesitas Node.js 22.19 o posterior y un navegador Chromium. Este comando abre el editor.
+
+```sh
+npx cozyclay
+```
+
+Para que un agente de programación construya la escena mientras miras, añade el complemento.
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
 Crea la escena en un solo archivo de Three.js y comprueba cada cambio al guardar. Ajusta las trayectorias de cámara y los cortes y exporta toda la secuencia como vídeo o mapa de profundidad animado.
 
 Con Node.js 22.19 o posterior, ejecuta estos comandos en la raíz del repositorio.
@@ -103,7 +121,7 @@ Las reglas de contribución están en [`AGENTS.md`](../../AGENTS.md). Abre los p
 
 ## Skills para agentes
 
-Tras instalar esta versión, el complemento ejecuta `cclay scene mcp` en el directorio del proyecto. [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
+El complemento ejecuta `npx cozyclay mcp` en el directorio del proyecto y no abre ningún puerto hasta que se guarda una escena. [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## Licencia
 

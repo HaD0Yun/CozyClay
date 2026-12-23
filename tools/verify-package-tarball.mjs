@@ -53,6 +53,11 @@ function verifyScene(root) {
 	]) {
 		if (!existsSync(join(root, path))) throw new Error("Missing packaged skill file: " + path);
 	}
+	// Clients keep an installed plugin until its version changes.
+	for (const host of [".claude-plugin", ".codex-plugin"]) {
+		const { version } = JSON.parse(readFileSync(join(packageRoot, "plugins", "cozyclay", host, "plugin.json"), "utf8"));
+		if (version !== meta.version) throw new Error("plugins/cozyclay/" + host + "/plugin.json is " + version + ", the package is " + meta.version + ".");
+	}
 	const html = readFileSync(join(editor, "scene", "index.html"), "utf8");
 	for (const [, path] of html.matchAll(/(?:src|href)="\/([^"]+)"/g)) {
 		if (!existsSync(join(editor, path))) throw new Error("Missing scene asset: " + path);

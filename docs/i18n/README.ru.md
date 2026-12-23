@@ -63,6 +63,24 @@
 
 ## Быстрый старт
 
+Нужны Node.js 22.19 или новее и браузер на Chromium. Эта команда открывает редактор.
+
+```sh
+npx cozyclay
+```
+
+Чтобы агент строил сцену у вас на глазах, добавьте плагин.
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
 Создайте сцену в одном файле Three.js и проверяйте результат после каждого сохранения. Настройте траектории камеры и монтажные склейки и экспортируйте всю последовательность как обычное видео или видео глубины.
 
 Выполните эти команды из корня репозитория с Node.js 22.19 или новее.
@@ -103,7 +121,7 @@ node bin/scene/cli.mjs config --port 5180
 
 ## Скиллы для агентов
 
-После установки этой версии плагин запускает `cclay scene mcp` из каталога проекта. [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
+Плагин запускает `npx cozyclay mcp` в каталоге проекта и не открывает порт, пока сцена не сохранена. [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## Лицензия
 

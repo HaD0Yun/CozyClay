@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "cozyclay": {
-      "command": "cclay",
-      "args": ["scene", "mcp"]
+      "command": "npx",
+      "args": ["-y", "cozyclay@4", "mcp"]
     }
   }
 }

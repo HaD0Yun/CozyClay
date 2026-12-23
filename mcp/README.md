@@ -2,11 +2,11 @@
 
 The server speaks MCP over standard input and output. It edits one trusted JavaScript module. Start with the [setup guide](../INSTALL_FOR_AGENTS.md). The stdio process uses Node built-ins. Only the tests need the SDK.
 
-After creating or selecting a scene, `cclay scene config --serve` prints the exact settings for a client-owned preview. Use `cclay scene config` if the preview is running already. Always supply the same `--file` and `--port`. The command `cclay mcp` is an alias of `cclay scene mcp`.
+`cclay mcp` serves the tools together with the editor for the scene. It opens no port and writes nothing until the first save, shares the editor of a `cclay scene serve` that already shows the same file, and takes a free port when another scene has the asked one. `cclay scene config --serve` prints the same as client settings with absolute paths. `cclay scene mcp` without `--serve` only connects to a running preview. Always supply the same `--file` and `--port`.
 
 | Tool | Purpose |
 | --- | --- |
-| `scene_read` | Read source and revision, or restrict output with `find` and `context`. |
+| `scene_read` | Read source and revision, or restrict output with `find` and `context`. Returns the starter while no file is saved. |
 | `scene_edit` | Apply a unique `find` and `replace` pair or an array of non-overlapping `edits` to the same revision. |
 | `scene_write` | Replace the whole module using `revision` and `source`. |
 | `scene_status` | Read the active preview state, or pass `inspect` and optional `frames` for geometry measurements. |

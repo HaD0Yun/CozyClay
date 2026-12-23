@@ -1,29 +1,36 @@
-# Connect an external editor to CozyClay
+# Connect a coding agent to CozyClay
 
-Use a working directory chosen by the user. A scene is executable JavaScript. Only connect trusted files and tools. Keep one source file per scene and choose different ports for simultaneous previews.
+You are an AI agent, and a user asked you to install or use CozyClay. A CozyClay scene is one Three.js module, normally `scene/content.js` in the user's project. You edit the file, and the user watches each save in an editor in the browser. The module is executable JavaScript, so only connect files and tools the user trusts.
 
-## Run this checkout
+You need Node.js 22.19 or newer and a Chromium browser (Chrome, Edge, Brave or Arc).
 
-Use Node.js 22.19 or later. From the repository root run `npm ci`, then `npm run build:scene`. Launch the bundled example with `node bin/cozyclay.mjs --no-open`. Open [the local editor](http://127.0.0.1:5180/scene/). The local development command `npm run dev` watches the same example.
+## Connect
 
-For a new scene, use `node bin/scene/cli.mjs init --file PATH` with a new trusted file. Keep the example intact. Pass the same `--file PATH` to every subsequent command. Relative paths are resolved against the working directory.
+Pick the line for the client. No separate install is needed.
 
-## Use a built package
+| Client | Command |
+| --- | --- |
+| Claude Code, with skills | `claude plugin marketplace add HaD0Yun/CozyClay` then `claude plugin install cozyclay@cozyclay` |
+| Codex, with skills | `codex plugin marketplace add HaD0Yun/CozyClay` then `codex plugin add cozyclay@cozyclay` |
+| Claude Code, tools only | `claude mcp add cozyclay -- npx -y cozyclay@4 mcp` |
+| Codex, tools only | `codex mcp add cozyclay -- npx -y cozyclay@4 mcp` |
 
-The main package provides `cclay scene`. The independent package provides `cclay-scene`. Both take the same arguments as `node bin/scene/cli.mjs`. Check `cclay scene --help` before editing if the user may have a previous release.
+For any other MCP client, add this entry. Clients that do not start in the project directory need the absolute path of the scene.
 
-In a fresh project directory with the new package installed, run
-
-```sh
-cclay scene init
-cclay scene serve
+```json
+{
+  "mcpServers": {
+    "cozyclay": {
+      "command": "npx",
+      "args": ["-y", "cozyclay@4", "mcp", "--file", "/absolute/path/to/scene/content.js"]
+    }
+  }
+}
 ```
 
-Skip `init` for an existing `scene/content.js`. Open the URL printed by the server, normally [the preview](http://127.0.0.1:5196/scene/). Keep it open to inspect geometry and capture frames. The server watches saves from any editor.
+Restart the client after a change to its settings.
 
-## Connect a client
-
-Run `cclay scene config` with the same file and port. Merge the generated `mcpServers` entry into the client's configuration. To let the client own the server, use `config --serve` in place of a separate `serve` process. The generated command includes absolute paths. Regenerate it after moving the scene or installation.
+The server writes nothing and opens no port until you save a scene. `scene_read` returns the starter while there is no file, and the first `scene_edit` or `scene_write` creates it. From then on `scene_status` returns the editor's `url`. Give it to the user or open it, normally <http://127.0.0.1:5196/scene/>. If another project already uses that port, this scene gets a free one. Captures, measurements and exports need the open editor.
 
 ## Work in small steps
 
@@ -32,4 +39,21 @@ Run `cclay scene config` with the same file and port. Merge the generated `mcpSe
 3. Check the returned preview. Use `scene_status` with `inspect` for positions, then `scene_capture` at representative frames to verify appearance, occlusion and cuts. Saving a `.cclayproject` includes the current module and the user's edits. A project with different code opens separately after approval. External edits still target the original file.
 4. Report the file, preview URL and verified frames. A capture failure alone does not mean the edit failed. Inspect the current revision before retrying a write.
 
-Use the host application's agent for conversation and scene generation. The old embedded agent, `cclay live` hub, motion compiler and automatic pose model have been retired. Previous npm source subpaths `./src/*` and `./mcp/*` are no longer package entry points.
+## Work from a terminal
+
+`npm install -g cozyclay` provides `cclay scene` with the same operations. In a new project directory run
+
+```sh
+cclay scene init
+cclay scene serve
+```
+
+Skip `init` for an existing `scene/content.js`. Open the printed URL and keep it open. `cclay scene --help` lists the commands. If it does not know `scene`, the installed release is older than 4: run `cclay update`. Use `--file PATH` and `--port PORT` on every command for another file or a second project.
+
+## Run a checkout
+
+Run `npm ci`, then `npm run build:scene`. `node bin/cozyclay.mjs --no-open` serves the bundled example at <http://127.0.0.1:5180/scene/>, and `node bin/scene/cli.mjs` takes the arguments of `cclay scene`. `npm run dev` watches the example during development.
+
+## Coming from 3.x
+
+Settings that start `npx -y cozyclay mcp` keep working and now serve the scene tools. The embedded agent, `cclay live`, the motion compiler and the automatic pose model have been retired. Use the host application's agent for conversation. The npm source subpaths `./src/*` and `./mcp/*` are no longer package entry points.
