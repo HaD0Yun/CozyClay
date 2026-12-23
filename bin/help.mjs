@@ -4,7 +4,7 @@ export const HELP = `cozyclay - browser-based 3D staging studio
   cclay --file PATH         watch a trusted Three.js scene (default port 5196)
   cclay scene init          create scene/content.js without overwriting it
   cclay scene --help        read, edit, inspect and capture a scene
-  cclay mcp --file PATH     serve the same file over MCP stdio
+  cclay mcp --file PATH     MCP stdio tools for an agent, with the editor for that file
   cclay update              install the latest cozyclay globally (npm install -g)
   cclay update --check      only compare: exit 0 latest, 10 newer exists, 11 unknown
   cclay update --off|--on   stop or resume update notices

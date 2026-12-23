@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { replaceSource } from "./changes.mjs";
-import { initScene, readScene } from "./file.mjs";
+import { initScene, openScene } from "./file.mjs";
 import { draft, runTool, shading } from "./tools.mjs";
 import { takeHostSecret } from "../host-secret.mjs";
 
@@ -24,14 +24,14 @@ const usage = `cclay-scene <command> [--file scene/content.js] [--port 5196]
   --inspect NAME          measure a named root in each shot (repeat for more)
   edit and write also accept --frames 0,24,48,72 --out review.jpg
   config [--serve]        print MCP client settings for this file and port
-  mcp [--serve]           stdio tools for this single trusted file
+  mcp [--serve]           stdio tools for this single trusted file, --serve with its own editor (cclay mcp)
 
 ${draft}
 ${shading}
 A saved module executes in the preview. Only connect agents you trust.`;
 
 function cliEditSession(file) {
-	const statePath = join(tmpdir(), "cozyclay-scene-retry-" + readScene(file).scope + ".json");
+	const statePath = join(tmpdir(), "cozyclay-scene-retry-" + openScene(file).scope + ".json");
 	const clear = () => rmSync(statePath, { force: true });
 	const save = entry => writeFileSync(statePath, JSON.stringify(entry), { mode: 0o600 });
 	const load = () => { try { return JSON.parse(readFileSync(statePath, "utf8")); } catch { return null; } };
@@ -116,30 +116,26 @@ async function execute(options) {
 	const { action, file, revision } = options;
 	if (action === "init") return { file, revision: initScene(file).revision };
 	if (action === "config") {
-		readScene(file);
+		openScene(file);
 		const entry = fileURLToPath(new URL("./cli.mjs", import.meta.url));
 		const args = [entry, "mcp", ...(options.serve ? ["--serve"] : []), "--file", file, "--port", String(options.port)];
 		return { mcpServers: { "cozyclay-scene": { command: process.execPath, args } } };
 	}
-	if (action === "serve" || action === "mcp") {
-		let server;
-		if (action === "serve" || options.serve) {
-			const { serveScene } = await import("./serve.mjs");
-			// Only the process that owns this listener may forward its launch secret.
-			const hostSecret = takeHostSecret();
-			server = await serveScene({ ...options, hostSecret });
-			options = { ...options, hostSecret, port: server.address().port };
-			const url = "http://127.0.0.1:" + options.port + "/scene/";
-			if (action === "serve") { console.log(url); return; }
-			console.error(url);
-		} else readScene(file);
-		try {
-			const { runSceneMcp } = await import("./mcp.mjs");
-			await runSceneMcp(options);
-		} finally {
-			server?.close();
-			server?.closeAllConnections();
-		}
+	if (action === "serve") {
+		const { serveScene } = await import("./serve.mjs");
+		const server = await serveScene({ ...options, hostSecret: takeHostSecret() });
+		console.log("http://127.0.0.1:" + server.address().port + "/scene/");
+		return;
+	}
+	if (action === "mcp") {
+		openScene(file);
+		const { runSceneMcp } = await import("./mcp.mjs");
+		if (!options.serve) return runSceneMcp(options);
+		const { clientPreview } = await import("./preview.mjs");
+		// Only the process that owns this listener may forward its launch secret.
+		const hostSecret = takeHostSecret(), preview = clientPreview({ ...options, hostSecret });
+		try { await runSceneMcp({ ...options, hostSecret, openPreview: preview.open }); }
+		finally { preview.close(); }
 		return;
 	}
 	if (action === "read") {

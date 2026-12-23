@@ -1,4 +1,4 @@
-import { commitScene, readScene } from "./file.mjs";
+import { commitScene, openScene, readScene } from "./file.mjs";
 import { readExcerpt } from "./changes.mjs";
 
 const revision = { type: "string", pattern: "^[a-f0-9]{64}$", description: "Exact revision from the previous read, status or edit." };
@@ -40,6 +40,12 @@ export const tools = [
 	spec("capture", "Shot JPEG at frame or contact sheet of frames (defaults to the playhead, does not move it), or a reference picture the user gave.", { frame, frames, inspect, reference }, []),
 ];
 
+function expected(field) {
+	if (field.type === "array") return field.minItems + " to " + field.maxItems + " entries";
+	if (field.type === "integer") return "a whole number from " + field.minimum + " to " + field.maximum;
+	return field.pattern ? "text matching " + field.pattern : "text" + (field.maxLength ? " of up to " + field.maxLength + " characters" : "");
+}
+
 function validate(field, value, key = "arguments") {
 	if (field.anyOf) {
 		const type = Array.isArray(value) ? "array" : "object";
@@ -63,7 +69,18 @@ function validate(field, value, key = "arguments") {
 		if (Number.isInteger(value) && value >= field.minimum && value <= field.maximum) return;
 	} else if (typeof value === "string" && value.length >= (field.minLength ?? 0) && value.length <= (field.maxLength ?? Infinity)
 		&& (!field.pattern || new RegExp(field.pattern).test(value))) return;
-	throw new Error("Invalid argument: " + key);
+	throw new Error("Invalid argument: " + key + ". Expected " + expected(field) + (Array.isArray(value) ? ", got " + value.length : "") + ".");
+}
+
+// What a change is reviewed with must not cost the change: a list over the limit is cut, and the rest is named.
+function cutReview(args) {
+	const kept = { ...args }, leftOut = {};
+	for (const [key, { maxItems }] of Object.entries({ frames, inspect })) {
+		if (!Array.isArray(args[key]) || args[key].length <= maxItems) continue;
+		kept[key] = args[key].slice(0, maxItems);
+		leftOut[key] = args[key].slice(maxItems);
+	}
+	return { kept, leftOut };
 }
 
 function sceneExcerpt(source, at) {
@@ -83,8 +100,9 @@ function sceneExcerpt(source, at) {
 
 const EXPORT_TIMEOUT_MS = 15 * 60_000;
 
-async function query({ file, port, hostSecret }, action, args) {
+export async function query({ file, port, hostSecret, openPreview }, action, args) {
 	const { scope, revision, source } = readScene(file);
+	if (openPreview) port = await openPreview();
 	const base = "http://127.0.0.1:" + port + "/scene/";
 	let reply;
 	try {
@@ -130,9 +148,15 @@ export async function captureScene(options) {
 export async function runTool(options, name, args = {}) {
 	const schema = tools.find(tool => tool.name === name)?.inputSchema;
 	if (!schema) throw new Error("Unknown scene tool: " + name);
+	const change = name === "scene_edit" || name === "scene_write";
+	const { kept, leftOut } = change ? cutReview(args) : { kept: args, leftOut: {} };
+	args = kept;
 	validate(schema, args);
 	if (name === "scene_status") {
 		if (args.frames && !args.inspect) throw new Error("Supply inspect to measure objects at these frames.");
+		const { unsaved, revision } = openScene(options.file);
+		if (unsaved) return { connected: false, serving: false, unsaved, revision, file: options.file,
+			hint: "No scene is saved here yet. scene_read returns the starter. The first scene_edit or scene_write saves the file." };
 		return query(options, args.inspect ? "measure" : "status", args);
 	}
 	if (args.reference !== undefined && (args.frame !== undefined || args.frames !== undefined || args.inspect !== undefined)) {
@@ -141,36 +165,38 @@ export async function runTool(options, name, args = {}) {
 	if (args.frames && args.frame !== undefined) throw new Error("Choose either frame or frames.");
 	if (args.inspect && !args.frames && name !== "scene_capture") throw new Error("Supply frames to inspect the update.");
 	if (name === "scene_read") {
-		const file = readScene(options.file);
+		const file = openScene(options.file);
 		return args.find ? readExcerpt(file, args.find, args.context) : { revision: file.revision, source: file.source };
 	}
-	if (name === "scene_edit" || name === "scene_write") {
-		if (name === "scene_edit" && (args.edits ? args.find !== undefined || args.replace !== undefined : !args.find || args.replace === undefined)) {
-			throw new Error("Supply either find and replace, or an edits array.");
-		}
-		const { previous, ...change } = await commitScene(options.file, args, options.validate, options.prepare);
-		let preview;
-		try { preview = await query(options, "status", args); }
-		catch (error) { return { ...change, preview: { error: error.message } }; }
-		// Only an explicit failure to load this exact revision can undo our
-		// write. A disconnected renderer or a newer save must always win.
-		if (change.changed && preview.rejected && preview.revision === change.revision) {
-			const { source } = readScene(options.file);
-			const { revision } = await commitScene(options.file, { revision: change.revision, source: previous }, options.validate);
-			const error = new Error("Preview rejected the update. Restored the previous file. " + preview.error);
-			throw options.prepare?.keep(revision, source, error) ?? error;
-		}
-		if (preview.superseded || preview.revision !== change.revision) return { ...change, preview: { error: "A newer edit has replaced this revision." } };
-		if (args.frames) {
-			const { image, ...details } = preview;
-			if (!image && !details.error && !details.captureError) details.captureError = !details.serving
-				? "Scene server is not running. Start the preview and open " + details.url + " to capture frames."
-				: details.connected
-					? "Restart the scene server and reload the editor for multi-frame capture."
-					: "Open " + details.url + " to capture frames.";
-			return { ...change, preview: details, image };
-		}
-		return { ...change, preview };
-	}
+	if (change) return { ...await changeScene(options, name, args), ...(Object.keys(leftOut).length && { leftOut }) };
 	return query(options, name.slice(6), args);
+}
+
+async function changeScene(options, name, args) {
+	if (name === "scene_edit" && (args.edits ? args.find !== undefined || args.replace !== undefined : !args.find || args.replace === undefined)) {
+		throw new Error("Supply either find and replace, or an edits array.");
+	}
+	const { previous, ...change } = await commitScene(options.file, args, options.validate, options.prepare);
+	let preview;
+	try { preview = await query(options, "status", args); }
+	catch (error) { return { ...change, preview: { error: error.message } }; }
+	// Only an explicit failure to load this exact revision can undo our
+	// write. A disconnected renderer or a newer save must always win.
+	if (change.changed && preview.rejected && preview.revision === change.revision) {
+		const { source } = readScene(options.file);
+		const { revision } = await commitScene(options.file, { revision: change.revision, source: previous }, options.validate);
+		const error = new Error("Preview rejected the update. Restored the previous file. " + preview.error);
+		throw options.prepare?.keep(revision, source, error) ?? error;
+	}
+	if (preview.superseded || preview.revision !== change.revision) return { ...change, preview: { error: "A newer edit has replaced this revision." } };
+	if (args.frames) {
+		const { image, ...details } = preview;
+		if (!image && !details.error && !details.captureError) details.captureError = !details.serving
+			? "Scene server is not running. Start the preview and open " + details.url + " to capture frames."
+			: details.connected
+				? "Restart the scene server and reload the editor for multi-frame capture."
+				: "Open " + details.url + " to capture frames.";
+		return { ...change, preview: details, image };
+	}
+	return { ...change, preview };
 }

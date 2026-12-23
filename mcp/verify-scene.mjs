@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,7 +51,44 @@ async function checkHostedPreview() {
 	} finally { await hosted.close(); }
 }
 
+// A plugin starts "cozyclay mcp" in every folder its client opens.
+async function checkFirstRun() {
+	const open = async (folder, port) => {
+		const agent = new Client({ name: "first-run", version: "1" });
+		mkdirSync(folder, { recursive: true });
+		await agent.connect(new StdioClientTransport({ command: process.execPath, args: [main, "mcp", "--port", String(port)], cwd: folder, stderr: "pipe" }));
+		return { agent, use: async (name, args = {}) => parse(await agent.callTool({ name: "scene_" + name, arguments: args })) };
+	};
+	const folder = join(temp, "new project"), saved = join(folder, "scene", "content.js");
+	const one = await open(folder, 0);
+	const others = [];
+	try {
+		const { revision, source } = await one.use("read");
+		const idle = await one.use("status");
+		assert.equal(idle.unsaved, true);
+		assert.equal(idle.serving, false);
+		assert.equal(existsSync(join(folder, "scene")), false, "looking around leaves no trace in the folder");
+		const tooMany = Array.from({ length: 9 }, (_, i) => i * 10);
+		const made = await one.use("write", { revision, source: source.replace('"Scene"', '"First"'), frames: tooMany });
+		assert.equal(made.changed, true, "nine review frames do not cost the scene that came with them");
+		assert.deepEqual(made.leftOut, { frames: [80] });
+		assert.match(readFileSync(saved, "utf8"), /"First"/);
+		const { url, serving } = await one.use("status");
+		assert.equal(serving, true, "the editor is served once there is a scene");
+		assert.equal((await fetch(url)).status, 200);
+		const port = Number(new URL(url).port);
+		const same = await open(folder, port), other = await open(join(temp, "other project"), port);
+		others.push(same.agent, other.agent);
+		assert.equal((await same.use("status")).url, url, "a second client of the same scene shares its editor");
+		await other.use("write", { revision, source });
+		const apart = await other.use("status");
+		assert.equal(apart.serving, true);
+		assert.notEqual(apart.url, url, "another project gets an editor of its own");
+	} finally { for (const agent of [...others, one.agent]) await agent.close(); }
+}
+
 try {
+	await checkFirstRun();
 	const { revision } = command("init");
 	await checkHostedPreview();
 	assert.throws(() => command("init"), /EEXIST|exists/i);

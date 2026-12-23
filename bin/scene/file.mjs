@@ -37,7 +37,8 @@ export function resetScene(file) {
 
 export function readScene(file) {
 	checkPath(file);
-	const stat = lstatSync(file);
+	const stat = lstatSync(file, { throwIfNoEntry: false });
+	if (!stat) throw Object.assign(new Error("No scene file at " + file + ". Create it with cclay scene init."), { code: "ENOENT" });
 	if (!stat.isFile()) throw new Error("The selected scene must be a regular file, not a link.");
 	checkSize(stat.size);
 	const bytes = readFileSync(file);
@@ -46,8 +47,17 @@ export function readScene(file) {
 		source: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
 }
 
+/** The scene, or the starter it begins with while no file is saved yet. Its first commit makes the file. */
+export function openScene(file) {
+	try { return readScene(file); }
+	catch (error) {
+		if (error.code !== "ENOENT") throw error;
+		return { scope: digest(resolve(file)), revision: digest(starter), source: starter, unsaved: true };
+	}
+}
+
 export async function commitScene(file, args, validate = checkSyntax, prepare) {
-	const before = readScene(file);
+	const before = openScene(file);
 	const stale = () => new Error("Stale scene revision. Read the source again before applying this change.");
 	if (args.revision !== before.revision) throw stale();
 	if (args.retry !== undefined && !prepare) throw new Error("Retry requires the original MCP session.");
@@ -56,7 +66,8 @@ export async function commitScene(file, args, validate = checkSyntax, prepare) {
 	checkSize(Buffer.byteLength(source));
 	try { await validate(source); }
 	catch (error) { throw prepare?.keep(before.revision, source, error) ?? error; }
-	if (source === before.source) return { revision: before.revision, changed: false };
+	if (before.unsaved) initScene(file);
+	if (source === before.source) return { revision: before.revision, changed: Boolean(before.unsaved), previous: before.source };
 
 	const lock = file + ".cozyclay-lock", temp = file + "." + randomUUID() + ".tmp";
 	// Serialize short commits from other agents. Check again after staging so a

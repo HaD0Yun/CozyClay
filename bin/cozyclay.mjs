@@ -129,7 +129,8 @@ function readVersion() {
 const argv = process.argv.slice(2);
 if (argv[0] === "scene" || argv[0] === "mcp") {
 	const { runScene } = await import("./scene/run.mjs");
-	await runScene(argv[0] === "scene" ? argv.slice(1) : argv);
+	// An MCP client that starts cozyclay mcp has no second process to serve the editor.
+	await runScene(argv[0] === "scene" ? argv.slice(1) : ["mcp", "--serve", ...argv.slice(1)]);
 } else if (argv[0] === "live") {
 	console.error("The old live hub has retired. Use cclay scene --help for file-based tools.");
 	process.exitCode = 1;
