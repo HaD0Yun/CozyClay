@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { GIZMO_LAYER } from "../dualview.jsx";
 import { bodyShown } from "../object-gizmo-parts.js";
 import { shotCameraBody } from "./shot-camera-body.js";
-import { BORDER, centreMark, cornerMarks, pictureMatrix, sightLines, upMark } from "./shot-camera-view.js";
+import { BORDER, pictureMatrix, sightLines, upMark } from "./shot-camera-view.js";
 
 // How far out the picture is drawn, in metres.
 const REACH = 1.6;
@@ -14,16 +14,16 @@ const noPick = () => null;
 const flat = { transparent: true, depthWrite: false, toneMapped: false };
 
 /**
- * The shot camera in the editor view: a camera body, and the picture it takes as a frame at the end of its sight, with
- * the corners and the centre marked and a small triangle on the side that is up. Lens, roll and shift are read every
+ * The shot camera in the editor view: a camera body, and the picture it takes as a frame at the end of its sight with
+ * a small triangle on the side that is up. Lens, roll and shift are read every
  * frame, so the frame is the shot also while it plays. On GIZMO_LAYER: no export, capture or shot card draws it.
  */
 export function ShotCameraGhost({ camRef, aspect, optics, visible, selected }) {
 	const groupRef = useRef(null), viewRef = useRef(null), bodyRef = useRef(null), fadeRef = useRef(null);
 	const invalidate = useThree(state => state.invalidate);
 	const body = useMemo(() => shotCameraBody(), []);
-	const marks = useMemo(() => ({ corners: cornerMarks(aspect), centre: centreMark(aspect), up: upMark(aspect) }), [aspect]);
-	const sight = useMemo(() => sightLines(selected ? SELECTED : IDLE, selected), [selected]);
+	const up = useMemo(() => upMark(aspect), [aspect]);
+	const sight = useMemo(() => sightLines(selected ? SELECTED : IDLE), [selected]);
 	useEffect(() => () => body.dispose(), [body]);
 	useEffect(() => {
 		groupRef.current?.traverse(node => node.layers.set(GIZMO_LAYER));
@@ -57,17 +57,15 @@ export function ShotCameraGhost({ camRef, aspect, optics, visible, selected }) {
 						<planeGeometry args={[2, 2]} />
 						<meshBasicMaterial {...flat} color={color} side={THREE.DoubleSide} />
 					</mesh>}
-					<Line {...flat} userData={{ opacity: 0.8 }} points={sight.points} vertexColors={sight.colors} segments lineWidth={1.1} raycast={noPick} />
-					<Line {...flat} userData={{ opacity: 0.6 }} points={marks.centre} segments color={color} lineWidth={1.1} raycast={noPick} />
+					<Line {...flat} points={sight.points} vertexColors={sight.colors} segments lineWidth={1.1} raycast={noPick} />
 				</group>
 				<mesh raycast={noPick}>
-					<bufferGeometry key={aspect}><bufferAttribute attach="attributes-position" args={[marks.up, 3]} /></bufferGeometry>
+					<bufferGeometry key={aspect}><bufferAttribute attach="attributes-position" args={[up, 3]} /></bufferGeometry>
 					<meshBasicMaterial {...flat} color={color} side={THREE.DoubleSide} />
 				</mesh>
 				{/* A fine dark edge keeps the frame legible over a bright set. */}
-				<Line {...flat} points={BORDER} color={EDGE} opacity={0.4} lineWidth={2.6} raycast={noPick} />
-				<Line {...flat} points={BORDER} color={color} opacity={0.75} lineWidth={1.1} renderOrder={1} raycast={noPick} />
-				<Line {...flat} points={marks.corners} segments color={color} lineWidth={2.8} renderOrder={1} raycast={noPick} />
+				<Line {...flat} points={BORDER} color={EDGE} opacity={0.4} lineWidth={3} raycast={noPick} />
+				<Line {...flat} points={BORDER} color={color} opacity={0.95} lineWidth={1.6} renderOrder={1} raycast={noPick} />
 			</group>
 		</group>
 	);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { applyCameraOptics } from "../src/camera-optics.js";
 import { shotCameraBody } from "../src/scene-node/shot-camera-body.js";
-import { BORDER, cornerMarks, pictureMatrix, sightLines } from "../src/scene-node/shot-camera-view.js";
+import { BORDER, pictureMatrix } from "../src/scene-node/shot-camera-view.js";
 import { createMovingQuality } from "../src/scene-node/moving-quality.js";
 
 // The frame drawn in the scene is the edge of the picture the camera takes: every corner lands on a corner of it.
@@ -21,14 +21,6 @@ for (const [fov, aspect] of [[25, 16 / 9], [52, 2.39], [40, 1], [70, 9 / 16]]) {
 		}
 	}
 }
-
-// A corner's two strokes are as long across as they are down, whatever the ratio.
-for (const aspect of [16 / 9, 9 / 16]) {
-	const [a, b, c, d] = cornerMarks(aspect);
-	assert.ok(Math.abs(Math.abs(a[0] - b[0]) * aspect - Math.abs(c[1] - d[1])) < 1e-9);
-}
-assert.equal(sightLines("#fff", false).points.length, 8, "four lines to the corners");
-assert.equal(sightLines("#fff", true).points.length, 16, "a picked camera's lines go on past the frame");
 
 const body = shotCameraBody();
 body.computeBoundingBox();
