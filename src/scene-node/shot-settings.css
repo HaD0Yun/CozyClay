@@ -33,7 +33,7 @@
 		display: grid;
 		align-items: center;
 		grid-column: 1 / -1;
-		grid-template-columns: 1fr 58px 12px;
+		grid-template-columns: 1fr 58px 20px;
 		color: var(--text-2);
 		padding-inline: 6px 0;
 	}

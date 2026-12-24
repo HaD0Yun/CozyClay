@@ -15,7 +15,7 @@
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
-@container (min-width: 460px) {
+@container (min-width: 360px) {
 	.app[data-shell="glass"] .v2-sequencer .tl-head .tl-sequencer-actions:not(:empty) { display: flex; }
 	.app[data-shell="glass"] .v2-sequencer .tl-head .tl-seq-action.cut { display: inline-grid; }
 }
@@ -72,12 +72,13 @@
 	& .btn.scene-edit-rail:is(:focus-visible, :hover, [aria-pressed="true"]) {
 		background: var(--primary);
 	}
+	& [data-testid="camera-head-angle"] { margin-top: 4px; }
+	& [data-testid="camera-head-angle"] .vec3-row:not(#_) { padding-bottom: 0; }
 	& [data-testid="camera-head-angle"] .vec3-row .vec3-label { grid-column: 1; }
 	& .scene-camera-record {
 		display: grid;
 		grid-template-columns: 1fr 30px;
 		gap: 4px;
-		margin-top: 8px;
 	}
 	& .scene-camera-record .btn.full { margin: 0; }
 	& .scene-camera-record .btn.full::before {

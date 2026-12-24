@@ -13,7 +13,7 @@ export default function EnvironmentPanel(props) {
 							<input type="checkbox" checked={props.hasEnvSheet} onChange={(event) => run("stage.setEnvironment", { hasEnvSheet: event.target.checked })} />
 						</label>
 						{!props.hasEnvSheet && (
-						<Field label={ko("Environment description", "환경 설명")}>
+						<Field label={ko("Description", "설명")}>
 								<input type="text" value={props.environment} placeholder={ko("Describe the location", "어떤 장소인지 적어 주세요", "描述这个地点")} onChange={(event) => run("run.update", { txId: begin("stage.setEnvironment"), args: { environment: event.target.value } })} onBlur={commit} />
 							</Field>
 						)}

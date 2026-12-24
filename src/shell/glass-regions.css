@@ -100,7 +100,7 @@
 	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4 5 6.5 7.5 4'/%3E%3C/svg%3E") center / 10px no-repeat;
 	transition: transform .12s ease;
 }
-.app[data-shell="glass"] .v2-outliner .hierarchy-toggle[aria-expanded="false"]::before { transform: rotate(-90deg); }
+.app[data-shell="glass"] .v2-outliner .hierarchy-row-wrap[aria-expanded="false"] > .hierarchy-toggle::before { transform: rotate(-90deg); }
 /* The scene switch reads as the tree's root row. */
 .app[data-shell="glass"] .v2-outliner .hierarchy-row.icon-only .v2-outliner-chip { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 5.5 8 2.75l5.5 2.75L8 8.25z M2.5 8.25 8 11l5.5-2.75 M2.5 11 8 13.75 13.5 11'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 5.5 8 2.75l5.5 2.75L8 8.25z M2.5 8.25 8 11l5.5-2.75 M2.5 11 8 13.75 13.5 11'/%3E%3C/svg%3E"); }
 .app[data-shell="glass"] .v2-outliner .hierarchy-row.icon-only .v2-outliner-type { display: none; }
@@ -333,6 +333,7 @@
 }
 .app[data-shell="glass"] .v2-sequencer .tl-seq-action:hover:not(:disabled),
 .app[data-shell="glass"] .v2-sequencer .tl-head-group .tl-btn:hover:not(:disabled) { background: var(--chip-fill); color: var(--text-1); }
+.app[data-shell="glass"] .v2-sequencer .tl-head-group .tl-btn.on:not(#_) { border-radius: var(--r-1); background: var(--select); color: var(--on-select); }
 .app[data-shell="glass"] .v2-sequencer .tl-seq-action:disabled { opacity: .4; }
 .app[data-shell="glass"] .v2-sequencer .tl-toggle {
 	width: 28px;
@@ -593,7 +594,7 @@
 /* A narrow shot card keeps Look through as its icon. */
 .app[data-shell="glass"] .dock-shot-card { container-type: inline-size; }
 .app[data-shell="glass"] .dock-shot-look { flex: none; white-space: nowrap; }
-@container (max-width: 240px) {
+@container (max-width: 290px) {
 	.app[data-shell="glass"] .dock-shot-look { width: 28px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
 }
 
@@ -700,7 +701,7 @@
 	font: 500 10px var(--sans);
 }
 /* A narrow card folds Look through to its icon; Exit folds to its Esc key. */
-@container (max-width: 240px) {
+@container (max-width: 290px) {
 	.app[data-shell="glass"] .dock-shot-look[data-active="true"] { width: auto; padding: 0 4px; gap: 0; }
 }
 
@@ -715,7 +716,7 @@
    the number box keeps the rest of the column instead of 16px. */
 .app[data-shell="glass"] .foldout-body:has([data-testid="camera-performance-record"]) :is(.inspector-hint, .camera-editor-pointer, h3:has(+ :is(.inspector-hint, .camera-editor-pointer))) { display: none; }
 .app[data-shell="glass"] .foldout-body:has([data-testid="camera-performance-record"]) { gap: 6px; }
-.app[data-shell="glass"] .v2-details-grid-2 > .field.v2-details-field:not(#_) { --details-label-width: max-content; column-gap: 6px; }
+.app[data-shell="glass"] .v2-details-grid-2 > .field.v2-details-field:not(#_) { --details-label-width: max-content; }
 .app[data-shell="glass"] .v2-details-grid-2 > .field.v2-details-field:not(#_) > input { width: 100%; min-width: 0; }
 /* Prop path rows (tools, dots, speed graph): buttons keep their one-line
    label instead of being squeezed into two lines; the speed slider and the
@@ -773,12 +774,12 @@
 .app[data-shell="glass"] .v2-sequencer:not(:has(.tl-camera-editor)) .tl-head:not(#_) { margin-bottom: 0; }
 .app[data-shell="glass"] .v2-dock .pose-key-bar.posing { gap: 6px; padding-right: 12px; overflow: hidden; font-size: var(--type-body, 11px); }
 /* Every control keeps its own width (no overlap); the room comes from a
-   56px Weight slider, a 48px Frames box and a Fill button that ellipsizes. */
+   56px Weight slider and a 48px Frames box. */
 .app[data-shell="glass"] .v2-dock .pose-key-bar.posing > :is(label, button) { flex: none; }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing input[type="range"] { width: 56px; min-width: 0; }
+.app[data-shell="glass"] .v2-dock .pose-key-bar.posing input[type="range"] { width: 56px; min-width: 0; background: var(--grip-hover); }
+.app[data-shell="glass"] .v2-dock .pose-key-bar.posing input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; background: var(--text-1); }
+.app[data-shell="glass"] .v2-dock .pose-key-bar.posing input[type="range"]::-moz-range-thumb { border: 0; border-radius: 50%; background: var(--text-1); }
 .app[data-shell="glass"] .v2-dock .pose-key-bar.posing input[type="number"] { width: 48px; }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing > button:is([title*="transition" i], :nth-of-type(4)) { flex: 0 1 auto; min-width: 48px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing > .pose-key-status { flex: 0 100 auto; }
 .app[data-shell="glass"] .v2-sequencer .tl-track.ik > .tl-lane { cursor: crosshair; }
 /* The Frames box sits in the ruler row's label cell; without a camera bar the
    ruler starts right under the head (48px), so the box follows it. */

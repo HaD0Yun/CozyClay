@@ -3,8 +3,7 @@ import { startExportAttempt } from "../export-attempt.js";
 import { track, trackFeature, trackActivation, exportFailureCode } from "../analytics.js";
 
 export function createExportJobs(inputs) {
-	const { recRef, setExportStatus, sceneObjects, retryExportRef, setRecState, captureRef, shotCamRef,
-		setToast } = inputs;
+	const { recRef, setExportStatus, sceneObjects, retryExportRef, setRecState, captureRef, shotCamRef } = inputs;
 	function exportRecovery(code) {
 		switch (code) {
 			case "unsupported_codec": return ko("MP4 encoding is unavailable. Use a current browser with H.264 WebCodecs support (such as Chrome or Edge), enable hardware acceleration, then retry.", "MP4 인코딩을 사용할 수 없어요. H.264 WebCodecs를 지원하는 최신 Chrome·Edge 등에서 하드웨어 가속을 켠 뒤 다시 시도하세요.");
@@ -73,7 +72,6 @@ export function createExportJobs(inputs) {
 			updateExportStatus(job, code === "aborted" ? "cancelled" : "failed", {
 				code, message, retryable: !request.external, handedOff: request.handedOff.size,
 			});
-			setToast(message);
 			if (request.external) throw error;
 			return null;
 		} finally {

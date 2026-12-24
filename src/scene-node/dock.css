@@ -1,6 +1,10 @@
 .app[data-shell="glass"]:has(.v2-dock[data-camera-only]) {
 	--shell-dock-default: clamp(168px, 18.4dvh, 188px);
 }
+/* The pose keys take a row of their own, and the tracks under them still show whole. */
+.app[data-shell="glass"]:has(.v2-dock .pose-key-bar.posing) {
+	--shell-dock-default: 196px;
+}
 
 /* Shot selection never takes space from the filmstrip or shifts the graph
    under a drag. Keep the tools in the same row as playback and split. */
@@ -65,7 +69,8 @@
 	top: var(--area-head);
 	z-index: 12;
 }
-.v2-dock .pose-key-bar:not(.posing) .pose-key-status {
+/* The notice over the view says it in full. */
+.v2-dock .pose-key-bar .pose-key-status {
 	position: absolute;
 	width: 1px;
 	height: 1px;
@@ -97,6 +102,25 @@
 	.app[data-shell="glass"]:has(.v2-dock[data-cuts-collapsed]) {
 		--shell-dock: min(43dvh, calc(var(--shell-dock-height) + 116px));
 	}
+}
+/* Folded, the timeline is its header alone and the view takes the room. */
+.app[data-shell="glass"]:has(.v2-sequencer.collapsed) {
+	--shell-dock: var(--area-head);
+	& .v2-sequencer { --tl-collapsed-height: var(--area-head); }
+	& .v2-sequencer .tl-toggle svg { transform: rotate(-90deg); }
+	& :is(.pose-key-bar, .v2-dock-resize) { display: none; }
+}
+@media (width > 600px) {
+	.app[data-shell="glass"]:has(.v2-sequencer.collapsed) {
+		--shot-pic-w: 0px;
+		--shot-pic-h: 0px;
+		& .vp-shot-preview, & .dock-shot-card > :not(.dock-shot-head) { display: none; }
+		& .dock-shot-card { grid-template-rows: var(--area-head); padding-bottom: 0; }
+	}
+}
+@media (width <= 600px) {
+	/* The shot card keeps its 80px under the header. */
+	.app[data-shell="glass"]:has(.v2-sequencer.collapsed) { --shell-dock: calc(var(--area-head) + 80px); }
 }
 /* The tools are icons, and say their names beside them where the dock has the room in every language. On the narrowest
    docks the ride's speed is in the shot settings only. */

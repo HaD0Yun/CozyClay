@@ -762,7 +762,7 @@ select {
 	border-radius: 6px;
 }
 
-.object-colors-pop[open] > summary { outline: 2px solid #7e9aff; outline-offset: 1px; }
+.object-colors-pop[open] > summary { outline: 1px solid var(--select); outline-offset: 1px; }
 
 .object-colors-pop .object-colors {
 	position: absolute;
@@ -779,10 +779,10 @@ select {
 	max-width: 176px;
 	gap: 4px;
 	padding: 5px;
-	border: 1px solid rgba(126, 154, 255, .28);
+	border: 1px solid var(--popover-border);
 	border-radius: 8px;
-	background: #161c2b;
-	box-shadow: 0 8px 18px rgba(0, 0, 0, .45);
+	background: var(--popover-surface);
+	box-shadow: var(--popover-shadow);
 }
 
 /* The author's own colours are a different kind of thing from the palette, so
@@ -791,7 +791,7 @@ select {
 	flex: 1 0 100%;
 	height: 1px;
 	margin: 1px 0;
-	background: rgba(126, 154, 255, .28);
+	background: var(--divider-strong);
 }
 
 /* The native picker, dressed as one more swatch: same box as .object-color so
@@ -5268,16 +5268,18 @@ input[type=range] {
 .export-aspect {
 	margin: 4px 2px 0;
 	padding: 7px 8px 4px;
-	border-top: 1px solid var(--line);
+	border-top: 1px solid var(--row-divider);
 }
 
 .export-aspect-head {
 	display: flex;
+	align-items: baseline;
 	justify-content: space-between;
 	gap: 12px;
 	color: var(--muted2);
-	font-size: 10px;
+	font-size: 11px;
 }
+.export-aspect-head small { font-size: inherit; }
 
 .export-reference-size,
 .export-reference:is(:hover, :focus-visible) + .export-aspect small:first-of-type {
@@ -5312,10 +5314,14 @@ input[type=range] {
 	cursor: pointer;
 }
 
+.export-menu .export-aspect-options button:hover:enabled {
+	background: var(--surface-raised);
+	color: var(--text-1);
+}
+
 .export-menu .export-aspect-options button[aria-checked="true"] {
-	border-color: var(--line);
-	background: var(--panel);
-	color: var(--fg);
+	background: var(--seg-on);
+	color: var(--seg-on-text);
 	font-weight: 700;
 }
 
@@ -5919,7 +5925,7 @@ input[type=range] {
 .props-drop[data-drop="over"],
 .hierarchy-row-wrap[data-drop="over"] {
 	border-color: var(--accent, var(--select));
-	background: rgba(231, 181, 87, .1);
+	background: rgb(255 255 255 / 7%);
 }
 
 .hierarchy-row-wrap[data-drop="over"] {

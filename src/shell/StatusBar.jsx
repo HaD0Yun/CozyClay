@@ -2,17 +2,24 @@ import { useEffect, useRef, useState } from "react";
 import { useStudioShell } from "./studio-shell-context.js";
 import { ko } from "../locale.js";
 import { appVersion } from "../app-version.js";
+import ToolLabel from "../scene-node/ToolLabel.jsx";
 import "./topbar.css";
 
 const BUSY = ["preparing", "encoding", "finalizing"];
+const PASSING = ["completed", "cancelled"], PASSING_MS = 6000;
 
 export default function StatusBar() {
 	const { exportStatus, exportPhaseLabel, resultOpen, recState } = useStudioShell();
 	// A frame export's status is already shown inside its result dialog.
-	const exportShown = exportStatus && !(resultOpen && exportStatus.kind === "frame");
+	const [closed, setClosed] = useState(false), phase = exportStatus?.phase;
+	const exportShown = exportStatus && !closed && !(resultOpen && exportStatus.kind === "frame");
+	useEffect(() => {
+		const timer = PASSING.includes(phase) ? setTimeout(() => setClosed(true), PASSING_MS) : null;
+		return () => { clearTimeout(timer); setClosed(false); };
+	}, [phase]);
 	return (<>
 		{exportShown && <footer className="brandbar v2-statusbar statusbar-float">
-			<ExportStatus status={exportStatus} label={exportPhaseLabel} recording={recState === "recording"} />
+			<ExportStatus status={exportStatus} label={exportPhaseLabel} recording={recState === "recording"} onClose={() => setClosed(true)} />
 		</footer>}
 		<SceneLine />
 	</>);
@@ -36,7 +43,7 @@ function SceneLine() {
 	);
 }
 
-function ExportStatus({ status, label, recording }) {
+function ExportStatus({ status, label, recording, onClose }) {
 	const { phase, kind, message, completedFrames, frameCount, stage, cancellable, retryable, handedOff, cancel, retry } = status;
 	const busy = BUSY.includes(phase);
 	const detail = [
@@ -72,6 +79,11 @@ function ExportStatus({ status, label, recording }) {
 			{retryable && (
 				<button type="button" className="statusbar-action" data-testid="export-retry" disabled={recording} onClick={() => void retry()}>
 					{ko("Retry", "재시도")}
+				</button>
+			)}
+			{!busy && (
+				<button type="button" className="statusbar-action statusbar-close" data-testid="export-status-close" aria-label={ko("Close", "닫기")} title={ko("Close", "닫기")} onClick={onClose}>
+					<ToolLabel icon="cancel" />
 				</button>
 			)}
 		</section>

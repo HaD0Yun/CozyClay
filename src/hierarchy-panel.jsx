@@ -694,13 +694,13 @@ export default function HierarchyPanel({
 				canDelete: availableScenes.length > 1,
 			});
 		} else {
-			setContextMenu({ x: event.clientX, y: event.clientY, height: 376, kind: "create" });
+			setContextMenu({ x: event.clientX, y: event.clientY, height: 500, kind: "create" });
 		}
 	};
 
 	const openCreateMenu = (event) => {
 		event.preventDefault(); // suppress the browser menu on the tree only
-		setContextMenu({ x: event.clientX, y: event.clientY, height: 376, kind: "create" });
+		setContextMenu({ x: event.clientX, y: event.clientY, height: 500, kind: "create" });
 	};
 
 	const deleteActiveScene = () => {

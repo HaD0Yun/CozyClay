@@ -274,7 +274,7 @@
 		overflow: hidden;
 		border: 0;
 		color: var(--text-2, #9b9ba1);
-		font: 400 var(--secondary-size) / 1 var(--mono);
+		font: 400 var(--secondary-size) / 1.4 var(--mono);
 		overflow-wrap: normal;
 	}
 	.v2-statusbar .export-status strong {
@@ -293,8 +293,15 @@
 		width: var(--status-progress-width);
 		height: var(--status-progress-height);
 		margin: 0;
-		accent-color: var(--select, #e8a33d);
+		appearance: none;
+		overflow: hidden;
+		border: 0;
+		border-radius: 2px;
+		background: var(--seg-on);
 	}
+	.v2-statusbar .export-status progress::-webkit-progress-bar { background: var(--seg-on); }
+	.v2-statusbar .export-status progress::-webkit-progress-value { border-radius: 2px; background: var(--select); }
+	.v2-statusbar .export-status progress::-moz-progress-bar { border-radius: 2px; background: var(--select); }
 	.v2-statusbar .statusbar-export-count { flex: none; }
 	.v2-statusbar .statusbar-export-message {
 		flex: 0 1 auto;
@@ -314,6 +321,13 @@
 		cursor: pointer;
 	}
 	.v2-statusbar .statusbar-action:hover:not(:disabled) { background: var(--surface-active, #26262a); }
+	.v2-statusbar .statusbar-close {
+		display: grid;
+		place-items: center;
+		width: var(--status-button-height);
+		padding: 0;
+		background: none;
+	}
 	.v2-statusbar .statusbar-action:disabled { color: var(--text-off, #4f4f55); cursor: default; }
 
 	/* ------------------------------------------------ narrow windows (G11) */

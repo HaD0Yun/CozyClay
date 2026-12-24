@@ -17,7 +17,7 @@ export const ZH_PANELS = {
 	"Scale": "缩放",
 	"Environment": "环境",
 	"I have an environment sheet": "我有环境设定图",
-	"Environment description": "环境描述",
+	"Description": "描述",
 	"Look / style": "外观 / 风格",
 	"Environment reference": "环境参考",
 	"A picture of this location. It is kept with the scene, and the agent looks at it when the scene should match the real place.": "此地点的一张图片。随场景保存，当场景需要贴近真实地点时，智能体会参考它。",

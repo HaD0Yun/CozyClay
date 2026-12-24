@@ -213,7 +213,7 @@
 
 .v2-details-section.v2-details-section .field > input::placeholder,
 .v2-details-section.v2-details-section .field > textarea::placeholder {
-	color: var(--text-off, #4f4f55);
+	color: var(--text-3, #4f4f55);
 }
 
 .v2-details-section.v2-details-section .field > input:focus,
@@ -667,12 +667,12 @@
 
 .v2-details-section.v2-details-section .cam-toggle.active {
 	background: var(--primary, #7258a0);
-	color: var(--text-1, #e4e4e7);
+	color: var(--on-select, #e4e4e7);
 }
 
 .v2-details-section.v2-details-section .sb-remove:hover,
 .v2-details-section.v2-details-section .sb-remove:focus-visible {
-	background: var(--danger, #e5484d);
+	background: var(--surface-active, #26262a);
 	color: var(--text-1, #e4e4e7);
 }
 

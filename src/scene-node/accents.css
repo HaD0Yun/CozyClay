@@ -94,8 +94,12 @@
 	}
 }
 
+/* A control without a focus ring of its own gets this one instead of the browser's blue. */
+@layer tokens {
+	:focus-visible { outline: 1px solid var(--select); outline-offset: 1px; }
+}
+
 .vp-tool-key.active,
-.v2-preferences .v2-preferences__language.is-selected,
 .app[data-shell="glass"] .dock-shot-look[data-active="true"] {
 	background: var(--primary-fill);
 	color: var(--on-select);

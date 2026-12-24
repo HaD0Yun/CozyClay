@@ -48,6 +48,7 @@
 		padding: 0 6px;
 		border: 1px solid var(--select);
 		border-radius: var(--r-1);
+		outline: none;
 		background: var(--field);
 		color: var(--text-1);
 		font: inherit;
@@ -188,7 +189,7 @@
 		padding: 0 6px;
 		overflow: visible;
 		border-radius: 5px 5px 0 0;
-		background: rgb(18 18 18 / 88%);
+		background: var(--surface-bar);
 		& > .vp-overlay-left, & > .vp-overlay-right, & .vp-view-pill, & .vp-values { display: contents; }
 		& .vp-toolbar-divider, & .vp-rail-divider, & .vp-pill-divider { display: none; }
 		& [data-vp-menu="camera-view"] { order: 1; }
@@ -213,7 +214,8 @@
 		& .vp-label:not(#_):not(#_):not(#_) { position: static; width: auto; height: auto; clip-path: none; }
 		& :is(.vp-icon, .vp-add-plus) { display: none; }
 	}
-	.app[data-shell="glass"] .vp-overlay-rail .vp-values button,
+	.app[data-shell="glass"] .vp-overlay-rail .vp-values > button,
+	.app[data-shell="glass"] .vp-overlay-rail .vp-values > :where(.vp-menu-wrap) > button,
 	.app[data-shell="glass"] .vp-overlay-rail [data-vp-menu="fly-speed"] > button {
 		border: 1px solid var(--divider-strong);
 		background: var(--surface-list);
@@ -243,7 +245,7 @@
 		width: 36px;
 		overflow: hidden;
 		border-radius: 5px;
-		background: rgb(16 16 16 / 90%);
+		background: var(--surface-bar);
 		pointer-events: auto;
 	}
 	.app[data-shell="glass"] .vp-overlay-rail .vp-tool-keys .vp-tool-key {

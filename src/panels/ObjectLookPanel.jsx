@@ -117,7 +117,7 @@ export default function ObjectLookPanel() {
 							</Field>
 						)}
 						<Field label={ko("Colour", "색")}>
-							<input type="color" value={light.color} onChange={(event) => drag("light.color", { light: { color: event.target.value } })} />
+							<input type="color" className="object-color object-color-free" value={light.color} onChange={(event) => drag("light.color", { light: { color: event.target.value } })} />
 						</Field>
 						{light.type === "directional"
 							? lightSlider("intensity", ko("Intensity (key light scale)", "밝기 (키 조명 기준)"), 0, 4, 0.05)
@@ -143,7 +143,7 @@ export default function ObjectLookPanel() {
 					{glow && (
 						<>
 							<Field label={ko("Colour", "색")}>
-								<input type="color" value={glow.color} onChange={(event) => drag("glow.color", { glow: { color: event.target.value } })} />
+								<input type="color" className="object-color object-color-free" value={glow.color} onChange={(event) => drag("glow.color", { glow: { color: event.target.value } })} />
 							</Field>
 							<Slider label={ko("Intensity", "세기")} min={0} max={20} step={0.1} value={glow.intensity} onChange={(value) => drag("glow.intensity", { glow: { intensity: value } })} />
 							<Slider label={ko("Halo (× size)", "후광 (× 크기)")} min={0} max={4} step={0.05} value={glow.halo} onChange={(value) => drag("glow.halo", { glow: { halo: value } })} />

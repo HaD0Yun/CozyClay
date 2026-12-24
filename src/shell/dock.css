@@ -76,6 +76,7 @@
 /* Theme tokens, like the dock's other fields: the old fixed light colours read as dark-on-dark in the dark theme. */
 .pose-key-bar input[type="number"] { width: 64px; height: 22px; box-sizing: border-box; font: inherit; font-variant-numeric: tabular-nums; color: var(--text-1, #202124); background: var(--field-fill, var(--field, #fff)); border: 0; border-radius: var(--r-1, 4px); padding: 0 6px; }
 .pose-key-bar button { font: inherit; padding: 2px 8px; border-radius: var(--r-1, 4px); border: 0; background: var(--field-fill, var(--field, #fff)); color: var(--text-1, #202124); cursor: pointer; }
+.pose-key-bar button[aria-pressed="true"] { background: var(--select); color: var(--on-select); }
 .pose-key-bar button:disabled { opacity: 0.45; cursor: default; }
 .pose-key-bar > label, .pose-key-bar > button, .pose-key-bar .pose-key-count { flex-shrink: 0; white-space: nowrap; }
 .pose-key-bar .pose-key-status { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

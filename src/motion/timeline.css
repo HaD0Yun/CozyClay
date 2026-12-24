@@ -320,7 +320,7 @@
 .v2-sequencer .tl-camera-head.active,
 .v2-sequencer .tl-camera-tool.active {
 	background: var(--primary, #7258a0);
-	color: var(--text-1, #e4e4e7);
+	color: var(--on-select, #e4e4e7);
 }
 
 .v2-sequencer .tl-camera-tool.danger {
@@ -724,13 +724,19 @@
 
 .v2-sequencer .tl-marker.ik {
 	top: calc((var(--tl-track-row-height, 38px) * 2) + (var(--tl-track-row-height, 38px) / 2));
-	background: var(--select, #e8a33d);
+	background: var(--camera, #a78bfa);
 	transform: translate(-50%, -50%) rotate(45deg);
 }
 
 .v2-sequencer .tl-marker:hover,
 .v2-sequencer .tl-marker.current {
 	box-shadow: 0 0 0 var(--tl-divider-width, 1px) var(--select, #e8a33d);
+}
+
+/* The key at the playhead: white, and set off from the line through it. */
+.v2-sequencer .tl-marker.ik.current {
+	background: var(--pick, #fff);
+	box-shadow: 0 0 0 2px var(--clip-camera-alt, #3d3354), 0 0 0 3px var(--pick, #fff);
 }
 
 .v2-sequencer .tl-ik-run {
@@ -1031,11 +1037,13 @@
 	overflow: hidden;
 }
 .v2-sequencer .objmo-lean .number-field .axis {
+	border: 0;
 	background: none;
 	color: var(--label, #8e8e96);
 	font: 500 11px var(--sans);
 }
 .v2-sequencer .objmo-lean .number-field input {
+	height: 100%;
 	border: 0;
 	background: none;
 	color: var(--text-1, #e4e4e7);
