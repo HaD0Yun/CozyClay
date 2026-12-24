@@ -176,35 +176,6 @@ select {
 	color: #79c0ff;
 }
 
-/* Project menu (game-engine file workflow) */
-.project-menu-wrap {
-	position: relative;
-	margin-left: 14px;
-	align-self: center;
-}
-
-.project-menu-trigger {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 4px 10px;
-	border-radius: 8px;
-	border: 1px solid var(--line2);
-	background: var(--card2);
-	color: var(--fg);
-	font-size: 12px;
-	font-weight: 600;
-	cursor: pointer;
-	max-width: 300px;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.project-menu-trigger:hover {
-	border-color: var(--accent);
-}
-
 .project-dirty-dot {
 	width: 8px;
 	height: 8px;

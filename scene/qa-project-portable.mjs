@@ -13,7 +13,7 @@ const file = join(dir, "장면 01.mjs");
 const b = await cameraBrowser();
 const servers = [];
 const label = '[data-node-id="object:three-ship"] .hierarchy-row';
-const openItem = ".project-menu [data-testid=menubar-open]";
+const openItem = "[data-menu=main] [data-testid=menubar-open]";
 const ship = "window.__portableShip";
 const active = `${ship}?.parent?.parent && window.__cozyclay?.editorCam`;
 const object = `${savedScene}?.objects.find(o => o.id === "three-ship")`;
@@ -55,7 +55,7 @@ async function save() {
 	return b.evaluate("window.readSaved()");
 }
 async function open() {
-	await click(".project-menu-trigger");
+	await click("[data-testid=menu-main]");
 	await click(openItem);
 	await b.waitFor("!" + exists(openItem));
 }

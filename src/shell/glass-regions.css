@@ -493,11 +493,6 @@
 .app[data-shell="glass"] .dock-shot-look svg { width: 14px; height: 14px; stroke: currentColor; }
 
 /* ------------------------------------------------------------- fix-ups */
-.app[data-shell="glass"] .studio-project-head .project-menu-wrap {
-	align-self: flex-start;
-	width: 100%;
-	margin: 0;
-}
 .app[data-shell="glass"] .studio-right-column .details-selection { flex-direction: row; }
 .app[data-shell="glass"] .studio-right-column .inspector-sidebar { gap: var(--shell-gap); }
 /* "+ Add shot" in the narrow track column: a round plus at its right edge. */
@@ -755,7 +750,6 @@
 /* Thin Outliner: 22px rows, a 24px search, a two-line project head, 12px row
    glyphs, and no type column (the glyph already says camera/light/folder). */
 .app[data-shell="glass"] .studio-project-head:not(#_) { padding: 8px 40px 6px 10px; gap: 2px; }
-.app[data-shell="glass"] .studio-project-head .project-menu-trigger:not(#_) { height: 22px; padding: 0 6px; }
 .app[data-shell="glass"] .v2-outliner .hierarchy-heading:not(#_) { height: 22px; min-height: 22px; padding: 0 10px; }
 .app[data-shell="glass"] .v2-outliner .v2-outliner-search-wrap:not(#_) { height: 24px; margin: 0 8px 4px; }
 .app[data-shell="glass"] .v2-outliner .v2-outliner-search:not(#_) { height: 24px; padding-left: 24px; }
@@ -768,7 +762,6 @@
 /* Thin Outliner text: one step down from the shell body (10px), the project
    name stays the one 11px line. */
 .app[data-shell="glass"] .shell-left-body :is(.hierarchy-label, .hierarchy-heading, .hierarchy-heading *, .v2-outliner-search, .hierarchy-scene-pill, .hierarchy-scene-pill *, .project-save-status):not(#_):not(#_) { font-size: var(--type-meta, 10px); }
-.app[data-shell="glass"] .shell-left-body .project-menu-trigger:not(#_):not(#_) { font-size: var(--type-body, 11px); }
 /* The scene row heads the tree: a little air before the first item. */
 .app[data-shell="glass"] .v2-outliner .hierarchy-row-wrap:has(.hierarchy-scene-pill) { margin-bottom: 6px; }
 .app[data-shell="glass"] .v2-outliner .v2-outliner-search-wrap:not(#_):not(#_) { margin-bottom: 10px; }

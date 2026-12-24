@@ -59,6 +59,26 @@
 		height: 26px;
 		padding: 0 2px;
 	}
+	/* With the left panel open the menu sits in its head, beside the fold button. A folded panel or a narrow window
+	   has no such place, and the menu stays over the view. */
+	@media (width > 1000px) {
+		&:not([data-left-collapsed]) .v2-topbar .menubar {
+			position: absolute;
+			top: calc(var(--shell-gap) + 6px);
+			right: calc(100% + var(--shell-gap) + 38px);
+			height: 28px;
+			margin: 0;
+			padding: 0;
+			background: none;
+			-webkit-backdrop-filter: none;
+			backdrop-filter: none;
+			box-shadow: none;
+			& .menubar-trigger { width: 28px; height: 28px; padding: 0; justify-content: center; }
+			& .menubar-trigger:not(:hover, [aria-expanded="true"]) { color: var(--text-2); }
+			& .menubar-trigger-name { display: none; }
+		}
+		&:not([data-left-collapsed]) .studio-project-head:not(#_) { padding-right: 70px; }
+	}
 	& .vp-overlay-rail {
 		top: var(--tool-top);
 		border-radius: var(--r-2);

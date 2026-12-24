@@ -14,8 +14,7 @@ export default function TopBar() {
 	);
 }
 
-// #570: the project heads the left column — its name opens the project menu,
-// the line under it is the save state.
+// #570: the project heads the left column: its name, and the save state under it.
 export function ProjectHead() {
 	const { saveStatus } = useStudioShell();
 	return (

@@ -175,24 +175,16 @@
 		gap: 2px;
 		padding: 16px 18px 12px;
 	}
-	.app[data-shell="glass"] .studio-project-head .project-menu-wrap { position: relative; max-width: 100%; }
-	.app[data-shell="glass"] .studio-project-head .project-menu-trigger {
+	/* As tall as the menu and fold buttons it stands beside. */
+	.app[data-shell="glass"] .studio-project-head .project-name {
 		display: flex;
 		align-items: center;
 		gap: 6px;
 		max-width: 100%;
-		height: auto;
-		margin: 0 0 0 -6px;
-		padding: 2px 6px;
-		border: 0;
-		border-radius: 8px;
-		background: none;
+		height: 28px;
 		color: var(--text-1);
-		font: 600 15px/1.25 var(--sans);
-		letter-spacing: -.012em;
-		text-align: left;
+		font-weight: 600;
 	}
-	.app[data-shell="glass"] .studio-project-head .project-menu-trigger:hover { background: var(--field-fill); }
 	.app[data-shell="glass"] .studio-project-head .project-dirty-dot { order: 2; width: 6px; height: 6px; background: var(--select); }
 	.app[data-shell="glass"] .studio-project-head .project-save-status {
 		color: var(--label);
@@ -383,8 +375,7 @@
 	   W/E/R, snap) sit above the view tools (view cube, orbit, eye, speed) in a
 	   single capsule. The two groups keep their classes and markup; inside the
 	   rail they lose their own capsule and stack. */
-	.app[data-shell="glass"] .vp-overlay-rail .vp-icon { width: 13px; height: 13px; }
-	.app[data-shell="glass"] .vp-overlay-rail .vp-snap-value .vp-icon { width: 12px; height: 12px; }
+	.app[data-shell="glass"] .vp-overlay-rail .vp-icon { width: 16px; height: 16px; }
 	.app[data-shell="glass"] .vp-overlay-rail {
 		position: absolute;
 		top: 3px;
@@ -434,10 +425,11 @@
 		justify-content: center;
 	}
 	.app[data-shell="glass"] .vp-overlay-rail .vp-toolbar-divider { width: 16px; height: 1px; margin: 4px 0; }
-	/* Every cell is an icon, or a value, over its name. The 5cm · 5° step of snap stays in its title. */
+	/* Every cell is an icon or a value. Its name is for screen readers here and for everyone in the tooltip. */
 	.app[data-shell="glass"] .vp-overlay-rail .vp-speed .vp-icon { display: none; }
 	.app[data-shell="glass"] .vp-overlay-rail .vp-speed-value { font-size: 9.5px; line-height: 1; }
-	.app[data-shell="glass"] .vp-overlay-rail .vp-label:not(#_):not(#_):not(#_) { display: block; color: inherit; font: 500 10px/11px var(--sans); white-space: nowrap; }
+	.app[data-shell="glass"] .vp-overlay-rail .vp-value { letter-spacing: -.03em; }
+	.app[data-shell="glass"] .vp-overlay-rail .vp-label:not(#_):not(#_):not(#_) { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 	.app[data-shell="glass"] .vp-overlay-rail .vp-tool-letter { display: none; }
 	/* Menus open beside their rail instead of under it. */
 	.app[data-shell="glass"] .vp-overlay-left .vp-menu,

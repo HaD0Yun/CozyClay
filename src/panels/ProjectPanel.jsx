@@ -1,11 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ko } from "../locale.js";
-import { usePopover } from "../popover.js";
 import { loadRecentProjects, removeRecentProject } from "../project.js";
 import { earlierWork } from "../scene-node/source-session.js";
-import ResourceStatus from "../resource-status.jsx";
-import { MenuPopover, ProjectFileItems } from "../shell/MenuBar.jsx";
 import { useStudioShell } from "../shell/studio-shell-context.js";
 import "./details.css";
 
@@ -63,30 +60,12 @@ function ProjectName({ name, finish }) {
 		style={{ position: "fixed", top: 28, left: 8, width: 224, minWidth: 0 }}>{input}</div>, document.body);
 }
 
+/** The project's name over its save state. Every file command is in the menu beside it (MenuBar.jsx). */
 export default function ProjectPanel() {
-	const { projectName, projectDirty, projectManifest, hostProjects, finishNaming } = useStudioShell();
-	const [open, setOpen] = useState(false);
-	const triggerRef = useRef(null), menuRef = useRef(null);
-	function close(restoreFocus) {
-		setOpen(false);
-		if (restoreFocus) triggerRef.current?.focus();
-	}
-	usePopover(open, close, [triggerRef, menuRef]);
-	if (hostProjects) return <span className="project-title" title={projectName}>{projectName}</span>;
-	if (finishNaming) return <ProjectName name={projectName} finish={finishNaming} />;
-	return <div className="project-menu-wrap v2-project-menu">
-		<button type="button" className="project-menu-trigger" ref={triggerRef} aria-haspopup="menu"
-			aria-expanded={open} onClick={() => setOpen(value => !value)}
-			onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true); } }}>
-			<span className="project-title" title={projectName}>{projectName}</span>
-			{projectDirty && <i className="project-dirty-dot" aria-label={ko("Unsaved changes", "저장되지 않은 변경사항")} />}
-			<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" /></svg>
-		</button>
-		{open && <MenuPopover className="project-menu" anchorRef={triggerRef} menuRef={menuRef}
-			label={projectName} autoFocus onClose={close}>
-			<ProjectFileItems close={close} />
-			<RecentProjects close={close} />
-			{!!projectManifest?.missing.length && <ResourceStatus manifest={projectManifest} compact />}
-		</MenuPopover>}
+	const { projectName, projectDirty, hostProjects, finishNaming } = useStudioShell();
+	if (finishNaming && !hostProjects) return <ProjectName name={projectName} finish={finishNaming} />;
+	return <div className="project-name">
+		<span className="project-title" title={projectName}>{projectName}</span>
+		{projectDirty && !hostProjects && <i className="project-dirty-dot" aria-label={ko("Unsaved changes", "저장되지 않은 변경사항")} />}
 	</div>;
 }

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useStudioShell } from "./studio-shell-context.js";
-import SourceOffer from "../source-offer.jsx"; import { RecentProjects } from "../panels/ProjectPanel.jsx";
+import SourceOffer from "../source-offer.jsx"; import { RecentProjects } from "../panels/ProjectPanel.jsx"; import ResourceStatus from "../resource-status.jsx";
 import ExportMoreItems from "./ExportMoreItems.jsx"; import ExportAspectChoice from "./ExportAspectChoice.jsx";
 import { ko } from "../locale.js";
 import ToolLabel from "../scene-node/ToolLabel.jsx";
@@ -165,8 +165,8 @@ function Shortcut({ keys }) {
 	return <kbd className="menubar-item-key">{keys}</kbd>;
 }
 
-// Both entry points dispatch from the same click so a file picker retains user activation.
-export function ProjectFileItems({ close }) {
+// Dispatches from the click itself, so a file picker retains user activation.
+function ProjectFileItems({ close }) {
 	const { runStudioAction, hostProjects, projectSaveState } = useStudioShell();
 	const saving = projectSaveState === "saving";
 	function item(command, label, testId, shortcut) {
@@ -190,7 +190,7 @@ export default function MenuBar() {
 		exportShotIdRef, setExportMenuOpen, shots, exportKeyframePacks, hasCameraKeys, motion,
 		exportRenderPasses, exportDepthVideo, exportReferenceVideo, exportStoryboard, downloadOtioCutList,
 		castDomain, preferencesOpen, setPreferencesOpen,
-		setToast,
+		projectManifest, setToast,
 	} = shell;
 	const [open, setOpen] = useState(false);
 	// The Export menu opened with Alt (Option) held also lists its other formats (ExportMoreItems.jsx).
@@ -286,6 +286,7 @@ export default function MenuBar() {
 	const content = (
 			<>
 				<ProjectFileItems close={() => closeMenus(false)} />{!hostProjects && <RecentProjects close={() => closeMenus(false)} />}
+				{!hostProjects && !!projectManifest?.missing.length && <ResourceStatus manifest={projectManifest} compact />}
 				<hr className="menubar-separator" />
 				{/* One Export menu for every delivery this studio makes (#193,
 				    R4). The video leads; the keyframe pack and the other formats are
@@ -385,6 +386,8 @@ export default function MenuBar() {
 				type="button"
 				className="menubar-trigger"
 				data-testid="menu-main"
+				title={ko("Menu", "메뉴", "菜单")}
+				aria-label={ko("Menu", "메뉴", "菜单")}
 				ref={triggerRef}
 				aria-haspopup="menu"
 				aria-expanded={open}
@@ -402,7 +405,7 @@ export default function MenuBar() {
 				}}
 			>
 				<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden="true"><path d="M2 3.5h10M2 7h10M2 10.5h10" /></svg>
-				{ko("Menu", "메뉴", "菜单")}
+				<span className="menubar-trigger-name">{ko("Menu", "메뉴", "菜单")}</span>
 			</button>
 			{open && (
 				<MenuPopover
