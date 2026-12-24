@@ -2,20 +2,20 @@
    opaque fills so the scene never changes the contrast of the editor. */
 @layer shell {
 	:root[data-theme="dark"] {
-		/* One dark, neutral scale: the ground is the darkest, then bars, lists, panels, their boxes, and a value
-		   you can change is the lightest. The scene is the only colourful thing on the screen. */
-		--surface-0: #050505;
-		--shell-frame: #050505;
-		--surface-panel: #151515;
-		--surface-list: #111;
+		/* One black for every bar, panel, list and menu: hairlines divide them, not fills. A box inside a panel is a
+		   shade up and a value you can change is the lightest. The scene is the only colourful thing on the screen. */
+		--surface-0: #0d0d0d;
+		--shell-frame: #262626;
+		--surface-panel: #0d0d0d;
+		--surface-list: #0d0d0d;
 		--surface-bar: #0d0d0d;
-		--surface-raised: #242424;
-		--surface-active: #303030;
-		--surface-box: #1b1b1b;
-		--field: #0c0c0c;
-		--field-deep: #090909;
+		--surface-raised: #1c1c1c;
+		--surface-active: #2a2a2a;
+		--surface-box: #121212;
+		--field: #080808;
+		--field-deep: #080808;
 		--frame-well: var(--field);
-		--row-divider: #262626;
+		--row-divider: #222;
 		--hairline: rgba(255, 255, 255, .07);
 		--divider-strong: #303030;
 		--grip: transparent;
@@ -31,7 +31,7 @@
 		--tile-stroke: var(--text-soft);
 		--row-sel-meta: #c8c8c8;
 
-		--float-radius: 5px;
+		--float-radius: 0px;
 		--capsule-radius: 4px;
 		--r-1: 4px;
 		--r-2: 4px;
@@ -46,17 +46,17 @@
 		--panel-shadow-outer: none;
 		--capsule-shadow: none;
 		--popover-surface: var(--surface-bar);
-		--popover-border: #2b2b2b;
+		--popover-border: #303030;
 		--popover-shadow: 0 8px 24px rgba(0, 0, 0, .55);
 		--card-fill: transparent;
 		--card-ring: none;
-		--field-fill: #262626;
-		--chip-fill: #2a2a2a;
+		--field-fill: #1c1c1c;
+		--chip-fill: #222;
 		--tile-fill: var(--surface-raised);
 
 		/* Near-white is what is on or picked; a lifted grey is a choice among several. Only the axes have a hue. */
 		--select: #e6e6e6;
-		--select-tint: #333;
+		--select-tint: #292929;
 		--select-text: #fff;
 		--on-select: #111;
 		--pick: #fff;
@@ -65,11 +65,11 @@
 		--project-swatch: #474747;
 		--camera: #b5b5b5;
 		--ok: #b5b5b5;
-		--seg-on: #404040;
+		--seg-on: #383838;
 		--seg-on-text: #fff;
 		--seg-on-fill: var(--seg-on);
 		--seg-on-shadow: none;
-		--row-sel-bg: #333;
+		--row-sel-bg: #292929;
 		--row-sel-text: #fff;
 		--row-sel-icon: #fff;
 		--tile-sel-fill: var(--seg-on);
@@ -85,8 +85,8 @@
 		--chip-camera: var(--text-2);
 		--chip-light: var(--text-2);
 		--chip-motion: var(--text-3);
-		--clip-camera: #262626;
-		--clip-camera-alt: #474747;
+		--clip-camera: #1c1c1c;
+		--clip-camera-alt: #3d3d3d;
 		--clip-body: var(--clip-camera);
 		--clip-body-selected: var(--clip-camera-alt);
 		--clip-prompt: var(--clip-camera);

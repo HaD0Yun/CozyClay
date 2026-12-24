@@ -1,6 +1,8 @@
+import { useLayoutEffect, useRef } from "react";
 import { useStudioShell } from "./studio-shell-context.js";
 import ProjectPanel from "../panels/ProjectPanel.jsx";
 import MenuBar from "./MenuBar.jsx";
+import { SaveState } from "./StatusBar.jsx";
 import { isProxyFigure } from "../scenes.js";
 import { ko } from "../locale.js";
 import "./topbar.css";
@@ -11,13 +13,24 @@ const MODES = [
 	{ id: "camera", key: 3, label: () => ko("Camera", "카메라", "摄像机") },
 ];
 
-/** One bar over every area: the menu, the project's name, and what the editor is set up for. */
+/** The start of the window's top line: the menu, the project's name, and what the editor is set up for. */
 export default function TopBar() {
-	const { recState } = useStudioShell();
+	const { recState, saveStatus } = useStudioShell();
+	const bar = useRef(null);
+	// The view's own menus go on in the same line, wherever a name or a language makes this part end (areas.css).
+	useLayoutEffect(() => {
+		const app = bar.current.parentElement;
+		const measure = () => app.style.setProperty("--topbar-width", `${Math.ceil(bar.current.getBoundingClientRect().width)}px`);
+		const observer = new ResizeObserver(measure);
+		measure();
+		observer.observe(bar.current);
+		return () => observer.disconnect();
+	}, []);
 	return (
-		<header className="topbar v2-topbar" data-rec-state={recState}>
+		<header className="topbar v2-topbar" data-rec-state={recState} ref={bar}>
 			<MenuBar />
 			<ProjectPanel />
+			<SaveState status={saveStatus} />
 			<ModeTabs />
 		</header>
 	);

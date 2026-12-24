@@ -23,7 +23,6 @@
 	& .hierarchy-scene-pill .trigger:not(#_) { padding-left: 12px; outline-offset: -1px; }
 	& .hierarchy-row-wrap { border-radius: 0; }
 	& .hierarchy-row:focus-visible { outline-offset: -1px; }
-	& .hierarchy-row-wrap:nth-child(even) { background: rgb(255 255 255 / 2.5%); }
 	& .hierarchy-row-wrap:hover { background: rgb(255 255 255 / 7%); }
 	& .hierarchy-row-wrap.selected { background: var(--row-sel-bg); }
 	& .hierarchy-row-wrap:has(.hierarchy-scene-pill):not(#_) { margin-bottom: 0; }
@@ -185,7 +184,7 @@
 .app[data-shell="glass"] .v2-dock .pose-key-bar.posing :is(button, input[type="number"]) { height: 21px; font-size: 11px; }
 .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head-group { height: 21px; padding: 0; border-radius: var(--r-1); }
 .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head-group .tl-btn { height: 21px; min-height: 0; font-size: 11px; }
-.app[data-shell="glass"] .v2-dock .dock-shot-card { border-left: 3px solid var(--shell-frame); }
+.app[data-shell="glass"] .v2-dock .dock-shot-card { border-left: 1px solid var(--shell-frame); }
 @media (width > 1000px) {
 	/* Tools on the left, the transport in the middle of what is left. */
 	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head {

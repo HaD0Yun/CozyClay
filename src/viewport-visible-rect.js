@@ -6,7 +6,7 @@ function openArea({ canvas, leftColumn, rightColumn, topbar, header, dock }) {
 	const wide = (rect) => rect.width > canvas.width * 0.5;
 	let { left, right, top, bottom } = canvas;
 	// In the narrow layout the header is a rail down one edge: it does not lower the top.
-	for (const bar of [topbar, header]) if (shown(bar) && wide(bar)) top = Math.max(top, bar.bottom);
+	for (const bar of [topbar, header]) if (shown(bar) && bar.width > bar.height) top = Math.max(top, bar.bottom);
 	if (shown(dock)) bottom = Math.min(bottom, dock.top);
 	// Each panel takes the side it stands on: a column at an edge, or a full-width sheet above the timeline.
 	for (const panel of [leftColumn, rightColumn].filter(shown)) {

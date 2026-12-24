@@ -193,16 +193,6 @@
 	}
 
 	/* --------------------------------------------- viewport overlay rails */
-	/* Hairlines along the full application's top and bottom edges. */
-	.app[data-shell="glass"]::before {
-		content: "";
-		position: absolute;
-		z-index: 89;
-		inset: 0;
-		box-sizing: border-box;
-		border-block: 1px solid var(--divider-strong);
-		pointer-events: none;
-	}
 	/* Overlays fill the open stage between the columns: the mode switch rides
 	   in the top bar's row, tools are a vertical rail on the left, view
 	   options a vertical rail on the right. */
