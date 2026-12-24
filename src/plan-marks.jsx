@@ -1,6 +1,6 @@
-// The Top-View's marks (planview.jsx). Each keeps its size on the screen at any zoom, in the board's own pixels, and
-// has a fine dark edge, so it reads over a dark deck and a white floor alike. Things of the set are drawn at their
-// real size and in their own colours by the scene itself.
+// The Top-View's marks (planview.jsx): small dots on a map. Each keeps its size on the screen at any zoom, in the
+// board's own pixels, and stands on a soft shadow instead of an outline, so it reads over a dark deck and a white floor
+// alike. Things of the set are drawn at their real size and in their own colours by the scene itself.
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Line } from "@react-three/drei";
@@ -9,11 +9,29 @@ import { planPixel } from "./plan-view.js";
 import { Text } from "./scene-node/viewport-label.jsx";
 
 const INK = "#0d0d0d";
-/** From a mark's middle to its turning handle, and how near a press has to be to either, in pixels. */
-export const HANDLE_PX = 30, GRAB_PX = 14, HANDLE_GRAB_PX = 10;
+/** From a mark's middle to its turning knob, and how near a press has to be to either, in pixels. */
+export const HANDLE_PX = 24, GRAB_PX = 12, HANDLE_GRAB_PX = 9;
 const flat = { transparent: true, depthTest: false, depthWrite: false, toneMapped: false };
 const DOWN = [-Math.PI / 2, 0, 0];
 const at = new THREE.Vector3();
+
+/** A disc of radius 1 or a slice of it, white and fading from the middle out: `alpha` at the middle, 0 at the rim. */
+function fading(from, to, alpha, power, segments = 40) {
+	const rings = 12, positions = [], colors = [], index = [];
+	for (let r = 0; r <= rings; r++) for (let s = 0; s <= segments; s++) {
+		const angle = from + ((to - from) * s) / segments, radius = r / rings;
+		positions.push(Math.sin(angle) * radius, 0, Math.cos(angle) * radius);
+		colors.push(1, 1, 1, alpha * (1 - radius) ** power);
+		if (r === rings || s === segments) continue;
+		const a = r * (segments + 1) + s, b = a + segments + 1;
+		index.push(a, b, a + 1, a + 1, b, b + 1);
+	}
+	const shape = new THREE.BufferGeometry();
+	shape.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+	shape.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
+	return shape.setIndex(index);
+}
+const GLOW = fading(0, Math.PI * 2, 1, 1.6);
 
 /** One unit in here is one pixel of the board. */
 function Pixels({ board, children, ...props }) {
@@ -25,57 +43,55 @@ function Pixels({ board, children, ...props }) {
 	return <group {...props}><group ref={ref}>{children}</group></group>;
 }
 
-function Disc({ r, color, order, z = 0, opacity = 1, edge = 1.25 }) {
+function Glow({ r, color = INK, opacity = 0.7, order }) {
+	return <mesh geometry={GLOW} scale={r} renderOrder={order}><meshBasicMaterial {...flat} color={color} opacity={opacity} vertexColors side={THREE.DoubleSide} /></mesh>;
+}
+
+function Disc({ r, color, order, z = 0, opacity = 1, shadow = true }) {
 	return (
 		<group position={[0, 0, z]}>
-			{edge > 0 && <mesh rotation={DOWN} renderOrder={order}><ringGeometry args={[r - 0.5, r + edge, 40]} /><meshBasicMaterial {...flat} color={INK} opacity={0.8 * opacity} /></mesh>}
+			{shadow && <Glow r={r * 1.5 + 3} opacity={0.75 * opacity} order={order} />}
 			<mesh rotation={DOWN} renderOrder={order}><circleGeometry args={[r, 40]} /><meshBasicMaterial {...flat} color={color} opacity={opacity} /></mesh>
 		</group>
 	);
 }
 
-/** A filled outline of [x, z] points. */
+/** A filled shape of [x, z] points. */
 function Plate({ points, color, order }) {
 	const shape = useMemo(() => new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z))), [points]);
-	const edge = useMemo(() => [...points, points[0]].map(([x, z]) => [x, 0, z]), [points]);
-	return (
-		<>
-			<Line {...flat} points={edge} color={INK} opacity={0.8} lineWidth={2.5} renderOrder={order} />
-			<mesh rotation={DOWN} renderOrder={order}><shapeGeometry args={[shape]} /><meshBasicMaterial {...flat} color={color} /></mesh>
-		</>
-	);
+	return <mesh rotation={DOWN} renderOrder={order}><shapeGeometry args={[shape]} /><meshBasicMaterial {...flat} color={color} /></mesh>;
 }
 
 /** Text on the board, `size` pixels high. */
 export function PlanText({ board, position, z = 0, size = 10, color = "#fff", children }) {
 	return (
 		<Pixels board={board} position={position}>
-			<Text position={[0, 0, z]} rotation={DOWN} fontSize={size} resolution={size * 3} color={color} outlineWidth={size * 0.12} outlineColor={INK} outlineOpacity={0.9} renderOrder={17} material-depthTest={false}>{children}</Text>
+			<Text position={[0, 0, z]} rotation={DOWN} fontSize={size} resolution={size * 3} color={color} outlineWidth={size * 0.12} outlineColor={INK} outlineOpacity={0.7} renderOrder={17} material-depthTest={false}>{children}</Text>
 		</Pixels>
 	);
 }
 
-/** The small knob a mark is turned by. */
+/** The knob a mark is turned by: there while the pointer is near it. */
 function TurnKnob({ color, reach, from, turning }) {
 	return (
 		<>
-			<Line {...flat} points={[[0, 0, from], [0, 0, reach - 4]]} color={color} opacity={turning ? 1 : 0.55} lineWidth={1.5} renderOrder={11} />
-			<Disc r={turning ? 4.5 : 3.5} z={reach} color={color} order={11} />
+			<Line {...flat} points={[[0, 0, from], [0, 0, reach]]} color={color} opacity={turning ? 0.9 : 0.5} lineWidth={1} renderOrder={11} />
+			<Disc r={turning ? 3.5 : 2.75} z={reach} color={color} order={11} />
 		</>
 	);
 }
 
 /** The knob of a picked thing of the set, a little way out of its footprint. */
 export function PropKnob({ board, depth, color, turning }) {
-	return <Pixels board={board} position={[0, 0, depth / 2]}><TurnKnob color={color} reach={18} from={0} turning={turning} /></Pixels>;
+	return <Pixels board={board} position={[0, 0, depth / 2]}><TurnKnob color={color} reach={14} from={0} turning={turning} /></Pixels>;
 }
 
-const NOSE = [[-6, 6.5], [0, 16], [6, 6.5]];
+const NOSE = [[-3.6, 6.8], [0, 11], [3.6, 6.8]];
 /**
- * A cast member: a numbered dot with a point on the side they face. The first member's place on the board, in the
- * board's pixels, is kept on its element as data-cast-at="x,y" for overlays drawn over it.
+ * A cast member: a dot with a small point on the side they face, numbered when there are several. The first member's
+ * place on the board, in the board's pixels, is kept on its element as data-cast-at="x,y" for overlays drawn over it.
  */
-export function CastMark({ board, color, number, yaw, dragging, turning, tracked = false }) {
+export function CastMark({ board, color, number, yaw, near, dragging, turning, tracked = false }) {
 	const ref = useRef(null);
 	useFrame(() => {
 		const cam = board.planCamRef.current, host = board.hostRef.current;
@@ -84,76 +100,70 @@ export function CastMark({ board, color, number, yaw, dragging, turning, tracked
 		const spot = `${Math.round(((at.x + 1) / 2) * host.clientWidth)},${Math.round(((1 - at.y) / 2) * host.clientHeight)}`;
 		if (host.getAttribute("data-cast-at") !== spot) host.setAttribute("data-cast-at", spot);
 	});
+	const r = dragging ? 7 : 6;
 	return (
 		<Pixels board={board}>
+			<Glow r={15} order={13} />
 			<group ref={ref} rotation={[0, yaw, 0]}>
-				<TurnKnob color={color} reach={HANDLE_PX} from={17} turning={turning} />
-				<Plate points={NOSE} color={color} order={13} />
+				{(near || turning) && <TurnKnob color={color} reach={HANDLE_PX} from={12} turning={turning} />}
+				<Plate points={NOSE} color="#fff" order={13} />
 			</group>
-			<Disc r={dragging ? 11 : 9.5} color={color} order={14} edge={0} />
-			<Text position={[0, 0, 0]} rotation={DOWN} fontSize={11} resolution={33} color="#fff" renderOrder={15} material-depthTest={false}>{String(number)}</Text>
+			<Disc r={r + 1.5} color="#fff" order={14} shadow={false} />
+			<Disc r={r} color={color} order={15} shadow={false} />
+			{number !== null && <Text position={[0, 0, 0]} rotation={DOWN} fontSize={9} resolution={27} color="#fff" renderOrder={16} material-depthTest={false}>{String(number)}</Text>}
 		</Pixels>
 	);
 }
 
-const CAMERA = [[-5.5, -3], [-5.5, 10], [5.5, 10], [5.5, -3]], LENS = [[-2.5, -3], [-5, -8], [5, -8], [2.5, -3]];
-// How far the shot's view is drawn: metres, and never less than this many pixels.
-const VIEW_REACH = 6, VIEW_REACH_PX = 64;
-/** The shot camera from above, looking down its -Z, with the two sides of its picture: [left, right] in radians. */
-export function CameraMark({ board, color, sides: [left, right], turning }) {
-	const viewRef = useRef(null);
-	const corners = useMemo(() => [[-Math.sin(left), -Math.cos(left)], [Math.sin(right), -Math.cos(right)]], [left, right]);
-	const shape = useMemo(() => new THREE.Shape([[0, 0], ...corners].map(([x, z]) => new THREE.Vector2(x, -z))), [corners]);
-	useFrame(() => {
-		const unit = planPixel(board.planCamRef.current, board.hostRef.current);
-		if (unit && viewRef.current) viewRef.current.scale.setScalar(Math.max(VIEW_REACH, VIEW_REACH_PX * unit));
-	});
-	const edge = [corners[0], [0, 0], corners[1]].map(([x, z]) => [x, 0, z]);
+const BODY = [[-3.5, -1], [-3.5, 7], [3.5, 7], [3.5, -1]], LENS = [[-1.2, -1], [-3.5, -4.5], [3.5, -4.5], [1.2, -1]];
+const VIEW_PX = 92; // how far the shot's view is drawn before it has faded out
+/** The shot camera from above, looking down its -Z, and what it sees as a light that fades with the distance: `sides`
+ * are the picture's [left, right] in radians. */
+export function CameraMark({ board, color, sides: [left, right], near, turning }) {
+	const view = useMemo(() => fading(Math.PI - right, Math.PI + left, 0.42, 1.3), [left, right]);
+	const edges = useMemo(() => [-Math.sin(left), Math.sin(right)].flatMap((x, i) => [[x * 0.09, 0, -Math.cos(i ? right : left) * 0.09], [x * 0.8, 0, -Math.cos(i ? right : left) * 0.8]]), [left, right]);
 	return (
-		<>
-			<group ref={viewRef}>
-				<mesh rotation={DOWN} renderOrder={8}><shapeGeometry args={[shape]} /><meshBasicMaterial {...flat} color={color} opacity={0.13} /></mesh>
-				<Line {...flat} points={edge} color={INK} opacity={0.45} lineWidth={2.6} renderOrder={8} />
-				<Line {...flat} points={edge} color={color} opacity={0.85} lineWidth={1.2} renderOrder={9} />
+		<Pixels board={board}>
+			<mesh geometry={view} scale={VIEW_PX} renderOrder={8}><meshBasicMaterial {...flat} vertexColors side={THREE.DoubleSide} /></mesh>
+			<group scale={VIEW_PX}>
+				<Line {...flat} points={edges} segments vertexColors={EDGE_FADE} lineWidth={1} renderOrder={9} />
 			</group>
-			<Pixels board={board}>
-				<TurnKnob color={color} reach={HANDLE_PX} from={11} turning={turning} />
-				<Plate points={LENS} color={color} order={12} />
-				<Plate points={CAMERA} color={color} order={12} />
-			</Pixels>
-		</>
+			<Glow r={14} order={11} />
+			{(near || turning) && <TurnKnob color={color} reach={HANDLE_PX} from={9} turning={turning} />}
+			<Plate points={LENS} color={color} order={12} />
+			<Plate points={BODY} color={color} order={12} />
+		</Pixels>
 	);
 }
+const EDGE_FADE = [[1, 1, 1, 0.6], [1, 1, 1, 0], [1, 1, 1, 0.6], [1, 1, 1, 0]];
 
-const RAYS = Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4).flatMap((a) => [6.5, 9].map((r) => [Math.sin(a) * r, 0, Math.cos(a) * r]));
-/** The key light: a small sun. Only a readout; the 3D view moves it. */
+/** The key light: a warm point. Only a readout; the 3D view moves it. */
 export function SunMark({ board, color, ...props }) {
 	return (
 		<Pixels board={board} {...props}>
-			<Line {...flat} points={RAYS} segments color={INK} opacity={0.7} lineWidth={3} renderOrder={9} />
-			<Line {...flat} points={RAYS} segments color={color} lineWidth={1.5} renderOrder={10} />
-			<Disc r={4} color={color} order={10} />
+			<Glow r={13} color={color} opacity={0.45} order={9} />
+			<Disc r={3} color={color} order={10} shadow={false} />
 		</Pixels>
 	);
 }
 
-/** A stop on a path: a numbered disc, or a plain dot. */
-export function StopMark({ board, position, color, r = 4, number = null, order = 12 }) {
+/** A stop on a path: a dot, or a numbered disc. */
+export function StopMark({ board, position, color, r = 2.5, number = null, order = 12 }) {
 	return (
 		<Pixels board={board} position={position}>
 			<Disc r={r} color={color} order={order} />
-			{number !== null && <Text rotation={DOWN} position={[0, 0, 0]} fontSize={10} resolution={30} color="#fff" renderOrder={order + 1} material-depthTest={false}>{String(number)}</Text>}
+			{number !== null && <Text rotation={DOWN} position={[0, 0, 0]} fontSize={9} resolution={27} color="#fff" renderOrder={order + 1} material-depthTest={false}>{String(number)}</Text>}
 		</Pixels>
 	);
 }
 
-const ARROW = [[-4.5, 7], [0, 15], [4.5, 7]];
-/** Where a route starts, with an arrow the way it goes. */
-export function StartMark({ board, from, to, color }) {
+const CHEVRON = [[-3, 0, -1.5], [0, 0, 1.5], [3, 0, -1.5]];
+/** Which way a route goes, at a point on it. */
+export function WayMark({ board, from, to, color }) {
 	return (
-		<Pixels board={board} position={[from.x, 0.05, from.z]}>
-			<group rotation={[0, Math.atan2(to.x - from.x, to.z - from.z), 0]}><Plate points={ARROW} color={color} order={11} /></group>
-			<Disc r={4.5} color={color} order={11} />
+		<Pixels board={board} position={[(from.x + to.x) / 2, 0.05, (from.z + to.z) / 2]} rotation={[0, Math.atan2(to.x - from.x, to.z - from.z), 0]}>
+			<Glow r={8} order={10} />
+			<Line {...flat} points={CHEVRON} color={color} lineWidth={1.5} renderOrder={11} />
 		</Pixels>
 	);
 }

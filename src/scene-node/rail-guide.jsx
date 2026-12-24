@@ -12,8 +12,8 @@ export function RailStroke({ points, plan = false, active = false }) {
 	const props = { points, transparent: true, depthWrite: false, depthTest: !plan, toneMapped: false };
 	return (
 		<>
-			<Line {...props} color={EDGE} lineWidth={active ? 3.8 : 3} opacity={0.64} renderOrder={order} />
-			<Line {...props} color={active ? ACTIVE : RAIL_INK} lineWidth={active ? 2 : 1.5} opacity={0.96} renderOrder={order + 1} />
+			<Line {...props} color={EDGE} lineWidth={plan ? 3 : active ? 3.8 : 3} opacity={plan ? 0.3 : 0.64} renderOrder={order} />
+			<Line {...props} color={active ? ACTIVE : RAIL_INK} lineWidth={plan ? 1.25 : active ? 2 : 1.5} opacity={plan ? 0.85 : 0.96} renderOrder={order + 1} />
 		</>
 	);
 }

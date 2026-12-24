@@ -12,7 +12,7 @@ import { isProxyFigure } from "./scenes.js";
 import { prepareRailBend } from "./camera-follow.js";
 import { MARK_GAP, MAX_PATH_MARKS, MAX_PATH_POINTS, nearestPathFraction, pathCurve, pathMarkFractions, pathPointAtFraction } from "./object-path.js";
 import { WORLD } from "./world-scale.js"; import { usePlanNavigation } from "./plan-navigation.js"; import { planPixel, travelPoints } from "./plan-view.js"; import { castAimPoint } from "./camera-direction.js";
-import { CameraMark, CastMark, GRAB_PX, HANDLE_GRAB_PX, HANDLE_PX, PlanText, PropKnob, StartMark, StopMark, SunMark } from "./plan-marks.jsx";
+import { CameraMark, CastMark, GRAB_PX, HANDLE_GRAB_PX, HANDLE_PX, PlanText, PropKnob, StopMark, SunMark, WayMark } from "./plan-marks.jsx";
 
 const ROOM_LIMIT = WORLD.position; // keeps dragged things on the open stage
 const ACTOR_LIMIT = 4; // matches the Subject sliders' range
@@ -56,9 +56,9 @@ function PickedFootprint({ object, board, turning }) {
 		<group position={[object.x, 0.04, object.z]} rotation={[0, rotation, 0]}>
 			<mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
 				<planeGeometry args={[width, depth]} />
-				<meshBasicMaterial color={SELECTED_COLOR} transparent opacity={0.16} depthWrite={false} depthTest={false} toneMapped={false} />
+				<meshBasicMaterial color={SELECTED_COLOR} transparent opacity={0.1} depthWrite={false} depthTest={false} toneMapped={false} />
 			</mesh>
-			<Line points={[[-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z], [-x, 0, -z]]} color={SELECTED_COLOR} lineWidth={1.8} transparent depthWrite={false} depthTest={false} toneMapped={false} renderOrder={11} />
+			<Line points={[[-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z], [-x, 0, -z]]} color={SELECTED_COLOR} lineWidth={1.25} transparent depthWrite={false} depthTest={false} toneMapped={false} renderOrder={11} />
 			<PropKnob board={board} depth={depth} color={SELECTED_COLOR} turning={turning} />
 			<group rotation={[0, -rotation, 0]}>
 				<PlanText board={board} position={[0, 0, -Math.hypot(x * Math.sin(rotation), z * Math.cos(rotation))]} z={-10} color={SELECTED_COLOR}>{displayObjectLabel(object.name).slice(0, 24)}</PlanText>
@@ -78,8 +78,8 @@ function SubjectMovementGuide({ track, board, labels }) {
 	const place = (name, point) => `${name} (${point.x.toFixed(1)}, ${point.z.toFixed(1)})`;
 	return (
 		<group>
-			<Line points={[[start.x, 0.041, start.z], [end.x, 0.041, end.z]]} color={SUBJECT_PATH_COLOR} lineWidth={2} transparent opacity={0.9} depthWrite={false} depthTest={false} toneMapped={false} renderOrder={9} />
-			{moving && <StartMark board={board} from={start} to={end} color={SUBJECT_PATH_COLOR} />}
+			<Line points={[[start.x, 0.041, start.z], [end.x, 0.041, end.z]]} color={SUBJECT_PATH_COLOR} lineWidth={1.25} transparent opacity={0.8} depthWrite={false} depthTest={false} toneMapped={false} renderOrder={9} />
+			{moving && <WayMark board={board} from={start} to={end} color={SUBJECT_PATH_COLOR} />}
 			<StopMark board={board} position={[end.x, 0.055, end.z]} color={SUBJECT_PATH_COLOR} />
 			{labels && !moving && <PlanText board={board} position={[start.x, 0.06, start.z]} z={-20} color={SUBJECT_PATH_COLOR}>{ko("PLAYER STILL", "플레이어 정지")}</PlanText>}
 			{labels && moving && <>
@@ -113,7 +113,7 @@ function ObjectPathLine({ path, board, selectedIndex = null, hoverIndex = null, 
 			{/* The marks, like the rail's crane dots: the ends plus any added by
 			    double-clicking the line. These are what the board lets you grab. */}
 			{marks.map((point, index) => point && (
-				<StopMark key={index} board={board} position={[point.x, 0.042, point.z]} r={index === selectedIndex || index === hoverIndex ? 5.5 : 4.5}
+				<StopMark key={index} board={board} position={[point.x, 0.042, point.z]} r={index === selectedIndex || index === hoverIndex ? 4.5 : 3.5}
 					color={index === selectedIndex ? OBJECT_PATH_SELECTED_COLOR : index === hoverIndex ? OBJECT_PATH_LIT_COLOR : "#2f8f5b"} />
 			))}
 		</group>
@@ -123,15 +123,15 @@ function ObjectPathLine({ path, board, selectedIndex = null, hoverIndex = null, 
 function CameraRailLine({ points, board, live = false, color = null }) {
 	if (!points || points.length < 2) return null;
 	const first = points[0], last = points[points.length - 1], ink = color ?? RAIL_INK;
-	const next = points.find((point) => Math.hypot(point.x - first.x, point.z - first.z) > 0.01);
+	const middle = Math.floor((points.length - 1) / 2);
 	const stroke = points.map(point => [point.x, 0.03, point.z]);
 	return (
 		<group>
 			{color ? (
-				<Line points={stroke} color={color} lineWidth={2.5} transparent opacity={0.96} depthWrite={false} depthTest={false} toneMapped={false} renderOrder={9} />
+				<Line points={stroke} color={color} lineWidth={1.5} transparent opacity={0.9} depthWrite={false} depthTest={false} toneMapped={false} renderOrder={9} />
 			) : <RailStroke points={stroke} plan active={live} />}
-			{!live && next && <StartMark board={board} from={first} to={next} color={ink} />}
-			{!live && <StopMark board={board} position={[last.x, 0.04, last.z]} r={3} color={ink} order={10} />}
+			{!live && <WayMark board={board} from={points[middle]} to={points[middle + 1]} color={ink} />}
+			{!live && [first, last].map((end, i) => <StopMark key={i} board={board} position={[end.x, 0.04, end.z]} color={ink} order={10} />)}
 		</group>
 	);
 }
@@ -147,9 +147,9 @@ function WaypointPath({ waypoints, start, board }) {
 	return (
 		<group>
 			{pathPoints.length > 1 && (
-				<Line points={pathPoints.map((point) => [point.x, 0.02, point.z])} color={WAYPOINT_COLOR} lineWidth={2.5} transparent opacity={0.9} depthWrite={false} depthTest={false} renderOrder={9} />
+				<Line points={pathPoints.map((point) => [point.x, 0.02, point.z])} color={WAYPOINT_COLOR} lineWidth={1.5} transparent opacity={0.9} depthWrite={false} depthTest={false} renderOrder={9} />
 			)}
-			{waypoints.map((w, i) => <StopMark key={w.id} board={board} position={[w.x, 0.045, w.z]} r={8} number={i + 1} color={WAYPOINT_COLOR} />)}
+			{waypoints.map((w, i) => <StopMark key={w.id} board={board} position={[w.x, 0.045, w.z]} r={6.5} number={i + 1} color={WAYPOINT_COLOR} />)}
 		</group>
 	);
 }
@@ -166,7 +166,7 @@ function WaypointPath({ waypoints, start, board }) {
  * reports moves that still hit it, so a fast drag off the edge silently strands
  * the puck.
  */
-export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotAspect = 16 / 9, shotShiftX = 0, cameraSelected = false, characters = [], characterPlacements = [], onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, pathStart = null, waypoints, onSelectEntity, sceneObjects = [], selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, cameraRailPoints = null, railDraw = false, onRailStroke, pathDraw = false, onPathStroke, objectPath = null, objectPathSelectedIndex = null, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, subjectTrack = null, onCameraChange, keyLight = null, planZoom = 1, onPlanZoom, planOpen = false, cast = null }) {
+export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotAspect = 16 / 9, shotShiftX = 0, cameraSelected = false, characters = [], characterPlacements = [], onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, pathStart = null, waypoints, onSelectEntity, sceneObjects = [], drawnObjects = sceneObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, cameraRailPoints = null, railDraw = false, onRailStroke, pathDraw = false, onPathStroke, objectPath = null, objectPathSelectedIndex = null, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, subjectTrack = null, onCameraChange, keyLight = null, planZoom = 1, onPlanZoom, planOpen = false, cast = null }) {
 	characters = characters.map(entry => {
 		const placement = isProxyFigure(entry) && characterPlacements.find(view => view.id === entry.id);
 		return placement ? { ...entry, x: placement.position[0], z: placement.position[2], rot: placement.rot } : entry;
@@ -176,6 +176,8 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 	const [railStroke, setRailStroke] = useState(null);
 	// the route mark under the pointer, for the hover highlight
 	const [hoverMark, setHoverMark] = useState(null);
+	// the camera or cast member the pointer is near: its turning knob shows
+	const [nearId, setNearId] = useState(null);
 	// The pointer is on the route where a double-click would still drop a dot.
 	const [hoverLine, setHoverLine] = useState(false);
 	const rootRef = useRef();
@@ -196,8 +198,8 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 	// clears dragRef, so a dep that changes while dragging (charA.x does, on the
 	// very first move) would kill the drag after one frame. Read live values
 	// through a ref and keep the effect's deps stable.
-	const latest = useRef({ objectPath, objectPathSelectedIndex, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, characters, waypoints, onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, onSelectEntity, sceneObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, railDraw, onRailStroke, pathDraw, onPathStroke, onCameraChange });
-	latest.current = { objectPath, objectPathSelectedIndex, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, characters, waypoints, onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, onSelectEntity, sceneObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, railDraw, onRailStroke, pathDraw, onPathStroke, onCameraChange };
+	const latest = useRef({ objectPath, objectPathSelectedIndex, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, characters, waypoints, onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, onSelectEntity, sceneObjects, drawnObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, railDraw, onRailStroke, pathDraw, onPathStroke, onCameraChange });
+	latest.current = { objectPath, objectPathSelectedIndex, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, characters, waypoints, onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, onSelectEntity, sceneObjects, drawnObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, railDraw, onRailStroke, pathDraw, onPathStroke, onCameraChange };
 
 	/** Everything a press can take. `unit`: metres in one pixel of the board, which the marks and their handles are measured in. */
 	const targets = (unit = planPixel(planCamRef.current, hostRef.current)) => {
@@ -216,19 +218,20 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 				handleDist: HANDLE_PX * unit,
 			});
 		});
+		// On a route a thing is drawn away from its record: it is picked where it is drawn, and a drag moves the record by as much.
+		const drawn = new Map(latest.current.drawnObjects.map((object) => [object.id, object]));
 		for (const object of latest.current.sceneObjects) {
+			const { x, z, rot } = drawn.get(object.id) ?? object;
 			// An Empty has no footprint; it is picked by its marker's size.
 			const size = isEmptyObject(object) ? { width: EMPTY_MARKER_SIZE, depth: EMPTY_MARKER_SIZE } : objectSize(object);
 			const { width, depth } = size;
 			out.push({
 				id: `object:${object.id}`,
 				objectId: object.id,
-				x: object.x,
-				z: object.z,
-				yaw: (object.rot * Math.PI) / 180,
-				rot: object.rot,
+				x, z, yaw: (rot * Math.PI) / 180,
+				away: { x: x - object.x, z: z - object.z, rot: rot - object.rot },
 				footprint: { width, depth },
-				handleDist: depth / 2 + 18 * unit,
+				handleDist: depth / 2 + 14 * unit,
 				selected: object.id === latest.current.selectedSceneObjectId,
 			});
 		}
@@ -293,6 +296,15 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 			if (best) return { id: best.id, mode: best.mode, origin: best.origin };
 			return null;
 		};
+
+		/** The camera or cast member the pointer is on or beside, out to its knob. */
+		const nearestMark = (p) => {
+			const unit = planPixel(planCamRef.current, host), away = (e) => Math.hypot(p.x - e.x, p.z - e.z);
+			const best = targets(unit).filter((e) => !e.objectId && away(e) < (HANDLE_PX + HANDLE_GRAB_PX) * unit).sort((a, b) => away(a) - away(b))[0];
+			return best?.id ?? null;
+		};
+
+		const onLeave = () => setNearId(null);
 
 		const onDown = (event) => {
 			if (event.button !== 0) return;
@@ -365,6 +377,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 			const grip = p && pick(p);
 			const markIndex = grip?.mode === "pathPoint" ? grip.origin.pathIndex : null;
 			setHoverMark((current) => (current === markIndex ? current : markIndex));
+			setNearId(p ? nearestMark(p) : null);
 			// The route answers too: it brightens and the cursor says "copy" while a
 			// double-click here would still add a dot.
 			let addable = false;
@@ -433,7 +446,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 				}
 				// 5° detents, because actors are blocked to clean angles
 				const deg = wrapDeg(Math.round((yaw * 180) / Math.PI / 5) * 5);
-				if (grip.origin.objectId) latest.current.onMoveSceneObject?.(grip.origin.objectId, { rot: deg }, grip.token);
+				if (grip.origin.objectId) latest.current.onMoveSceneObject?.(grip.origin.objectId, { rot: wrapDeg(deg - grip.origin.away.rot) }, grip.token);
 				else latest.current.onMoveCharacter?.(grip.origin.charId, (prev) => ({ ...prev, rot: deg }));
 				return;
 			}
@@ -452,8 +465,8 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 			}
 			const next = { x: snap(p.x, ACTOR_LIMIT), z: snap(p.z, ACTOR_LIMIT) };
 			if (grip.origin.objectId) latest.current.onMoveSceneObject?.(grip.origin.objectId, {
-				x: snap(p.x, ROOM_LIMIT),
-				z: snap(p.z, ROOM_LIMIT),
+				x: snap(p.x - grip.origin.away.x, ROOM_LIMIT),
+				z: snap(p.z - grip.origin.away.z, ROOM_LIMIT),
 			}, grip.token);
 			else latest.current.onMoveCharacter?.(grip.origin.charId, (prev) => ({ ...prev, ...next }));
 		};
@@ -537,6 +550,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 		host.addEventListener("pointerdown", onDown);
 		host.addEventListener("dblclick", onDouble);
 		host.addEventListener("pointermove", onHover);
+		host.addEventListener("pointerleave", onLeave);
 		window.addEventListener("pointermove", onMove);
 		window.addEventListener("pointerup", onUp);
 		window.addEventListener("pointercancel", onCancel);
@@ -546,6 +560,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 			host.removeEventListener("pointerdown", onDown);
 			host.removeEventListener("dblclick", onDouble);
 			host.removeEventListener("pointermove", onHover);
+			host.removeEventListener("pointerleave", onLeave);
 			window.removeEventListener("pointermove", onMove);
 			window.removeEventListener("pointerup", onUp);
 			window.removeEventListener("pointercancel", onCancel);
@@ -556,8 +571,8 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 	}, [hostRef, planCamRef, shotCamRef, tools, look, isPanMove]);
 
 	const board = { planCamRef, hostRef };
-	const picked = sceneObjects.find((object) => object.id === selectedSceneObjectId);
-	const state = (id) => ({ dragging: drag?.id === id && drag.mode === "move", turning: drag?.id === id && drag.mode === "turn" });
+	const picked = drawnObjects.find((object) => object.id === selectedSceneObjectId);
+	const state = (id) => ({ near: nearId === id, dragging: drag?.id === id && drag.mode === "move", turning: drag?.id === id && drag.mode === "turn" });
 
 	return (
 		<group ref={rootRef}>
@@ -574,12 +589,12 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 				return (
 					<group key={entry.id} position={[entry.x, 0, entry.z]} userData={{ characterPuck: entry.id }}>
 						{/* The character's own mesh is in the picture; this is who they are and which way they face. */}
-						<CastMark board={board} color={color} number={listIndex + 1} yaw={(entry.rot * Math.PI) / 180} tracked={listIndex === 0} {...state(puckId)} />
+						<CastMark board={board} color={color} number={characters.length > 1 ? listIndex + 1 : null} yaw={(entry.rot * Math.PI) / 180} tracked={listIndex === 0} {...state(puckId)} />
 					</group>
 				);
 			})}
 
-			{picked && <PickedFootprint object={picked} board={board} {...state(`object:${picked.id}`)} />}
+			{picked && <PickedFootprint object={picked} board={board} turning={drag?.id === `object:${picked.id}` && drag.mode === "turn"} />}
 
 			{waypoints.length > 0 && <WaypointPath board={board} waypoints={waypoints} start={pathStart ?? characters[0] ?? { x: 0, z: 0 }} />}
 			{(railDraw || cameraRailPoints) && <SubjectMovementGuide board={board} labels={railDraw} track={subjectTrack} />}
@@ -588,12 +603,8 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 			{/* The selected object's travel path, drawn in its own colour so a
 			    prop's route never reads as the camera's rail. */}
 			{objectPath && objectPath.points?.length > 1 && <ObjectPathLine board={board} path={objectPath} selectedIndex={objectPathSelectedIndex} hoverIndex={hoverMark} lit={hoverLine} />}
-			{/* The key light and a line to the stage centre: where the light comes from. Not draggable here: the 3D view
-			    owns that gesture; this is a readout. */}
-			{keyLight && <>
-				<Line points={[[keyLight.x, 0.045, keyLight.z], [0, 0.045, 0]]} color={LIGHT_COLOR} lineWidth={1} transparent opacity={0.3} depthWrite={false} depthTest={false} toneMapped={false} renderOrder={8} />
-				<SunMark board={board} color={LIGHT_COLOR} position={[keyLight.x, 0.05, keyLight.z]} />
-			</>}
+			{/* Where the light stands. Not draggable here: the 3D view owns that gesture; this is a readout. */}
+			{keyLight && <SunMark board={board} color={LIGHT_COLOR} position={[keyLight.x, 0.05, keyLight.z]} />}
 		</group>
 	);
 }

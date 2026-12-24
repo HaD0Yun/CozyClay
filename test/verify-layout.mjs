@@ -58,14 +58,16 @@ expect("timeline IK text controls size to their labels", css.includes(".tl-btn.i
 	const marks = readFileSync(new URL("../src/plan-marks.jsx", import.meta.url), "utf8");
 	expect("Top-View marks keep their size on the screen and draw over the set", marks.includes("ref.current.scale.setScalar(unit)") && marks.includes("depthTest: false"));
 	expect("a press takes a mark by its size on the screen", planview.includes("(GRAB_PX * unit) ** 2") && planview.includes("(HANDLE_GRAB_PX * unit) ** 2") && planview.includes("handleDist: HANDLE_PX * unit"));
-	expect("Top-View numbers each cast member over their real mesh", planview.includes("<CastMark board={board} color={color} number={listIndex + 1}") && planview.includes("listIndex === 0 ? SUBJECT_ONE_COLOR : SUBJECT_TWO_COLOR"));
+	expect("Top-View marks each cast member over their real mesh, numbered when there are several", planview.includes("number={characters.length > 1 ? listIndex + 1 : null}") && planview.includes("listIndex === 0 ? SUBJECT_ONE_COLOR : SUBJECT_TWO_COLOR"));
+	expect("a turning knob shows only while the pointer is near its mark, or turns it", marks.split("{(near || turning) && <TurnKnob").length === 3 && planview.includes("setNearId(p ? nearestMark(p) : null)") && planview.includes('addEventListener("pointerleave", onLeave)'));
+	expect("a thing on a route is marked and picked where it is drawn", planview.includes("drawnObjects.find((object) => object.id === selectedSceneObjectId)") && planview.includes("p.x - grip.origin.away.x"));
 	expect("Top-View lays no wash over the props", !planview.includes("OBJECT_COLOR = ") && planview.includes("{picked && <PickedFootprint"));
 	expect("Top-View stands on a plain ground, without the set's sky and haze", (dualview.match(/onPlanBackdrop\(scene, \(\) => drawVisibleInset\(planCam/g) ?? []).length === 2);
 }
 expect(
 	"Top-View shows path endpoints and direction while composing a rail",
 	planview.includes("function SubjectMovementGuide") &&
-	planview.includes("<StartMark board={board} from={start} to={end}") &&
+	planview.includes("<WayMark board={board} from={start} to={end}") &&
 	planview.includes('ko("PATH START", "경로 시작")') &&
 	planview.includes('ko("PATH END", "경로 끝")') &&
 	planview.includes("point.x.toFixed(1)") &&

@@ -8,7 +8,7 @@ export function StagePlan(props) {
 	const { planHostRef, planCamRef, workspaceLayout, setPlanZoom, railDraw, pathDraw,
 		cameraSubjects, shotCamRef, look, fovDeg, characters, characterViews, moveCharacter, beginCameraFramingGesture,
 		activeChar, waypoints,
-		settleObjects, setSelectedHierarchyId, charKeyToHierarchyId, stageSceneObjects, selectedSceneObjectId,
+		settleObjects, setSelectedHierarchyId, charKeyToHierarchyId, stageSceneObjects, drawnSceneObjects, selectedSceneObjectId,
 		changeSceneObject, beginSceneTransaction, endSceneTransaction, railCurve, routeOwner, pathPointIndex,
 		setPathPointIndex, planPathTokenRef, setToast, motion, subjectTrack, keyLight, shotsDomain, pathTarget,
 		setPathDraw, commitManualCameraFraming, lookThroughShot, editorCamRef, mainPaneRef, shotOutput, activeShot, shotCameraSelected } = props;
@@ -59,7 +59,7 @@ export function StagePlan(props) {
 				settleObjects?.();
 				setSelectedHierarchyId(id.startsWith("object:") ? id : id === "cam" ? "camera" : charKeyToHierarchyId(id));
 			}}
-			sceneObjects={stageSceneObjects}
+			sceneObjects={stageSceneObjects} drawnObjects={drawnSceneObjects}
 			selectedSceneObjectId={selectedSceneObjectId}
 			onMoveSceneObject={changeSceneObject}
 			onObjectMoveStart={beginSceneTransaction}
