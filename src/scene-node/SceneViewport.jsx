@@ -40,7 +40,7 @@ function SketchFinish({ settings, source }) {
 }
 
 export default function SceneViewport({ view }) {
-	const surroundRef = useRef(null);
+	const surroundRef = useRef(null), studio = !view.lighting.sky && !(view.lighting.hdr && view.lighting.hdrBackground);
 	const shotSurround = useMemo(() => ({ ref: surroundRef, draw: createShotSurround() }), []);
 	const { viewportDrop, stageRef, renderActive, glRecovery, insetPos, workspaceLayout, source, propFrameRef,
 		lighting, keyLight, uiTheme, gridView, keyLightSelected, preview, lookThroughShot, mainPaneRef, editorCamRef,
@@ -93,7 +93,7 @@ export default function SceneViewport({ view }) {
 						onChange={(patch) => changeKeyLight("puck", patch)}
 						onDragEnd={endGestureUndo}
 					/>
-					{gridView ? <GridFloor layer={GIZMO_LAYER} light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} /> : floor && <Room light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} />}
+					{gridView ? <GridFloor layer={GIZMO_LAYER} light={uiTheme === "light" && studio} /> : floor && <Room studio={studio} light={uiTheme === "light" && studio} />}
 					<SetProps
 						source={source} objects={stageSceneObjects}
 						authoredObjects={sceneObjects}

@@ -94,7 +94,7 @@ try {
 	assert.equal((await call("status")).characters[0].poseKeys, 1);
 	const previous = await call("read");
 	const edit = await call("edit", { revision: previous.revision, frames: [0, 84, 120, 239], inspect: ["Cube"],
-		edits: [{ find: "0x232428", replace: "0x992211" }, { find: "shape.position.y = 0.5", replace: "shape.position.y = 0.75" }] });
+		edits: [{ find: "0x1b1b1c", replace: "0x992211" }, { find: "shape.position.y = 0.5", replace: "shape.position.y = 0.75" }] });
 	assert.equal(edit.preview?.error, undefined);
 	assert.equal(edit.preview?.revision, edit.revision);
 	assert.ok(edit.jpeg, edit.preview.captureError);

@@ -6,7 +6,7 @@ export const starterView = { position: [3.6, 2.6, 4.8], target: [0, 0.5, 0] };
 export const starter = `// One editable Three.js module. Use a stable root.userData.cozyId for renamable objects.
 export default function build({ THREE: T }) {
 	const scene = new T.Scene();
-	scene.background = new T.Color(0x232428);
+	scene.background = new T.Color(0x1b1b1c);
 	const camera = new T.PerspectiveCamera(38, 16 / 9, 0.1, 300);
 	camera.position.set(${starterCamera.join(", ")});
 	camera.lookAt(0, 0.5, 0);

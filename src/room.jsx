@@ -31,6 +31,8 @@ export { StageAtmosphere } from "./stage-sky.jsx";
 // compensate for the shading the lambert term now applies, so the deck keeps
 // the same on-screen brightness it had while unlit.
 const FLOOR = "#5b5d63";
+// The dark studio's own deck: a deep plain grey the set stands out from.
+const FLOOR_STUDIO = "#505050";
 // The light theme's deck: the cyclorama floor. Tone mapping caps a lit
 // white deck near #d4, a dull grey under a white sky, so it also glows a
 // little (FLOOR_LIGHT_GLOW): it renders about #dedede near the camera and
@@ -44,12 +46,13 @@ export const STAGE_SIZE = 500;
 /** Metres between the heavy lines; minor lines every metre. */
 const TILE_M = 10;
 
-// Line ink per theme: how far a line darkens the lit deck. The light deck
+// Line ink per deck: how far a line darkens the lit deck, or lightens it below 0. The light deck
 // needs as much ink as the dark one to read: its lines are thin dark marks on
-// a bright floor, and anything fainter vanished into it.
+// a bright floor, and anything fainter vanished into it. The studio's deck is too deep for a darker line to show.
 const GRID_INK = Object.freeze({
 	dark: { minor: 0.22, major: 0.42 },
 	light: { minor: 0.38, major: 0.5 },
+	studio: { minor: -0.45, major: -1.4 },
 });
 
 /**
@@ -69,8 +72,8 @@ const GRID_INK = Object.freeze({
  * (fwidth), and a line family fades out once its spacing drops under a few
  * pixels, so the far deck is clean floor instead of a band of noise.
  */
-function makeDeckMaterial(light) {
-	const ink = light ? GRID_INK.light : GRID_INK.dark;
+function makeDeckMaterial(deck) {
+	const ink = GRID_INK[deck], light = deck === "light";
 	// A standard surface with no specular is the lambert deck it replaced, and it takes the finish's surface look like
 	// every other surface on the set (stage-finish-surface.js): the same light steps, shadow edge and environment
 	// light. Two things it sets for itself (userData below). Its fill gain is 1: the look lifts the fill to keep a
@@ -82,7 +85,7 @@ function makeDeckMaterial(light) {
 		roughness: 1,
 		metalness: 0,
 		specularIntensity: 0,
-		color: light ? FLOOR_LIGHT : FLOOR,
+		color: { dark: FLOOR, light: FLOOR_LIGHT, studio: FLOOR_STUDIO }[deck],
 		emissive: light ? FLOOR_LIGHT : "#000000",
 		emissiveIntensity: light ? FLOOR_LIGHT_GLOW : 0,
 		// Push the deck's depth back a hair so an object face lying in its plane
@@ -112,16 +115,18 @@ float gridLines(float spacing, float width) {
 	float fade = 1.0 - smoothstep(0.08, 0.2, max(perPx.x, perPx.y));
 	return line * fade;
 }`)
-			.replace("#include <opaque_fragment>", `outgoingLight *= 1.0 - max(gridLines(1.0, 1.0) * gridInk.x, gridLines(${TILE_M.toFixed(1)}, 1.6) * gridInk.y);
+			.replace("#include <opaque_fragment>", `outgoingLight *= 1.0 - sign(gridInk.y) * max(gridLines(1.0, 1.0) * abs(gridInk.x), gridLines(${TILE_M.toFixed(1)}, 1.6) * abs(gridInk.y));
 #include <opaque_fragment>`);
 	};
-	material.customProgramCacheKey = () => `deck-grid-${light ? "light" : "dark"}`;
+	material.customProgramCacheKey = () => `deck-grid-${deck}`;
 	Object.assign(material.userData, { surfaceFill: 1, surfaceLampStock: true });
 	return material;
 }
 
-export function Room({ light = false }) {
-	const material = useMemo(() => makeDeckMaterial(light), [light]);
+/** `studio`: the stage has no sky of its own, so it stands in the UI theme's studio. */
+export function Room({ light = false, studio = false }) {
+	const deck = light ? "light" : studio ? "studio" : "dark";
+	const material = useMemo(() => makeDeckMaterial(deck), [deck]);
 	useEffect(() => () => material.dispose(), [material]);
 	return (
 		<group>

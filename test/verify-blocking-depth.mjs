@@ -36,7 +36,7 @@ const look = readFileSync(new URL("../src/stage-lighting.js", import.meta.url), 
 // useless. Drawing the lines in the floor's own shader ends that contest; the
 // lines are computed per pixel (fwidth), so they stay ~1 px at any distance
 // and fade out before they alias into a moire band.
-expect("the deck draws its grid in its own shader", room.includes("function makeDeckMaterial(light)") && room.includes("material.onBeforeCompile") && room.includes("material={material}"));
+expect("the deck draws its grid in its own shader", room.includes("function makeDeckMaterial(deck)") && room.includes("material.onBeforeCompile") && room.includes("material={material}"));
 expect("the grid has metre lines and heavier ten-metre lines", room.includes("gridLines(1.0, 1.0)") && room.includes("gridLines(${TILE_M.toFixed(1)}, 1.6)") && room.includes("const TILE_M = 10;"));
 expect("the grid lines are pixel-wide and fade before they alias", room.includes("fwidth(cell)") && room.includes("1.0 - smoothstep(0.08, 0.2,"));
 expect("the material is released with the room", room.includes("material.dispose()"));
@@ -45,7 +45,7 @@ expect("no floating grid helper is layered over the deck", !app.includes("new TH
 /* --- the floor shades with distance and takes a contact shadow ------------- */
 
 // a diffuse standard surface, so it takes the finish's surface look like the rest of the set
-expect("the deck is lit rather than flat-filled", room.includes("new THREE.MeshPhysicalMaterial({") && room.includes("specularIntensity: 0,") && room.includes("color: light ? FLOOR_LIGHT : FLOOR,"));
+expect("the deck is lit rather than flat-filled", room.includes("new THREE.MeshPhysicalMaterial({") && room.includes("specularIntensity: 0,") && room.includes("color: { dark: FLOOR, light: FLOOR_LIGHT, studio: FLOOR_STUDIO }[deck],"));
 expect("the deck receives shadow", room.includes("receiveShadow"));
 expect("the key light casts one shadow", (room.match(/castShadow/g) ?? []).length === 1 && room.includes("ref={key}"));
 // The box follows the set for each draw (measured at the end of this file) rather than the whole 500 m deck.
