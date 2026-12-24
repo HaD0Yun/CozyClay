@@ -42,14 +42,14 @@ function Primitive({ kind, object, color, autoColor, depthRank = 0 }) {
 	const side = kind === "plane" ? THREE.DoubleSide : THREE.FrontSide;
 	const look = usePrimitiveLook(object, kind, side, depthRank), cast = !(look?.transmission > 0);
 	const material = look ? <primitive object={look} attach="material" /> : autoColor ? (
-		<meshStandardMaterial {...autoFlat(autoColor)} side={side} {...depthRankProps(depthRank)} />
+		<meshStandardMaterial {...autoFlat(autoColor)} side={side} shadowSide={side} {...depthRankProps(depthRank)} />
 	) : (
-		<meshStandardMaterial color={color} roughness={0.82} side={side} {...depthRankProps(depthRank)} />
+		<meshStandardMaterial color={color} roughness={0.82} side={side} shadowSide={side} {...depthRankProps(depthRank)} />
 	);
 	if (kind === "sphere") {
 		return (
 			<mesh position={[0, 0.5, 0]} castShadow={cast} receiveShadow>
-				<sphereGeometry args={[0.5, 28, 18]} />
+				<sphereGeometry args={[0.5, 72, 48]} />
 				{material}
 			</mesh>
 		);
@@ -57,7 +57,7 @@ function Primitive({ kind, object, color, autoColor, depthRank = 0 }) {
 	if (kind === "capsule") {
 		return (
 			<mesh position={[0, 0.7, 0]} castShadow={cast} receiveShadow>
-				<capsuleGeometry args={[0.35, 0.7, 6, 18]} />
+				<capsuleGeometry args={[0.35, 0.7, 16, 56]} />
 				{material}
 			</mesh>
 		);
@@ -65,7 +65,7 @@ function Primitive({ kind, object, color, autoColor, depthRank = 0 }) {
 	if (kind === "cylinder") {
 		return (
 			<mesh position={[0, 0.5, 0]} castShadow={cast} receiveShadow>
-				<cylinderGeometry args={[0.5, 0.5, 1, 26]} />
+				<cylinderGeometry args={[0.5, 0.5, 1, 72]} />
 				{material}
 			</mesh>
 		);
@@ -73,7 +73,7 @@ function Primitive({ kind, object, color, autoColor, depthRank = 0 }) {
 	if (kind === "cone") {
 		return (
 			<mesh position={[0, 0.5, 0]} castShadow={cast} receiveShadow>
-				<coneGeometry args={[0.5, 1, 26]} />
+				<coneGeometry args={[0.5, 1, 72]} />
 				{material}
 			</mesh>
 		);

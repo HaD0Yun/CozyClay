@@ -107,8 +107,8 @@ expect("sheet mode drops the preset subject and environment text", !sheeted.incl
 
 /* --- the key's shadow box follows the set (src/stage-shadow-fit.js) -------- */
 
-// A figure 20 m from the origin shadows the deck around it (the old fixed box stopped at 14 m); a set that fits the
-// old 28 m box keeps its texel density; only what can cast into the camera's view sizes the box; a wider box keeps the
+// A figure 20 m from the origin shadows the deck around it (the old fixed box stopped at 14 m); a small set
+// gets a smaller box and so finer shadows; only what can cast into the camera's view sizes the box; every box keeps the
 // penumbra's width in metres; and the same draw fits the same box.
 {
 	const scene = new THREE.Scene();
@@ -142,15 +142,15 @@ expect("sheet mode drops the preset subject and environment text", !sheeted.incl
 	};
 	const beside = camera([22.6, 1.6, 1.4], [20, 0.9, -3]), besideFit = fit(beside);
 	expect("a figure 20 m out casts onto the deck around it", inMap([20, 1.8, -3]) && inMap([20, 0, -3]) && inMap([19, 0, -4.5]));
-	expect("a set that fits the old 28 m box keeps its texel density and its kernel", besideFit.width === 28 && besideFit.radius === 2 && light.shadow.mapSize.x === 2048, `${besideFit.width} m, radius ${besideFit.radius}`);
+	expect("one figure takes the smallest box, with the penumbra as wide in metres as at 28 m", besideFit.width === 10 && Math.abs(besideFit.radius * besideFit.width - 2 * 28) < 1e-9 && light.shadow.mapSize.x === 2048, `${besideFit.width} m, radius ${besideFit.radius}`);
 	expect("the same draw fits the same box", JSON.stringify(fit(beside).matrix) === JSON.stringify(besideFit.matrix));
 	// the camera beside the far figure looks away from the one at home, 20 m behind it: that one cannot cast into the view
 	const alone = light.shadow.camera.left;
 	home.position.set(0, 0.9, 3);
-	expect("a caster that cannot cast into the view does not move the box", fit(beside).width === 28 && light.shadow.camera.left === alone);
+	expect("a caster that cannot cast into the view does not move the box", fit(beside).width === besideFit.width && light.shadow.camera.left === alone);
 	home.position.set(0, 0.9, 0);
 	const wideFit = fit(camera([10, 6, 16], [10, 0, -2]));
-	expect("a camera that sees both figures shadows both", inMap([0, 1.8, 0]) && inMap([20, 1.8, -3]) && wideFit.width === 28);
+	expect("a camera that sees both figures shadows both", inMap([0, 1.8, 0]) && inMap([20, 1.8, -3]) && wideFit.width > besideFit.width && wideFit.width <= 28, `${wideFit.width} m`);
 	far.position.x += 0.003;
 	const moved = fit(beside), left = light.shadow.camera.left / (moved.width / 2048);
 	expect("a figure that moves by a hair leaves the box edge on a texel, so shadow edges do not crawl", Math.abs(left - Math.round(left)) < 1e-6);

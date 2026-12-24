@@ -6,6 +6,8 @@ import { updateVisibleViewOffsets } from "./viewport-visible-rect.js";
 import { applyCameraOptics } from "./camera-optics.js";
 import { useViewportTools } from "./viewport-tools.js";
 import { createViewFinish } from "./stage-finish-view.jsx";
+import { createHeldPane } from "./scene-node/held-pane.js";
+import { createMovingQuality } from "./scene-node/moving-quality.js";
 import { applyPlanView } from "./plan-navigation.js";
 
 /**
@@ -112,7 +114,6 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 	const { xray } = useViewportTools();
 	const invalidate = useThree((state) => state.invalidate);
 	const lastPoserPose = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), valid: false });
-	const interactivePixelRatio = useRef({ base: null, reduced: false, needsFrozenRedraw: false });
 	// Demand mode draws nothing by itself: the first frame can land before the
 	// layout settles (the inset reads 0x0), and async scene content commits
 	// later. Force frames on mount and after the DOM has caught up.
@@ -189,6 +190,9 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 	useEffect(() => () => { edgePass.target.dispose(); edgePass.normalMaterial.dispose(); edgePass.material.dispose(); edgePass.passScene.children[0].geometry.dispose(); }, [edgePass]);
 	// The finish (stage-finish-view.jsx): with a look on, a perspective pane draws the set through it instead of the ink pass.
 	const viewFinish = useMemo(() => createViewFinish(), []);
+	const movingQuality = useMemo(() => createMovingQuality(gl), [gl]);
+	const heldInset = useMemo(() => createHeldPane(gl), [gl]);
+	useEffect(() => heldInset.dispose, [heldInset]);
 	useEffect(() => viewFinish.dispose, [viewFinish]);
 
 	// Layer masks are set once. The shot camera must never pick up the plan
@@ -250,8 +254,8 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 		const planPane = insetRect;
 		const shotPane = mainRect;
 		// During camera navigation the poser view is the only surface changing.
-		// Keep the frozen inset in the existing framebuffer and avoid its
-		// additional scene + outline passes until the gesture ends.
+		// When the machine falls behind, the inset is held as a picture
+		// (held-pane.js) instead of drawing the scene for it again.
 		const cameraGesture = typeof window !== "undefined" && window.__cozyclayCameraGesture === true;
 		const lastPose = lastPoserPose.current;
 		const cameraMoved = ikMode && poserCam && (
@@ -267,26 +271,10 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 			lastPose.valid = false;
 		}
 		const navigatingCamera = cameraGesture || cameraMoved;
-		// Camera navigation is transient editor chrome: render it at one device
-		// pixel per CSS pixel, then restore the configured DPR before the first
-		// settled frame. At DPR 2 this cuts the moving viewport's fragment work to
-		// roughly a quarter without changing the authored or exported frame.
-		const pixelState = interactivePixelRatio.current;
-		if (navigatingCamera && !pixelState.reduced) {
-			pixelState.base = gl.getPixelRatio();
-			if (pixelState.base > 1) gl.setPixelRatio(1);
-			pixelState.reduced = true;
-			pixelState.needsFrozenRedraw = true;
-		} else if (!navigatingCamera && pixelState.reduced) {
-			gl.setPixelRatio(pixelState.base ?? 1);
-			pixelState.base = null;
-			pixelState.reduced = false;
-			pixelState.needsFrozenRedraw = false;
-		}
-		// setPixelRatio resizes the shared canvas and clears its old pixels. Paint
-		// frozen panes once, without ink, after that resize; later gesture frames
-		// can leave them untouched again.
-		const redrawFrozenPanes = navigatingCamera && pixelState.needsFrozenRedraw;
+		// `fine`: the whole picture with its ink, also while the camera moves. A machine that falls behind gets fewer
+		// pixels and no ink until the view stands still.
+		const fine = movingQuality(navigatingCamera);
+		if (fine) heldInset.drop();
 		// Shadow maps are unchanged while only the camera moves. Three otherwise
 		// rebuilds every shadow map on every navigation frame, even though the
 		// poser scene is static, which is the largest hidden cost of right-drag.
@@ -392,7 +380,10 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 			finally { for (const [material, saved] of changed) Object.assign(material, saved, { needsUpdate: true }); }
 		};
 		const drawVisibleInset = (...args) => {
-			if (!insetOff) draw(...args);
+			if (insetOff) return;
+			if (!fine && heldInset.paint(insetRect, size.height)) return;
+			draw(...args);
+			if (!fine) heldInset.keep(insetRect, size.height);
 		};
 		// The shot card. Every main-pane draw above covers the whole canvas,
 		// including the pixels under the card, so the card is repainted every
@@ -410,7 +401,7 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 			if (previewRect.w < 2 || previewRect.h < 2) return;
 			const previewMask = shotCam.layers.mask;
 			shotCam.layers.disable(GIZMO_LAYER);
-			draw(shotCam, previewRect, fitAspect(previewRect, shotAspect), !navigatingCamera);
+			draw(shotCam, previewRect, fitAspect(previewRect, shotAspect), fine);
 			shotCam.layers.mask = previewMask;
 		};
 		// The heads' facing marks are the exported frame's heading cue, not
@@ -455,18 +446,16 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 				// IK mode: the main pane is the poser working view (free navigation,
 				// handle layer visible); the inset is the FROZEN shot camera — the
 				// separate camera-placement screen the framing lives on.
-				drawEditorPane(poserCam, mainRect, null, !navigatingCamera);
-				if (!navigatingCamera || redrawFrozenPanes) drawVisibleInset(shotCam, insetRect, fitAspect(insetRect, shotAspect), !navigatingCamera);
+				drawEditorPane(poserCam, mainRect, null, fine);
+				drawVisibleInset(shotCam, insetRect, fitAspect(insetRect, shotAspect), fine);
 			} else if (editorCam && !lookThrough) {
 				// Split-camera editing: the main pane is the EDITOR camera — free
 				// navigation that never touches the recording. The shot camera only
 				// appears in its own preview pane, framed to the export aspect and
 				// stripped of editing chrome, exactly like an exported frame.
-				// A right-drag is a camera gesture even with IK off. Keep the main
-				// image readable while the camera is moving by deferring the expensive
-				// edge/ink pass until the gesture ends; the plan inset stays frozen.
-				drawEditorPane(editorCam, mainRect, null, !navigatingCamera);
-				if (!navigatingCamera || redrawFrozenPanes) drawVisibleInset(planCam, planPane, null, false);
+				// A right-drag is a camera gesture even with IK off.
+				drawEditorPane(editorCam, mainRect, null, fine);
+				drawVisibleInset(planCam, planPane, null, false);
 			} else {
 				// Look-through lets the operator fly the recording lens with the editor controls.
 				// The standalone editor paints the surrounding set in the same pass.
@@ -477,12 +466,11 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 					gl.clear(true, true, false);
 				}
 				if (lookThrough && shotSurround?.ref.current) {
-					shotSurround.draw(shotSurround.ref.current, draw, shotCam, shotPane, rectOf, !navigatingCamera);
-				} else draw(shotCam, shotPane, fitAspect(shotPane, shotAspect), !navigatingCamera);
-				if (!navigatingCamera || redrawFrozenPanes) drawVisibleInset(planCam, planPane, null, false);
+					shotSurround.draw(shotSurround.ref.current, draw, shotCam, shotPane, rectOf, fine);
+				} else draw(shotCam, shotPane, fitAspect(shotPane, shotAspect), fine);
+				drawVisibleInset(planCam, planPane, null, false);
 			}
 			if (!playMode) drawPreviewCard();
-			if (redrawFrozenPanes) pixelState.needsFrozenRedraw = false;
 		} finally {
 			for (const mark of marks) mark.visible = true;
 			gl.setScissorTest(false);
