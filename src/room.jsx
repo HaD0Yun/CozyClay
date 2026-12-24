@@ -111,8 +111,9 @@ float gridLines(float spacing, float width) {
 	vec2 perPx = fwidth(cell);
 	vec2 dist = abs(fract(cell - 0.5) - 0.5) / max(perPx, vec2(1e-5));
 	float line = 1.0 - clamp(min(dist.x, dist.y) - (width - 1.0) * 0.5, 0.0, 1.0);
-	// Cells under ~5 px would alias: fade the family out before they do.
-	float fade = 1.0 - smoothstep(0.08, 0.2, max(perPx.x, perPx.y));
+	// Cells under ~5 px would alias: fade the family out before they do. The plan looks straight down on all of them
+	// at once, so it lets them go while they are wider.
+	float fade = 1.0 - smoothstep(0.08, 0.2, max(perPx.x, perPx.y) * (isOrthographic ? 3.0 : 1.0));
 	return line * fade;
 }`)
 			.replace("#include <opaque_fragment>", `outgoingLight *= 1.0 - sign(gridInk.y) * max(gridLines(1.0, 1.0) * abs(gridInk.x), gridLines(${TILE_M.toFixed(1)}, 1.6) * abs(gridInk.y));

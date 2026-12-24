@@ -6,9 +6,10 @@ import { updateVisibleViewOffsets } from "./viewport-visible-rect.js";
 import { applyCameraOptics } from "./camera-optics.js";
 import { useViewportTools } from "./viewport-tools.js";
 import { createViewFinish } from "./stage-finish-view.jsx";
+import { onPlanBackdrop } from "./scene-node/plan-backdrop.js";
 import { createHeldPane } from "./scene-node/held-pane.js";
 import { createMovingQuality } from "./scene-node/moving-quality.js";
-import { applyPlanView } from "./plan-navigation.js";
+import { applyPlanView } from "./plan-view.js";
 
 /**
  * Two live viewports out of one scene.
@@ -270,7 +271,9 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 		} else {
 			lastPose.valid = false;
 		}
-		const navigatingCamera = cameraGesture || cameraMoved;
+		const navigatingCamera = cameraGesture || cameraMoved || [editorCam, shotCam, poserCam].some((cam) => cam?.userData.gliding);
+		// Only the Top-View's own view moves: everything else on the canvas stands as it is.
+		const planOnly = !navigatingCamera && !playMode && !ikMode && !insetOff && !!planCam.userData.moving;
 		// `fine`: the whole picture with its ink, also while the camera moves. A machine that falls behind gets fewer
 		// pixels and no ink until the view stands still.
 		const fine = movingQuality(navigatingCamera);
@@ -278,14 +281,12 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 		// Shadow maps are unchanged while only the camera moves. Three otherwise
 		// rebuilds every shadow map on every navigation frame, even though the
 		// poser scene is static, which is the largest hidden cost of right-drag.
-		const shadowMap = gl.shadowMap;
-		const shadowAutoUpdateBefore = shadowMap?.autoUpdate;
-		if (shadowMap) {
-			if (navigatingCamera) shadowMap.autoUpdate = false;
-			else if (shadowAutoUpdateBefore === false) {
-				shadowMap.autoUpdate = true;
-				shadowMap.needsUpdate = true;
-			}
+		// The first moving frame still draws them, fitted to the view that moves,
+		// and so does the first frame that stands again.
+		const shadowMap = gl.shadowMap, still = !navigatingCamera && !planOnly;
+		if (shadowMap && shadowMap.autoUpdate !== still) {
+			shadowMap.autoUpdate = still;
+			shadowMap.needsUpdate = true;
 		}
 
 		// scissor bounds the clear, viewport bounds the image. The bars around a
@@ -433,6 +434,10 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 		// framed-player branch and never in the editing draw below, which keeps the
 		// gizmo layer, the plan inset and fly controls on the shot camera.
 		try {
+			if (planOnly) {
+				onPlanBackdrop(scene, () => draw(planCam, planPane, null, false));
+				return;
+			}
 			if (playMode) {
 				// PlayView (Unity Game view): the shot camera owns the whole pane —
 				// no plan inset, no editing chrome, just the framed output. Editor
@@ -455,7 +460,7 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 				// stripped of editing chrome, exactly like an exported frame.
 				// A right-drag is a camera gesture even with IK off.
 				drawEditorPane(editorCam, mainRect, null, fine);
-				drawVisibleInset(planCam, planPane, null, false);
+				onPlanBackdrop(scene, () => drawVisibleInset(planCam, planPane, null, false));
 			} else {
 				// Look-through lets the operator fly the recording lens with the editor controls.
 				// The standalone editor paints the surrounding set in the same pass.
@@ -468,7 +473,7 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 				if (lookThrough && shotSurround?.ref.current) {
 					shotSurround.draw(shotSurround.ref.current, draw, shotCam, shotPane, rectOf, fine);
 				} else draw(shotCam, shotPane, fitAspect(shotPane, shotAspect), fine);
-				drawVisibleInset(planCam, planPane, null, false);
+				onPlanBackdrop(scene, () => drawVisibleInset(planCam, planPane, null, false));
 			}
 			if (!playMode) drawPreviewCard();
 		} finally {

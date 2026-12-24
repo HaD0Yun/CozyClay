@@ -30,8 +30,8 @@ expect("inset collapse state persists with the workspace layout", app.includes("
 expect("collapsed inset skips its render pass", dualview.includes("insetCollapsed = false") && dualview.includes("const insetOff = insetCollapsed ||") && dualview.includes("if (insetOff) return;"));
 expect("resize handle hides while collapsed", app.includes("{!workspaceLayout.insetCollapsed && ("));
 expect("resize grip is visible on the clay viewport", css.includes(".vp-inset-resize:before,") && css.includes("rgba(255, 252, 247, .85)"));
-const planNavigation = readFileSync(new URL("../src/plan-navigation.js", import.meta.url), "utf8");
-expect("Top-View plan zooms with the wheel over the inset", planNavigation.includes('host.addEventListener("wheel", onWheel, { passive: false })') && planNavigation.includes("Math.pow(WHEEL_RATE, -event.deltaY)") && app.includes("onPlanZoom={setPlanZoom}"));
+const planNavigation = ["plan-navigation.js", "plan-view.js"].map(file => readFileSync(new URL("../src/" + file, import.meta.url), "utf8")).join("\n");
+expect("Top-View plan zooms with the wheel over the inset", planNavigation.includes('host.addEventListener("wheel", onWheel, { passive: false })') && planNavigation.includes("glide.push(Math.log(WHEEL_RATE) * -event.deltaY)") && app.includes("onPlanZoom={setPlanZoom}"));
 expect("plan zoom persists with the workspace layout", app.includes("planZoom: 1,") && app.includes("WORKSPACE_LAYOUT_KEY"));
 expect("zoom shrinks the ortho extent, not the pane", dualview.includes("planZoom = 1") && dualview.includes("applyPlanView(planCam,") && planNavigation.includes("const extent = PLAN_EXTENT / clampZoom(view.zoom)"));
 expect("demand loop wakes on mount and model commit", dualview.includes("requestAnimationFrame(() => requestAnimationFrame(invalidate))") && app.includes("const frame = requestAnimationFrame(invalidate);"));
@@ -52,35 +52,20 @@ expect("desktop stage fills the remaining viewport", css.includes("aspect-ratio:
 expect("sidebar width is bounded", css.includes("min-width: 280px") && css.includes("max-width: 50vw"));
 expect("timeline height is bounded", css.includes("min-height: 110px") && css.includes("max-height: 58vh"));
 expect("timeline IK text controls size to their labels", css.includes(".tl-btn.ik {") && css.includes("min-width: 48px") && css.includes("white-space: nowrap"));
-expect(
-	"Top-View characters use their real meshes without covering hex pucks",
-	planview.includes("<Puck color={color} showBody={false} {...state(puckId)} />") &&
-	planview.includes("listIndex === 0 ? SUBJECT_ONE_COLOR : SUBJECT_TWO_COLOR") &&
-	planview.includes("stem: makes the handle read as attached"),
-);
-expect(
-	"Top-View uses saturated role colors and readable path widths",
-	planview.includes('const CAMERA_COLOR = "#007f9e"') &&
-	planview.includes('const SUBJECT_ONE_COLOR = "#2457d6"') &&
-	planview.includes('const RAIL_COLOR = "#7137c8"') &&
-	planview.includes("lineWidth={3}") && planview.includes("lineWidth={live ? 2.5 : 3.5}"),
-);
-expect(
-	"Top-View props recede so the camera, cast and rail read first",
-	planview.includes('const OBJECT_COLOR = "#f3f0ea"') &&
-	planview.includes("const capY = (object.y ?? 0) + height + 0.02") &&
-	planview.includes("muted={!selected}") &&
-	planview.includes("<CastRing color={color} planCamRef={planCamRef} hostRef={hostRef} mark={listIndex === 0} />"),
-);
 {
-	// the cast is a dot of a fixed screen size over everything, so a person is found over a big set's floor at any zoom
-	const castRing = readFileSync(new URL("../src/plan-cast-ring.jsx", import.meta.url), "utf8");
-	expect("Top-View draws each cast member as a fixed-size dot over the board", castRing.includes("(cam.top - cam.bottom) / cam.zoom / host.clientHeight") && castRing.includes("depthTest={false}"));
+	// The set is drawn by the scene itself, in its own colours; over it every mark keeps its size on the screen, and is
+	// picked by that size, so the board reads the same at any zoom.
+	const marks = readFileSync(new URL("../src/plan-marks.jsx", import.meta.url), "utf8");
+	expect("Top-View marks keep their size on the screen and draw over the set", marks.includes("ref.current.scale.setScalar(unit)") && marks.includes("depthTest: false"));
+	expect("a press takes a mark by its size on the screen", planview.includes("(GRAB_PX * unit) ** 2") && planview.includes("(HANDLE_GRAB_PX * unit) ** 2") && planview.includes("handleDist: HANDLE_PX * unit"));
+	expect("Top-View numbers each cast member over their real mesh", planview.includes("<CastMark board={board} color={color} number={listIndex + 1}") && planview.includes("listIndex === 0 ? SUBJECT_ONE_COLOR : SUBJECT_TWO_COLOR"));
+	expect("Top-View lays no wash over the props", !planview.includes("OBJECT_COLOR = ") && planview.includes("{picked && <PickedFootprint"));
+	expect("Top-View stands on a plain ground, without the set's sky and haze", (dualview.match(/onPlanBackdrop\(scene, \(\) => drawVisibleInset\(planCam/g) ?? []).length === 2);
 }
 expect(
 	"Top-View shows path endpoints and direction while composing a rail",
 	planview.includes("function SubjectMovementGuide") &&
-	planview.includes("directionTriangle") &&
+	planview.includes("<StartMark board={board} from={start} to={end}") &&
 	planview.includes('ko("PATH START", "경로 시작")') &&
 	planview.includes('ko("PATH END", "경로 끝")') &&
 	planview.includes("point.x.toFixed(1)") &&

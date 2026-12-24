@@ -13,11 +13,10 @@
 	animation: none;
 }
 .vp-inset.plan { border-color: var(--popover-border); }
-.vp-inset-resize {
-	background: var(--glass-capsule);
-	border-radius: var(--r-1) 0 0;
-}
-.vp-inset-resize::before, .vp-inset-resize::after { border-color: var(--text-2); }
+.vp-inset.plan .vp-inset-tag { text-transform: none; }
+.app .vp-inset-resize { background: none; }
+.app .vp-inset-resize::before { inset: auto 4px 4px auto; width: 7px; height: 7px; border-color: var(--text-1); }
+.app .vp-inset-resize::after { content: none; }
 .vp-shot-preview-tag { left: 5px; gap: 0; }
 .vp-shot-preview-tag .vp-rec-dot { display: none; }
 

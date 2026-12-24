@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { announceNav } from "./nav-signal.js"; import { stepFlySpeed } from "./fly-speed.js";
+import { announceNav } from "./nav-signal.js"; import { stepFlySpeed } from "./fly-speed.js"; import { createWheelGlide, glideCamera } from "./scene-node/wheel-glide.js";
 
 const MOVE_SPEED = 2.6; // metres per second
 const CRANE_SPEED = 1.3; // Q/E up/down runs at half walk speed — fine
@@ -60,7 +60,7 @@ export function FlyControls({ enabled, cameraLocked = false, camRef, look, getPi
 	const keys = useRef(new Set());
 	const gesture = useRef(null); // { kind: "fly" | "pan" | "orbit", pointerId, x, y, ... }
 	const speedScale = useRef(1); useEffect(() => { if (Number.isFinite(speed)) speedScale.current = speed; }, [speed]);
-	const invalidateRaf = useRef(0);
+	const invalidateRaf = useRef(0); const [dolly] = useState(() => createWheelGlide(0.002)); // metres
 	const flyStateRef = useRef(onFlyStateChange);
 	flyStateRef.current = onFlyStateChange;
 	const cameraChangeRef = useRef(onCameraChange);
@@ -299,8 +299,8 @@ export function FlyControls({ enabled, cameraLocked = false, camRef, look, getPi
 				speedScale.current = stepFlySpeed(speedScale.current, e.deltaY); onSpeedChange?.((current) => stepFlySpeed(current, e.deltaY));
 				return;
 			}
-			cam.position.addScaledVector(forwardFrom(look.current.yaw, look.current.pitch), -e.deltaY * DOLLY_STEP);
-			announceNav("dolly"); cameraChangeRef.current?.();
+			dolly.push(-e.deltaY * DOLLY_STEP);
+			announceNav("dolly"); scheduleInvalidate();
 		};
 
 		// A right-drag is navigation, so the browser menu must not interrupt it.
@@ -328,7 +328,7 @@ export function FlyControls({ enabled, cameraLocked = false, camRef, look, getPi
 				cancelAnimationFrame(invalidateRaf.current);
 				invalidateRaf.current = 0;
 			}
-			gesture.current = null;
+			gesture.current = null; dolly.stop();
 			if (typeof window !== "undefined" && ownedLock) window.__cozyclayCameraGesture = false;
 			if (ownedLock) releaseNavLock();
 			element.style.cursor = "";
@@ -357,8 +357,7 @@ export function FlyControls({ enabled, cameraLocked = false, camRef, look, getPi
 		cam.rotation.order = "YXZ";
 		cam.rotation.y = look.current.yaw;
 		cam.rotation.x = look.current.pitch;
-		cam.rotation.z = 0;
-
+		cam.rotation.z = 0; if (glideCamera(cam, dolly, delta, forwardFrom(look.current.yaw, look.current.pitch), invalidate)) cameraChangeRef.current?.();
 		if (!enabled || keys.current.size === 0) return;
 		const boost = keys.current.has("shift") ? BOOST : 1;
 		const step = MOVE_SPEED * speedScale.current * boost * Math.min(delta, 0.1);

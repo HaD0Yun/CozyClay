@@ -2,7 +2,7 @@ import { guideGeometry } from "../shot-guides.js";
 import { slateLineKo } from "../stage-labels-ko.js";
 import { ko } from "../locale.js";
 import ToolLabel from "../scene-node/ToolLabel.jsx";
-import { planZoomLabel } from "../plan-navigation.js";
+import { planZoomLabel } from "../plan-view.js";
 
 /**
  * Composition guides stretched over whichever DOM rect currently shows the

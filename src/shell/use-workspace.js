@@ -45,7 +45,7 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 	// view chose itself (an opening, Home) is only shown in the tag.
 	const [planZoomFit, setPlanZoomFit] = useState(null);
 	const setPlanZoom = (planZoom, kept) => { setPlanZoomFit(kept ? null : planZoom); if (kept) setWorkspaceLayout((current) => (current.planZoom === planZoom ? current : { ...current, planZoom })); };
-	const planZoomShown = planZoomFit ?? workspaceLayout.planZoom;
+	const planZoomShown = planZoomFit === null ? workspaceLayout.planZoom : 1; // a framing's own zoom is nobody's setting
 
 	const [preferencesOpen, setPreferencesOpen] = useState(false);
 	const [flySpeed, setFlySpeed] = useState(1);

@@ -76,8 +76,8 @@ expect(
 	autoFlatSource.includes("function autoFlat") && autoFlatSource.includes("emissive: hex") && autoFlatSource.includes("roughness: 1") && props.includes("autoFlat(autoColor)"),
 );
 expect(
-	"the plan board agrees with the viewport",
-	planview.includes("object.autoColor ?? OBJECT_COLOR"),
+	"the plan board shows the scene's own props, auto colours included, with no colour of its own over them",
+	!planview.includes("autoColor") && !planview.includes("OBJECT_COLOR = "),
 );
 expect(
 	"the inspector shows the derived hex without swapping its data source",
