@@ -1,0 +1,262 @@
+/* The window is a set of areas on a dark ground: one bar over all of them, the view with its own header and tools,
+   the Outliner over Details in one column, the timeline, and one line at the foot. Every area has rounded corners
+   and a header of the same height. Loaded after the region sheets it lays out. */
+.app[data-shell="glass"] {
+	--area-bar: 27px;
+	--area-head: 27px;
+	--area-line: 21px;
+	--shell-gap: 3px;
+	--shell-stage-top: calc(var(--area-bar) + var(--area-head) + var(--shell-gap));
+}
+
+/* A narrow window keeps its tools in one column at the right edge, under the bar. */
+@media (width <= 1000px) {
+	.app[data-shell="glass"]:not(#_) {
+		--tool-top: calc(var(--area-bar) + var(--tool-inset));
+		--shell-stage-top: 74px;
+		& .shell-panel-tabs { top: calc(var(--area-bar) + 8px); }
+		& .workspace::after { --shell-view-top: var(--area-bar); }
+	}
+}
+@media (1000px < width <= 1180px) {
+	.app[data-shell="glass"]:not(#_) { --shell-right-default: 236px; }
+}
+
+/* ------------------------------------------------------------ top bar */
+.app[data-shell="glass"] .v2-topbar {
+	inset: 0 0 auto;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: var(--area-bar);
+	padding: 0 6px 0 4px;
+	background: var(--surface-bar);
+	color: var(--text-1);
+	font: 400 11.5px var(--sans);
+	pointer-events: auto;
+	& .menubar { position: static; height: 22px; margin: 0; padding: 0; background: none; }
+	& .menubar-trigger { height: 22px; padding: 0 8px; border-radius: var(--r-1); color: var(--text-1); }
+	& .menubar-trigger[aria-expanded="true"] { background: var(--select); color: var(--on-select); }
+	& .menubar-trigger-name { display: none; }
+	& .project-name, & .project-name-input { flex: 0 1 auto; min-width: 0; max-width: 220px; }
+	& .project-name { display: flex; align-items: center; gap: 6px; padding: 0 10px 0 4px; font-weight: 500; }
+	& .project-name-input {
+		box-sizing: border-box;
+		width: 200px;
+		height: 21px;
+		padding: 0 6px;
+		border: 1px solid var(--select);
+		border-radius: var(--r-1);
+		background: var(--field);
+		color: var(--text-1);
+		font: inherit;
+	}
+	& .project-dirty-dot { flex: none; width: 6px; height: 6px; background: var(--pick); }
+}
+.mode-tabs {
+	display: flex;
+	align-self: stretch;
+	align-items: flex-end;
+	gap: 1px;
+	padding-left: 6px;
+	border-left: 1px solid var(--hairline);
+	& button {
+		height: 23px;
+		padding: 0 12px;
+		border: 0;
+		border-radius: 5px 5px 0 0;
+		background: none;
+		color: var(--text-2);
+		font: inherit;
+		cursor: pointer;
+	}
+	& button:hover:not([aria-disabled="true"]) { background: rgb(255 255 255 / 8%); color: var(--text-1); }
+	& button[aria-selected="true"] { background: var(--surface-panel); color: #fff; }
+	& button[aria-disabled="true"] { color: var(--text-off); cursor: default; }
+	& button:focus-visible { outline: 1px solid var(--select); outline-offset: -1px; }
+}
+
+/* ---------------------------------------------------------- last line */
+.scene-line { display: none; }
+
+/* -------------------------------------------------------- timeline marks */
+.app[data-shell="glass"] .v2-sequencer {
+	& .tl-tick { color: var(--text-3); }
+	& .tl-ruler-lane { background: var(--surface-bar); }
+	& .tl-crane-knob { background: #c4c4c4; border-color: #161616; }
+	& .tl-crane-knob.selected { background: var(--pick); border-color: #161616; }
+	& .tl-lane.shots .tl-shot-block.active { outline-color: var(--pick); }
+}
+
+@media (width > 1000px) {
+	.app[data-shell="glass"] {
+		--shell-left: 0px;
+		--shell-right-default: 284px;
+		--shell-center-left: 2px;
+		--shell-dock-bottom: calc(var(--area-line) + 1px);
+		--area-outliner: clamp(120px, var(--shell-outliner-height, 30vh), calc(100vh - 260px));
+		--area-tools: 40px;
+	}
+	.app[data-shell="glass"][data-left-collapsed] { --area-outliner: var(--area-head); }
+	/* The view opens under the top bar. */
+	.app[data-shell="glass"] .workspace::after {
+		--shell-view-top: var(--area-bar);
+		--shell-round-cut: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' rx='5'/%3E%3C/svg%3E");
+	}
+
+	/* ------------------------------------------------------ right column */
+	.app[data-shell="glass"] .studio-left-column {
+		display: flex;
+		top: var(--area-bar);
+		right: 2px;
+		bottom: auto;
+		left: auto;
+		width: var(--shell-right);
+		height: var(--area-outliner);
+		overflow: hidden;
+		border-radius: var(--float-radius);
+		background: var(--surface-list);
+		pointer-events: auto;
+	}
+	.app[data-shell="glass"] .studio-right-column {
+		top: calc(var(--area-bar) + var(--area-outliner) + var(--shell-gap));
+		right: 2px;
+		bottom: var(--shell-dock-bottom);
+	}
+	.app[data-shell="glass"] .studio-dock-slot { left: 2px; }
+	.app[data-shell="glass"] .shell-left-toggle {
+		inset: 3px 3px auto auto;
+		width: 21px;
+		height: 21px;
+		transform: none;
+		border-radius: var(--r-1);
+		background: none;
+		color: var(--text-2);
+		& svg { width: 12px; height: 12px; transform: rotate(-90deg); }
+	}
+	.app[data-shell="glass"] .shell-left-toggle:hover { background: var(--surface-raised); color: var(--text-1); }
+	.app[data-shell="glass"][data-left-collapsed] .shell-left-toggle svg { width: 12px; height: 12px; transform: rotate(90deg); }
+	.app .shell-outliner-splitter {
+		top: calc(var(--area-bar) + var(--area-outliner) - 3px);
+		right: 2px;
+		width: var(--shell-right);
+		height: 9px;
+		cursor: row-resize;
+	}
+	.app[data-left-collapsed] .shell-outliner-splitter { display: none; }
+	.app .shell-sidebar-splitter { top: var(--area-bar); bottom: var(--shell-dock-bottom); }
+	.app[data-shell="glass"] .shell-splitter::after { width: 32px; height: 3px; }
+	.app[data-shell="glass"] :is(.shell-sidebar-splitter, .shell-camera-splitter)::after { width: 3px; height: 32px; }
+
+	/* --------------------------------------------------------- last line */
+	.scene-line {
+		position: absolute;
+		z-index: 12;
+		inset: auto 0 0;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		height: var(--area-line);
+		padding: 0 10px;
+		color: var(--text-3);
+		font: 400 10.5px var(--sans);
+		white-space: nowrap;
+		& .project-save-status { font: inherit; color: inherit; }
+		& .project-save-status[data-dirty] { color: var(--pick); }
+	}
+	.scene-line-facts { display: flex; & > span + span { margin-left: 10px; padding-left: 10px; border-left: 1px solid #333; } }
+
+	/* ------------------------------------------------------- view header */
+	.app[data-shell="glass"] .viewport-titlebar {
+		top: var(--area-bar);
+		left: var(--shell-center-left);
+		right: var(--shell-center-right);
+		display: flex;
+		height: var(--area-head);
+		padding: 0;
+	}
+	.app[data-shell="glass"] .vp-overlay-rail {
+		position: static;
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		gap: 2px;
+		width: auto;
+		max-height: none;
+		padding: 0 6px;
+		overflow: visible;
+		border-radius: 5px 5px 0 0;
+		background: rgb(48 48 48 / 88%);
+		& > .vp-overlay-left, & > .vp-overlay-right, & .vp-view-pill, & .vp-values { display: contents; }
+		& .vp-toolbar-divider, & .vp-rail-divider, & .vp-pill-divider { display: none; }
+		& [data-vp-menu="camera-view"] { order: 1; }
+		& .vp-values > * { order: 3; }
+		& [data-vp-menu="shading"] { order: 5; }
+		& [data-vp-menu="view"] { order: 4; margin-left: auto; }
+		& [data-vp-menu="fly-speed"] { order: 6; }
+	}
+	.app[data-shell="glass"] .vp-overlay-rail button:not(:where(.vp-menu *)) {
+		flex-direction: row;
+		width: auto;
+		min-width: 24px;
+		height: 21px;
+		min-height: 21px;
+		padding: 0 7px;
+		border-radius: var(--r-1);
+		color: var(--text-1);
+		font: 400 11.5px var(--sans);
+	}
+	/* Add and View are menus and say so; the rest are marks or values with an arrow. */
+	.app[data-shell="glass"] .vp-overlay-rail :is([data-vp-menu="add"], [data-vp-menu="camera-view"]) > button {
+		& .vp-label:not(#_):not(#_):not(#_) { position: static; width: auto; height: auto; clip-path: none; }
+		& :is(.vp-icon, .vp-add-plus) { display: none; }
+	}
+	.app[data-shell="glass"] .vp-overlay-rail .vp-values button,
+	.app[data-shell="glass"] .vp-overlay-rail [data-vp-menu="fly-speed"] > button {
+		border: 1px solid #434343;
+		background: var(--surface-list);
+	}
+	.app[data-shell="glass"] .vp-overlay-rail :is([data-vp-menu="lens"], [data-vp-menu="ratio"], [data-vp-menu="shading"], [data-vp-menu="view"], [data-vp-menu="fly-speed"]) > button::after {
+		content: "";
+		width: 8px;
+		height: 8px;
+		margin-left: 3px;
+		background: currentColor;
+		opacity: .7;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5'/%3E%3C/svg%3E") center / 8px no-repeat;
+	}
+	.app[data-shell="glass"] .vp-overlay-rail button:not(:where(.vp-menu *)):hover { background: rgb(255 255 255 / 12%); }
+	.app[data-shell="glass"] .vp-overlay-rail :is(button[aria-expanded="true"], .vp-snap-value.on):not(:where(.vp-menu *)) { background: var(--select); color: var(--on-select); }
+	.app[data-shell="glass"] .viewport-titlebar .vp-overlay-rail .vp-menu:not(#_) { inset: calc(100% + 4px) auto auto 0; transform: none; }
+	.app[data-shell="glass"] .viewport-titlebar .vp-overlay-rail :is([data-vp-menu="shading"], [data-vp-menu="view"], [data-vp-menu="fly-speed"]) .vp-menu:not(#_) { inset: calc(100% + 4px) 0 auto auto; }
+
+	/* ------------------------------------------------------- view tools */
+	.app[data-shell="glass"] .vp-overlay-rail .vp-tool-keys {
+		position: absolute;
+		top: calc(var(--area-head) + 8px);
+		left: 8px;
+		display: flex;
+		flex-direction: column;
+		gap: 0;
+		width: 36px;
+		overflow: hidden;
+		border-radius: 5px;
+		background: rgb(40 40 40 / 92%);
+		pointer-events: auto;
+	}
+	.app[data-shell="glass"] .vp-overlay-rail .vp-tool-keys .vp-tool-key {
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		padding: 0;
+		border-radius: 0;
+		& .vp-icon { width: 19px; height: 19px; }
+		&.active { background: var(--select); color: #fff; }
+	}
+
+	/* The plan and the look-through picture keep clear of the header and the tools. */
+	.app[data-shell="glass"] .vp-inset { top: calc(var(--shell-stage-top) + 6px); left: calc(var(--shell-center-left) + 52px); border-radius: 5px; }
+	.app .scene-shot-surround { top: calc(var(--area-bar) + var(--area-head)); }
+}

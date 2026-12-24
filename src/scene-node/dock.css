@@ -7,11 +7,6 @@
 .app[data-shell="glass"] .v2-sequencer .tl-head:has(.tl-camera-editor) {
 	margin-bottom: 0;
 }
-/* The tools start where the ruler does, and close up to the transport where the row is short. */
-.app[data-shell="glass"] .v2-sequencer .tl-head {
-	& .tl-transport { flex: 0 1 calc(var(--tl-track-tree-width) - 22px); min-width: max-content; }
-	& .tl-sequencer-actions { margin-left: 0; }
-}
 .app[data-shell="glass"] .v2-sequencer .tl-head .tl-camera-editor {
 	flex: none;
 	min-width: 0;
@@ -67,7 +62,7 @@
 }
 
 .app[data-shell="glass"] .v2-dock .pose-key-bar:not(.posing) {
-	top: 48px;
+	top: var(--area-head);
 	z-index: 12;
 }
 .v2-dock .pose-key-bar:not(.posing) .pose-key-status {
@@ -103,68 +98,22 @@
 		--shell-dock: min(43dvh, calc(var(--shell-dock-height) + 116px));
 	}
 }
-/* Every tool in the row says its name: under the icon, or beside it where the dock is wide. The narrowest docks have
-   room for the icons only; the ride's speed is in the shot settings there. */
+/* The tools are icons, and say their names beside them where the dock has the room in every language. On the narrowest
+   docks the ride's speed is in the shot settings only. */
 @container scene-dock (width < 740px) {
 	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-camera-editor > .tl-shot-speed { display: none; }
 }
 @container scene-dock (width < 1080px) {
 	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-camera-editor:has(> .tl-point-height) > .tl-shot-speed { display: none; }
 }
-@container scene-dock (740px <= width < 1080px) {
-	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-camera-editor > .tl-shot-speed {
-		padding-inline: 6px 2px;
-		margin-right: 0;
-		& > small { display: none; }
-		& input { width: 34px; }
-	}
-}
-@container scene-dock (width >= 740px) {
-	.app[data-shell="glass"] .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 1px;
-		width: auto;
-		height: 32px;
-		padding: 0 5px;
-		& .scene-tool-icon { flex: none; width: 14px; height: 14px; }
-		& .scene-tool-name { position: static; width: auto; height: auto; clip-path: none; font: 500 9.5px/12px var(--sans); }
-	}
-}
-@container scene-dock (width >= 1080px) {
+@container scene-dock (width >= 1500px) {
 	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) {
-		flex-direction: row;
+		display: flex;
+		align-items: center;
 		gap: 5px;
-		height: 28px;
+		width: auto;
 		padding: 0 8px;
-		& .scene-tool-name { font-size: 11px; }
-	}
-}
-@container scene-dock (740px <= width < 900px) {
-	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) { padding: 0 2px; }
-}
-/* The English names are the longest: with a character in the scene and a camera point picked they need about 1015px
-   under the icons and 1310px beside them. */
-@container scene-dock (740px <= width < 1015px) {
-	:root:lang(en) .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) {
-		width: 28px;
-		height: 28px;
-		padding: 0;
-		& .scene-tool-name { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
-	}
-}
-@container scene-dock (1015px <= width < 1080px) {
-	:root:lang(en) .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) { padding: 0 3px; }
-}
-@container scene-dock (1080px <= width < 1310px) {
-	:root:lang(en) .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-camera-editor:has(> .tl-point-height) > .tl-shot-speed { display: none; }
-	:root:lang(en) .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) {
-		flex-direction: column;
-		gap: 1px;
-		height: 32px;
-		padding: 0 5px;
-		& .scene-tool-name { font-size: 9.5px; }
+		& .scene-tool-icon { flex: none; }
+		& .scene-tool-name { position: static; width: auto; height: auto; clip-path: none; font: 400 11px var(--sans); }
 	}
 }

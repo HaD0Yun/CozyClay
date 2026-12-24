@@ -75,7 +75,7 @@ try {
 			return { x: box.left + (at.x + 1) / 2 * box.width, y: box.top + (1 - at.y) / 2 * box.height };
 		})()`);
 		for (const type of ["mousePressed", "mouseReleased"]) await b.mouse(type, { ...spot, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
-		await b.waitFor("document.querySelector('[aria-selected=true]')?.textContent.includes('Second')");
+		await b.waitFor("document.querySelector('[data-node-id][aria-selected=true]')?.textContent.includes('Second')");
 
 		// A save made while the scene is closed is seen from its shot too, with cuts as well.
 		await b.navigate("about:blank");

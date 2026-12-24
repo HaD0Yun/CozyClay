@@ -4,7 +4,7 @@ import { useHintFixes } from "../disabled-hint-fixes.js";
 import { installWheelNumber } from "../wheel-number.js";
 import { ko } from "../locale.js";
 import { useStudioShell } from "./studio-shell-context.js";
-import TopBar, { ProjectHead } from "./TopBar.jsx";
+import TopBar from "./TopBar.jsx";
 import OutlinerSlot from "./OutlinerSlot.jsx";
 import DetailsSlot from "./DetailsSlot.jsx";
 import BottomDock from "./BottomDock.jsx";
@@ -15,6 +15,8 @@ import "./glass.css";
 import "./glass-regions.css";
 import "./type-scale.css";
 import "./narrow.css";
+import "./areas.css";
+import "./area-panels.css";
 
 const LEFT_COLLAPSED_KEY = "cozyclay.shell.left-collapsed.v1";
 
@@ -28,8 +30,7 @@ function readLeftCollapsed() {
 
 export default function StudioShell({ viewport, children, ...props }) {
 	const { beginWorkspaceResize, preferencesOpen, setPreferencesOpen } = useStudioShell();
-	// The Outliner column folds to a 44px rail (--shell-left in shell.css), and
-	// the viewport's overlays follow it because they all hang off that width.
+	// The Outliner stands over Details in the right column and folds to its own header (areas.css).
 	const [leftCollapsed, setLeftCollapsed] = useState(readLeftCollapsed);
 	const [narrowPanel, setNarrowPanel] = useState(null);
 	useHintFixes();
@@ -78,17 +79,16 @@ export default function StudioShell({ viewport, children, ...props }) {
 						>
 							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
 						</button>
-						<div className="shell-left-body" hidden={leftCollapsed}>
-							<ProjectHead />
+						<div className="shell-left-body">
 							<OutlinerSlot />
 						</div>
 					</div>
 					<div
-						className="workspace-splitter shell-splitter shell-left-splitter"
+						className="workspace-splitter shell-splitter shell-outliner-splitter"
 						role="separator"
-						aria-orientation="vertical"
-						aria-label={ko("Resize hierarchy panel", "계층 패널 크기 조절")}
-						onPointerDown={(event) => beginWorkspaceResize("left", event)}
+						aria-orientation="horizontal"
+						aria-label={ko("Resize Outliner", "아웃라이너 크기 조절", "调整大纲大小")}
+						onPointerDown={(event) => beginWorkspaceResize("hierarchy", event)}
 					/>
 					<div className="studio-right-column" id="shell-details">
 						<DetailsSlot />

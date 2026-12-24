@@ -3,14 +3,8 @@ import { WORKSPACE_LAYOUT_KEY } from "../stage-startup-defaults.js";
 
 export const MIN_STAGE_WIDTH = 440;
 
-export function clampSidePanelWidth({ kind, proposed, leftWidth = 0, sidebarWidth = 0, windowWidth, leftCollapsed = false, gap = 3 }) {
-	const reserved = MIN_STAGE_WIDTH + gap * 4;
-	if (kind === "left") {
-		const max = Math.max(140, Math.min(windowWidth * 0.35, windowWidth - sidebarWidth - reserved));
-		return Math.round(Math.max(140, Math.min(max, proposed)));
-	}
-	const other = leftCollapsed ? 0 : leftWidth;
-	const max = Math.max(180, Math.min(windowWidth * 0.5, windowWidth - other - reserved));
+export function clampSidePanelWidth({ proposed, windowWidth, gap = 3 }) {
+	const max = Math.max(180, Math.min(windowWidth * 0.5, windowWidth - MIN_STAGE_WIDTH - gap * 4));
 	return Math.round(Math.max(180, Math.min(max, proposed)));
 }
 
@@ -59,7 +53,6 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 		"--shell-right-width": workspaceLayout.shellSidebarWidth && `${workspaceLayout.shellSidebarWidth}px`,
 		"--shell-outliner-height": workspaceLayout.shellOutlinerHeight && `${workspaceLayout.shellOutlinerHeight}px`,
 		"--shell-dock-height": workspaceLayout.shellDockHeight && `${workspaceLayout.shellDockHeight}px`,
-		"--shell-left-width": workspaceLayout.shellLeftWidth && `${workspaceLayout.shellLeftWidth}px`,
 		"--shell-camera-width": workspaceLayout.shellCameraWidth && `${workspaceLayout.shellCameraWidth}px`,
 		"--shot-aspect": shotOutput.aspect,
 		"--hierarchy-width": `${workspaceLayout.hierarchyWidth}px`,
@@ -80,27 +73,22 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 		const startY = e.clientY;
 		const shell = target.closest(".app");
 		const sidebarWidth = shell.querySelector(".studio-right-column").getBoundingClientRect().width;
-		const leftWidth = shell.querySelector(".studio-left-column")?.getBoundingClientRect().width ?? 0;
-		const hierarchyHeight = shell.querySelector(".hierarchy-left")?.getBoundingClientRect().height ?? 0;
+		const hierarchyHeight = shell.querySelector(".studio-left-column")?.getBoundingClientRect().height ?? 0;
 		const mainHeight = shell.querySelector(".workspace").getBoundingClientRect().height;
 		const dockHeight = shell.querySelector(".bottom-window").getBoundingClientRect().height;
 		const cameraWidth = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--shell-camera-width")) || 340;
-		const leftCollapsed = shell.hasAttribute("data-left-collapsed");
 		const gap = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--shell-gap")) || 3;
 		const onMove = (ev) => {
 			const dx = ev.clientX - startX;
 			const dy = ev.clientY - startY;
 			setWorkspaceLayout((current) => {
-				if (kind === "left") {
-					return { ...current, shellLeftWidth: clampSidePanelWidth({ kind, proposed: leftWidth + dx, sidebarWidth, windowWidth: window.innerWidth, gap }) };
-				}
 				if (kind === "camera") {
 					return { ...current, shellCameraWidth: Math.round(Math.max(220, Math.min(560, cameraWidth - dx))) };
 				}
 				if (kind === "sidebar") {
 					return {
 						...current,
-						shellSidebarWidth: clampSidePanelWidth({ kind, proposed: sidebarWidth - dx, leftWidth, windowWidth: window.innerWidth, leftCollapsed, gap }),
+						shellSidebarWidth: clampSidePanelWidth({ proposed: sidebarWidth - dx, windowWidth: window.innerWidth, gap }),
 					};
 				}
 				if (kind === "hierarchy") {

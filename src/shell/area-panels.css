@@ -1,0 +1,152 @@
+/* What stands inside the areas of areas.css: the Outliner's list, Details' boxes and the timeline's header. */
+
+/* ------------------------------------------------------------ Outliner */
+.app[data-shell="glass"] .v2-outliner:not(#_) {
+	display: grid;
+	grid-template: var(--area-head) minmax(0, 1fr) / auto minmax(0, 1fr);
+	& .hierarchy-heading:not(#_) { gap: 6px; height: var(--area-head); min-height: 0; padding: 0 8px 0 10px; }
+	& .hierarchy-heading strong { color: var(--text-1); font-size: 11px; font-weight: 500; }
+	& .v2-outliner-search-wrap:not(#_):not(#_) {
+		align-self: center;
+		height: 20px;
+		min-height: 0;
+		margin: 0 28px 0 0;
+		border: 1px solid #3f3f3f;
+		border-radius: var(--r-1);
+		background: var(--field);
+	}
+	& .v2-outliner-search:not(#_) { height: 18px; }
+	& .hierarchy-tree:not(#_) { grid-column: 1 / -1; padding: 0; gap: 0; }
+	& :is(.v2-outliner-empty, .hierarchy-scene-hint) { grid-column: 1 / -1; }
+	& :is(.hierarchy-row-wrap, .hierarchy-row, .hierarchy-toggle, .hierarchy-fold-space, .hierarchy-eye, .hierarchy-scene-pill, .hierarchy-scene-pill .dropdown):not(#_) { height: 20px; min-height: 20px; }
+	& .hierarchy-row-wrap { border-radius: 0; }
+	& .hierarchy-row-wrap:nth-child(even) { background: rgb(255 255 255 / 2.5%); }
+	& .hierarchy-row-wrap:hover { background: rgb(255 255 255 / 7%); }
+	& .hierarchy-row-wrap.selected { background: var(--row-sel-bg); }
+	& .hierarchy-row-wrap:has(.hierarchy-scene-pill):not(#_) { margin-bottom: 0; }
+	& .v2-outliner-chip { color: var(--chip-mesh); }
+	& .v2-outliner-chip.folder, & .icon-only .v2-outliner-chip { color: var(--chip-folder); }
+	& .v2-outliner-chip:is(.cam, .light) { color: var(--chip-camera); }
+	& .hierarchy-eye { color: var(--text-2); }
+}
+.app[data-shell="glass"] .shell-left-body :is(.hierarchy-label, .v2-outliner-search, .hierarchy-scene-pill, .hierarchy-scene-pill *):not(#_):not(#_):not(#_) { font-size: 11px; }
+@media (width > 1000px) {
+	.app[data-left-collapsed] .v2-outliner :is(.hierarchy-tree, .v2-outliner-search-wrap, .hierarchy-scene-hint):not(#_):not(#_):not(#_) { display: none; }
+}
+
+/* ------------------------------------------------------------- Details */
+.app[data-shell="glass"] .studio-right-column {
+	& .details-panel-head { gap: 6px; height: var(--area-head); min-height: 0; padding: 0 6px 0 12px; }
+	& :is(.details-panel-title, .details-selection-name) { font: 500 11.5px var(--sans); letter-spacing: 0; }
+	& .inspector-actions-trigger { width: 22px; height: 21px; border-radius: var(--r-1); }
+	& .inspector-scroll { display: flex; flex-direction: column; gap: 3px; padding: 2px 6px 12px; }
+	& .inspector-scroll > * { flex: none; }
+	& .v2-details-section.v2-details-section {
+		border: 0;
+		border-radius: 5px;
+		background: var(--surface-box);
+		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 5%);
+		& .foldout-head { gap: 5px; height: 24px; padding: 0 8px; border-radius: 5px; color: var(--text-1); font: 500 11px/24px var(--sans); }
+		& .foldout-title { order: 2; }
+		& .foldout-arrow { order: 1; width: 12px; height: 24px; opacity: 1; color: var(--text-2); }
+		& .foldout-body { gap: 3px; margin: 0; padding: 2px 10px 9px; border-radius: 0; background: none; box-shadow: none; }
+		/* A value's name ends where the value begins. */
+		& :is(.row, .field):not(:has(textarea, .dropzone)) > :is(span:first-child, label) { color: var(--text-2); font-size: 11px; }
+		& .field:has(> :is(input[type="number"], input[type="text"], select, .dropdown)) {
+			display: grid;
+			grid-template-columns: 38% minmax(0, 1fr);
+			align-items: center;
+			gap: 8px;
+			margin: 0;
+			& > label { justify-self: end; overflow: hidden; width: auto; max-width: 100%; margin: 0; padding: 0; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+		}
+		& .v2-details-grid-2 { display: flex; flex-direction: column; gap: 2px; }
+		& .v2-details-grid-2 .field { gap: 8px; }
+		/* Three axes are one stack: rounded at its ends, a hairline between. */
+		& .vec3-row.v2-details-transform-row, & .vec3-row {
+			grid-template-columns: 38% minmax(0, 1fr);
+			gap: 1px 8px;
+			height: auto;
+			min-height: 0;
+			margin: 0;
+			padding: 0 0 5px;
+			& .vec3-label { grid-area: 1 / 1; height: 19px; overflow: hidden; text-align: right; line-height: 19px; }
+			& .number-field { grid-column: 2; height: 19px; min-height: 19px; padding: 0 8px; border-radius: 0; background: var(--field-fill); }
+			& .number-field:hover { background: #636363; }
+			& .number-field:focus-within { background: var(--field); }
+			& .number-field:nth-of-type(1) { border-radius: 4px 4px 0 0; }
+			& .number-field:last-child { border-radius: 0 0 4px 4px; }
+			& .number-field:only-of-type { border-radius: 4px; }
+			& .number-field.disabled { background: #474747; }
+			& .number-field :is(.axis, input) { height: 19px; line-height: 19px; }
+			& .number-field .axis { font-size: 11px; font-weight: 500; }
+		}
+		& .field > :is(input[type="number"], input[type="text"], select), & .field > .dropdown .trigger {
+			height: 20px;
+			min-height: 0;
+			padding-block: 0;
+			border-radius: var(--r-1);
+			font-size: 11px;
+		}
+		& .field > input[type="number"] { background: var(--field-fill); text-align: center; }
+		& .field > input[type="text"], & .field > textarea { border: 1px solid #454545; background: var(--field); }
+		& .field > select, & .field > .dropdown .trigger { padding: 0 6px; border: 1px solid #484848; background: var(--surface-list); line-height: 18px; }
+		& .details-toggle-row, & .details-toggle-row span { color: var(--text-2); font: 400 11px var(--sans); }
+		& .field > :is(input, select, textarea):focus { outline: 1px solid var(--select); }
+		& .btn { height: 22px; min-height: 0; border-radius: var(--r-1); background: var(--field-fill); font: 400 11px var(--sans); }
+		& .btn:hover:not(:disabled) { background: #636363; }
+		& .btn.scene-edit-rail { background: var(--field-fill); color: var(--text-1); }
+		& .btn:is([aria-pressed="true"], [aria-expanded="true"], .primary) { background: var(--select); color: #fff; }
+		& .v2-details-subsection-title { margin: 6px 0 2px; color: var(--text-1); font: 500 11px var(--sans); }
+	}
+}
+
+/* ------------------------------------------------------------ timeline */
+.app[data-shell="glass"] .v2-dock .v2-sequencer { --tl-header-height: var(--area-head); }
+.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head {
+	min-height: var(--area-head);
+	padding: 0 34px 0 8px;
+	& .tl-sequencer-actions { height: 21px; margin-left: 0; padding: 0; border-radius: var(--r-1); }
+	& :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action) { height: 21px; min-height: 0; border-radius: var(--r-1); }
+	& .tl-camera-editor > :is(.tl-point-height, .tl-shot-speed) { height: 21px; }
+}
+.app[data-shell="glass"] .v2-sequencer .tl-toggle { top: 3px; right: 6px; width: 24px; height: 21px; border-radius: var(--r-1); }
+/* The timeline's length stands beside its ruler. */
+.app[data-shell="glass"] .v2-dock .bottom-timeline .pose-key-bar:not(.posing):not(#_) {
+	top: calc(var(--area-head) + 1px);
+	left: 10px;
+	height: 22px;
+	color: var(--text-2);
+	font-size: 11px;
+	& input[type="number"] { height: 18px; font-size: 11px; }
+}
+/* Posing puts its keys in a row of their own over the header. */
+.app[data-shell="glass"] .v2-dock .pose-key-bar.posing { padding: 4px 34px 0 10px; font-size: 11px; }
+.app[data-shell="glass"] .v2-dock .pose-key-bar.posing :is(button, input[type="number"]) { height: 21px; font-size: 11px; }
+.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head-group { height: 21px; padding: 0; border-radius: var(--r-1); }
+.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head-group .tl-btn { height: 21px; min-height: 0; font-size: 11px; }
+.app[data-shell="glass"] .v2-dock .dock-shot-card { border-left: 3px solid var(--shell-frame); }
+@media (width > 1000px) {
+	/* Tools on the left, the transport in the middle of what is left. */
+	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head {
+		& .tl-camera-editor { order: 1; }
+		& .scene-path-action { order: 2; }
+		& .tl-sequencer-actions { order: 3; }
+		& .tl-transport { order: 4; margin-inline: auto; }
+	}
+}
+/* With room to spare it stays put while the tools before it come and go. */
+@container scene-dock (width >= 1100px) {
+	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head .tl-transport { margin-inline: auto 24%; }
+}
+.app[data-shell="glass"] .v2-sequencer .tl-transport {
+	flex: none;
+	gap: 1px;
+	& > .tl-btn:is(:not(.play), .play, :first-child, :nth-child(3)) { width: 24px; height: 21px; min-height: 21px; padding: 0; border-radius: 0; background: var(--field-fill); color: var(--text-1); }
+	& > .tl-btn.play { width: 30px; }
+	& > .tl-btn:is(:first-child, #_) { border-radius: 4px 0 0 4px; }
+	& > .tl-btn:is(:nth-child(3), #_) { border-radius: 0 4px 4px 0; }
+	& > .tl-btn:is(:hover, #_) { background: #656565; }
+	& .tl-readout { align-items: center; height: 21px; margin-left: 8px; padding: 0 10px; border-radius: 4px; background: var(--field-fill); }
+	& .tl-readout b:not(#_):not(#_):not(#_) { font-size: 11px; font-weight: 500; }
+}

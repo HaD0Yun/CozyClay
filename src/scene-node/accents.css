@@ -2,85 +2,91 @@
    opaque fills so the scene never changes the contrast of the editor. */
 @layer shell {
 	:root[data-theme="dark"] {
-		--surface-0: #080808;
-		--shell-frame: #0a0a0a;
-		--surface-panel: #111;
-		--surface-bar: #171717;
-		--surface-raised: #1e1e1e;
-		--surface-active: #282828;
-		--field: #0f0f0f;
-		--field-deep: #0c0c0c;
+		/* Areas are mid-greys on a near-black ground, so an edge needs no line. Bars and menus are the darkest,
+		   a panel's own boxes the lightest, and a value you can change is lighter still. */
+		--surface-0: #161616;
+		--shell-frame: #161616;
+		--surface-panel: #303030;
+		--surface-list: #282828;
+		--surface-bar: #1a1a1a;
+		--surface-raised: #3c3c3c;
+		--surface-active: #484848;
+		--surface-box: #3a3a3a;
+		--field: #1d1d1d;
+		--field-deep: #191919;
 		--frame-well: var(--field);
-		--row-divider: #232323;
-		--hairline: #292929;
-		--divider-strong: #343434;
-		--grip: #404040;
+		--row-divider: #3f3f3f;
+		--hairline: rgba(255, 255, 255, .08);
+		--divider-strong: #474747;
+		--grip: transparent;
 		--grip-hover: #747474;
-		--text-1: #e8e8e8;
-		--text-2: #aaa;
-		--text-3: #888;
-		--text-row: #d5d5d5;
+		--text-1: #e6e6e6;
+		--text-2: #b4b4b4;
+		--text-3: #8f8f8f;
+		--text-row: #d9d9d9;
 		--text-soft: #ccc;
-		--text-off: #595959;
+		--text-off: #6e6e6e;
 		--label: var(--text-2);
 		--tile-label: var(--text-2);
 		--tile-stroke: var(--text-soft);
-		--row-sel-meta: var(--text-soft);
+		--row-sel-meta: #dfe8f5;
 
-		--float-radius: 0px;
+		--float-radius: 5px;
 		--capsule-radius: 4px;
-		--r-1: 3px;
+		--r-1: 4px;
 		--r-2: 4px;
 		--glass-panel: var(--surface-panel);
 		--glass-text-panel: var(--surface-panel);
 		--glass-text-panel-flat: var(--surface-panel);
-		--glass-capsule: var(--surface-bar);
+		--glass-capsule: rgba(40, 40, 40, .92);
 		--glass-blur: none;
 		--capsule-blur: none;
 		--panel-shadow: none;
 		--panel-shadow-inset: none;
 		--panel-shadow-outer: none;
 		--capsule-shadow: none;
-		--popover-border: var(--divider-strong);
-		--popover-shadow: none;
-		--card-fill: var(--surface-bar);
+		--popover-surface: var(--surface-bar);
+		--popover-border: #2c2c2c;
+		--popover-shadow: 0 6px 16px rgba(0, 0, 0, .35);
+		--card-fill: transparent;
 		--card-ring: none;
-		--field-fill: var(--surface-raised);
-		--chip-fill: var(--surface-active);
+		--field-fill: #545454;
+		--chip-fill: #505050;
 		--tile-fill: var(--surface-raised);
 
-		/* A light outline identifies the selection even over a bright shot. */
-		--select: #ccc;
-		--select-tint: #2f2f2f;
-		--select-text: var(--text-1);
-		--on-select: #111;
-		--primary: #474747;
+		/* Blue is what is on or picked in the panels; amber is what is picked on the timeline and in the lists' marks. */
+		--select: #4772b3;
+		--select-tint: #34507c;
+		--select-text: #fff;
+		--on-select: #fff;
+		--pick: #ffb13d;
+		--primary: #4772b3;
 		--primary-fill: var(--primary);
 		--project-swatch: var(--primary);
-		--camera: #adadad;
-		--ok: var(--select);
-		--seg-on: #383838;
-		--seg-on-text: #fafafa;
+		--camera: #b9c4d3;
+		--ok: #7fb573;
+		--seg-on: #4772b3;
+		--seg-on-text: #fff;
 		--seg-on-fill: var(--seg-on);
 		--seg-on-shadow: none;
-		--row-sel-bg: var(--select-tint);
-		--row-sel-icon: var(--select);
+		--row-sel-bg: #34507c;
+		--row-sel-text: #fff;
+		--row-sel-icon: #ffbf73;
 		--tile-sel-fill: var(--seg-on);
-		--tile-sel-ring: inset 0 0 0 1px var(--camera);
-		--snap-on-fill: var(--select-tint);
+		--tile-sel-ring: inset 0 0 0 1px var(--select);
+		--snap-on-fill: var(--select);
 
-		/* Text labels are neutral. The spatial handles retain their axes. */
-		--axis-x: var(--text-2);
-		--axis-y: var(--text-2);
-		--axis-z: var(--text-2);
-		--chip-folder: var(--text-2);
-		--chip-mesh: var(--text-2);
-		--chip-cast: var(--camera);
-		--chip-camera: var(--camera);
-		--chip-light: var(--text-2);
+		--axis-x: #e8616f;
+		--axis-y: #8cc152;
+		--axis-z: #5a9bea;
+		--chip-folder: #d0d0d0;
+		--chip-mesh: #e39a5f;
+		--chip-cast: #e39a5f;
+		--chip-camera: #7cc79b;
+		--chip-light: #7cc79b;
 		--chip-motion: var(--text-3);
-		--clip-camera: var(--surface-raised);
-		--clip-camera-alt: var(--select-tint);
+		--clip-camera: #46566b;
+		--clip-camera-alt: #5a7193;
 		--clip-body: var(--clip-camera);
 		--clip-body-selected: var(--clip-camera-alt);
 		--clip-prompt: var(--clip-camera);
@@ -103,14 +109,11 @@
 	--tl-focus: var(--select);
 }
 
-.v2-sequencer .tl-playhead {
-	--primary-fill: var(--text-1);
-	box-shadow: 0 0 0 1px rgba(0, 0, 0, .38);
-}
+.v2-sequencer .tl-playhead { --primary-fill: var(--select); }
 
 .app[data-shell="glass"] .v2-sequencer .tl-frame-box {
-	background: var(--text-1);
-	color: var(--glass-text-panel-flat);
+	background: var(--select);
+	color: var(--on-select);
 }
 .v2-sequencer .tl-camera-advanced,
 .v2-sequencer .tl-camera-advanced label { color: var(--text-2); }

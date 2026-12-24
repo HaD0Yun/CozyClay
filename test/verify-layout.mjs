@@ -148,17 +148,12 @@ expect("no storyboard CSS gate is left", !modeCss.includes("data-previs-mode"));
 const addCameraShot = readFileSync(new URL("../src/shell/add-camera-shot.js", import.meta.url), "utf8");
 expect("Add > Camera toasts the new shot from its receipt", addCameraShot.includes("affectedIds") && addCameraShot.includes("setToast(") && addCameraShot.includes("startFrame") && readFileSync(new URL("../src/shell/AddSceneEntries.jsx", import.meta.url), "utf8").includes("onClick={() => { addCameraShot(shell); onDone?.(); }}") && viewportToolbar.includes("<AddSceneEntries onDone={menu.close} />"));
 
-// Dragging both side panels inward preserves MIN_STAGE_WIDTH between them.
+// Dragging the one side column wide keeps MIN_STAGE_WIDTH beside it.
 for (const windowWidth of [1100, 1440]) {
-	const leftFirst = clampSidePanelWidth({ kind: "left", proposed: 999, sidebarWidth: 230, windowWidth, gap: 3 });
-	const rightAfterLeft = clampSidePanelWidth({ kind: "sidebar", proposed: 999, leftWidth: leftFirst, windowWidth, gap: 3 });
-	expect(`side clamps at ${windowWidth}px keep at least ${MIN_STAGE_WIDTH}px stage (left first)`, windowWidth - leftFirst - rightAfterLeft - 12 >= MIN_STAGE_WIDTH);
-	const rightFirst = clampSidePanelWidth({ kind: "sidebar", proposed: 999, leftWidth: 174, windowWidth, gap: 3 });
-	const leftAfterRight = clampSidePanelWidth({ kind: "left", proposed: 999, sidebarWidth: rightFirst, windowWidth, gap: 3 });
-	expect(`side clamps at ${windowWidth}px keep at least ${MIN_STAGE_WIDTH}px stage (right first)`, windowWidth - leftAfterRight - rightFirst - 12 >= MIN_STAGE_WIDTH);
+	const side = clampSidePanelWidth({ proposed: 999, windowWidth, gap: 3 });
+	expect(`the side column at ${windowWidth}px keeps at least ${MIN_STAGE_WIDTH}px stage`, windowWidth - side - 12 >= MIN_STAGE_WIDTH);
 }
-const collapsedRight = clampSidePanelWidth({ kind: "sidebar", proposed: 999, leftWidth: 385, windowWidth: 1100, leftCollapsed: true, gap: 3 });
-expect("collapsed left column frees its width for the right sidebar clamp", collapsedRight === 550);
+expect("the side column never gets narrower than 180px", clampSidePanelWidth({ proposed: 10, windowWidth: 1440, gap: 3 }) === 180);
 
 const shellCss = shellSource("../src/shell/shell.css");
 const narrowCss = shellSource("../src/shell/narrow.css");

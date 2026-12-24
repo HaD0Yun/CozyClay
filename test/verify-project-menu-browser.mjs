@@ -112,7 +112,7 @@ await send("Page.enable");
 await send("Page.addScriptToEvaluateOnNewDocument", { source: 'localStorage.setItem("cozyclay.locale", "en");' });
 await send("Page.reload");
 if (!await waitFor("document.documentElement.lang === 'en' && !!document.querySelector('[data-testid=menu-main]')", 30000)) throw new Error("English studio did not load");
-expect("the project's name is text, and one button opens the menu", await evaluate("!document.querySelector('.studio-project-head button') && document.querySelectorAll('[data-testid=menu-main]').length === 1"));
+expect("the project's name is text, and one button opens the menu", await evaluate("!document.querySelector('.topbar .project-name button') && document.querySelectorAll('[data-testid=menu-main]').length === 1"));
 // #523 (G7): Save and Export moved into the top bar's File menu.
 await clickAt(await rectCentre("[data-testid=menu-main]"));
 expect("File › Save is the direct Save action", await waitFor("!!document.querySelector('.menubar-menu [data-testid=topbar-save]')"));

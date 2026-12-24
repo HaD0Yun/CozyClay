@@ -47,10 +47,10 @@ try {
 			color('.tl-crane-knob', 'borderColor')
 		];
 	})()`);
-	for (const tone of tones) {
-		const rgb = tone.match(/\d+/g).slice(0, 3);
-		assert.equal(new Set(rgb).size, 1, "neutral camera controls: " + tone);
-	}
+	const [frameBox, playhead, shot, mode, knob] = tones;
+	assert.equal(new Set([frameBox, playhead, mode]).size, 1, "the frame, the playhead and the chosen curve share the selection colour: " + tones.join(" "));
+	assert.notEqual(shot, "rgba(0, 0, 0, 0)", "the active shot is filled");
+	assert.equal(new Set(knob.match(/\d+/g).slice(0, 3)).size, 1, "the curve knobs stay neutral: " + knob);
 	const aligned = await b.evaluate(`(() => {
 		const mid = s => { const r = document.querySelector(s).getBoundingClientRect(); return r.y + r.height / 2; };
 		return Math.abs(mid('.cam-mode-switch') - mid('.sg-shot')) < 1;

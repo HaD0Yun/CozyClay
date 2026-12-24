@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useStudioShell } from "./studio-shell-context.js";
 import { ko } from "../locale.js";
+import { appVersion } from "../app-version.js";
 import "./topbar.css";
 
 const BUSY = ["preparing", "encoding", "finalizing"];
@@ -9,11 +10,29 @@ export default function StatusBar() {
 	const { exportStatus, exportPhaseLabel, resultOpen, recState } = useStudioShell();
 	// A frame export's status is already shown inside its result dialog.
 	const exportShown = exportStatus && !(resultOpen && exportStatus.kind === "frame");
-	if (!exportShown) return null;
-	return (
-		<footer className="brandbar v2-statusbar statusbar-float">
+	return (<>
+		{exportShown && <footer className="brandbar v2-statusbar statusbar-float">
 			<ExportStatus status={exportStatus} label={exportPhaseLabel} recording={recState === "recording"} />
-		</footer>
+		</footer>}
+		<SceneLine />
+	</>);
+}
+
+/** The window's last line: whether the work is kept, and how much of it there is. */
+function SceneLine() {
+	const { saveStatus, sceneObjects, characters, shots, tlFrameCount, tlFps } = useStudioShell();
+	const people = characters.length, things = sceneObjects.length, cuts = shots.length;
+	return (
+		<div className="scene-line">
+			<SaveState status={saveStatus} />
+			<span className="scene-line-facts">
+				{people > 0 && <span>{ko(`${people} character${people === 1 ? "" : "s"}`, `인물 ${people}`, `角色 ${people}`)}</span>}
+				<span>{ko(`${things} object${things === 1 ? "" : "s"}`, `오브젝트 ${things}`, `对象 ${things}`)}</span>
+				<span>{ko(`${cuts} shot${cuts === 1 ? "" : "s"}`, `샷 ${cuts}`, `镜头 ${cuts}`)}</span>
+				<span>{(tlFrameCount / tlFps).toFixed(1)}{ko("s", "초", "秒")} · {tlFps} fps</span>
+				<span>{appVersion()}</span>
+			</span>
+		</div>
 	);
 }
 
@@ -69,7 +88,7 @@ function relativeTime(ms) {
 
 // "Saved 2 min ago" once a save completes in this session; otherwise the
 // project's own save state (Unsaved changes, Saving…, Save failed, Not saved).
-export function SaveState({ status }) {
+function SaveState({ status }) {
 	const [savedAt, setSavedAt] = useState(null);
 	const [now, setNow] = useState(() => Date.now());
 	const previous = useRef(status.state);
