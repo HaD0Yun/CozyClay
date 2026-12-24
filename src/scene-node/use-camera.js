@@ -34,7 +34,7 @@ export function useCamera(view) {
 		selectedSceneObject, objectBound, sceneBounds } = view;
 	const [cameraPos, setCameraPos] = useState(DEFAULT_CAMERA_POSITION);
 	const [subjectVisible, setSubjectVisible] = useState(true);
-	const [preset, setPreset] = useState("medium"), [nonce, setNonce] = useState(0);
+	const [preset, setPreset] = useState("medium");
 	const [fovDeg, setFovState] = useState(PRESETS.medium.fov);
 	const uncutLensRef = useRef(false), lensOwnerRef = useRef(null);
 	lensOwnerRef.current = { source, shots, setToast };
@@ -51,7 +51,7 @@ export function useCamera(view) {
 			notify(ko("No shot at this frame — add a shot to keep this lens.", "이 프레임에 샷이 없어요 — 이 렌즈를 유지하려면 샷을 추가하세요.", "此帧没有镜头 — 添加镜头以保留此焦距。"));
 		} else uncutLensRef.current = false;
 	}, []);
-	const subjectVisibleRef = useRef(true), shotPresetAppliedRef = useRef(null), shotCameraPosRef = useRef(null);
+	const subjectVisibleRef = useRef(true), shotSeededRef = useRef(false), shotCameraPosRef = useRef(null);
 	const flyingRef = useRef(false);
 	const motion = null;
 	const shotCameraSelected = selectedHierarchyId === "camera";
@@ -205,8 +205,7 @@ export function useCamera(view) {
 		const framed = presetFraming(key, framingTarget(), filmback);
 		if (!framed) return;
 		if (framed.presetKey) {
-			// This framing is the preset applied, on the picked thing: ShotRig must not lay the preset over it on the scene's subject.
-			shotPresetAppliedRef.current = `${framed.presetKey}:${nonce}`;
+			// A remount of the canvas puts the camera back here.
 			shotCameraPosRef.current = framed.pos;
 			setPreset(framed.presetKey);
 		}
@@ -255,7 +254,7 @@ export function useCamera(view) {
 	}
 	return {
 		WORLD: source?.world ?? DEFAULT_WORLD, cameraPos, setCameraPos, subjectVisible, setSubjectVisible, subjectVisibleRef,
-		preset, applyPreset, recenterShot, nonce, setNonce, fovDeg, setFovDeg, shotPresetAppliedRef, shotCameraPosRef, flyingRef,
+		preset, applyPreset, recenterShot, fovDeg, setFovDeg, shotSeededRef, shotCameraPosRef, flyingRef,
 		shotCameraSelected, cameraGizmoObject, changeShotCameraFromGizmo, setShotCameraTransform, cameraSubjects, cameraSubjectsAt,
 		framingSubject, shot, moveSequence, captureCurrentFraming, captureCamera, subjectTrack, railCurve, showRail,
 		followTrack, selectRailMark, setCraneSelectedIndex: selectRailMark, playbackScene, cameraReadoutAt,

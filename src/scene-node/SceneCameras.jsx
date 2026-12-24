@@ -9,7 +9,7 @@ import { FlyControls } from "../controls.jsx";
 import { SourceCamera } from "./SourceCamera.jsx";
 export function SceneCameras({ view }) {
 	const { shotCamRef, ikMode, lookThroughShot, fovDeg, WORLD, editorCamRef, poserCamRef, planCamRef, preset,
-		nonce, shotPresetAppliedRef, shotCameraPosRef, framingSubject, cameraSubjectsAt, shots, propFrameRef,
+		shotSeededRef, shotCameraPosRef, framingSubject, cameraSubjectsAt, shots, propFrameRef,
 		look, tlPlaying, setCameraPos, setSubjectVisible, subjectVisibleRef, movePlaying, followCamActive,
 		hasCameraKeys, preview, posing, tlFrame, tlFps, cameraKeys, playbackScene, flyingRef, manualCameraOverrideRef,
 		finishCameraMove, railRecording, activeShot, playMode, poserLook, editorLook, selectedSceneObject,
@@ -56,15 +56,13 @@ export function SceneCameras({ view }) {
 		/>
 		<ShotRig
 			preset={preset}
-			nonce={nonce}
-			appliedPresetRef={shotPresetAppliedRef}
+			seededRef={shotSeededRef}
 			lastPosRef={shotCameraPosRef}
 			fovDeg={fovDeg}
 			subject={framingSubject}
 			subjectsAt={(frame) => cameraSubjectsAt(shotAtFrame(shots, frame), frame)} frameRef={propFrameRef}
 			camRef={shotCamRef}
 			look={look}
-			onFramed={commitManualCameraFraming}
 			onMetrics={(p, visible) => updateShotMetrics({ position: p, visible, playing: tlPlaying, setCameraPos, setSubjectVisible, cameraRef: shotCameraPosRef, visibleRef: subjectVisibleRef })}
 		/>
 		<MoveRig
