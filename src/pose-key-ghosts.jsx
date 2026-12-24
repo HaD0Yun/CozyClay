@@ -10,12 +10,13 @@ import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { GIZMO_LAYER } from "./dualview.jsx";
 import { usePoseGhosts } from "./motion/pose-key-door.js";
+import { isPosed } from "./motion/pose-breakdown.js";
 
 const GHOST_MAX = 8;
 /** The ghosts' look: faded, desaturated, never writing depth. */
 const ghostMaterial = () => new THREE.MeshBasicMaterial({ color: "#9ca8b8", transparent: true, opacity: 0.2, depthWrite: false });
 const noRay = () => {};
-const bonesOf = (root) => { const bones = []; root.traverse((node) => { if (node.isBone) bones.push(node); }); return bones; };
+const bonesOf = (root) => { const bones = []; root.traverse((node) => { if (isPosed(node)) bones.push(node); }); return bones; };
 
 function ghostOf(rig, material) {
 	const copy = cloneSkeleton(rig);

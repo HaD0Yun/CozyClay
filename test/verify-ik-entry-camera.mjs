@@ -34,7 +34,7 @@ assert.equal(
 );
 
 const { readFileSync } = await import("node:fs");
-const pose = readFileSync(resolve(sourceRoot, "src/scene-node/use-pose.js"), "utf8");
+const pose = readFileSync(resolve(sourceRoot, "src/scene-node/pose-camera.js"), "utf8");
 assert.match(pose, /chooseIkEntryPose\(\{ rememberedPose,\s*editorPose: editorCamRef\.current, shotPose: shotCamRef\.current, lookThroughShot/);
 
 console.log("PASS IK entry camera seeding decisions");

@@ -36,8 +36,9 @@ The server writes nothing and opens no port until you save a scene. `scene_read`
 
 1. Read `scene_status` and `scene_read`. Start with the important subjects, a camera and shot timing. Keep the scene ID. Give each editable root a stable `userData.cozyId` or use `group({ id, name })`. Preserve those IDs through renames, reordering and geometry changes. Give clones new IDs. For an existing unkeyed root, assign the key before changing its name.
 2. Save a working scene at each meaningful step so the user can see changes. Use `scene_edit` for unique text replacements or `scene_write` for the complete source. Include the latest `revision`. Re-read on conflict.
-3. Check the returned preview. Use `scene_status` with `inspect` for positions, then `scene_capture` at representative frames to verify appearance, occlusion and cuts. Saving a `.cclayproject` includes the current module and the user's edits. A project with different code opens separately after approval. External edits still target the original file.
-4. Report the file, preview URL and verified frames. A capture failure alone does not mean the edit failed. Inspect the current revision before retrying a write.
+3. Build a person or a creature out of joints, so that the user can pose it by hand. `person({ id, name, height })` returns empty groups at the joints: `hips`, `spine`, `chest`, `neck`, `head`, and `UpperArm`, `Forearm`, `Hand`, `Thigh`, `Shin`, `Foot` with `left` or `right` in front. Hang the meshes in them and animate by turning the groups. A rig of your own works too when each part hangs in the one that holds it and the groups have such names. `scene_status` lists the `joints` it found, and `poseKeys` where the user changed the pose. Those keys go on top of the module's pose.
+4. Check the returned preview. Use `scene_status` with `inspect` for positions, then `scene_capture` at representative frames to verify appearance, occlusion and cuts. Saving a `.cclayproject` includes the current module and the user's edits. A project with different code opens separately after approval. External edits still target the original file.
+5. Report the file, preview URL and verified frames. A capture failure alone does not mean the edit failed. Inspect the current revision before retrying a write.
 
 ## Work from a terminal
 

@@ -12,7 +12,7 @@ import CameraTransformPanel from "./CameraTransformPanel.jsx";
 import { CameraFollowControls, RailAimFeelControls } from "./CameraRailControls.jsx";
 
 export default function CameraPanel({ isCameraSelection, shot: sceneShot, moveSequence, cameraKeys, activeShot }) {
-	const { startCameraPerformance, stopCameraPerformance, cameraPerformanceRecording, characters, sceneObjects, shotsDomain, runStudioAction, cameraReadoutAt } = useStudioShell();
+	const { startCameraPerformance, stopCameraPerformance, cameraPerformanceRecording, characters, sceneObjects, shotsDomain, runStudioAction, followTargets, cameraReadoutAt } = useStudioShell();
 	const frame = useStudioPlaybackFrame();
 	const readout = cameraReadoutAt(frame);
 	const shot = readout.shot ?? sceneShot;
@@ -48,7 +48,7 @@ export default function CameraPanel({ isCameraSelection, shot: sceneShot, moveSe
 									? ko(`Editing ${activeShot.name} in the timeline's camera bar below.`, `아래 타임라인의 카메라 막대에서 ${activeShot.name}을(를) 편집 중입니다.`, `正在下方时间轴的摄像机条中编辑 ${activeShot.name}。`)
 								: ko("Select a Shot block below to edit its camera.", "아래에서 샷 블록을 선택하면 카메라를 편집할 수 있습니다.")}
 						</p>
-						{activeShot && <CameraFollowControls shot={activeShot} characters={characters} sceneObjects={sceneObjects} shown={readout.camera} runStudioAction={runStudioAction} />}
+						{activeShot && <CameraFollowControls shot={activeShot} characters={characters} sceneObjects={sceneObjects} shown={readout.camera} runStudioAction={runStudioAction} followTargets={followTargets} />}
 
 						<RecordingTools settings={rail && <RailAimFeelControls disabled={cameraPerformanceRecording} />}>
 							<button type="button" className="btn full" data-testid="camera-performance-record" disabled={!activeShot}

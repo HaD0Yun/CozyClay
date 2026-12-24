@@ -20,7 +20,16 @@ export const pencilOf = ({ pencil }) => pencil.length
 	? { pencil: pencil.map(({ id, color, points }) => ({ id, color, points: samplePencilPoints(points) })) }
 	: {};
 
-function describeObject(row, fields, isSource) {
+const jointsOf = body => [...body.chains.keys(), ...body.fkJoints.keys()];
+const keyFrames = (row, body) => (row.poseKeys?.[body.place] ?? []).map(key => key.frame);
+/** The joints the user can pose in this object, and where they did. An object can hold several people. */
+function bodiesOf(row, bodies) {
+	if (!bodies.length) return {};
+	const describeBody = body => ({ joints: jointsOf(body), ...(keyFrames(row, body).length ? { poseKeys: keyFrames(row, body) } : {}) });
+	return bodies.length === 1 ? describeBody(bodies[0]) : { bodies: bodies.map(body => ({ name: body.name, ...describeBody(body) })) };
+}
+
+function describeObject(row, fields, isSource, bodies) {
 	const kind = row.renderer ?? "empty";
 	const defaultColor = DEFAULT_COLORS[kind] ?? "#c2c6c8";
 	return {
@@ -39,6 +48,7 @@ function describeObject(row, fields, isSource) {
 		...(kind === "text" && row.text ? { text: row.text.value } : {}),
 		...(kind === "light" && row.light ? { light: { type: row.light.type, intensity: row.light.intensity, color: row.light.color } } : {}),
 		...(kind === "effect" && row.effect ? { effect: row.effect.preset } : {}),
+		...bodiesOf(row, bodies.filter(body => body.owner === row.id)),
 		...(fields.get(row.id)?.length ? { byHand: fields.get(row.id) } : {}),
 	};
 }
@@ -87,7 +97,9 @@ export function describe(view) {
 	const module = view.source?.template.scenes[0], own = module?.shotDocument.shots ?? [];
 	const byHand = view.source ? view.shots.filter(shot => !fromModule(shot, own)) : [];
 	const { fields, removed } = handEdits(view.sceneObjects, module?.objects ?? []);
+	const bodies = view.source?.figures?.list ?? [];
 	const notes = [
+		view.sceneObjects.some(row => row.poseKeys) && "The user posed the joints of objects with poseKeys. Their keys go on top of the module's own pose and stay when it changes, as long as the joints keep their names and places in the body.",
 		byHand.length && "Cuts marked byHand were made or changed in the editor. Their frames show that camera and not the module's. scene_control with shot.reset puts the module's cuts and camera back.",
 		[...fields.values()].some(list => list.length) && "The fields in an object's byHand were set in the editor and stay as they are when the module changes them; rotation and scale come on top of the module's. object.reset {id} gives them back to the module.",
 		removed.length && "The user removed the objects in removedByHand: they are in the module and are not drawn. object.reset {id} brings one back.",
@@ -107,7 +119,7 @@ export function describe(view) {
 		...(view.partColoursEnabled ? { partColours: view.partColoursMode } : {}),
 		...(view.autoColor ? { autoColor: true } : {}),
 		...(view.lookThroughShot ? { lookThroughShot: true } : {}),
-		objects: view.sceneObjects.map(row => describeObject(row, fields, !!view.source?.instances?.bindingFor?.(row))),
+		objects: view.sceneObjects.map(row => describeObject(row, fields, !!view.source?.instances?.bindingFor?.(row), bodies)),
 		...(removed.length ? { removedByHand: removed } : {}),
 		characters: view.characters.map(describeCharacter),
 		cuts: view.shots.map(shot => describeCut(shot, byHand.includes(shot), view.shots.length <= 24)),

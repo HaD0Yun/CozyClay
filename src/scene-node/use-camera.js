@@ -5,12 +5,14 @@ import { moveSequenceSlateKo } from "../stage-labels-ko.js";
 import { useShotSubjects, useShotCameraTracks } from "../use-shot-camera-tracks.js";
 import { subjectsCenter } from "../shot-subjects.js";
 import { shotAtFrame } from "../cuts.js";
+import { useFollowedObjects } from "./followed-objects.js";
+import { createFollowTargets } from "./follow-targets.js";
 import { deriveShot, SUBJECT_HEIGHT_M } from "../shot.js";
 import { moveSequenceSlate, moveSequencePhrase, captureFraming } from "../camera-move.js";
 import { classifyMoveSequence } from "../camera-key-moves.js";
 import { carriedPointAt } from "../object-travel.js";
 import { sampleAt } from "../sample-at.js";
-import { buildRail, followFramingFromCamera } from "../camera-follow.js";
+import { buildRail } from "../camera-follow.js";
 import { railViewAt, railHandTurn } from "../camera-rail-head.js";
 import { playbackSceneWithTrack, followCameraActive } from "../stage-gizmo.js";
 import { useCameraPerformance } from "../use-rail-recording.jsx";
@@ -86,7 +88,8 @@ export function useCamera(view) {
 		cam.rotation.set(look.current.pitch, look.current.yaw, look.current.roll ?? 0);
 		commitManualCameraFraming();
 	}
-	const cameraSubjects = useShotSubjects({ characters, objects: sceneObjects, shots, frameCount: tlFrameCount, fps: tlFps, activeId: activeChar.id, motion });
+	const castObjects = useFollowedObjects(sceneObjects, shots, source);
+	const cameraSubjects = useShotSubjects({ characters, objects: castObjects, shots, frameCount: tlFrameCount, fps: tlFps, activeId: activeChar.id, motion });
 	const cameraSubjectsAt = cameraSubjects.at;
 	const framingSubject = useMemo(() => subjectsCenter(cameraSubjectsAt(shotAtFrame(shots, tlFrame), tlFrame)) ?? { x: 0, y: 0, z: 0, rot: 0 }, [cameraSubjectsAt, shots, tlFrame]);
 	const shot = useMemo(
@@ -143,7 +146,7 @@ export function useCamera(view) {
 	const showRail = !!railCurve && (!activeCamera.keyedRail || (shotCameraSelected && workflowMode === "camera" && !lookThroughShot));
 	// A rail shot with an aim holds its cast (or a world point) instead of the subject.
 	const cameraAnchorTrack = cameraSubjects.track;
-	const followTrack = useShotCameraTracks({ shots, fps: tlFps, filmback, fovDeg, characters, objects: sceneObjects, frameCount: tlFrameCount, activeId: activeChar.id, motion, subjects: cameraSubjects });
+	const followTrack = useShotCameraTracks({ shots, fps: tlFps, filmback, fovDeg, characters, objects: castObjects, frameCount: tlFrameCount, activeId: activeChar.id, motion, subjects: cameraSubjects });
 	function selectRailMark(index, shotId = activeShot?.id) {
 		setCraneSelectedIndex(index, shotId);
 		const shot = shots.find(row => row.id === shotId);
@@ -220,6 +223,7 @@ export function useCamera(view) {
 		if (bounds) commitFraming(boundFraming(bounds.target, bounds.radius, lens, preset));
 		else setToast(ko("Nothing in the scene to frame.", "프레임할 대상이 장면에 없어요.", "场景中没有可构图的对象。"));
 	}
+	const { framingOf, followTargets } = createFollowTargets({ shots, sceneObjects, source, look, shotCamRef, cast: cameraSubjects.cast, runStudioAction });
 	function captureCamera({ shotId }) {
 		const at = playbackFrame(), row = shots.find(item => item.id === shotId), cam = shotCamRef.current;
 		if (!cam) return;
@@ -247,16 +251,14 @@ export function useCamera(view) {
 		} else if (row.camera.mode === "follow") {
 			const target = subjectsCenter(cameraSubjectsAt(row, at));
 			if (!target) return;
-			const angle = target.rot * Math.PI / 180;
-			const followCam = followFramingFromCamera(cam.position, pitch, target, row.camera.followCam.aimHeight, { x: Math.sin(angle), z: Math.cos(angle) });
-			changeActiveCamera({ followCam }, shotId);
+			changeActiveCamera({ followCam: framingOf(target, row) }, shotId);
 		} else if (row.camera.mode === "keys") runStudioAction("shot.setFraming", { shotId });
 	}
 	return {
 		WORLD: source?.world ?? DEFAULT_WORLD, cameraPos, setCameraPos, subjectVisible, setSubjectVisible, subjectVisibleRef,
 		preset, applyPreset, recenterShot, fovDeg, setFovDeg, shotSeededRef, shotCameraPosRef, flyingRef,
 		shotCameraSelected, cameraGizmoObject, changeShotCameraFromGizmo, setShotCameraTransform, cameraSubjects, cameraSubjectsAt,
-		framingSubject, shot, moveSequence, captureCurrentFraming, captureCamera, subjectTrack, railCurve, showRail,
+		framingSubject, shot, moveSequence, captureCurrentFraming, captureCamera, followTargets, subjectTrack, railCurve, showRail,
 		followTrack, selectRailMark, setCraneSelectedIndex: selectRailMark, playbackScene, cameraReadoutAt,
 		followCamActive, railRecording, startCameraPerformance: () => cameraPerformance.start(),
 		stopCameraPerformance: () => cameraPerformance.stop(), cameraPerformanceRecording: cameraPerformance.active,

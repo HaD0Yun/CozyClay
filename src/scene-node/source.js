@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { draftShots, draftTools } from "./draft.js";
+import { codeMotion } from "./code-motion.js";
+import { createFigures } from "./figures.js";
 import { createInstances } from "./instances.js";
 import { rootIdentities } from "./root-identity.js";
 import { sourceResources } from "./source-resources.js";
@@ -84,7 +86,11 @@ function buildSource(factory, locale, resources, previous) {
 		// An independent camera curve can be sampled without animating every
 		// mesh and particle. A camera-only sample never warms the frame cache.
 		const sampleOnly = cameraOnly && (track || source.cameraFrame);
-		if (!sampleOnly) source.frame?.(f, f, cut);
+		if (!sampleOnly) {
+			figures.before();
+			source.frame?.(f, f, cut);
+			figures.after(frame);
+		}
 		if (track) track.sample(frame, f, cut);
 		else source.cameraFrame?.(f, cut);
 		if (sampleOnly) return;
@@ -101,6 +107,9 @@ function buildSource(factory, locale, resources, previous) {
 	const identities = rootIdentities(sceneId, roots, previous);
 	const bindings = new Map(identities.roots.map(({ id }, i) => [id, bindRoot(roots[i], id)]));
 	const instances = createInstances(bindings);
+	const figures = createFigures(bindings);
+	const middleOf = codeMotion({ bindings, seek, frameCount, shownFrame: () => lastFrame ?? poster,
+		anchorOf: id => figures.list.filter(figure => figure.owner === id).map(({ fkJoints }) => fkJoints.get("chest") ?? fkJoints.get("spine") ?? fkJoints.get("hips"))[0]?.bone });
 	// Where the editor's big view starts: the view the module names, the starter's while its camera is where the starter
 	// put it, else the shot camera's own place and direction.
 	const named = source.editor ?? (camera?.position.equals(new THREE.Vector3(...starterCamera)) ? starterView : null);
@@ -153,7 +162,8 @@ function buildSource(factory, locale, resources, previous) {
 		return document;
 	}
 	return {
-		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument, sampleShot,
+		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument, sampleShot, middleOf, figures,
+		showFigures: () => figures.show(lastFrame ?? poster),
 		grid: source.grid === true,
 		dispose() {
 			if (disposed) return;

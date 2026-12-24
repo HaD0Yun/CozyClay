@@ -9,7 +9,7 @@ import { FingerHandles } from "../finger-handles.jsx";
 
 export function SceneCast({ view }) {
 	const { characterViews, rigs, rigMountEpoch, sceneObjectLookupRef, propFrameRef, tlFrameCount, tlFps, objectTracks,
-		carrierRegistryRef, shots, appContext, activeRig, activeChar, tlFrame, ikMode, lookThroughShot, gizmoView,
+		carrierRegistryRef, shots, appContext, tlFrame, ikMode, lookThroughShot, gizmoView,
 		playMode, posing, characterGizmoObject, gizmoMode, snapEnabled, mainPaneRef, shotCamRef, editorCamRef,
 		shotOutput, moveGizmo, ikChains, ikFkJoints, ikState,
 		ikFocus, focusIkHandle, ikSolve, ikDragEnd, fingerEditing, fingerExposureRef, handFingers } = view;
@@ -41,7 +41,7 @@ export function SceneCast({ view }) {
 			</ObjectCarrier>
 		))}
 		</group>
-		<PoseKeyGhosts app={appContext} rig={activeRig} characterId={activeChar.id} frame={tlFrame} on={ikMode} hidden={lookThroughShot} />
+		<PoseKeyGhosts app={appContext} rig={view.poseRig} characterId={view.poseSubject.id} frame={tlFrame} on={ikMode} hidden={lookThroughShot} />
 		{gizmoView && !playMode && !posing && !ikMode && (
 			<ObjectGizmo
 				pickOnly
@@ -57,7 +57,7 @@ export function SceneCast({ view }) {
 			/>
 		)}
 		<IkHandles
-			chains={ikChains}
+			chains={ikChains} size={view.poseSize}
 			fkJoints={ikFkJoints}
 			ikState={ikState}
 			enabled={ikMode && !posing && !playMode}

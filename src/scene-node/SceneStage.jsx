@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { MeshStandardMaterial } from "three";
 import { autoFlat } from "../auto-flat.js";
+import { seekStage } from "./source-error.js";
 import { watchSurfaceDepth } from "./surface-depth.js";
 
 /** Auto Color on the module's own meshes: a flat material in place of each, handed back when it goes off. */
@@ -37,8 +38,6 @@ const stageFields = ["background", "backgroundIntensity", "backgroundRotation", 
 export function syncStage(scene, source) {
 	for (const key of stageFields) scene[key] = source[key];
 }
-
-const seekStage = (source, frame) => source.runtimeErrors ? source.runtimeErrors.seek(source, frame) : source.seek(frame);
 
 // The Studio renders both cameras (and the recorder) against one scene.
 // Keep the renderer on that path, including during a context restoration.

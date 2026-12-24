@@ -4,6 +4,8 @@ import { readStored, writeStored } from "./dock-storage.js";
 import "./dock.css";
 import LensScrub from "./lens-scrub.jsx";
 import { ko } from "../locale.js";
+import { isProxyFigure } from "../scenes.js";
+import { characterName } from "../character-name.js";
 import { useCameraCuts } from "../scene-node/CameraCuts.jsx";
 import { useObjectPathTools } from "../scene-node/ObjectPathTools.jsx";
 import Timeline from "../motion/timeline.jsx";
@@ -37,7 +39,7 @@ export default function BottomDock() {
 	const {
 		craneSelectedIndex,
 		isCameraSelection, addActiveCranePoint, deleteSelectedCranePoint, setCraneSelectedIndex, tlFrameCount,
-		tlFps, characters, activeCharIndex,
+		tlFps, characters,
 		tlPlaying, workflowMode,
 		ikMode, ikChains, ikFrames,
 		footSnap,
@@ -51,11 +53,12 @@ export default function BottomDock() {
 		selectWorkflowMode, addCameraKeyframe, moveCameraKeyframe, removeCameraKeyframe, syncActiveCameraFraming,
 		activeCamera, activeShotDuration, changeActiveCamera, cameraRail, previewCameraShot,
 		toggleCameraRailDraw, deleteCameraRail, selectTimelineShot, shotsDomain, runStudioAction,
-		pathPointIndex, setPathPointIndex,
+		pathPointIndex, setPathPointIndex, poseSubject, figures, poseFigure, openStudio, closePose,
 	} = shell;
-	// Only show the body lanes when editing a pose, or when there's content to edit.
-	const cameraOnly = (!characters.length ||
-		!(ikMode || ikFrames?.length || characters[activeCharIndex]?.layer?.notes?.length));
+	// Everything with joints can be posed: characters, and the bodies the scene's code is made of.
+	const bodies = [...characters.filter(entry => !isProxyFigure(entry)).map(entry => ({ id: entry.id, name: characterName(entry) })), ...figures.map(({ id, name }) => ({ id, name }))];
+	const bodyLane = bodies.length ? { open: ikMode, bodies, id: poseSubject.id, onPick: id => figures.some(figure => figure.id === id) ? poseFigure(id) : openStudio(id),
+		onToggle: () => ikMode ? closePose() : selectWorkflowMode("pose") } : null;
 	const dockRef = useRef(null);
 	const [dockHeight, setDockHeight] = useState(readDockHeight);
 	const [dragHeight, setDragHeight] = useState(null);
@@ -65,9 +68,9 @@ export default function BottomDock() {
 		setWorkspaceLayout((current) => ({ ...current, insetCollapsed: false }));
 	}
 	const object = pathTarget ? { id: pathTarget.id, name: sceneObjectNameDisplayKo(pathTarget.name), path: pathTarget.path } : null;
-	const { pathObject, pathControl } = useObjectPathTools(object, pathDraw, togglePathDraw);
+	const { pathObject, pathControl } = useObjectPathTools(ikMode ? null : object, pathDraw, togglePathDraw);
 	// A saved compact size should still fit the pose toolbar and both body rows, or a route's rows and speed curve.
-	const minimum = (cameraOnly && !pathObject ? 176 : 216);
+	const minimum = pathObject ? 216 : ikMode ? 214 : bodyLane ? 190 : 164;
 	const cuts = useCameraCuts(!pathObject, dragHeight > minimum);
 	const visibleHeight = cuts.collapsed ? minimum : dragHeight ?? dockHeight ?? (pathObject ? minimum : null);
 
@@ -131,7 +134,7 @@ export default function BottomDock() {
 	}
 
 	return (
-		<div className="bottom-window v2-dock" data-camera-only={cameraOnly || undefined} data-cuts-collapsed={cuts.collapsed || undefined} ref={dockRef}>
+		<div className="bottom-window v2-dock" data-body-lane={bodyLane ? ikMode ? "open" : "folded" : undefined} data-cuts-collapsed={cuts.collapsed || undefined} ref={dockRef}>
 			<div
 				className="v2-dock-resize"
 				data-testid="dock-resize-handle"
@@ -143,9 +146,9 @@ export default function BottomDock() {
 				aria-valuenow={visibleHeight == null ? undefined : clampDockHeight(visibleHeight, minimum)}
 				onPointerDown={beginDockResize} onKeyDown={onDockResizeKey}
 			/>
-			<div className="bottom-timeline"><PoseKeyBar frame={liveFrame} frameCount={tlFrameCount} poseMode={Boolean(ikMode)} keyedFrames={ikFrames ?? []} characterId={characters[activeCharIndex]?.id ?? null} />
+			<div className="bottom-timeline"><PoseKeyBar frame={liveFrame} frameCount={tlFrameCount} poseMode={Boolean(ikMode)} keyedFrames={ikFrames ?? []} characterId={poseSubject.id} />
 			<Timeline
-				frame={liveFrame} cameraOnly={cameraOnly} allowNotes={(characters.length > 0)}
+				frame={liveFrame} bodyLane={bodyLane} allowNotes={(characters.length > 0)}
 				craneSelectedIndex={craneSelectedIndex}
 				cameraSelected={isCameraSelection}
 				onCranePointAdd={addActiveCranePoint}

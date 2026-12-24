@@ -97,7 +97,7 @@ export default function SceneViewport({ view }) {
 					<SetProps
 						source={source} objects={stageSceneObjects}
 						authoredObjects={sceneObjects}
-						selectedId={selectedSceneObjectId}
+						selectedId={ikMode ? null : selectedSceneObjectId}
 						frameRef={propFrameRef}
 						take={{ frameCount: tlFrameCount, fps: tlFps, objectTracks }}
 						attachFrameRef={attachFrameRef}

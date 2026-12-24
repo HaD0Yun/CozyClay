@@ -12,12 +12,12 @@ export default function PoseKeyBar({ frame, frameCount, poseMode, keyedFrames = 
 	// the field shows the timeline's length unless the user is typing a new one (null: not editing)
 	const [typed, setDraft] = useState(null), [status, setStatus] = useState("");
 	const [breakdownWeight, setBreakdownWeight] = useState(0.5);
-	const { autoKey, setAutoKey, activeRig, setTlFrame } = useStudioShell();
+	const { autoKey, setAutoKey, poseRig, setTlFrame } = useStudioShell();
 	const ghosts = usePoseGhosts();
 	const draft = typed ?? String(frameCount);
 	const say = text => { setStatus(text); app?.notify?.(text); };
 	const motion = () => app.storeDomain("motion"), characterId = () => activeId;
-	const entry = () => app.storeDomain("cast").read().find(row => row.id === characterId());
+	const entry = () => app.storeDomain("cast").read().find(row => row.id === characterId()) ?? {};
 	const run = async (id, args) => { const receipt = await app.bus.run(id, args); if (!receipt?.ok) throw new Error(receipt?.message ?? `${id} failed`); return receipt; };
 
 	const setLength = () => {
@@ -43,7 +43,7 @@ export default function PoseKeyBar({ frame, frameCount, poseMode, keyedFrames = 
 		const neighbors = breakdownNeighbors(keyedFrames, frame), owner = motion();
 		if (!neighbors) return;
 		try {
-			const id = characterId(), rig = activeRig;
+			const id = characterId(), rig = poseRig;
 			if (!rig) throw new Error(ko("The character rig is not loaded.", "인물 리그가 로드되지 않았어요.", "角色的骨骼尚未加载。"));
 			const keys = owner.layer(id).ikKeys, current = snapshotLocalRig(rig);
 			owner.poseRigAt(id, neighbors.before);
@@ -89,12 +89,14 @@ export default function PoseKeyBar({ frame, frameCount, poseMode, keyedFrames = 
 				</button>
 				<button type="button" aria-pressed={autoKey} data-testid="pose-auto-key" onClick={() => setAutoKey(value => !value)}
 					title={ko("Apply IK corrections as keys when each drag ends", "드래그가 끝날 때마다 IK 보정을 키로 적용")}>{ko(`Auto-key ${autoKey ? "on" : "off"}`, `오토 키 ${autoKey ? "켜짐" : "꺼짐"}`, `自动关键帧 ${autoKey ? "开" : "关"}`)}</button>
+				<button type="button" aria-pressed={ghosts} data-testid="pose-ghosts" onClick={() => setPoseGhosts(!ghosts)}
+					title={ko("Show every keyed pose as a faded ghost", "키로 저장한 포즈를 모두 흐린 고스트로 표시")}>{ko("Ghosts", "고스트")}</button>
+				{breakdownNeighbors(keyedFrames, frame) && <>
 				<label title={ko("Breakdown interpolation weight", "브레이크다운 보간 비율")}><span>{ko("Weight", "비율")}</span>
 					<input type="range" min="0.1" max="0.9" step="0.05" value={breakdownWeight} onChange={event => setBreakdownWeight(Number(event.target.value))} />
 					<output>{Math.round(breakdownWeight * 100)}%</output></label>
-				<button type="button" onClick={breakdown} disabled={!breakdownNeighbors(keyedFrames, frame)} data-testid="pose-breakdown">{ko("Breakdown", "브레이크다운")}</button>
-				<button type="button" aria-pressed={ghosts} data-testid="pose-ghosts" onClick={() => setPoseGhosts(!ghosts)}
-					title={ko("Show every keyed pose as a faded ghost", "키로 저장한 포즈를 모두 흐린 고스트로 표시")}>{ko("Ghosts", "고스트")}</button>
+				<button type="button" onClick={breakdown} data-testid="pose-breakdown">{ko("Breakdown", "브레이크다운")}</button>
+				</>}
 				<span className="pose-key-count">{ko(`${keyedFrames.length} keyed`, `키 ${keyedFrames.length}개`, `${keyedFrames.length} 个关键帧`)}</span>
 			</>}
 			{status && <span className="pose-key-status" role="status">{status}</span>}

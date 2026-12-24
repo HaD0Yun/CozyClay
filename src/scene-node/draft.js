@@ -1,4 +1,5 @@
 import { Group, Mesh, PerspectiveCamera, Scene } from "three";
+import { personMaker } from "./person.js";
 import { orbit, span, surface, track, tube } from "./composition.js";
 import { ZH } from "../locale-zh.js";
 
@@ -33,7 +34,7 @@ export function draftTools() {
 		parent.add(object);
 		return object;
 	}
-	return { scene, rand, group, mesh, orbit, span, surface, track, tube };
+	return { scene, rand, group, person: personMaker(group, scene), mesh, orbit, span, surface, track, tube };
 }
 
 // A shot describes a view at an absolute frame. Sample only the camera

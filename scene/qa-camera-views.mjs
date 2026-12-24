@@ -149,7 +149,7 @@ try {
 	await ride.tool("control", { steps: [{ action: "shot.setCameraRail", args: { shotId, points: [{ x: -1.9, z: -0.6 }, { x: -1.7, z: 0.8 }, { x: -1, z: 2 }] } }] });
 	const ridden = async frame => { await b.evaluate(`window.__cozyclay.setFrame(${frame})`); await b.afterPaint(); await b.afterPaint(); const { x, z } = await shotPose(); return [x, z]; };
 	assert.deepEqual([await ridden(0), await ridden(39)], [[-1.9, -0.6], [-1, 2]], "the camera rides the rail from end to end");
-	const field = ".tl-camera-editor > .tl-shot-speed input", speed = () => b.evaluate(`Number(document.querySelector("${field}").value)`);
+	const field = "[data-testid=camera-rail-speed]", speed = () => b.evaluate(`Number(document.querySelector("${field}").value)`);
 	await b.click('[data-node-id="camera"] .hierarchy-row');
 	await b.waitFor(`document.querySelector("${field}")`);
 	const pace = await speed();

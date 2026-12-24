@@ -19,6 +19,8 @@ const authored = new WeakMap();
 /** How see-through a material is in the scene as authored. Pose mode's working fade is an editing aid, not a property
     of the set: a pass that reports the scene (the depth plate, render-passes.js) reads this, not the opacity drawn. */
 export const authoredOpacity = (material) => authored.get(material) ?? material?.opacity;
+/** The meshes of the body being posed, which stay as they are inside an object that fades (keepSolid). */
+const solid = new WeakSet();
 const noRaycast = () => {};
 // Keyed by mesh, not userData: R3F replaces an inline userData prop on re-render (#974).
 const savedRaycasts = new WeakMap();
@@ -54,7 +56,7 @@ export function applyPoseFade(root, fade, own = 1) {
 	const faded = opacity < 1;
 	const unpickable = workingFade < 1;
 	root.traverse((node) => {
-		if (!node.isMesh) return;
+		if (!node.isMesh || solid.has(node)) return;
 		for (const material of materialsOf(node)) {
 			if (faded) {
 				if (!originals.has(material)) {
@@ -85,4 +87,29 @@ export function applyPoseFade(root, fade, own = 1) {
 			savedRaycasts.delete(node);
 		}
 	});
+}
+
+/** Leave the meshes of `body` out of the fade until the returned call. A material they share with something that does
+    fade is theirs alone for that time. */
+export function keepSolid(body, others) {
+	const swapped = [], inside = new Set();
+	body.traverse((node) => { if (node.isMesh) inside.add(node); });
+	const outside = new Set();
+	for (const root of others) root.traverse((node) => { if (node.isMesh && !inside.has(node)) for (const material of materialsOf(node)) outside.add(material); });
+	for (const node of inside) {
+		solid.add(node);
+		if (!materialsOf(node).some((material) => outside.has(material))) continue;
+		const before = node.material, after = Array.isArray(before) ? before.map((material) => material.clone()) : before.clone();
+		// a fade already on the shared material must not stay in its copy
+		materialsOf(node).forEach((material, index) => { if (originals.has(material)) Object.assign(Array.isArray(after) ? after[index] : after, originals.get(material)); });
+		node.material = after;
+		swapped.push([node, before, after]);
+	}
+	return () => {
+		for (const node of inside) solid.delete(node);
+		for (const [node, before, after] of swapped) {
+			if (node.material === after) node.material = before;
+			for (const material of [after].flat()) material.dispose();
+		}
+	};
 }

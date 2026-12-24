@@ -421,7 +421,7 @@ export function resolveIkRig(rig) {
 	rig.updateMatrixWorld(true);
 	// Character facing, from the toes: the toe sticks out of the foot in the
 	// facing direction at any upright pose. Falls back to the group's +Z.
-	const charQ = rig.quaternion;
+	const charQ = rig.getWorldQuaternion(new THREE.Quaternion());
 	let forward = null;
 	for (const side of ["Left", "Right"]) {
 		const foot = findBone(rig, `mixamorig${side}Foot`);
@@ -596,7 +596,7 @@ export function solveIk(chain, targetWorld, { maxExtension = null, softening = 0
 	}
 	if (!bend || bend.lengthSq() < 1e-8) {
 		// Straight chain — no side to continue; use the pole hint.
-		const poleWorld = poleLocal.clone().applyQuaternion(rig.quaternion);
+		const poleWorld = poleLocal.clone().applyQuaternion(rig.getWorldQuaternion(new THREE.Quaternion()));
 		bend = poleWorld.clone().addScaledVector(dir, -poleWorld.dot(dir));
 		if (bend.lengthSq() < 1e-8) {
 			bend = new THREE.Vector3(0, 1, 0).addScaledVector(dir, -dir.y);

@@ -29,7 +29,7 @@ import { freshObjectId, madeFields } from "./object-made.js";
 import { objectSize } from "./object-size.js";
 import { EFFECT_ENTRY, effectFields, effectPatch } from "./effects/effect-record.js";
 import { TEXT_ENTRY, TEXT_KIND, textFields, textPatch } from "./text/text-record.js";
-import { LIGHT_KIND, LIGHT_MENU_ENTRIES, lightLibraryEntry, objectLookFields, objectLookPatch, objectGraspFields, objectGraspPatch, objectMaterialKeys } from "./object-look.js";
+import { poseKeyFields } from "./pose-key-fields.js"; import { LIGHT_KIND, LIGHT_MENU_ENTRIES, lightLibraryEntry, objectLookFields, objectLookPatch, objectGraspFields, objectGraspPatch, objectMaterialKeys } from "./object-look.js";
 export { OBJECT_COLORS, normalizeObjectColor, rememberObjectColor } from "./object-colors.js";
 export { isEffectivelyHidden };
 
@@ -1053,7 +1053,7 @@ export function normalizeSceneObject(record) {
 					? { assetId: record.assetId, clay: record.clay === true, footprint: meshFootprint, height: Math.max(MESH_HEIGHT_MIN, pick(record.height, entry.height)) }
 				: { footprint: { ...entry.footprint }, height: entry.height, supportY: Number.isFinite(entry.supportY) ? entry.supportY : entry.height }),
 		// A light's light, and a glow on any record (object-look.js); grasp sockets (object-grasp.js).
-		...objectLookFields(record, entry), ...objectGraspFields(record),
+		...objectLookFields(record, entry), ...objectGraspFields(record), ...poseKeyFields(record),
 		// An effect record's emitter (src/effects/effect-record.js).
 		...effectFields(record),
 		// A text's words; its box is measured from them (src/text/text-record.js).

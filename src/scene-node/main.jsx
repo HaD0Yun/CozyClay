@@ -8,6 +8,7 @@ import ErrorBoundary from "../error-boundary.jsx";
 import "../styles.css";
 import "./accents.css";
 import "./camera-keys.css";
+import "./lanes.css";
 import "./filmstrip.css";
 import "./object-path.css";
 import "./tools.css";

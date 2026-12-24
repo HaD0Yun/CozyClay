@@ -37,8 +37,8 @@ export default function TopBar() {
 }
 
 function ModeTabs() {
-	const { workflowMode, selectWorkflowMode, characters } = useStudioShell();
-	const posable = characters.some((entry) => !isProxyFigure(entry));
+	const { workflowMode, selectWorkflowMode, characters, figures } = useStudioShell();
+	const posable = figures.length > 0 || characters.some((entry) => !isProxyFigure(entry));
 	return (
 		<div className="mode-tabs" role="tablist" aria-label={ko("Mode", "모드", "模式")}>
 			{MODES.map(({ id, key, label }) => {

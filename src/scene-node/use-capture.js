@@ -30,7 +30,7 @@ export function useCapture(view) {
 		if (!cam || !capture) throw new Error("The shot renderer is not ready");
 		const prev = propFrameRef.current;
 		const camera = cam.clone(false);
-		const snapshots = Object.values(rigs).map(snapshotExportRig);
+		const snapshots = Object.values(rigs).map(snapshotExportRig), figuresBack = source?.figures.hold();
 		const proxies = [];
 		if (characters.some(isProxyFigure)) capture.scene?.traverse(node => {
 			const id = node.userData.characterPick;
@@ -87,7 +87,7 @@ export function useCapture(view) {
 			});
 		} finally {
 			restore();
-			try { sync(prev, capture); }
+			try { sync(prev, capture); figuresBack?.(); }
 			catch (error) { source?.runtimeErrors?.record(error, prev); }
 		}
 	}

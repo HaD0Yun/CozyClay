@@ -63,3 +63,5 @@ export function useRuntimeError(source) {
 	const tracker = source?.runtimeErrors;
 	return useSyncExternalStore(tracker ? tracker.subscribe : emptySubscribe, tracker ? tracker.current : emptySnapshot, emptySnapshot);
 }
+
+export const seekStage = (source, frame) => source.runtimeErrors ? source.runtimeErrors.seek(source, frame) : source.seek(frame);

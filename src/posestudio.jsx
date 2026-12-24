@@ -66,7 +66,7 @@ const FK_ROTATE_SPEED = 5;
  * Every drag move calls `onSolve(kind, trackId, targetWorld)`; the drag end
  * calls `onDragEnd(trackId)` so the caller can key it.
  */
-export function IkHandles({ chains, fkJoints, ikState, enabled, focus, onFocus, onSolve, onDragEnd, selectionOnly = false, onPartPick, focusToolsHidden = false, exposureProbeRef }) {
+export function IkHandles({ chains, fkJoints, ikState, enabled, focus, onFocus, onSolve, onDragEnd, selectionOnly = false, onPartPick, focusToolsHidden = false, exposureProbeRef, size = 1 }) {
 	const { camera, gl, raycaster, scene } = useThree();
 	const handleRefs = useRef({}); // id -> mesh (all sphere handles)
 	const handleMetaRef = useRef(new Map()); // id -> { track, radius }
@@ -468,7 +468,7 @@ export function IkHandles({ chains, fkJoints, ikState, enabled, focus, onFocus, 
 				// A coarse cloud of baked skin-surface spheres preserves the animated
 				// silhouette; camera-only changes test a few cached points, pose changes rebuild the cloud once.
 				const blockerDistance = blockerDistanceTo(occlusionRay, tmp.cameraPos, tmp.rayDirection, targetDistance, staticBlockers, skinnedProxies);
-				const visibilityDepth = meta?.track.visibilityDepth ?? (meta?.radius ?? JOINT_R) * 2;
+				const visibilityDepth = size * (meta?.track.visibilityDepth ?? (meta?.radius ?? JOINT_R) * 2);
 				const isExposed = ikControlIsExposed(targetDistance, blockerDistance, visibilityDepth);
 				visibilityDetailRef.current.set(id, {
 					exposed: isExposed,
@@ -561,7 +561,7 @@ export function IkHandles({ chains, fkJoints, ikState, enabled, focus, onFocus, 
 				const deg = rotationFromBindDeg(bindQuaternionOf(bone), bone.quaternion);
 				if (!rotationDeg || deg.x !== rotationDeg.x || deg.y !== rotationDeg.y || deg.z !== rotationDeg.z) setRotationDeg(deg);
 				if (readoutRef.current) {
-					readoutRef.current.position.copy(tmp.pos).add(tmp.delta.set(SWING_RING_R * 0.8, SWING_RING_R * 0.8, 0).applyQuaternion(camera.quaternion));
+					readoutRef.current.position.copy(tmp.pos).add(tmp.delta.set(size * SWING_RING_R * 0.8, size * SWING_RING_R * 0.8, 0).applyQuaternion(camera.quaternion));
 					readoutRef.current.visible = focusExposed;
 				}
 			}
@@ -783,7 +783,7 @@ const CLICK_PX = 4;
 		const focused = focus === track.id;
 		return (
 			<mesh
-				key={track.id}
+				key={track.id} scale={size}
 				ref={(m) => {
 					handleRefs.current[track.id] = m;
 					if (m) {
@@ -831,7 +831,7 @@ const CLICK_PX = 4;
 			{[...(fkJoints ?? [])].filter(([, joint]) => !joint.track.finger).map(([id, joint]) => sphereFor(joint.track, id === "hips" ? "body" : "fk", sideColor(id), id === "hips" ? HANDLE_R : JOINT_R))}
 
 			{gizmoTrack && (
-				<group ref={gizmoRef} renderOrder={999}>
+				<group ref={gizmoRef} renderOrder={999} scale={size}>
 					{AXIS_DEFS.map(({ axis, dir, color }) => {
 						const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 						return (
@@ -885,7 +885,7 @@ const CLICK_PX = 4;
 			)}
 
 			{rotateTrack && (
-				<group ref={(g) => { ringRef.current = g; }} renderOrder={999}>
+				<group ref={(g) => { ringRef.current = g; }} renderOrder={999} scale={size}>
 					{ROTATION_AXES.map(({ axis, dir, color }) => {
 						const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
 						const active = rotationDrag?.axis === axis;

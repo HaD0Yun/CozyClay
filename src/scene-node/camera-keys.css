@@ -1,22 +1,3 @@
-/* The ruler and body rows stay still as editing tools appear. When the
-   user expands individual joints, scroll to reach the extra rows. */
-.app[data-shell="glass"] .v2-sequencer .tl-body:has(> .tl-surface:not(.prop-subject)) {
-	min-height: 0;
-	overflow-y: auto;
-}
-.app[data-shell="glass"] .v2-sequencer .tl-surface:not(.prop-subject) {
-	--tl-track-row-height: 24px;
-	--tl-track-group-height: max(66px, 100cqh - var(--tl-ruler-height) - 2 * var(--tl-track-row-height));
-	--tl-surface-height: calc(var(--tl-ruler-height) + 2 * var(--tl-track-row-height) + var(--tl-track-group-height));
-}
-
-/* With no body work to show, the shots get the whole track area. */
-.app[data-shell="glass"] .v2-dock[data-camera-only] .v2-sequencer .tl-surface:not(.prop-subject):not(#_):not(#_) {
-	--tl-track-group-height: max(66px, 100cqh - var(--tl-ruler-height));
-	--tl-surface-height: calc(var(--tl-ruler-height) + var(--tl-track-group-height));
-	grid-template-rows: var(--tl-ruler-height) var(--tl-track-group-height);
-}
-
 /* Resolve cqh against the timeline body once, before descending into
    individual shots, which are themselves size query containers. */
 @property --cut-track-height {
@@ -28,7 +9,7 @@
 /* Selecting a rail must not move the adjacent keys or re-tile the strip. */
 .v2-sequencer .tl-track.shots {
 	--cut-track-height: var(--tl-track-group-height);
-	--cut-motion: min(var(--cut-track-height) - 27px, clamp(44px, var(--cut-track-height) * .30, 108px));
+	--cut-motion: var(--ride-height);
 	--cut-head: calc(var(--cut-track-height) - var(--cut-motion));
 	--cut-title: clamp(22px, var(--cut-head) * .36, 25px);
 	--key-centre: calc(var(--cut-motion) / 2);
@@ -179,20 +160,3 @@
 .v2-sequencer .tl-shot-block .tl-crane-fill { fill: none; }
 .v2-sequencer .tl-shot-block .tl-crane-grid { opacity: .2; }
 .v2-sequencer .tl-shot-block:not(.active, .selected, :hover) .tl-crane-line { opacity: .6; }
-.v2-sequencer .tl-track.shots .cam-mode-switch {
-	display: inline-flex;
-	gap: 2px;
-	padding: 2px;
-	border-radius: var(--r-1);
-	background: var(--field-fill);
-}
-.v2-sequencer .tl-track.shots .cam-mode-switch button {
-	width: 56px;
-	height: 23px;
-	color: var(--text-2);
-	border-radius: var(--r-1);
-}
-.v2-sequencer .tl-track.shots .cam-mode-switch button:is(:hover, :focus-visible, .active) {
-	background: var(--seg-on);
-	color: var(--seg-on-text);
-}

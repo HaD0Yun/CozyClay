@@ -29,7 +29,7 @@ export default function DetailsSlot() {
 		selectablePoses, ikMode, ikApplyPoseAsKey, motion,
 		appContext, activeRig,
 		isRigSelection, ikChains, ikFocus, footSnap, poseObjectOpacity, setPoseObjectOpacity,
-		ikEditTool,
+		ikEditTool, activeFigure,
 		sceneObjects,
 		hasEnvSheet, environment, style, environmentImage,
 		inspectorDrop, cutoutInputRef, meshInputRef, importCutout,
@@ -160,7 +160,7 @@ export default function DetailsSlot() {
 
 
 			<RigControlPanel
-				isRigSelection={isRigSelection}
+				isRigSelection={isRigSelection || (ikMode && !!activeFigure)} figure={activeFigure}
 				rigSelection={rigSelection}
 				ikChains={ikChains}
 				ikFocus={ikFocus}
@@ -170,7 +170,7 @@ export default function DetailsSlot() {
 				ikMode={ikMode}
 				motion={motion}
 				ikEditTool={ikEditTool}
-				onResetPose={() => resetPose(activeChar.id)}
+				onResetPose={() => resetPose(activeFigure?.id ?? activeChar.id)}
 				fingerPanel={fingerPanel}
 			/>
 

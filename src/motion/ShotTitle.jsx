@@ -24,7 +24,7 @@ export default function ShotTitle({ shot, index, duration, mode, renaming, onFin
 			{(mode !== "keys") && <ToolLabel icon={mode === "rail" ? "path" : "focus"} />}
 			<b>{<span>{shot.name}</span>}</b>
 			{<span className="cut-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>}
-			<small>{duration}{ko("s", "초")}</small>
+			<small><i>{shot.startFrame}–{shot.endFrame} · </i>{duration}{ko("s", "초")}</small>
 		</span>
 	);
 }
