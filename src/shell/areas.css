@@ -72,7 +72,7 @@
 		cursor: pointer;
 	}
 	& button:hover:not([aria-disabled="true"]) { background: rgb(255 255 255 / 8%); color: var(--text-1); }
-	& button[aria-selected="true"] { background: var(--surface-panel); color: #fff; }
+	& button[aria-selected="true"] { background: var(--surface-raised); color: var(--text-1); }
 	& button[aria-disabled="true"] { color: var(--text-off); cursor: default; }
 	& button:focus-visible { outline: 1px solid var(--select); outline-offset: -1px; }
 }
@@ -84,8 +84,8 @@
 .app[data-shell="glass"] .v2-sequencer {
 	& .tl-tick { color: var(--text-3); }
 	& .tl-ruler-lane { background: var(--surface-bar); }
-	& .tl-crane-knob { background: #c4c4c4; border-color: #161616; }
-	& .tl-crane-knob.selected { background: var(--pick); border-color: #161616; }
+	& .tl-crane-knob { background: var(--text-2); border-color: var(--surface-0); }
+	& .tl-crane-knob.selected { background: var(--pick); border-color: var(--surface-0); }
 	& .tl-lane.shots .tl-shot-block.active { outline-color: var(--pick); }
 }
 
@@ -166,7 +166,7 @@
 		& .project-save-status { font: inherit; color: inherit; }
 		& .project-save-status[data-dirty] { color: var(--pick); }
 	}
-	.scene-line-facts { display: flex; & > span + span { margin-left: 10px; padding-left: 10px; border-left: 1px solid #333; } }
+	.scene-line-facts { display: flex; & > span + span { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--divider-strong); } }
 
 	/* ------------------------------------------------------- view header */
 	.app[data-shell="glass"] .viewport-titlebar {
@@ -188,7 +188,7 @@
 		padding: 0 6px;
 		overflow: visible;
 		border-radius: 5px 5px 0 0;
-		background: rgb(48 48 48 / 88%);
+		background: rgb(18 18 18 / 88%);
 		& > .vp-overlay-left, & > .vp-overlay-right, & .vp-view-pill, & .vp-values { display: contents; }
 		& .vp-toolbar-divider, & .vp-rail-divider, & .vp-pill-divider { display: none; }
 		& [data-vp-menu="camera-view"] { order: 1; }
@@ -215,7 +215,7 @@
 	}
 	.app[data-shell="glass"] .vp-overlay-rail .vp-values button,
 	.app[data-shell="glass"] .vp-overlay-rail [data-vp-menu="fly-speed"] > button {
-		border: 1px solid #434343;
+		border: 1px solid var(--divider-strong);
 		background: var(--surface-list);
 	}
 	.app[data-shell="glass"] .vp-overlay-rail :is([data-vp-menu="lens"], [data-vp-menu="ratio"], [data-vp-menu="shading"], [data-vp-menu="view"], [data-vp-menu="fly-speed"]) > button::after {
@@ -243,7 +243,7 @@
 		width: 36px;
 		overflow: hidden;
 		border-radius: 5px;
-		background: rgb(40 40 40 / 92%);
+		background: rgb(16 16 16 / 90%);
 		pointer-events: auto;
 	}
 	.app[data-shell="glass"] .vp-overlay-rail .vp-tool-keys .vp-tool-key {
@@ -253,7 +253,7 @@
 		padding: 0;
 		border-radius: 0;
 		& .vp-icon { width: 19px; height: 19px; }
-		&.active { background: var(--select); color: #fff; }
+		&.active { background: var(--select); color: var(--on-select); }
 	}
 
 	/* The plan and the look-through picture keep clear of the header and the tools. */

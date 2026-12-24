@@ -528,6 +528,7 @@
 }
 
 .v2-details-section.v2-details-section .details-toggle-row > input[type="checkbox"]:checked::after {
+	background: var(--on-select, #fff);
 	transform: translateX(var(--details-toggle-travel, 12px));
 }
 
