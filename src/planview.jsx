@@ -53,21 +53,21 @@ const insideFootprint = (point, entity, padding = 0.2) => {
 };
 
 /** The lens cone, so you can see what the camera covers without leaving the plan. */
-function FrustumWedge({ fovDeg, active }) {
+function FrustumWedge({ fovDeg, aspect, shiftX = 0, active }) {
 	const geometry = useMemo(() => new THREE.BufferGeometry(), []);
-	const half = (fovDeg * Math.PI) / 180 / 2;
-	// a 16:9 frame is wider than the vertical fov it is specified by
-	const spread = Math.atan(Math.tan(half) * (16 / 9));
+	// The picture's sides, by its own ratio and lens shift (applyCameraOptics).
+	const wide = Math.tan((fovDeg * Math.PI) / 180 / 2) * aspect;
+	const left = Math.atan(wide * (1 + 2 * shiftX)), right = Math.atan(wide * (1 - 2 * shiftX));
 	const reach = 6;
 	useEffect(() => {
 		const points = new Float32Array([
 			0, 0, 0,
-			-Math.sin(spread) * reach, 0, -Math.cos(spread) * reach,
-			Math.sin(spread) * reach, 0, -Math.cos(spread) * reach,
+			-Math.sin(left) * reach, 0, -Math.cos(left) * reach,
+			Math.sin(right) * reach, 0, -Math.cos(right) * reach,
 		]);
 		geometry.setAttribute("position", new THREE.BufferAttribute(points, 3));
 		geometry.computeVertexNormals();
-	}, [geometry, spread]);
+	}, [geometry, left, right]);
 
 	return (
 		<mesh geometry={geometry} position={[0, 0.02, 0]} renderOrder={8}>
@@ -496,7 +496,7 @@ function WaypointPath({ waypoints, start }) {
  * reports moves that still hit it, so a fast drag off the edge silently strands
  * the puck.
  */
-export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, characters = [], characterPlacements = [], onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, pathStart = null, waypoints, onSelectEntity, sceneObjects = [], selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, cameraRailPoints = null, railDraw = false, onRailStroke, pathDraw = false, onPathStroke, objectPath = null, objectPathSelectedIndex = null, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, subjectTrack = null, onCameraChange, keyLight = null, planZoom = 1, onPlanZoom, planOpen = false, cast = null }) {
+export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotAspect = 16 / 9, shotShiftX = 0, characters = [], characterPlacements = [], onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, pathStart = null, waypoints, onSelectEntity, sceneObjects = [], selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, cameraRailPoints = null, railDraw = false, onRailStroke, pathDraw = false, onPathStroke, objectPath = null, objectPathSelectedIndex = null, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, subjectTrack = null, onCameraChange, keyLight = null, planZoom = 1, onPlanZoom, planOpen = false, cast = null }) {
 	characters = characters.map(entry => {
 		const placement = isProxyFigure(entry) && characterPlacements.find(view => view.id === entry.id);
 		return placement ? { ...entry, x: placement.position[0], z: placement.position[2], rot: placement.rot } : entry;
@@ -888,7 +888,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, chara
 			<group ref={camPos}>
 				<PlanLabel text={ko("CAM", "카메라")} color={CAMERA_COLOR} />
 				<group ref={camRot}>
-					<FrustumWedge fovDeg={fovDeg} active={drag?.id === "cam"} />
+					<FrustumWedge fovDeg={fovDeg} aspect={shotAspect} shiftX={shotShiftX} active={drag?.id === "cam"} />
 					<Puck color={CAMERA_COLOR} {...state("cam")} />
 				</group>
 			</group>

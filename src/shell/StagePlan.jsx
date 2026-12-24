@@ -11,7 +11,7 @@ export function StagePlan(props) {
 		settleObjects, setSelectedHierarchyId, charKeyToHierarchyId, stageSceneObjects, selectedSceneObjectId,
 		changeSceneObject, beginSceneTransaction, endSceneTransaction, railCurve, routeOwner, pathPointIndex,
 		setPathPointIndex, planPathTokenRef, setToast, motion, subjectTrack, keyLight, shotsDomain, pathTarget,
-		setPathDraw, commitManualCameraFraming, lookThroughShot, editorCamRef, mainPaneRef, shotOutput } = props;
+		setPathDraw, commitManualCameraFraming, lookThroughShot, editorCamRef, mainPaneRef, shotOutput, activeShot } = props;
 	const pathHeight = pathTarget && !pathTarget.attach ? pathTarget.y ?? 0 : 0;
 	const drawPath = (stroke) => {
 		if (!pathTarget) return;
@@ -44,7 +44,7 @@ export function StagePlan(props) {
 			planZoom={workspaceLayout.planZoom} onPlanZoom={setPlanZoom} planOpen={!workspaceLayout.insetCollapsed || railDraw || pathDraw} cast={cameraSubjects.cast}
 			shotCamRef={shotCamRef}
 			look={look}
-			fovDeg={fovDeg}
+			fovDeg={fovDeg} shotAspect={shotOutput.aspect} shotShiftX={activeShot?.optics?.shiftX ?? 0}
 			characters={characters}
 			characterPlacements={characterViews}
 			onMoveCharacter={moveCharacter}
