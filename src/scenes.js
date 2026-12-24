@@ -8,7 +8,7 @@ import { normalizeStableItems } from "./stable-items.js"; import { noteLayerFiel
 import { elementByPath } from "./studio-elements.js";
 import { wrapAngle } from "./scene-objects.js"; import { retireObjectKind } from "./retired-kinds.js";
 import { normalizeTakeSource } from "./domains/motion/take-data.js"; import { importedRigOf, isImportedCharacter } from "./character-rig.js";
-import { createKeyLight, normalizeLighting } from "./stage-lighting.js"; import { cleanStrokes } from "./pencil-strokes.js";
+import { createKeyLight, normalizeLighting, studioLight } from "./stage-lighting.js"; import { cleanStrokes } from "./pencil-strokes.js";
 // The timeline clock lives in timeline-fps.js (three-free, so the agent
 // sidecar can import it); re-exported here for every scene-side caller.
 import { TIMELINE_FRAME_FPS, toTimelineFrame } from "./timeline-fps.js"; import { carriedOver, lookBody, scaleRoom } from "./lowvis/studio/figure.js";
@@ -289,7 +289,7 @@ export function createSceneStage(stage = null) {
 		sensorId: [source.sensorId ?? source.sensorFormat].find(id => typeof id === "string" && Object.hasOwn(SENSOR_FORMATS, id)) ?? DEFAULT_SCENE_STAGE.sensorId,
 		// The key light the user grabs (puck position, master brightness, warmth or
 		// colour) and the stage look; a stage saved before either renders as it did.
-		keyLight: createKeyLight(source.keyLight),
+		keyLight: createKeyLight(source.keyLight ?? {}),
 		lighting: normalizeLighting(source.lighting),
 	};
 }
@@ -323,7 +323,7 @@ function uniqueName(requested, existing) {
 }
 
 export function createScene(name = "SCENE 01", existing = []) {
-	return { id: uniqueId(existing), name: uniqueName(name, existing), objects: [], shotDocument: null, stage: createSceneStage() };
+	return { id: uniqueId(existing), name: uniqueName(name, existing), objects: [], shotDocument: null, stage: createSceneStage(studioLight()) };
 }
 
 export function addScene(scenes, name = "SCENE 01") {

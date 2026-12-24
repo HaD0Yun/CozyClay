@@ -32,7 +32,7 @@ export { StageAtmosphere } from "./stage-sky.jsx";
 // the same on-screen brightness it had while unlit.
 const FLOOR = "#5b5d63";
 // The dark studio's own deck: a deep plain grey the set stands out from.
-const FLOOR_STUDIO = "#505050";
+const FLOOR_STUDIO = "#424242";
 // The light theme's deck: the cyclorama floor. Tone mapping caps a lit
 // white deck near #d4, a dull grey under a white sky, so it also glows a
 // little (FLOOR_LIGHT_GLOW): it renders about #dedede near the camera and
