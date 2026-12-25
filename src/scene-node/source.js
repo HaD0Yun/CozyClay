@@ -3,6 +3,7 @@ import { draftShots, draftTools } from "./draft.js";
 import { codeMotion } from "./code-motion.js";
 import { createFigures } from "./figures.js";
 import { createBodyMotion } from "./body-motion.js";
+import { createCodeTravel } from "./code-travel.js";
 import { createInstances } from "./instances.js";
 import { rootIdentities } from "./root-identity.js";
 import { sourceResources } from "./source-resources.js";
@@ -167,6 +168,7 @@ function buildSource(factory, locale, resources, previous) {
 	return {
 		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument, sampleShot, middleOf, figures,
 		bodyMotion: createBodyMotion({ figures, seek, frameCount, shownFrame }),
+		codeTravel: createCodeTravel({ bindings, figures, seek, frameCount, shownFrame }),
 		mergeKeys(id, rows, part) {
 			const back = shownFrame();
 			try { return figures.merge(id, rows, part, frameCount - 1, seek); } finally { seek(back); figures.show(back); }

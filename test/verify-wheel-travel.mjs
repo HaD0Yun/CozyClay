@@ -13,6 +13,8 @@ assert.equal(wheelDirection(notch(100), false), -1);
 assert.equal(wheelDirection(notch(100), true), 1, "a Mac turns both devices the same way");
 assert.equal(wheelDirection({ ...pad(8), webkitDirectionInvertedFromDevice: false }, true), -1, "where the browser says the page does not go with the fingers");
 assert.equal(isNotch({ deltaMode: 1, deltaY: 3 }, true), true);
+for (const size of [10, 40, 80, 120]) assert.equal(isNotch(pad(size), false), false, `a trackpad's ${size} px`);
+assert.equal(isNotch({ deltaMode: 0, deltaY: 33.3, wheelDeltaY: -120 }, false), true, "a wheel set to one line a notch");
 // Sideways is not up or down, but Shift turns a Mac's wheel sideways.
 assert.equal(wheelDirection(pad(3, { deltaX: 20 }), true), 0);
 assert.equal(wheelDirection({ deltaMode: 0, deltaX: 9, deltaY: 0, shiftKey: true }, true), 1);

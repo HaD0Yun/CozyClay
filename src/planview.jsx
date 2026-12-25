@@ -7,10 +7,10 @@ import { PLAN_LAYER } from "./dualview.jsx"; import { createFloorRaycastTools, f
 import { cameraHold, footprintOf, objectTargets } from "./plan-footprint.js";
 import { displayObjectLabel } from "./object-catalog.jsx";
 import { ko } from "./locale.js";
-import { RAIL_INK, RailStroke } from "./scene-node/rail-guide.jsx";
+import { CameraRailLine, MotionWays, ObjectPathLine, WaypointPath } from "./plan-lines.jsx";
 import { isProxyFigure } from "./scenes.js";
 import { prepareRailBend } from "./camera-follow.js";
-import { MARK_GAP, MAX_PATH_MARKS, MAX_PATH_POINTS, nearestPathFraction, pathCurve, pathMarkFractions, pathPointAtFraction } from "./object-path.js";
+import { MARK_GAP, MAX_PATH_MARKS, MAX_PATH_POINTS, nearestPathFraction, pathMarkFractions, pathPointAtFraction } from "./object-path.js";
 import { WORLD } from "./world-scale.js"; import { usePlanNavigation } from "./plan-navigation.js"; import { planPixel, travelPoints } from "./plan-view.js"; import { castAimPoint } from "./camera-direction.js";
 import { CameraMark, CastMark, GRAB_PX, HANDLE_GRAB_PX, HANDLE_PX, PlanText, PropKnob, StopMark, SunMark, WayMark } from "./plan-marks.jsx";
 
@@ -67,7 +67,6 @@ function PickedFootprint({ object, boxOf, board, turning }) {
 	);
 }
 
-const WAYPOINT_COLOR = "#2c9c78";
 const SUBJECT_PATH_COLOR = "#35b3a6";
 
 /** Subject track endpoints shown while composing a camera rail. The direct
@@ -90,69 +89,8 @@ function SubjectMovementGuide({ track, board, labels }) {
 	);
 }
 
-/**
- * A scene object's travel path on the plan board. The camera's rail is white;
- * a prop's route gets its own green so the two never read as the same
- * instruction at a glance.
- */
-const OBJECT_PATH_COLOR = "#6fcf97";
-const OBJECT_PATH_SELECTED_COLOR = "#ffb454";
-const OBJECT_PATH_LIT_COLOR = "#d4f7e2";
 // How near the floor pointer must be to grab a route point, in metres and at least in pixels.
 const PATH_POINT_GRAB = 0.34, PATH_POINT_GRAB_PX = 9;
-function ObjectPathLine({ path, board, selectedIndex = null, hoverIndex = null, lit = false }) {
-	const curve = useMemo(() => (path?.points?.length > 1 ? pathCurve(path) : null), [path]);
-	const marks = useMemo(() => (path ? pathMarkFractions(path).map((t) => pathPointAtFraction(path, t)) : []), [path]);
-	if (!curve || curve.points.length < 2) return null;
-	return (
-		<group>
-			{/* The camera rail's own line: the curve the object travels, with the
-			    same start dot, heading arrow and end dot. Only the colour is the
-			    prop's. */}
-			<CameraRailLine board={board} points={curve.points} color={lit ? OBJECT_PATH_LIT_COLOR : OBJECT_PATH_COLOR} />
-			{/* The marks, like the rail's crane dots: the ends plus any added by
-			    double-clicking the line. These are what the board lets you grab. */}
-			{marks.map((point, index) => point && (
-				<StopMark key={index} board={board} position={[point.x, 0.042, point.z]} r={index === selectedIndex || index === hoverIndex ? 4.5 : 3.5}
-					color={index === selectedIndex ? OBJECT_PATH_SELECTED_COLOR : index === hoverIndex ? OBJECT_PATH_LIT_COLOR : "#2f8f5b"} />
-			))}
-		</group>
-	);
-}
-
-function CameraRailLine({ points, board, live = false, color = null }) {
-	if (!points || points.length < 2) return null;
-	const first = points[0], last = points[points.length - 1], ink = color ?? RAIL_INK;
-	const middle = Math.floor((points.length - 1) / 2);
-	const stroke = points.map(point => [point.x, 0.03, point.z]);
-	return (
-		<group>
-			{color ? (
-				<Line points={stroke} color={color} lineWidth={1.5} transparent opacity={0.9} depthWrite={false} depthTest={false} toneMapped={false} renderOrder={9} />
-			) : <RailStroke points={stroke} plan active={live} />}
-			{!live && <WayMark board={board} from={points[middle]} to={points[middle + 1]} color={ink} />}
-			{!live && [first, last].map((end, i) => <StopMark key={i} board={board} position={[end.x, 0.04, end.z]} color={ink} order={10} />)}
-		</group>
-	);
-}
-
-/**
- * The root path: numbered dots at each waypoint's floor position, connected
- * in chronological frame order. Lies flat on the deck like the pucks, so it
- * reads from straight above and never enters shot-camera exports.
- */
-function WaypointPath({ waypoints, start, board }) {
-	const pathPoints = useMemo(() => [{ x: start.x, z: start.z }, ...waypoints], [start.x, start.z, waypoints]);
-
-	return (
-		<group>
-			{pathPoints.length > 1 && (
-				<Line points={pathPoints.map((point) => [point.x, 0.02, point.z])} color={WAYPOINT_COLOR} lineWidth={1.5} transparent opacity={0.9} depthWrite={false} depthTest={false} renderOrder={9} />
-			)}
-			{waypoints.map((w, i) => <StopMark key={w.id} board={board} position={[w.x, 0.045, w.z]} r={6.5} number={i + 1} color={WAYPOINT_COLOR} />)}
-		</group>
-	);
-}
 
 /**
  * Top-down staging board. Drag a puck to move it, drag its handle to turn it.
@@ -166,7 +104,7 @@ function WaypointPath({ waypoints, start, board }) {
  * reports moves that still hit it, so a fast drag off the edge silently strands
  * the puck.
  */
-export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotAspect = 16 / 9, shotShiftX = 0, cameraSelected = false, characters = [], characterPlacements = [], onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, pathStart = null, waypoints, onSelectEntity, sceneObjects = [], drawnObjects = sceneObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, cameraRailPoints = null, railDraw = false, onRailStroke, pathDraw = false, onPathStroke, objectPath = null, objectPathSelectedIndex = null, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, subjectTrack = null, onCameraChange, keyLight = null, boxOf, cameraAim, planZoom = 1, onPlanZoom, planOpen = false, cast = null }) {
+export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotAspect = 16 / 9, shotShiftX = 0, cameraSelected = false, characters = [], characterPlacements = [], onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, pathStart = null, waypoints, onSelectEntity, sceneObjects = [], drawnObjects = sceneObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, ways = [], cameraRailPoints = null, railDraw = false, onRailStroke, pathDraw = false, onPathStroke, objectPath = null, objectPathSelectedIndex = null, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, subjectTrack = null, onCameraChange, keyLight = null, boxOf, cameraAim, planZoom = 1, onPlanZoom, planOpen = false, cast = null }) {
 	characters = characters.map(entry => {
 		const placement = isProxyFigure(entry) && characterPlacements.find(view => view.id === entry.id);
 		return placement ? { ...entry, x: placement.position[0], z: placement.position[2], rot: placement.rot } : entry;
@@ -186,7 +124,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 	const dragRef = useRef(null);
 	const tools = useMemo(() => createFloorRaycastTools(), []);
 	const castTravel = () => (cast ? travelPoints(cast.characters.filter((entry) => !entry.hidden).map((entry) => entry.id), cast.frameCount, (id, frame) => castAimPoint(id, frame, cast)) : []);
-	const isPanMove = usePlanNavigation({ hostRef, planCamRef, planZoom, onPlanZoom, open: planOpen, content: () => (latest.current.railDraw ? { targets: targets().filter((entry) => !entry.objectId), track: subjectTrack, travel: castTravel(), rail: cameraRailPoints } : { targets: targets(), waypoints: latest.current.waypoints, track: subjectTrack, travel: castTravel(), rail: cameraRailPoints, objects: latest.current.sceneObjects }) });
+	const isPanMove = usePlanNavigation({ hostRef, planCamRef, planZoom, onPlanZoom, open: planOpen, content: () => (latest.current.railDraw ? { targets: targets().filter((entry) => !entry.objectId), track: subjectTrack, travel: castTravel(), rail: cameraRailPoints } : { targets: targets(), waypoints: latest.current.waypoints, track: subjectTrack, travel: [...castTravel(), ...ways.flatMap(({ path, strokes }) => path?.points ?? strokes.flat())], rail: cameraRailPoints, objects: latest.current.sceneObjects }) });
 
 	// The overlay belongs to the plan camera alone. Without this the pucks would
 	// be drawn flat across the floor of the shot — and into exported frames.
@@ -582,6 +520,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 
 			{picked && <PickedFootprint object={picked} boxOf={boxOf} board={board} turning={drag?.id === `object:${picked.id}` && drag.mode === "turn"} />}
 
+			<MotionWays ways={ways} held={objectPath} board={board} pickedId={selectedSceneObjectId} />
 			{waypoints.length > 0 && <WaypointPath board={board} waypoints={waypoints} start={pathStart ?? characters[0] ?? { x: 0, z: 0 }} />}
 			{(railDraw || cameraRailPoints) && <SubjectMovementGuide board={board} labels={railDraw} track={subjectTrack} />}
 			{cameraRailPoints && cameraRailPoints.length > 1 && <CameraRailLine board={board} points={cameraRailPoints} />}

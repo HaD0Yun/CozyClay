@@ -1,7 +1,14 @@
 // What a wheel or two fingers on a trackpad mean for a number: how far, which way, and in how many steps.
 
+const NOTCH_PIXELS = 30; // the least that a system scrolls for one notch
+
 /** Whether these events come in notches: a mouse wheel's. A Mac hands out pixels for either device. */
-export const isNotch = (event, mac) => event.deltaMode !== 0 || (!mac && Math.abs(event.wheelDeltaY ?? 0) >= 120 && event.wheelDeltaY % 120 === 0);
+export function isNotch({ deltaMode, deltaY, wheelDeltaY = 0 }, mac) {
+	if (deltaMode !== 0) return true;
+	const ticks = Math.abs(wheelDeltaY), pixels = Math.abs(deltaY);
+	// A trackpad's old-style delta is three times its pixels, whatever they are; a notch is 120 of whatever a notch scrolls.
+	return !mac && pixels >= NOTCH_PIXELS && ticks >= 120 && ticks % 120 === 0 && Math.abs(ticks - 3 * pixels) > 1;
+}
 
 /**
  * +1 where this event raises a value, -1 where it lowers it, 0 for a sideways one. Fingers that go up raise it, as a wheel

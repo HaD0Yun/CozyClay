@@ -337,7 +337,7 @@ ok(
 const planSource = readFileSync(new URL("../src/planview.jsx", import.meta.url), "utf8");
 
 ok("the Top-View takes a mark on double-click", planSource.includes('addEventListener("dblclick", onDouble)'));
-ok("the board draws the camera rail's own line for the route", planSource.includes("<CameraRailLine board={board} points={curve.points} color={lit ? OBJECT_PATH_LIT_COLOR : OBJECT_PATH_COLOR} />"));
+ok("the board draws the camera rail's own line for the route", readFileSync(new URL("../src/plan-lines.jsx", import.meta.url), "utf8").includes("<CameraRailLine board={board} points={curve.points} color={lit ? OBJECT_PATH_LIT_COLOR : OBJECT_PATH_COLOR} />"));
 ok("route points outrank pucks when picking on the board", planSource.includes('mode: "pathPoint"'));
 ok("dragging a board point is one undo entry", planSource.includes("onObjectPathGestureStart") && planSource.includes("onObjectPathGestureEnd"));
 ok(

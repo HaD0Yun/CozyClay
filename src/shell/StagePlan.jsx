@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { insertPathMark, strokeToPathPoints, pathMetrics, createObjectPath } from "../object-path.js";
 import { ko } from "../locale.js";
 import { simplifyStroke } from "../camera-follow.js";
@@ -6,6 +7,8 @@ import FloorStroke3D from "../scene-node/FloorStroke3D.jsx";
 import { surfacePointIn } from "../scene-node/surface-pick.js";
 import { subjectsCenter } from "../shot-subjects.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
+import { castWays, objectWays } from "../plan-paths.js";
+import { useCodeTravel } from "../scene-node/code-travel.js";
 
 export function StagePlan(props) {
 	const { planHostRef, planCamRef, workspaceLayout, setPlanZoom, railDraw, pathDraw,
@@ -15,7 +18,12 @@ export function StagePlan(props) {
 		changeSceneObject, beginSceneTransaction, endSceneTransaction, railCurve, routeOwner, pathPointIndex,
 		setPathPointIndex, planPathTokenRef, setToast, motion, subjectTrack, keyLight, shotsDomain, pathTarget,
 		setPathDraw, commitManualCameraFraming, lookThroughShot, editorCamRef, mainPaneRef, shotOutput, activeShot, shotCameraSelected,
-		source, cameraReadoutAt, tlFrame } = props;
+		source, cameraReadoutAt, tlFrame, tlPlaying } = props;
+	const planOpen = !workspaceLayout.insetCollapsed || railDraw || pathDraw, { cast } = cameraSubjects;
+	const travel = useCodeTravel(source, planOpen && !tlPlaying);
+	const objectsGo = useMemo(() => planOpen ? objectWays(stageSceneObjects, travel) : [], [planOpen, stageSceneObjects, travel]);
+	const castGoes = useMemo(() => planOpen ? castWays(cast) : [], [planOpen, cast]);
+	const ways = useMemo(() => [...objectsGo, ...castGoes], [objectsGo, castGoes]);
 	const pathHeight = pathTarget && !pathTarget.attach ? pathTarget.y ?? 0 : 0;
 	/** What a drag of the camera keeps in its place in the picture: who the shot follows, or what is in the middle of it.
 	 * A rail turns to its own (null), and a set with characters is looked at in their middle (undefined). */
@@ -57,7 +65,7 @@ export function StagePlan(props) {
 		<PlanBoard
 			hostRef={planHostRef}
 			planCamRef={planCamRef}
-			planZoom={workspaceLayout.planZoom} onPlanZoom={setPlanZoom} planOpen={!workspaceLayout.insetCollapsed || railDraw || pathDraw} cast={cameraSubjects.cast}
+			planZoom={workspaceLayout.planZoom} onPlanZoom={setPlanZoom} planOpen={planOpen} cast={cast} ways={ways}
 			shotCamRef={shotCamRef}
 			boxOf={source?.instances.boxOf} cameraAim={cameraAim}
 			look={look}
