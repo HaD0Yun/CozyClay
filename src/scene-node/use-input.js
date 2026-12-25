@@ -29,10 +29,10 @@ export function useInput(editor) {
 		let typing = null;
 		const typed = event => { typing = event.target.closest("textarea, [contenteditable=true], input:not([type=range], [type=checkbox], [type=color])"); };
 		const left = () => { typing = null; };
+		const entered = event => { if (event.key === "Enter" && !event.isComposing && event.target?.tagName === "INPUT") typing = null; }; // in capture: some fields keep Enter to themselves
 		function keydown(event) {
 			settle();
 			const field = event.target?.closest?.("input, textarea, select, [contenteditable=true]");
-			if (event.key === "Enter" && field?.tagName === "INPUT" && !event.isComposing) typing = null;
 			const undoes = (event.ctrlKey || event.metaKey) && ["KeyZ", "KeyY"].includes(event.code);
 			if (event.defaultPrevented || event.isComposing || field && (!undoes || field === typing)) return;
 			const view = editor.view;
@@ -69,6 +69,7 @@ export function useInput(editor) {
 			event.preventDefault();
 		}
 		window.addEventListener("input", typed, true);
+		window.addEventListener("keydown", entered, true);
 		window.addEventListener("focusout", left, true);
 		window.addEventListener("pointerdown", start, true);
 		window.addEventListener("pointerup", end, true);
@@ -78,6 +79,7 @@ export function useInput(editor) {
 		return () => {
 			settle();
 			window.removeEventListener("input", typed, true);
+			window.removeEventListener("keydown", entered, true);
 			window.removeEventListener("focusout", left, true);
 			window.removeEventListener("pointerdown", start, true);
 			window.removeEventListener("pointerup", end, true);

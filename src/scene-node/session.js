@@ -17,9 +17,10 @@ export function createSession(initial) {
 		list.add(fn);
 		return () => list.delete(fn);
 	}
-	function notify(message) {
+	/** `stays`: shown until an empty one takes its place, for a file that does not load. */
+	function notify(message, { stays = false } = {}) {
 		if (typeof message === "function") message = message(isKo, ko);
-		for (const fn of toasts) fn(typeof message === "string" ? { uiMessage: message } : message);
+		for (const fn of toasts) fn(typeof message === "string" ? { uiMessage: message, stays } : message);
 	}
 	function begin(id, { cancel, pointer = false } = {}) {
 		finish();
@@ -117,6 +118,8 @@ export function createSession(initial) {
 		finish();
 		const shotsNow = () => scene().shotDocument?.shots ?? [], at = playbackFrame(), under = shotAtFrame(shotsNow(), at);
 		const done = redo ? store.redo() : store.undo();
+		// The camera goes back to what the shot says, also from a view flown by hand.
+		if (editor.view?.manualCameraOverrideRef) editor.view.manualCameraOverrideRef.current = false;
 		// The playhead stays on the shot it was on when the step moves that shot away from under it.
 		const moved = shotsNow().find(row => row.id === under?.id);
 		if (moved && (at < moved.startFrame || at > moved.endFrame)) {

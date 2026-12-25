@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { objectSize } from "./scene-objects.js";
+import { objectSize, translatePatch } from "./scene-objects.js";
+import { LIGHT_KIND } from "./object-look.js";
+import { EFFECT_KIND } from "./effects/effect-record.js";
 
 // The ObjectGizmo's fixed parts: handle layout, sizes, colours and the two
 // placement rules (where the gizmo stands, and which way its rings face).
@@ -59,9 +61,13 @@ export const PICK_CENTRE_R = 0.16;
  * screen whether the object is at the lens or across the room */
 export const SCREEN_SCALE = 0.12;
 
-/** the object's own centre height, where the gizmo sits */
-function gizmoHeight(object) {
-	return (object.y ?? 0) + Math.max(objectSize(object).height / 2, 0.25);
+const turned = new THREE.Euler();
+/** From an object's place to its middle, as it is turned. A light or an effect is a point. */
+function toMiddle(object, out) {
+	if (object.renderer === LIGHT_KIND || object.renderer === EFFECT_KIND) return out.set(0, 0, 0);
+	const { rotX = 0, rot = 0, rotZ = 0 } = object;
+	return out.set(0, Math.max(objectSize(object).height / 2, 0.25), 0)
+		.applyEuler(turned.set(THREE.MathUtils.degToRad(rotX), THREE.MathUtils.degToRad(rot), THREE.MathUtils.degToRad(rotZ)));
 }
 
 /** the handles-Map key a pick entry was registered under — the same
@@ -109,7 +115,14 @@ export const GROUND = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 export function gizmoOrigin(object, out, boxOf) {
 	const box = boxOf?.(object.id);
 	if (box) return box.getCenter(out);
-	return out.set(object.x, gizmoHeight(object), object.z);
+	toMiddle(object, out);
+	return out.set(object.x + out.x, (object.y ?? 0) + out.y, object.z + out.z);
+}
+
+/** The object's place on the surface under the pointer, not on the level its drag began on. */
+export function surfacePatch(start, { x, y, z }, snapping) {
+	const step = snapping ? undefined : 0;
+	return { ...translatePatch(start, "x", x - start.x, step), ...translatePatch(start, "z", z - start.z, step), y };
 }
 
 /** The handle a press is for, of those under it from near to far. An arrow or knob that points at the camera is a dot over

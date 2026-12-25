@@ -33,6 +33,7 @@
 		display: flex;
 		gap: 4px;
 	}
+	.app[data-shell="glass"]:has(.vp-overlay-rail [aria-expanded="true"]) .shell-panel-tabs { z-index: 1; } /* a menu of the rail lies over them */
 	/* The Top-View opens under the panel tabs, not beneath them. */
 	.app[data-shell="glass"] .vp-inset { top: var(--shell-stage-top); }
 	.shell-panel-tabs button {

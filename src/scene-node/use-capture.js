@@ -13,9 +13,9 @@ import { withPoseFadeLifted } from "../pose-fade.js";
 // before returning a plate so the playhead and unsaved IK previews stay put.
 export function useCapture(view) {
 	const { propFrameRef, syncCarriers, propSyncRef, source, shotCamRef, shots, playbackScene, poseAt, rigs, characters,
-		tlPlaying, shotOutput, sketch, activeSceneId, sceneObjects, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps } = view;
+		tlPlaying, shotOutput, sketch, autoColor, activeSceneId, sceneObjects, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps } = view;
 	const captureRef = useRef(null);
-	const revision = useMemo(() => ({ source, sketch, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps }), [source, sketch, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor,
+	const revision = useMemo(() => ({ source, sketch, autoColor, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps }), [source, sketch, autoColor, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor,
 		filmback, fovDeg, tlFrameCount, tlFps]);
 	function sync(frame, capture) {
 		propFrameRef.current = frame;

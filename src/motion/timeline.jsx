@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { frameFromClientX, groupKeyRuns, KEY_RUN_MIN, shotBlockGeometry } from "./timeline-coordinates.js";
-import { useTimelineKeys } from "./use-timeline-keys.js";
+import { useTimelineKeys } from "./use-timeline-keys.js"; import { beginEdgeDrag, edgeDragFrame } from "./shot-edge-drag.js";
 import { createPlaybackClock } from "./playback-clock.js";
 import { startPlaybackRun } from "../playback-telemetry.js";
 
@@ -1195,7 +1195,7 @@ export default function Timeline({
 		e.currentTarget.setPointerCapture?.(e.pointerId);
 		const lane = e.currentTarget.closest(".tl-lane");
 		const rect = lane?.getBoundingClientRect();
-		shotBoundaryRef.current = { shotId: shots[shotIndex]?.id, edge, pointerId: e.pointerId, left: rect?.left ?? 0, width: rect?.width ?? 1, displayFrameCount };
+		shotBoundaryRef.current = beginEdgeDrag(shots, shotIndex, edge, { pointerId: e.pointerId, left: rect?.left ?? 0, width: rect?.width ?? 1, displayFrameCount }, e.clientX, frameCount);
 		handlers.current.onEditGestureStart?.("shot-boundary");
 	}
 
@@ -1204,9 +1204,7 @@ export default function Timeline({
 		if (!active || e.pointerId !== active.pointerId) return;
 		e.preventDefault();
 		e.stopPropagation();
-		const ratio = (e.clientX - active.left) / Math.max(1, active.width);
-		const rawFrame = Math.round(ratio * Math.max(0, active.displayFrameCount - 1));
-		handlers.current.onShotBoundaryMove?.(active.shotId, active.edge, Math.max(0, Math.min(frameCount - 1, rawFrame)));
+		handlers.current.onShotBoundaryMove?.(active.shotId, active.edge, edgeDragFrame(active, e.clientX));
 	}
 
 	function endShotBoundaryDrag(e) {
@@ -1584,7 +1582,7 @@ export default function Timeline({
 										const follow = cameraBlockFollow(shot);
 										const keyCount = shot.cameraKeys?.length ?? 0;
 										const lastFrame = shot.endFrame;
-										const modeLabel = mode === "rail" ? "RAIL" : mode === "follow" ? "FOLLOW" : `KEYS ${keyCount}`;
+										const modeLabel = mode === "rail" ? ko("RAIL", "레일", "轨道") : mode === "follow" ? ko("FOLLOW", "팔로우", "跟随") : ko(`KEYS ${keyCount}`, `키 ${keyCount}개`, `${keyCount} 个关键帧`);
 										const detailLabel = mode === "rail"
 											? `${follow.railStartMode === "head" ? "HEAD" : "NEAREST"} · ${(railSpeed(shot.camera, shot.endFrame - shot.startFrame + 1, railLengthByShot.get(shot.id), fps) ?? 0).toFixed(1)} m/s · PITCH ${signedDegrees(railShownPitchDeg(shot.camera, follow.pitchOffsetDeg))}${shot.camera?.head?.follow === false ? " · FIXED" : ""}`
 											: mode === "follow"

@@ -305,16 +305,17 @@ export function NumberField({ label, value, step, precision = 2, scrubRange, onC
 	// field falls back to the incoming prop. Returns the parsed number (or
 	// null) so a drag can baseline from what was just committed.
 	const commitDraft = () => {
-		const parsed = parseFloat(draftRef.current);
+		// The field shows a rounded number. Left as it was, it is no edit.
+		const same = draftRef.current === formatValue(valueRef.current), parsed = same ? valueRef.current : parseFloat(draftRef.current);
 		const ok = Number.isFinite(parsed);
-		if (ok) onChange(parsed);
+		if (ok && !same) onChange(parsed);
 		setDraftValue(null);
 		return ok ? parsed : null;
 	};
 
 	// Round to `precision` decimals, then let String() drop trailing zeros:
 	// 1.50 reads 1.5, 45.0 reads 45.
-	const formatValue = (n) => String(Number(n.toFixed(precision)));
+	function formatValue(n) { return String(Number(n.toFixed(precision))); }
 
 	const onFocus = (e) => {
 		setFocused(true);

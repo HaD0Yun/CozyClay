@@ -20,6 +20,6 @@ export function shotWithLens(shot, frame, fovDeg, focalMm) {
 	const keys = shot.cameraKeys ?? [];
 	const onFrame = keyTakesEdit(keys, frame, (key) => key.framing.fovDeg);
 	const cameraKeys = keys.map((key) => (onFrame && key.frame !== frame ? key : { ...key, framing: { ...key.framing, fovDeg } }));
-	const camera = shot.camera?.cameraRail ? updateCameraBlock(shot.camera, { focalMm }) : shot.camera;
+	const camera = shot.camera?.cameraRail || shot.camera?.mode === "follow" ? updateCameraBlock(shot.camera, { focalMm }) : shot.camera;
 	return { ...shot, cameraKeys, camera };
 }

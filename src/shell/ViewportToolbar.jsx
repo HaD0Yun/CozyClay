@@ -126,7 +126,7 @@ export default function ViewportToolbar() {
 					title={ko("Output aspect ratio", "출력 화면 비율")}
 					onClick={() => menu.toggle("ratio")}
 				>
-					{aspectLabel.replace(/:1$/, "")}
+					{aspectLabel.replace(/^(\d+\.\d+):1$/, "$1")}
 					<span className="vp-label">{ko("Ratio", "비율", "比例")}</span>
 				</button>
 				{menu.open === "ratio" && (

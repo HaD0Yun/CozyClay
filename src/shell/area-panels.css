@@ -140,7 +140,7 @@
 		& .btn { height: 22px; min-height: 0; border-radius: var(--r-1); background: var(--field-fill); font: 400 11px var(--sans); }
 		& .btn:hover:not(:disabled) { background: var(--surface-active); }
 		& .btn.scene-edit-rail { background: var(--field-fill); color: var(--text-1); }
-		& .btn:is([aria-pressed="true"], [aria-expanded="true"], .primary) { background: var(--select); color: var(--on-select); }
+		& .btn:is([aria-pressed="true"], [aria-expanded="true"], .primary):is(*, :hover:not(:disabled)) { background: var(--select); color: var(--on-select); }
 		& .v2-details-subsection-title { margin: 6px 0 2px; color: var(--text-1); font: 500 11px var(--sans); }
 	}
 }

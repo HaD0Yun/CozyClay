@@ -71,6 +71,11 @@ function stageBlockedReason(editor, action, args) {
 			reason: "This scene's module owns its lighting and sky; stage lighting actions do not show on module scenes. Edit lights in the module with scene_edit or add practical lights with object.add.",
 		};
 	}
+	const look = action === "object.update" && ["color", "material", "finish"].filter(key => args.patch[key] !== undefined);
+	if (look?.length && editor.scene().objects.some(row => row.id === args.id && editor.view.source?.instances.bindingFor(row))) {
+		const onlyLook = look.length === Object.keys(args.patch).length;
+		return { skip: onlyLook, reason: `The module draws this object, so its ${look.join(" and ")} is set there. Change it with scene_edit.` };
+	}
 	if (action === "stage.setEnvironment" && args.floor === true && editor.view.gridView) {
 		const onlyFloor = Object.keys(args).length === 1;
 		return {
@@ -97,7 +102,7 @@ function validationContext(editor) {
 export async function control(editor, steps, pause) {
 	if (!steps) return { actions: actionTable() };
 	const done = [];
-	let anyChanged = false;
+	let anyChanged = false, undoable = false;
 	for (const { action, args = {} } of steps) {
 		const at = "Step " + (done.length + 1) + " (" + action + "): ";
 		const kept = done.length ? " The steps before it stand." : "";
@@ -124,9 +129,11 @@ export async function control(editor, steps, pause) {
 		for (let i = 0; i < waitSteps && editor.view === view; i++) await pause();
 		const changed = docChanged || !sameJson(beforeView, viewSnapshot(editor.view));
 		if (changed) anyChanged = true;
+		if (docChanged) undoable = true;
 		const reason = blocked?.reason ?? (changed ? undefined : refused ?? "No change: already matches the requested value.");
 		done.push({ action, changed, ...(reason ? { reason } : {}) });
 	}
-	if (anyChanged) editor.notify(ko("The agent changed the editor. Undo takes it back.", "에이전트가 편집기를 바꿨어요. 실행 취소로 되돌릴 수 있습니다.", "代理更改了编辑器，可以撤销。"));
+	if (anyChanged && !undoable) editor.notify(ko("The agent changed the view.", "에이전트가 보기를 바꿨어요.", "代理更改了视图。"));
+	else if (anyChanged) editor.notify(ko("The agent changed the editor. Undo takes it back.", "에이전트가 편집기를 바꿨어요. 실행 취소로 되돌릴 수 있습니다.", "代理更改了编辑器，可以撤销。"));
 	return { done };
 }

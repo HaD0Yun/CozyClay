@@ -125,7 +125,7 @@ export function usePose(editor, view) {
 	}
 	const project = () => poseAt(playbackFrame());
 	const frameBody = usePoseView(view, subject);
-	useLayoutEffect(() => ikMode && activeFigure ? source.figures.solo(activeFigure.id) : undefined, [ikMode, activeFigure, source]);
+	useLayoutEffect(() => ikMode && activeFigure ? source.figures.solo(activeFigure.id, source.instances.contents()) : undefined, [ikMode, activeFigure, source]);
 	useEffect(() => { writePoseFadeOpacity(poseObjectOpacity); }, [poseObjectOpacity]);
 	useEffect(() => { localStorage.setItem(autoKeySetting, String(autoKey)); }, [autoKey]);
 	const [focusedId, setFocusedId] = useState(null);

@@ -163,6 +163,10 @@ function assemble(limbs, partOf, root) {
 	}
 	const joint = (id, bone, track = JOINTS.get(id)) => fkJoints.set(id, { track, bone, child: null, bindPos: bone.position });
 	joint("hips", hips);
+	// Contact holds the trunk by its lowest point: what hangs on the hips and is no limb.
+	const trunk = new Box3();
+	hips.traverse(node => { if (node.isMesh && !limbs.some(limb => under(node, limb.bones[0]))) trunk.expandByObject(node); });
+	if (!trunk.isEmpty()) contactHeights.Hips = at(hips).y - trunk.min.y;
 	for (const id of ["spine", "chest", "neck", "head"]) if (parts.has(id) && parts.get(id) !== hips) joint(id, parts.get(id));
 	for (const side of ["left", "right"]) if (parts.has(side + "Leg"))
 		joint(side + "UpLeg", parts.get(side + "Leg"), { id: side + "UpLeg", label: side === "left" ? "Left Leg" : "Right Leg", group: "leg", visibilityDepth: 0.14 });

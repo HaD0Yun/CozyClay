@@ -259,7 +259,7 @@ export default function BottomDock() {
 			onShotDuplicate={(shotId) => runStudioAction("shot.duplicate", { shotId })}
 			onShotCut={() => addCameraShot(shell)}
 			onShotSplit={(shotId) => runStudioAction("shot.split", { shotId })}
-			onShotMove={(shotId, targetFrame) => runStudioAction("shot.reorder", { shotId, startFrame: Math.max(0, Math.round(targetFrame)) })}
+			onShotMove={(shotId, targetFrame) => runStudioAction("shot.reorder", { shotId, startFrame: Math.max(0, Math.round(targetFrame)), passing: true })}
 		/>
 			</div>
 			{/* Embeds keep their own shot monitor in the viewport (.vp-shot-preview);

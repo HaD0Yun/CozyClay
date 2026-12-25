@@ -212,7 +212,7 @@ export function FollowCamRig({ enabled, frame, frameRef, scene, shot, camRef, lo
 	useEffect(() => { if (enabled) invalidate(); }, [frame, enabled, invalidate]);
 	useFrame(() => {
 		if (!enabled) return;
-		if (isInterrupted?.()) return; // the user is flying; yield until released
+		if (isInterrupted?.()) { applied.current = null; return; } // the user is flying; yield until released, then show what the shot holds
 		const cam = camRef.current;
 		if (!cam) return;
 		const playhead = frameRef?.current ?? frame;

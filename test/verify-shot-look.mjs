@@ -34,7 +34,7 @@ expect(
 );
 expect(
 	"flying the shot camera commits its framing",
-	app.includes("onCameraChange={lookThroughShot ? commitManualCameraFraming : undefined}"),
+	app.includes("onCameraChange={lookThroughShot && !view.cameraPerformanceRecording ? commitManualCameraFraming : undefined}"),
 );
 expect(
 	"DualRender's editing branch is the look-through draw",

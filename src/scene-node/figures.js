@@ -78,7 +78,7 @@ export function createFigures(bindings) {
 			};
 		},
 		/** While a body is posed the rest of the scene is see-through, also what stands in the same object. */
-		solo: id => keepSolid(list.find(entry => entry.id === id).figure, [...bindings.values()].map(({ content }) => content)),
+		solo: (id, copies) => keepSolid(list.find(entry => entry.id === id).figure, [...copies, ...[...bindings.values()].map(({ content }) => content)]),
 		/** The solver's state for one body with these keys. */
 		state(id, rows = noKeys, merged) {
 			const { chains, fkJoints, figure, contactHeights, contactRadii } = list.find(entry => entry.id === id);

@@ -53,6 +53,11 @@ const GRID_FRAGMENT = /* glsl */ `
 
 		vec3 color = minorColor;
 		float alpha = minor * 0.55;
+		// The line has a light side: on a floor of its own grey that is what shows.
+		vec2 beside = abs((fract(worldPos.xz - 0.5) - 0.5) / fwidth(worldPos.xz) - 0.8);
+		float side = (1.0 - min(min(beside.x, beside.y), 1.0)) * 0.1;
+		float both = side + alpha * (1.0 - side);
+		if (both > 0.0) { color = mix(minorColor, vec3(1.0), side / both); alpha = both; }
 		if (major > 0.0) { color = majorColor; alpha = max(alpha, major * 0.9); }
 		if (axisXBand > 0.0) { color = axisXColor; alpha = max(alpha, axisXBand); }
 		if (axisZBand > 0.0) { color = axisZColor; alpha = max(alpha, axisZBand); }

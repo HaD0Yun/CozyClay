@@ -2,7 +2,7 @@ import { playbackFrame } from "../motion/playback-frame-store.js";
 import { flipRows } from "../offscreen-export.js";
 import { thumbnailSize } from "./filmstrip.js";
 import { shotInspector } from "./shot-inspection.js";
-import { sourceFailure } from "./source-error.js";
+import { formatSourceError, sourceFailure } from "./source-error.js";
 import { control } from "./agent-control.js";
 import { describe, describeDelta, pencilOf } from "./describe-scene.js";
 
@@ -100,10 +100,13 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 		current = revision;
 		const token = ++generation;
 		const latest = () => token === generation;
-		work = refresh(revision, latest, pause).catch(error => {
+		work = refresh(revision, latest, pause).then(loaded => {
+			if (latest()) session()?.notify("", { stays: true });
+			return loaded;
+		}).catch(error => {
 			if (!latest()) return;
 			const issue = sourceFailure(error, revision);
-			session()?.notify(issue.error);
+			session()?.notify(formatSourceError(issue), { stays: true });
 			return issue;
 		});
 		return work;

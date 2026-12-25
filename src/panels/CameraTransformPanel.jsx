@@ -10,9 +10,9 @@ import { useStudioPlaybackFrame, useStudioShell } from "../shell/studio-shell-co
 // Rotation X is the tilt, Y the pan; Z is the roll, editable on keyed shots
 // and locked with a reason where a rail, follow camera, or uncut frame owns it.
 export default function CameraTransformPanel({ isCameraSelection }) {
-	const { cameraReadoutAt, shotCameraTransform, setShotCameraTransform, shots } = useStudioShell();
+	const { cameraReadoutAt, cameraHeld, shotCameraTransform, setShotCameraTransform, shots } = useStudioShell();
 	const frame = useStudioPlaybackFrame();
-	const camera = cameraReadoutAt(frame).transform ?? shotCameraTransform;
+	const camera = (cameraHeld?.() ? null : cameraReadoutAt(frame).transform) ?? shotCameraTransform;
 	if (!camera) return null;
 	const currentShot = shotAtFrame(shots, frame);
 	const canEditRoll = currentShot?.camera?.mode === "keys";

@@ -7,6 +7,7 @@ import { subjectsCenter } from "../shot-subjects.js";
 import { shotAtFrame } from "../cuts.js";
 import { useFollowedObjects } from "./followed-objects.js";
 import { createFollowTargets } from "./follow-targets.js";
+import { heldAim } from "./edit-shots.js";
 import { deriveShot, SUBJECT_HEIGHT_M } from "../shot.js";
 import { moveSequenceSlate, moveSequencePhrase, captureFraming } from "../camera-move.js";
 import { classifyMoveSequence } from "../camera-key-moves.js";
@@ -223,7 +224,8 @@ export function useCamera(view) {
 		if (bounds) commitFraming(boundFraming(bounds.target, bounds.radius, lens, preset));
 		else setToast(ko("Nothing in the scene to frame.", "프레임할 대상이 장면에 없어요.", "场景中没有可构图的对象。"));
 	}
-	const { framingOf, followTargets } = createFollowTargets({ shots, sceneObjects, source, look, shotCamRef, cast: cameraSubjects.cast, runStudioAction });
+	const { framingOf, followTargets } = createFollowTargets({ shots, sceneObjects, source, look, shotCamRef, cast: cameraSubjects.cast, runStudioAction,
+		holdPoint: row => heldAim(row, { cameraSubjects, cameraReadoutAt, shotCamRef }) });
 	function captureCamera({ shotId }) {
 		const at = playbackFrame(), row = shots.find(item => item.id === shotId), cam = shotCamRef.current;
 		if (!cam) return;
@@ -251,6 +253,8 @@ export function useCamera(view) {
 		} else if (row.camera.mode === "follow") {
 			const target = subjectsCenter(cameraSubjectsAt(row, at));
 			if (!target) return;
+			// It keeps a distance, a height, a side and a tilt; whatever else the hand did, the camera shows what the shot holds.
+			manualCameraOverrideRef.current = false;
 			changeActiveCamera({ followCam: framingOf(target, row) }, shotId);
 		} else if (row.camera.mode === "keys") runStudioAction("shot.setFraming", { shotId });
 	}
@@ -264,6 +268,8 @@ export function useCamera(view) {
 		stopCameraPerformance: () => cameraPerformance.stop(), cameraPerformanceRecording: cameraPerformance.active,
 		finishCameraMove: end => { setMovePlaying(false); setFovState(end); },
 
+		/** The view is one flown by hand that no key holds (yet). */
+		cameraHeld: () => manualCameraOverrideRef.current,
 		shotCameraTransform: { ...cameraPos, pitch: THREE.MathUtils.radToDeg(look.current.pitch), yaw: THREE.MathUtils.radToDeg(look.current.yaw), roll: THREE.MathUtils.radToDeg(look.current.roll ?? 0), tick: cameraLookTick },
 	};
 }

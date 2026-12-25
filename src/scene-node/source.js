@@ -55,6 +55,7 @@ export function createSource(factory, locale = "en", pool = new Map(), previous)
 }
 
 function buildSource(factory, locale, resources, previous) {
+	if (typeof factory !== "function") throw new TypeError("The scene module must have a default export that is a function.");
 	const renderer = {};
 	const labels = sourceLabels(locale);
 	const contacts = contactShadows();

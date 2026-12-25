@@ -7,10 +7,10 @@ import {
 	solveHipsTranslateToFloor,
 	solveHipsTranslate,
 	solveSwingAngle,
-	ikSolvePlantedFeet,
 	applyBodyContact,
 } from "../motion/ik.js";
 import { chainsChangedBy, clampDragTarget, ikDragTouch, solveDragTarget } from "../motion/ik-drag.js";
+import { ikSolvePlantedFeet, keepKneesUp } from "../motion/planted-feet.js";
 import { fingersOf, fingerTip, solveFingerGesture } from "../motion/fingers.js";
 
 const probePos = new THREE.Vector3();
@@ -163,6 +163,7 @@ export function solveHandle({ state, record, kind, trackId, targetWorld, input, 
 		} else if (targetWorld?.axis) solveSwingAngle(joint, targetWorld.axis, targetWorld.angle, targetWorld.startQuat, targetWorld.startParentQuat);
 		if (footSnap && ikChains) {
 			ikSolvePlantedFeet(ikChains, state);
+			if (bodyContact) keepKneesUp(ikChains, state.plants);
 			// the planted re-solve wrote the leg bones — key them too
 			touch("leftFoot");
 			touch("rightFoot");

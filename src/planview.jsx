@@ -4,7 +4,7 @@ import { Line } from "@react-three/drei";
 import * as THREE from "three";
 import { aimAt } from "./controls.jsx";
 import { PLAN_LAYER } from "./dualview.jsx"; import { createFloorRaycastTools, floorPointAt } from "./floor-raycast.js";
-import { EMPTY_MARKER_SIZE, isEmptyObject, objectSize } from "./scene-objects.js";
+import { cameraHold, footprintOf, objectTargets } from "./plan-footprint.js";
 import { displayObjectLabel } from "./object-catalog.jsx";
 import { ko } from "./locale.js";
 import { RAIL_INK, RailStroke } from "./scene-node/rail-guide.jsx";
@@ -32,8 +32,8 @@ const handleAt = (e) => ({ x: e.x + e.handleDist * Math.sin(e.yaw), z: e.z + e.h
 const insideFootprint = (point, entity, padding = 0.2) => {
 	const dx = point.x - entity.x;
 	const dz = point.z - entity.z;
-	const cos = Math.cos(entity.yaw);
-	const sin = Math.sin(entity.yaw);
+	const cos = Math.cos(entity.lies ?? entity.yaw);
+	const sin = Math.sin(entity.lies ?? entity.yaw);
 	const localX = dx * cos - dz * sin;
 	const localZ = dx * sin + dz * cos;
 	return (
@@ -48,18 +48,18 @@ function pictureSides(fovDeg, aspect, shiftX) {
 	return [Math.atan(wide * (1 + 2 * shiftX)), Math.atan(wide * (1 - 2 * shiftX))];
 }
 
-/** What is picked on the board: its footprint, its name and the knob it is turned by. An Empty has its marker's size. */
-function PickedFootprint({ object, board, turning }) {
-	const { width, depth } = isEmptyObject(object) ? { width: EMPTY_MARKER_SIZE, depth: EMPTY_MARKER_SIZE } : objectSize(object);
-	const rotation = (object.rot * Math.PI) / 180, x = width / 2, z = depth / 2;
+/** What is picked on the board: its footprint, its name and the knob it is turned by. */
+function PickedFootprint({ object, boxOf, board, turning }) {
+	const at = footprintOf(object, boxOf), { width, depth } = at.footprint;
+	const rotation = at.lies, x = width / 2, z = depth / 2;
 	return (
-		<group position={[object.x, 0.04, object.z]} rotation={[0, rotation, 0]}>
+		<group position={[at.x, 0.04, at.z]} rotation={[0, rotation, 0]}>
 			<mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={10}>
 				<planeGeometry args={[width, depth]} />
 				<meshBasicMaterial color={SELECTED_COLOR} transparent opacity={0.1} depthWrite={false} depthTest={false} toneMapped={false} />
 			</mesh>
 			<Line points={[[-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z], [-x, 0, -z]]} color={SELECTED_COLOR} lineWidth={1.25} transparent depthWrite={false} depthTest={false} toneMapped={false} renderOrder={11} />
-			<PropKnob board={board} depth={depth} color={SELECTED_COLOR} turning={turning} />
+			<group rotation={[0, at.yaw - rotation, 0]}><PropKnob board={board} depth={depth} color={SELECTED_COLOR} turning={turning} /></group>
 			<group rotation={[0, -rotation, 0]}>
 				<PlanText board={board} position={[0, 0, -Math.hypot(x * Math.sin(rotation), z * Math.cos(rotation))]} z={-10} color={SELECTED_COLOR}>{displayObjectLabel(object.name).slice(0, 24)}</PlanText>
 			</group>
@@ -166,7 +166,7 @@ function WaypointPath({ waypoints, start, board }) {
  * reports moves that still hit it, so a fast drag off the edge silently strands
  * the puck.
  */
-export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotAspect = 16 / 9, shotShiftX = 0, cameraSelected = false, characters = [], characterPlacements = [], onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, pathStart = null, waypoints, onSelectEntity, sceneObjects = [], drawnObjects = sceneObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, cameraRailPoints = null, railDraw = false, onRailStroke, pathDraw = false, onPathStroke, objectPath = null, objectPathSelectedIndex = null, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, subjectTrack = null, onCameraChange, keyLight = null, planZoom = 1, onPlanZoom, planOpen = false, cast = null }) {
+export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotAspect = 16 / 9, shotShiftX = 0, cameraSelected = false, characters = [], characterPlacements = [], onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, pathStart = null, waypoints, onSelectEntity, sceneObjects = [], drawnObjects = sceneObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, cameraRailPoints = null, railDraw = false, onRailStroke, pathDraw = false, onPathStroke, objectPath = null, objectPathSelectedIndex = null, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, subjectTrack = null, onCameraChange, keyLight = null, boxOf, cameraAim, planZoom = 1, onPlanZoom, planOpen = false, cast = null }) {
 	characters = characters.map(entry => {
 		const placement = isProxyFigure(entry) && characterPlacements.find(view => view.id === entry.id);
 		return placement ? { ...entry, x: placement.position[0], z: placement.position[2], rot: placement.rot } : entry;
@@ -199,7 +199,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 	// very first move) would kill the drag after one frame. Read live values
 	// through a ref and keep the effect's deps stable.
 	const latest = useRef({ objectPath, objectPathSelectedIndex, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, characters, waypoints, onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, onSelectEntity, sceneObjects, drawnObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, railDraw, onRailStroke, pathDraw, onPathStroke, onCameraChange });
-	latest.current = { objectPath, objectPathSelectedIndex, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, characters, waypoints, onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, onSelectEntity, sceneObjects, drawnObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, railDraw, onRailStroke, pathDraw, onPathStroke, onCameraChange };
+	latest.current = { objectPath, objectPathSelectedIndex, onObjectPathPointSelect, onObjectPathChange, onObjectPathMarkInsert, onObjectPathGestureStart, onObjectPathGestureEnd, characters, waypoints, onMoveCharacter, onCharacterGestureStart, onCameraGestureStart, onSelectEntity, sceneObjects, drawnObjects, selectedSceneObjectId, onMoveSceneObject, onObjectMoveStart, onObjectMoveEnd, railDraw, onRailStroke, pathDraw, onPathStroke, onCameraChange, boxOf, cameraAim };
 
 	/** Everything a press can take. `unit`: metres in one pixel of the board, which the marks and their handles are measured in. */
 	const targets = (unit = planPixel(planCamRef.current, hostRef.current)) => {
@@ -218,30 +218,13 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 				handleDist: HANDLE_PX * unit,
 			});
 		});
-		// On a route a thing is drawn away from its record: it is picked where it is drawn, and a drag moves the record by as much.
-		const drawn = new Map(latest.current.drawnObjects.map((object) => [object.id, object]));
-		for (const object of latest.current.sceneObjects) {
-			const { x, z, rot } = drawn.get(object.id) ?? object;
-			// An Empty has no footprint; it is picked by its marker's size.
-			const size = isEmptyObject(object) ? { width: EMPTY_MARKER_SIZE, depth: EMPTY_MARKER_SIZE } : objectSize(object);
-			const { width, depth } = size;
-			out.push({
-				id: `object:${object.id}`,
-				objectId: object.id,
-				x, z, yaw: (rot * Math.PI) / 180,
-				away: { x: x - object.x, z: z - object.z, rot: rot - object.rot },
-				footprint: { width, depth },
-				handleDist: depth / 2 + 14 * unit,
-				selected: object.id === latest.current.selectedSceneObjectId,
-			});
-		}
+		out.push(...objectTargets(latest.current, unit));
 		return out;
 	};
 
 	const aimTarget = () => {
 		const cast = latest.current.characters.filter((entry) => !entry.hidden);
 		const y = 1.35;
-		if (!cast.length) return { x: 0, y, z: 0 };
 		// The camera aims at the middle of the whole visible cast, not just
 		// the legacy two-shot pair.
 		const mid = cast.reduce((acc, entry) => ({ x: acc.x + entry.x / cast.length, z: acc.z + entry.z / cast.length }), { x: 0, z: 0 });
@@ -362,6 +345,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 				// The camera puck writes shot framing (move AND turn), so its
 				// gesture opens a shot-level entry before the first commit.
 				latest.current.onCameraGestureStart?.();
+				grip.aim = cameraHold(shotCamRef.current.position, look.current, latest.current.cameraAim?.(), aimTarget);
 			}
 			host.style.cursor = grip.mode === "turn" ? "ew-resize" : "grabbing";
 		};
@@ -457,9 +441,11 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 				cam.position.set(snap(p.x, ROOM_LIMIT), cam.position.y, snap(p.z, ROOM_LIMIT));
 				// Sliding the camera across the floor plan must keep it pointed at the
 				// cast. Without this every drag leaves the lens staring at a wall.
-				const angles = aimAt(cam.position, aimTarget());
-				look.current.yaw = angles.yaw;
-				look.current.pitch = angles.pitch;
+				if (grip.aim) {
+					const angles = aimAt(cam.position, grip.aim.target);
+					look.current.yaw = angles.yaw + grip.aim.yaw;
+					look.current.pitch = angles.pitch + grip.aim.pitch;
+				}
 				latest.current.onCameraChange?.();
 				return;
 			}
@@ -594,7 +580,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 				);
 			})}
 
-			{picked && <PickedFootprint object={picked} board={board} turning={drag?.id === `object:${picked.id}` && drag.mode === "turn"} />}
+			{picked && <PickedFootprint object={picked} boxOf={boxOf} board={board} turning={drag?.id === `object:${picked.id}` && drag.mode === "turn"} />}
 
 			{waypoints.length > 0 && <WaypointPath board={board} waypoints={waypoints} start={pathStart ?? characters[0] ?? { x: 0, z: 0 }} />}
 			{(railDraw || cameraRailPoints) && <SubjectMovementGuide board={board} labels={railDraw} track={subjectTrack} />}

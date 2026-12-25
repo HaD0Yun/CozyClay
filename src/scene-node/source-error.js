@@ -19,7 +19,7 @@ export function sourceFailure(error, revision) {
 	return result;
 }
 
-function formatSourceError({ error, sourceAt }) {
+export function formatSourceError({ error, sourceAt }) {
 	return sourceAt ? `${error} (Scene ${sourceAt[0]}:${sourceAt[1]})` : error;
 }
 

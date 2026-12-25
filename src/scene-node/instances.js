@@ -87,5 +87,6 @@ export function createInstances(bindings) {
 		const content = mounted.get(id)?.content;
 		return !!content && content.children[0].position.distanceTo(new Vector3().copy(content.position).negate()) > 0.01;
 	}
-	return { movedByCode, bindingFor, instance, duplicateFields, boxOf, bounds, sync, rootFor, traverseVisible };
+	const contents = () => [...mounted.values()].map(({ content }) => content);
+	return { contents, movedByCode, bindingFor, instance, duplicateFields, boxOf, bounds, sync, rootFor, traverseVisible };
 }

@@ -41,6 +41,7 @@ export function usePlanNavigation({ hostRef, planCamRef, planZoom = 1, onPlanZoo
 	const keptZoom = useRef(planZoom);
 	const home = useRef(null);
 	const pan = useRef(null);
+	const settling = useRef(0); // frames until the opening framing is final: on a reload the camera and the set take their places after it
 	const latest = useRef({});
 	const wheel = useRef(null); // { glide, u, v }: the zoom still to come, in powers of e, and the pane point it is about
 	// Declared first, so the effects below read this render's callbacks.
@@ -84,6 +85,13 @@ export function usePlanNavigation({ hostRef, planCamRef, planZoom = 1, onPlanZoo
 	// Before the marks measure the board (plan-marks.jsx), so they are the size of this frame's view.
 	useFrame((_, delta) => {
 		const host = hostRef.current, turn = wheel.current;
+		if (host && settling.current > 0) {
+			if (pan.current || turn?.glide.moving() || view.current !== home.current) settling.current = 0;
+			else if (--settling.current === 0) {
+				home.current = openingView(host);
+				publish(home.current, "shown");
+			} else latest.current.invalidate?.();
+		}
 		if (!host || !turn?.glide.moving()) return;
 		const factor = Math.exp(turn.glide.step(delta)), before = view.current.zoom;
 		publish(host.classList.contains("plan") ? zoomedPlanView(view.current, factor, turn.u, turn.v, aspectOf(host)) : { ...view.current, zoom: clampZoom(before * factor) });
@@ -102,12 +110,13 @@ export function usePlanNavigation({ hostRef, planCamRef, planZoom = 1, onPlanZoo
 	}, [planZoom]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// Each time the Top-View comes up for a drawing it frames what matters; Home returns there.
-	const openingView = (host) => openingPlanView(contentBounds(), aspectOf(host), keptZoom.current);
+	function openingView(host) { return openingPlanView(contentBounds(), aspectOf(host), keptZoom.current); }
 	useEffect(() => {
 		const host = hostRef.current;
 		if (!open || !host) return;
 		home.current = openingView(host);
 		publish(home.current, "shown");
+		settling.current = 6;
 	}, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	useEffect(() => {

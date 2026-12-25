@@ -11,12 +11,13 @@ export default function RigControlPanel({
 }) {
  const shell = useStudioShell();
  const floorContact = bodyContact ?? shell?.bodyContact ?? true;
+ const hold = (on, set, testid, label) => <button type="button" className="pose-hold" aria-pressed={on} aria-label={label} data-testid={testid} onClick={() => set?.(value => !value)}>{on ? ko("On", "켜짐", "开") : ko("Off", "꺼짐", "关")}</button>;
  return <Foldout hidden={!isRigSelection} title={ko("Pose", "포즈")}>
   <div className="pose-details" data-testid="pose-details">
    <section className="pose-section">
     <h4>{ko("Pose", "포즈")}</h4>
-    <div className="pose-row"><span>{ko("Foot lock", "발 고정")}</span><b>{footSnap ? ko("On", "켜짐") : ko("Off", "꺼짐")}</b></div>
-    <div className="pose-row"><span>{ko("Body contact", "바닥 접촉", "身体接触")}</span><b>{!ikChains ? ko("Unavailable", "사용 불가") : floorContact ? ko("On", "켜짐", "开") : ko("Off", "꺼짐", "关")}</b></div>
+    <div className="pose-row"><span>{ko("Foot lock", "발 고정")}</span>{hold(footSnap, shell?.setFootSnap, "details-foot-snap", ko("Foot lock", "발 고정"))}</div>
+    <div className="pose-row"><span>{ko("Body contact", "바닥 접촉", "身体接触")}</span>{ikChains ? hold(floorContact, shell?.setBodyContact, "details-contact", ko("Body contact", "바닥 접촉", "身体接触")) : <b>{ko("Unavailable", "사용 불가")}</b>}</div>
     <div className="pose-row"><span>{ko("Influence", "영향")}</span><b>{ikFocus ? HIERARCHY_INSPECTOR_TITLES["rig." + ikFocus.replace("UpLeg", "Leg")] : ko("All", "전체", "全部")}</b></div>
     {setPoseObjectOpacity && <div className="pose-row pose-object-opacity">
      <span>{ko("Object opacity", "오브젝트 투명도")}</span>

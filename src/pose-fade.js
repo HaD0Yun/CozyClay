@@ -70,12 +70,7 @@ export function applyPoseFade(root, fade, own = 1) {
 					material.depthWrite = false;
 					material.needsUpdate = true;
 				}
-			} else if (originals.has(material)) {
-				Object.assign(material, originals.get(material));
-				originals.delete(material);
-				authored.delete(material);
-				material.needsUpdate = true;
-			}
+			} else unfade(material);
 		}
 		if (unpickable && node.raycast !== noRaycast) {
 			if (Object.hasOwn(node, "raycast")) savedRaycasts.set(node, node.raycast);
@@ -89,6 +84,14 @@ export function applyPoseFade(root, fade, own = 1) {
 	});
 }
 
+function unfade(material) {
+	if (!originals.has(material)) return;
+	Object.assign(material, originals.get(material));
+	originals.delete(material);
+	authored.delete(material);
+	material.needsUpdate = true;
+}
+
 /** Leave the meshes of `body` out of the fade until the returned call. A material they share with something that does
     fade is theirs alone for that time. */
 export function keepSolid(body, others) {
@@ -98,7 +101,10 @@ export function keepSolid(body, others) {
 	for (const root of others) root.traverse((node) => { if (node.isMesh && !inside.has(node)) for (const material of materialsOf(node)) outside.add(material); });
 	for (const node of inside) {
 		solid.add(node);
-		if (!materialsOf(node).some((material) => outside.has(material))) continue;
+		if (!materialsOf(node).some((material) => outside.has(material))) {
+			materialsOf(node).forEach(unfade); // it was faded while another body was posed
+			continue;
+		}
 		const before = node.material, after = Array.isArray(before) ? before.map((material) => material.clone()) : before.clone();
 		// a fade already on the shared material must not stay in its copy
 		materialsOf(node).forEach((material, index) => { if (originals.has(material)) Object.assign(Array.isArray(after) ? after[index] : after, originals.get(material)); });

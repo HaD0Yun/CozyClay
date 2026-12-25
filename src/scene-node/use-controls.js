@@ -16,6 +16,7 @@ import { createViewFraming } from "./view-framing.js";
 import { characterIdFromHierarchyId } from "../hierarchy-model.js";
 import { applyLightingRecipe, createKeyLight, normalizeLighting } from "../stage-lighting.js";
 import { sameJson } from "../same-json.js";
+import { ko } from "../locale.js";
 
 export function useControls(editor, scene, source, resume, storage) {
 	const { stage, objects: sceneObjects } = scene, { shotAspect: shotAspectKey, sensorId, characters, keyLight } = stage;
@@ -121,7 +122,9 @@ export function useControls(editor, scene, source, resume, storage) {
 	function selectWorkflowMode(next) {
 		if (next === "pose") {
 			const figure = figures.find(entry => entry.owner === selectedSceneObjectId && (!activeFigure || activeFigure.owner !== entry.owner)) ?? activeFigure;
-			if (figure) return poseFigure(figure.id);
+			const copied = selectedSceneObject?.sourceRoot && figures.find(entry => entry.owner === selectedSceneObject.sourceRoot);
+			if (copied) editor.notify(ko(`“${selectedSceneObject.name}” is a copy. It takes the pose of “${copied.name}”.`, `"${selectedSceneObject.name}"은(는) 복사본이라 "${copied.name}"의 포즈를 그대로 따라요.`, `“${selectedSceneObject.name}”是副本，会跟随“${copied.name}”的姿势。`));
+			if (copied || figure) return poseFigure((copied || figure).id);
 			const rig = activeChar.id && !isProxyFigure(activeChar) ? activeChar : characters.find(entry => !isProxyFigure(entry));
 			if (!rig) return figures.length ? poseFigure(figures[0].id) : undefined;
 			setSelectedHierarchyId(characterRowId(rig.id) + ".rig");

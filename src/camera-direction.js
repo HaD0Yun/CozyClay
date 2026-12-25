@@ -70,12 +70,14 @@ function shotTrack(shot, camera, { subjectTrack, fps, yawDegOf, aimAt, filmback,
 	const yaw = yawDegOf(shot) * DEG, initialDir = { x: Math.sin(yaw), z: Math.cos(yaw) };
 	const rail = camera.mode === "rail" ? buildRail(camera.cameraRail) : null;
 	// a rail renders with its own lens when it names one; the aim's lead stays inside that lens's picture
-	const lensDeg = rail && camera.focalMm ? focalMmToFov(camera.focalMm, filmback.sensorId, filmback.aspectRatio) / DEG : null;
+	// One that follows without a rail keeps the lens of the keys it had before.
+	const lensDeg = !rail && shot.cameraKeys?.[0]?.framing.fovDeg || (camera.focalMm ? focalMmToFov(camera.focalMm, filmback.sensorId, filmback.aspectRatio) / DEG : null);
 	const lensHalfTan = Math.tan(((lensDeg ?? fovDeg) * DEG) / 2) * (filmback.aspectRatio > 0 ? filmback.aspectRatio : DEFAULT_ASPECT_RATIO);
 	const params = { ...camera.followCam, craneHeight: camera.craneHeight, dollyTiming: camera.dollyTiming, initialDir, ...(lensHalfTan > 0 ? { lensHalfTan } : {}) };
 	if (!rail) {
 		if (!subjectSlice.length || subjectSlice.some(point => !point)) return {};
-		return { from: start, samples: held(buildFollowTrack(subjectSlice, fps, { ...params, keepSide: subjectSlice[0].aimY !== undefined }), start, true), rail: false };
+		const track = buildFollowTrack(subjectSlice, fps, { ...params, keepSide: subjectSlice[0].aimY !== undefined });
+		return { from: start, samples: held(lensDeg ? track.map(sample => ({ ...sample, fovDeg: lensDeg })) : track, start, true), rail: false };
 	}
 	let schedule = resolveRailSchedule({ railFollow: camera.railFollow, cameraRail: camera.cameraRail, frameCount: subjectSlice.length });
 	if (schedule.kind === RAIL_SCHEDULE_TOO_SHORT && camera.aimTake && camera.railFollow?.mode !== "off") {
@@ -175,7 +177,7 @@ export function castAimPoint(id, frame, { characters = [], objects = [], shots =
 		const { x, y, z } = objectPointAt(objects, object, middle, frame, { frameCount, fps });
 		return { x, y, z };
 	}
-	const at = objectTransformAt(object, frame, { frameCount, fps }) ?? object;
+	const at = object.parent ? carriedPointAt(objects, object.parent, object, frame, { frameCount, fps }) : objectTransformAt(object, frame, { frameCount, fps }) ?? object;
 	return { x: at.x, y: at.y + ((object.height ?? 0) * (object.scaleY ?? 1)) / 2, z: at.z };
 }
 

@@ -63,6 +63,13 @@ try {
 	assert.deepEqual((await b.sample(keys, "value.length === 3", 6000)).map(row => row.frame), [34, 40, 46], "a drag is a pose that comes in and goes out over six frames");
 	const after = await hand();
 	assert.ok(apart(before, after) > 0.1, "the hand went with the pointer");
+	// Delete takes the pose key at the playhead, never the body it belongs to.
+	await b.evaluate("document.activeElement?.blur()");
+	for (const type of ["keyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 });
+	await b.sample(keys, "!value.some(row => row.frame === 40)", 6000);
+	assert.equal(await b.evaluate(`${savedScene}.objects.some(object => object.name === "Man")`), true, "the body stays");
+	await b.key("z", 2);
+	await b.sample(keys, "value.length === 3", 6000);
 	for (const frame of [30, 60]) { await go(frame); assert.ok(apart(code[frame], await hand()) < 1e-6, "farther off the module's own movement plays, frame " + frame); }
 	// Pulling the hollow dot away makes the blend longer.
 	const dot = await b.evaluate(`(() => { const r = document.querySelector('.tl-part-key[data-frame="46"]').getBoundingClientRect(), row = document.querySelector('.tl-part-row').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, frame: row.width / 95 }; })()`);

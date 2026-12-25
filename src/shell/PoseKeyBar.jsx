@@ -79,9 +79,12 @@ export function PoseTools({ frame, keyedFrames = [], characterId: activeId = nul
 		// capture phase: in Pose mode K keys (the Sequencer's own K steps back otherwise)
 		const onKey = e => {
 			const el = document.activeElement;
-			if (e.code !== "KeyK" || e.repeat || (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable))) return;
+			const removes = e.code === "Delete" || e.code === "Backspace";
+			if (e.code !== "KeyK" && !removes || e.repeat || document.querySelector("[role=dialog], [role=menu]")
+				|| (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.type !== "range" || el.isContentEditable))) return;
 			e.preventDefault(); e.stopImmediatePropagation();
-			if (e.shiftKey) actions.current.unkey(); else actions.current.key();
+			// Delete takes the pose key at the playhead; the body it belongs to stays.
+			if (e.shiftKey || removes) actions.current.unkey(); else actions.current.key();
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);

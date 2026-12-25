@@ -419,9 +419,10 @@ function TreeRow({
 	const finish = () => {
 		if (doneRef.current) return;
 		doneRef.current = true;
-		const name = (inputRef.current?.value ?? "").trim();
+		// Enter hands the caret back to the row. A click elsewhere has given it to what was clicked.
+		const own = document.activeElement === inputRef.current, name = (inputRef.current?.value ?? "").trim();
 		if (name) onRenameCommit(name); else onRenameCancel();
-		rowWrapRef.current?.focus();
+		if (own) rowWrapRef.current?.focus();
 	};
 	const cancel = () => {
 		if (doneRef.current) return;

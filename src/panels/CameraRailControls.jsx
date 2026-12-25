@@ -20,7 +20,8 @@ function followedIds(shot, camera) {
 function FollowPicker({ picked, title, characters, sceneObjects, disabled, onPick }) {
 	const [adding, setAdding] = useState(false);
 	const people = characters.map((entry, index) => ({ id: entry.id, name: ko(`Character ${index + 1}`, `인물 ${index + 1}`, `角色 ${index + 1}`), title: characterName(entry) }));
-	const things = sceneObjects.filter((entry) => !entry.hidden).map((entry) => ({ id: entry.id, name: sceneObjectNameDisplayKo(entry.name) ?? entry.id }));
+	const things = sceneObjects.filter((entry) => !entry.hidden || picked.includes(entry.id)).map((entry) => ({ id: entry.id,
+		name: (sceneObjectNameDisplayKo(entry.name) ?? entry.id) + (entry.hidden ? ko(" (hidden)", " (숨김)", "（已隐藏）") : "") }));
 	const known = new Set([...people, ...things].map((entry) => entry.id));
 	const rows = adding || !picked.length ? [...picked, ""] : picked;
 	const change = (index, id) => {

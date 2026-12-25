@@ -64,8 +64,9 @@
 	& .scene-tool-icon { width: 13px; height: 13px; color: var(--text-2); stroke-width: 1.7; }
 	&[aria-expanded="true"] .scene-tool-icon { transform: rotate(90deg); }
 	&:is(:hover, :focus-visible) { background: none; color: var(--text-0, #fff); }
-	&:focus-visible { outline: 1px solid var(--select); outline-offset: -2px; }
+	&:focus-visible { outline: 1px solid var(--select); outline-offset: 0; } /* its label reaches its edges */
 }
+.v2-sequencer .tl-shot-block { user-select: none; }
 .v2-sequencer .tl-body-name {
 	flex: 0 1 auto;
 	min-width: 0;
@@ -328,7 +329,7 @@
 		& .pose-key { padding: 0 8px; }
 	}
 }
-/* The two that hold the body are in Details as well. */
+/* The two that hold the body can be switched in Details as well. */
 @container scene-dock (width < 850px) {
 	.v2-dock .pose-tools :is([data-testid="pose-foot-snap"], [data-testid="pose-contact"]) { display: none; }
 }

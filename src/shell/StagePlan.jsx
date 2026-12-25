@@ -3,6 +3,9 @@ import { ko } from "../locale.js";
 import { simplifyStroke } from "../camera-follow.js";
 import { PlanBoard } from "../planview.jsx";
 import FloorStroke3D from "../scene-node/FloorStroke3D.jsx";
+import { surfacePointIn } from "../scene-node/surface-pick.js";
+import { subjectsCenter } from "../shot-subjects.js";
+import { playbackFrame } from "../motion/playback-frame-store.js";
 
 export function StagePlan(props) {
 	const { planHostRef, planCamRef, workspaceLayout, setPlanZoom, railDraw, pathDraw,
@@ -11,8 +14,21 @@ export function StagePlan(props) {
 		settleObjects, setSelectedHierarchyId, charKeyToHierarchyId, stageSceneObjects, drawnSceneObjects, selectedSceneObjectId,
 		changeSceneObject, beginSceneTransaction, endSceneTransaction, railCurve, routeOwner, pathPointIndex,
 		setPathPointIndex, planPathTokenRef, setToast, motion, subjectTrack, keyLight, shotsDomain, pathTarget,
-		setPathDraw, commitManualCameraFraming, lookThroughShot, editorCamRef, mainPaneRef, shotOutput, activeShot, shotCameraSelected } = props;
+		setPathDraw, commitManualCameraFraming, lookThroughShot, editorCamRef, mainPaneRef, shotOutput, activeShot, shotCameraSelected,
+		source, cameraReadoutAt, tlFrame } = props;
 	const pathHeight = pathTarget && !pathTarget.attach ? pathTarget.y ?? 0 : 0;
+	/** What a drag of the camera keeps in its place in the picture: who the shot follows, or what is in the middle of it.
+	 * A rail turns to its own (null), and a set with characters is looked at in their middle (undefined). */
+	const cameraAim = () => {
+		if (activeShot?.camera?.mode === "rail") return null;
+		const followed = activeShot?.camera?.mode === "follow" && subjectsCenter(cameraSubjects.at(activeShot, playbackFrame()));
+		if (followed) return { x: followed.x, y: followed.aimY ?? 1.35, z: followed.z };
+		if (characters.some((entry) => !entry.hidden)) return undefined;
+		let scene = shotCamRef.current;
+		while (scene.parent) scene = scene.parent;
+		const [x, y, z] = surfacePointIn(scene, shotCamRef.current, { x: 0, y: 0 });
+		return { x, y, z };
+	};
 	const drawPath = (stroke) => {
 		if (!pathTarget) return;
 		// The stroke keeps its shape, as the camera rail's does; the
@@ -43,8 +59,9 @@ export function StagePlan(props) {
 			planCamRef={planCamRef}
 			planZoom={workspaceLayout.planZoom} onPlanZoom={setPlanZoom} planOpen={!workspaceLayout.insetCollapsed || railDraw || pathDraw} cast={cameraSubjects.cast}
 			shotCamRef={shotCamRef}
+			boxOf={source?.instances.boxOf} cameraAim={cameraAim}
 			look={look}
-			fovDeg={fovDeg} shotAspect={shotOutput.aspect} shotShiftX={activeShot?.optics?.shiftX ?? 0} cameraSelected={shotCameraSelected}
+			fovDeg={cameraReadoutAt(tlFrame).camera?.fovDeg ?? fovDeg} shotAspect={shotOutput.aspect} shotShiftX={activeShot?.optics?.shiftX ?? 0} cameraSelected={shotCameraSelected}
 			characters={characters}
 			characterPlacements={characterViews}
 			onMoveCharacter={moveCharacter}

@@ -6130,13 +6130,6 @@ input[type=range] {
    The editor is normally used full-screen on a 16:9 monitor. Keep the scene
    pane dominant while preserving every existing control and resize gesture. */
 @media (min-width: 1041px) {
-	/* The two auxiliary renders are references, not the work surface. Capping
-	   their footprint leaves the subject and gizmo unobscured at 1920x1080;
-	   the inline layout variables still allow a user to shrink them further. */
-	.vp-inset:not(.collapsed) {
-		width: min(var(--inset-width), 280px) !important;
-		height: min(var(--inset-height), 240px) !important;
-	}
 	.vp-shot-preview {
 		width: clamp(180px, 17vw, 270px);
 		max-width: 270px;

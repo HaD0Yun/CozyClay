@@ -101,7 +101,7 @@ export function SceneCameras({ view }) {
 		onFlyStateChange={(flying) => {
 			flyingRef.current = flying;
 		}}
-			onCameraChange={lookThroughShot ? commitManualCameraFraming : undefined}
+			onCameraChange={lookThroughShot && !view.cameraPerformanceRecording ? commitManualCameraFraming : undefined}
 			speed={flySpeed}
 			onSpeedChange={setFlySpeed}
 		/>
