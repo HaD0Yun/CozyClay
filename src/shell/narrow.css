@@ -204,5 +204,5 @@
 	.app[data-shell="glass"] .dock-shot-look:not([data-active="true"]) { justify-content: center; gap: 0; width: 28px; padding: 0; }
 	.app[data-shell="glass"] .dock-shot-look:not([data-active="true"]):not(#_):not(#_) { font-size: 0; }
 	.app[data-shell="glass"] .dock-shot-head { height: 32px; min-width: 0; }
-	.app[data-shell="glass"] .dock-shot-ratios { height: auto; align-self: stretch; grid: 1fr / repeat(5, minmax(0, 1fr)); grid-area: 2 / 1 / auto / -1; }
+	.app[data-shell="glass"] .dock-shot-ratios { height: auto; grid: 1fr / repeat(5, minmax(0, 1fr)); grid-area: 2 / 1 / auto / -1; }
 }

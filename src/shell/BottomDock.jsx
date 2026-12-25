@@ -16,7 +16,7 @@ import { addCameraShot } from "./add-camera-shot.js";
 import { defaultRailRange } from "../camera-rail-schedule.js";
 import { insertPathMark, pathMarks } from "../object-path.js";
 
-const DOCK_MAX_HEIGHT = 480;
+const DOCK_MIN_HEIGHT = 164, DOCK_MAX_HEIGHT = 480;
 const VIEWPORT_MIN_HEIGHT = 480;
 const SHELL_FIXED_ROWS = 44 + 24 + 3;
 // v2: v1 heights were clamped to a 324px floor that left an empty band under
@@ -69,9 +69,10 @@ export default function BottomDock() {
 	const object = pathTarget ? { id: pathTarget.id, name: sceneObjectNameDisplayKo(pathTarget.name), path: pathTarget.path } : null;
 	const { pathObject, pathControl } = useObjectPathTools(ikMode ? null : object, pathDraw, togglePathDraw);
 	// A saved compact size should still fit the pose toolbar and both body rows, or a route's rows and speed curve.
-	const minimum = pathObject ? 216 : bodyLane ? 190 : 164;
+	const minimum = pathObject ? 216 : bodyLane ? 190 : DOCK_MIN_HEIGHT;
 	const cuts = useCameraCuts(!pathObject, dragHeight > minimum);
-	const visibleHeight = cuts.collapsed ? minimum : dragHeight ?? dockHeight ?? (pathObject ? minimum : null);
+	const ownHeight = dragHeight ?? dockHeight;
+	const visibleHeight = cuts.collapsed ? minimum : ownHeight ?? (pathObject ? minimum : null);
 
 	// The dock height is the shell row's --shell-dock-height. null keeps the
 	// shell's responsive default; a stored size is re-clamped on every window
@@ -80,13 +81,15 @@ export default function BottomDock() {
 		const app = dockRef.current?.closest(".app");
 		if (!app) return undefined;
 		const apply = () => {
-			if (visibleHeight === null) app.style.removeProperty("--shell-dock-height");
-			else app.style.setProperty("--shell-dock-height", `${clampDockHeight(visibleHeight, minimum)}px`);
+			const set = (name, height, least) => height === null ? app.style.removeProperty(name) : app.style.setProperty(name, `${clampDockHeight(height, least)}px`);
+			set("--shell-dock-height", visibleHeight, minimum);
+			// The shot card is as wide as this height asks for, also while the cuts are folded: the ruler beside it keeps its scale.
+			set("--shell-dock-open", ownHeight, DOCK_MIN_HEIGHT);
 		};
 		apply();
 		window.addEventListener("resize", apply);
 		return () => window.removeEventListener("resize", apply);
-	}, [visibleHeight, minimum]);
+	}, [visibleHeight, ownHeight, minimum]);
 
 	function commitDockHeight(next) {
 		const height = clampDockHeight(next, minimum);

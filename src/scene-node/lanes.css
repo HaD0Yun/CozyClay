@@ -20,7 +20,7 @@
 	--body-height: 0px;
 	--ride-height: var(--lane-row);
 	--tl-track-row-height: var(--lane-row);
-	--tl-track-group-height: max(var(--lane-row) + var(--ride-height), 100cqh - var(--tl-ruler-height) - var(--body-height));
+	--tl-track-group-height: max(var(--lane-row) + var(--ride-height), min(100cqh, var(--shot-end, 100cqh)) - var(--tl-ruler-height) - var(--body-height));
 	--tl-surface-height: calc(var(--tl-ruler-height) + var(--body-height) + var(--tl-track-group-height));
 	grid-template-rows: var(--tl-ruler-height) var(--tl-track-group-height);
 	&[data-ride] { --ride-height: calc(2 * clamp(var(--lane-row), 15cqh, 44px)); }
@@ -28,6 +28,15 @@
 	&[data-body="folded"] { --body-height: var(--lane-row); }
 	&[data-body="open"] { --body-height: calc(var(--lane-row) + var(--part-rows, 1) * var(--part-row)); }
 }
+
+/* The cut ends where the shot camera's picture beside it ends (shell.css), and its keys follow. */
+@media (width > 600px) {
+	.app[data-shell="glass"] .v2-dock:not([data-cuts-collapsed]) .tl-surface:not([data-ride]) {
+		--shot-end: calc(var(--shot-above) - 28px + var(--shot-screen-h) + var(--shot-below));
+	}
+}
+/* Without its pictures the cut has no such height, and the camera's takes what the dock has. */
+.app[data-shell="glass"]:has(.v2-dock[data-cuts-collapsed]) { --shot-above: 32px; --shot-below: 8px; }
 
 /* The rows scroll under the ruler when there are more of them than fit. */
 .app[data-shell="glass"] .v2-sequencer .tl-surface:not(.prop-subject) > .tl-ruler {

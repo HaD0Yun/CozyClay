@@ -142,7 +142,7 @@ expect("the side column never gets narrower than 180px", clampSidePanelWidth({ p
 
 const shellCss = shellSource("../src/shell/shell.css");
 const narrowCss = shellSource("../src/shell/narrow.css");
-expect("shell.css reserves minimum stage width and sizes shot card off the dock width", shellCss.includes("--shell-stage-min:") && shellCss.includes("calc((100vw - var(--shell-gap) - var(--shell-center-right)) * .36)"));
+expect("shell.css reserves minimum stage width and sizes shot card off the dock width", shellCss.includes("--shell-stage-min:") && shellCss.includes("calc((100vw - var(--shell-gap) - var(--shell-center-right)) * .45)"));
 expect("narrow.css keeps the tool rail reachable without hiding its scrollbar", narrowCss.includes("[data-narrow-panel] .vp-overlay-rail") && narrowCss.includes("scrollbar-width: thin") && !narrowCss.includes("scrollbar-width: none"));
 
 if (failures) process.exit(1);

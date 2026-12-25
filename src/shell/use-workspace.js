@@ -76,7 +76,7 @@ export function useWorkspace({ workspaceLayout, setWorkspaceLayout, shotOutput, 
 		const hierarchyHeight = shell.querySelector(".studio-left-column")?.getBoundingClientRect().height ?? 0;
 		const mainHeight = shell.querySelector(".workspace").getBoundingClientRect().height;
 		const dockHeight = shell.querySelector(".bottom-window").getBoundingClientRect().height;
-		const cameraWidth = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--shell-camera-width")) || 340;
+		const cameraWidth = shell.querySelector(".dock-shot-card")?.getBoundingClientRect().width ?? 340;
 		const gap = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--shell-gap")) || 3;
 		const onMove = (ev) => {
 			const dx = ev.clientX - startX;

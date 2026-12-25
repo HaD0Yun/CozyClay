@@ -404,17 +404,18 @@
 	bottom: 0;
 	box-sizing: border-box;
 	display: grid;
-	grid-template: 28px minmax(60px, 1fr) / minmax(0, 1fr) 48px;
+	grid-template: var(--shot-above) minmax(60px, 1fr) / minmax(0, 1fr) 48px;
 	column-gap: 8px;
 	width: var(--shell-camera);
 	/* Include the one-pixel divider in the preview's 14px inset. */
-	padding: 0 14px 8px 13px;
+	padding: 0 14px 0 13px;
 	box-shadow: inset .5px 0 0 var(--divider-strong);
 	color: var(--text-1);
 	font-family: var(--sans);
 }
 .app[data-shell="glass"] .dock-shot-head {
 	grid-column: 1 / -1;
+	height: 28px;
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -443,10 +444,11 @@
 	/* The screen: the picture (.vp-shot-preview, glass.css) is the shot aspect
 	   fitted into it, black beside it. The picture is drawn under the dock,
 	   so the black leaves it open. */
-	align-self: center;
+	justify-self: center;
 	display: grid;
 	place-items: center;
 	overflow: hidden;
+	width: var(--shot-screen-w);
 	height: var(--shot-screen-h);
 }
 .app[data-shell="glass"] .dock-shot-frame::before {
@@ -457,7 +459,6 @@
 }
 .app[data-shell="glass"] .dock-shot-ratios {
 	box-sizing: border-box;
-	align-self: center;
 	display: grid;
 	grid-auto-rows: minmax(0, 1fr);
 	height: var(--shot-screen-h);
