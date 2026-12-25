@@ -6,12 +6,8 @@ import { objectSize } from "../object-size.js";
 import { isEffectivelyHidden } from "../scene-objects.js";
 
 /** Bring something into the open part of the view: one place, the whole scene, or the scene from one side. */
-export function createViewFraming({ editor, source, ikMode, lookThroughShot, characters, sceneObjects, shotCamRef, editorCamRef, look, editorLook, setCamGlide }) {
+export function createViewFraming({ editor, source, lookThroughShot, characters, sceneObjects, shotCamRef, editorCamRef, look, editorLook, setCamGlide }) {
 	function frameWorldTarget(target, reach) {
-		if (ikMode) {
-			editor.view.framePoseCamera?.(target, reach);
-			return;
-		}
 		const camera = (lookThroughShot ? shotCamRef : editorCamRef).current;
 		const paneLook = lookThroughShot ? look : editorLook;
 		if (!camera) return;
@@ -62,7 +58,7 @@ export function createViewFraming({ editor, source, ikMode, lookThroughShot, cha
 		const distance = distanceToShow(camera, radius, radius, openStageRect());
 		const offsets = { front: { x: 0, y: radius * 0.2, z: distance }, side: { x: distance, y: radius * 0.2, z: 0 }, top: { x: 0, y: distance, z: 0.001 } };
 		const offset = offsets[axis];
-		if (!offset || lookThroughShot || ikMode) return;
+		if (!offset || lookThroughShot) return;
 		setCamGlide({ position: { x: target.x + offset.x, y: Math.max(0.3, target.y + offset.y), z: target.z + offset.z }, target });
 	}
 	return { frameWorldTarget, objectBound, sceneBounds, frameAll, setAxisView };

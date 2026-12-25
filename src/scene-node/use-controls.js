@@ -46,8 +46,8 @@ export function useControls(editor, scene, source, resume, storage) {
 	const rowIdForCharIndex = index => characterRowId(characters[index]?.id);
 	const charKeyToHierarchyId = key => characterRowId(key.startsWith("char:") ? key.slice(5) : key);
 	const ikMode = workflowMode === "pose";
-	const shotCamRef = useRef(null), editorCamRef = useRef(null), poserCamRef = useRef(null);
-	const look = useRef({ yaw: 0, pitch: 0, roll: 0 }), editorLook = useRef({ yaw: 0, pitch: 0 }), poserLook = useRef({ yaw: 0, pitch: 0 });
+	const shotCamRef = useRef(null), editorCamRef = useRef(null);
+	const look = useRef({ yaw: 0, pitch: 0, roll: 0 }), editorLook = useRef({ yaw: 0, pitch: 0 });
 	const [guideMode, setGuideMode] = useState(() => readStoredGuideMode(preferences));
 	useEffect(() => {
 		writeStoredGuideMode(preferences, guideMode);
@@ -161,9 +161,10 @@ export function useControls(editor, scene, source, resume, storage) {
 		const focus = RIG_HIERARCHY_FOCUS[parseRigNodeId(id)?.token];
 		if (focus && ikMode) editor.view.setIkFocus(focus);
 	}
-	const { frameWorldTarget, objectBound, sceneBounds, frameAll, setAxisView } = createViewFraming({ editor, source, ikMode, lookThroughShot, characters, sceneObjects,
+	const { frameWorldTarget, objectBound, sceneBounds, frameAll, setAxisView } = createViewFraming({ editor, source, lookThroughShot, characters, sceneObjects,
 		shotCamRef, editorCamRef, look, editorLook, setCamGlide });
 	function frameSelection(id) {
+		if (!id && ikMode) return editor.view.frameBody();
 		const object = id ? sceneObjects.find(item => item.id === id) : selectedSceneObject;
 		const bound = object && source?.instances.bounds(object.id);
 		if (bound) frameWorldTarget(bound.center, bound.reach);
@@ -186,10 +187,10 @@ export function useControls(editor, scene, source, resume, storage) {
 		preview: false, playMode: false, uiTheme: "dark",
 		inspectorActionsOpen, setInspectorActionsOpen, inspectorHasContent, isCameraSelection, isCharacterSelection, isRigSelection,
 		activeCharIndex, activeChar, rowIdForCharIndex, charKeyToHierarchyId, rigSelection, ikMode, figures, activeFigure, poseFigure, closePose,
-		shotCamRef, editorCamRef, poserCamRef, look, editorLook, poserLook, camGlide, setCamGlide,
+		shotCamRef, editorCamRef, look, editorLook, camGlide, setCamGlide,
 		editorSeed: source?.editor, editorResume: resume?.auto ? null : resume,
 		aimEditor: (position, target) => { exitPreview(); setCamGlide({ position, target }); },
-		frameAll, frameSelection, setAxisView, objectBound, sceneBounds, selectedHierarchyId, setSelectedHierarchyId, selectHierarchy,
+		frameAll, frameWorldTarget, frameSelection, setAxisView, objectBound, sceneBounds, selectedHierarchyId, setSelectedHierarchyId, selectHierarchy,
 		selectedSceneObjectId, selectedSceneObject, sceneObjects, gizmoMode, setGizmoMode, snapEnabled, setSnapEnabled,
 		keyLightSelected, lightGizmoObject, aimEditorAtKeyLight, changeKeyLight, changeKeyLightFromGizmo, endGestureUndo: () => editor.finishPointer(),
 		guideMode, gridView, setGridView, sketch, setSketch, autoColor, setAutoColor, partColoursChoice, partColoursEnabled, partColoursMode, viewLooksActive,

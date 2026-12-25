@@ -1,3 +1,5 @@
+import { poseFrames } from "../motion/fix-key-edits.js";
+import { mergedStretch } from "./merged-motion.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { DEFAULT_SENSOR_FORMAT } from "../shot.js";
 import { sameJson } from "../same-json.js";
@@ -21,11 +23,12 @@ export const pencilOf = ({ pencil }) => pencil.length
 	: {};
 
 const jointsOf = body => [...body.chains.keys(), ...body.fkJoints.keys()];
-const keyFrames = (row, body) => (row.poseKeys?.[body.place] ?? []).map(key => key.frame);
+const keyFrames = (row, body) => poseFrames(row.poseKeys?.[body.place] ?? []);
 /** The joints the user can pose in this object, and where they did. An object can hold several people. */
 function bodiesOf(row, bodies) {
 	if (!bodies.length) return {};
-	const describeBody = body => ({ joints: jointsOf(body), ...(keyFrames(row, body).length ? { poseKeys: keyFrames(row, body) } : {}) });
+	const describeBody = body => ({ joints: jointsOf(body), ...(keyFrames(row, body).length ? { poseKeys: keyFrames(row, body) } : {}),
+		...(row.poseMotion?.[body.place] ? { posedMotion: Object.values(mergedStretch(row.poseMotion[body.place])) } : {}) });
 	return bodies.length === 1 ? describeBody(bodies[0]) : { bodies: bodies.map(body => ({ name: body.name, ...describeBody(body) })) };
 }
 
@@ -99,7 +102,7 @@ export function describe(view) {
 	const { fields, removed } = handEdits(view.sceneObjects, module?.objects ?? []);
 	const bodies = view.source?.figures?.list ?? [];
 	const notes = [
-		view.sceneObjects.some(row => row.poseKeys) && "The user posed the joints of objects with poseKeys. Their keys go on top of the module's own pose and stay when it changes, as long as the joints keep their names and places in the body.",
+		view.sceneObjects.some(row => row.poseKeys || row.poseMotion) && "The user posed the joints of objects with poseKeys, and merged such keys into the movement of those with posedMotion [first frame, last frame]. Both go on top of the module's own pose and stay when it changes, as long as the joints keep their names and places in the body.",
 		byHand.length && "Cuts marked byHand were made or changed in the editor. Their frames show that camera and not the module's. scene_control with shot.reset puts the module's cuts and camera back.",
 		[...fields.values()].some(list => list.length) && "The fields in an object's byHand were set in the editor and stay as they are when the module changes them; rotation and scale come on top of the module's. object.reset {id} gives them back to the module.",
 		removed.length && "The user removed the objects in removedByHand: they are in the module and are not drawn. object.reset {id} brings one back.",

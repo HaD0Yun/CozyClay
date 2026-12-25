@@ -172,7 +172,7 @@ export function useCamera(view) {
 		onLockError: () => setToast(ko("Camera recording needs mouse capture. Allow it and try again.", "카메라 녹화에는 마우스 캡처가 필요합니다. 허용한 뒤 다시 시도하세요.", "摄影机录制需要捕获鼠标。请允许后重试。")),
 	});
 	const railRecording = cameraPerformance.rail;
-	const followCamActive = followCameraActive(activeCamera.mode, followTrack, tlPlaying ? playbackFrame() : tlFrame, preview, ikMode, posing);
+	const followCamActive = followCameraActive(activeCamera.mode, followTrack, tlPlaying ? playbackFrame() : tlFrame, preview, posing);
 	const cameraReadoutAt = createCameraReadout({ scene: playbackScene, shots, filmback,
 		subjectAt: (row, frame) => subjectsCenter(cameraSubjectsAt(row, frame)), fallback: { shot, transform: null, camera: null } });
 	// One undoable path for Shot presets, Cam presets and Recenter: moves the camera and writes the shot

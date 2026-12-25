@@ -12,13 +12,13 @@ const saved = count => b.sample(keys, `value.length === ${count}`, 6000);
 async function poseMode() {
 	await waitFor(ready);
 	await key("2");
-	await b.sample("window.__cozyclay?.poserCam && window.__cozyclay?.ikChains?.has('leftHand')", "value", 12000);
+	await b.sample("window.__cozyclay?.editorCam && window.__cozyclay?.ikChains?.has('leftHand')", "value", 12000);
 	await afterPaint();
 }
 const hand = () => b.evaluate(`(() => {
-	const { poserCam, ikChains } = window.__cozyclay;
+	const { editorCam, ikChains } = window.__cozyclay;
 	const joint = ikChains.get("leftHand").bones[2], position = joint.getWorldPosition(joint.position.clone());
-	const p = position.clone().project(poserCam), rect = document.querySelector(".vp-main").getBoundingClientRect();
+	const p = position.clone().project(editorCam), rect = document.querySelector(".vp-main").getBoundingClientRect();
 	return { world: position.toArray(), x: rect.x + (1 + p.x) * rect.width / 2, y: rect.y + (1 - p.y) * rect.height / 2 };
 })()`);
 const distance = (a, b) => Math.hypot(...a.world.map((value, index) => value - b.world[index]));

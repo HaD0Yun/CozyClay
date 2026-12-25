@@ -166,6 +166,10 @@ function buildSource(factory, locale, resources, previous) {
 	return {
 		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument, sampleShot, middleOf, figures,
 		bodyMotion: createBodyMotion({ figures, seek, frameCount, shownFrame }),
+		mergeKeys(id, rows, part) {
+			const back = shownFrame();
+			try { return figures.merge(id, rows, part, frameCount - 1, seek); } finally { seek(back); figures.show(back); }
+		},
 		showFigures: () => figures.show(shownFrame()),
 		grid: source.grid === true,
 		dispose() {

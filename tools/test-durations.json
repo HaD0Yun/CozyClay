@@ -84,7 +84,6 @@
 	"test/verify-host-contract.mjs": 1.9,
 	"test/verify-host-project-files.mjs": 0.1,
 	"test/verify-ik-camera-performance.mjs": 0.1,
-	"test/verify-ik-entry-camera.mjs": 0,
 	"test/verify-imported-character-fbx.mjs": 0.3,
 	"test/verify-imported-character.mjs": 0.2,
 	"test/verify-install.mjs": 0.1,

@@ -52,11 +52,11 @@ export default function BottomDock() {
 		selectWorkflowMode, addCameraKeyframe, moveCameraKeyframe, removeCameraKeyframe, syncActiveCameraFraming,
 		activeCamera, activeShotDuration, changeActiveCamera, cameraRail, previewCameraShot,
 		toggleCameraRailDraw, deleteCameraRail, selectTimelineShot, shotsDomain, runStudioAction,
-		pathPointIndex, setPathPointIndex, poseSubject, figures, bodyMotion, poseFigure, openStudio, closePose,
+		pathPointIndex, setPathPointIndex, poseSubject, figures, bodyMotion, mergedMotion, poseParts, poseFigure, openStudio, closePose,
 	} = shell;
 	// Everything with joints can be posed: characters, and the bodies the scene's code is made of.
 	const bodies = [...characters.filter(entry => !isProxyFigure(entry)).map(entry => ({ id: entry.id, name: characterName(entry) })), ...figures.map(({ id, name }) => ({ id, name }))];
-	const bodyLane = bodies.length ? { open: ikMode, bodies, id: poseSubject.id, motion: bodyMotion.get(poseSubject.id) ?? [], onPick: id => figures.some(figure => figure.id === id) ? poseFigure(id) : openStudio(id),
+	const bodyLane = bodies.length ? { open: ikMode, bodies, id: poseSubject.id, motion: bodyMotion, merged: mergedMotion, parts: ikMode ? poseParts : null, onPick: id => figures.some(figure => figure.id === id) ? poseFigure(id) : openStudio(id),
 		onToggle: () => ikMode ? closePose() : selectWorkflowMode("pose") } : null;
 	const dockRef = useRef(null);
 	const [dockHeight, setDockHeight] = useState(readDockHeight);

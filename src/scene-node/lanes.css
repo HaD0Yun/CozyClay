@@ -10,6 +10,7 @@
 .app[data-shell="glass"] .v2-sequencer {
 	--tl-track-tree-width: 184px;
 	--lane-row: 26px;
+	--part-row: 23px;
 }
 .app[data-shell="glass"] .v2-sequencer .tl-body:has(> .tl-surface:not(.prop-subject)) {
 	min-height: 0;
@@ -25,7 +26,7 @@
 	&[data-ride] { --ride-height: calc(2 * clamp(var(--lane-row), 15cqh, 44px)); }
 	&:is([data-body="folded"], [data-body="open"]) { grid-template-rows: var(--tl-ruler-height) var(--body-height) var(--tl-track-group-height); }
 	&[data-body="folded"] { --body-height: var(--lane-row); }
-	&[data-body="open"] { --body-height: calc(2 * var(--lane-row)); }
+	&[data-body="open"] { --body-height: calc(var(--lane-row) + var(--part-rows, 1) * var(--part-row)); }
 }
 
 /* One line across the whole width between what belongs to the body and what belongs to the camera. */
@@ -33,11 +34,11 @@
 	height: var(--body-height);
 	min-height: 0;
 	border-bottom: 1px solid var(--divider);
-	& .tl-track-label-stack { grid-template-rows: repeat(auto-fill, var(--lane-row)); }
-	& :is(.tl-marker.ik, .tl-ik-run) { top: calc(var(--body-height) - var(--lane-row) / 2); }
+	& .tl-track-label-stack { grid-template-rows: var(--lane-row); grid-auto-rows: var(--part-row); }
+	& :is(.tl-marker.ik, .tl-ik-run) { top: calc(var(--body-height) - var(--part-row) / 2); }
 	& .tl-lane:hover { background: none; }
 }
-.app[data-shell="glass"] .v2-sequencer .tl-surface:not([data-body="open"]) .tl-track.ik .tl-lane { opacity: .75; }
+.app[data-shell="glass"] .v2-sequencer .tl-surface:not([data-body="open"]) .tl-track.ik .tl-lane { opacity: .75; & :is(.tl-marker.ik, .tl-ik-run):not(#_):not(#_) { top: 50%; } }
 
 .app[data-shell="glass"] .v2-sequencer .tl-track-subrow { padding: 0 8px 0 10px; }
 .app[data-shell="glass"] .v2-sequencer .tl-track-subrow.indent { padding-left: 27px; }
@@ -82,7 +83,7 @@
 	color: var(--text-2);
 	&:hover:not(:disabled) { background: var(--field-fill); color: var(--text-1); }
 }
-.v2-sequencer .tl-track.ik .tl-track-add { top: calc(var(--lane-row) * 1.5); transform: translateY(-50%); }
+.v2-sequencer .tl-track.ik .tl-track-add { top: calc(var(--lane-row) + var(--part-row) / 2); transform: translateY(-50%); }
 
 /* Where the scene's code moves the body: a box on the body's own row. Folded, the pose keys lie over it. */
 .v2-sequencer .tl-body-clip {
@@ -114,6 +115,67 @@
 
 @container (max-width: 110px) { .v2-sequencer .tl-body-clip small { display: none; } }
 @container (max-width: 40px) { .v2-sequencer .tl-body-clip b { display: none; } }
+
+/* What was merged into the movement is a line along the foot of its box. */
+.v2-sequencer .tl-body-clip em {
+	position: absolute;
+	bottom: 0;
+	left: calc(var(--tl-f) * 100%);
+	width: calc((var(--tl-f2) - var(--tl-f)) * 100%);
+	height: 2px;
+	background: var(--text-2);
+}
+
+/* The keys of one part of the body: filled where it is posed, hollow where it moves by itself again. */
+.v2-sequencer .tl-part-row {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: calc(var(--lane-row) + var(--row) * var(--part-row));
+	height: var(--part-row);
+	cursor: default;
+	&::before { content: ""; position: absolute; inset: 50% 0 auto; height: 1px; background: var(--divider); pointer-events: none; }
+}
+.v2-sequencer .tl-part-span {
+	position: absolute;
+	top: calc(50% - 1.5px);
+	left: calc(var(--tl-f) * 100%);
+	width: calc((var(--tl-f2) - var(--tl-f)) * 100%);
+	height: 3px;
+	background: var(--text-2);
+	pointer-events: none;
+	&[data-ease] { top: 50%; height: 1px; }
+	& small { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); color: var(--text-1); font: 500 9px var(--sans); }
+}
+.v2-sequencer .tl-part-key {
+	position: absolute;
+	z-index: 2;
+	top: 50%;
+	left: calc(var(--tl-f) * 100%);
+	width: 14px;
+	height: 18px;
+	transform: translate(-50%, -50%);
+	cursor: ew-resize;
+	touch-action: none;
+	&::before { content: ""; position: absolute; top: 5px; left: 3px; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--text-1); }
+	&[data-rest]::before { border: 1.5px solid var(--text-2); background: var(--surface-0); }
+	&:hover::before { box-shadow: 0 0 0 2px rgb(255 255 255 / 25%); }
+}
+.v2-sequencer .tl-part-label { position: relative; top: -2px; }
+.v2-sequencer .tl-part-merge {
+	flex: none;
+	height: 17px;
+	margin-left: auto;
+	padding: 0 7px;
+	border: 0;
+	border-radius: var(--r-1);
+	background: var(--field-fill);
+	color: var(--text-2);
+	font: 400 10px var(--sans);
+	white-space: nowrap;
+	cursor: pointer;
+	&:hover { background: var(--surface-active); color: var(--text-1); }
+}
 
 /* The cuts' own name stands on the line of their titles, and the two rides on the lines of their curves. */
 .v2-sequencer .tl-track.shots .tl-track-label-stack { grid-template-rows: var(--cut-head); grid-auto-rows: 1fr; }

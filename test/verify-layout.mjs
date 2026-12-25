@@ -125,11 +125,9 @@ const shellSource = (path) => readFileSync(new URL(path, import.meta.url), "utf8
 const appSource = shellSource("../src/scene-node/SceneEditor.jsx");
 const viewportToolbar = shellSource("../src/shell/ViewportToolbar.jsx");
 const topBar = shellSource("../src/shell/TopBar.jsx");
-const modeCss = shellSource("../src/shell/mode.css");
 expect("the studio root carries no data-previs-mode", !appSource.includes("data-previs-mode"));
 expect("the viewport omits the legacy mode strip", !viewportToolbar.includes("vp-mode-toolbar"));
 expect("the project head has no mode badge", !topBar.includes("topbar-previs-mode") && !topBar.includes("PrevisModeBadge"));
-expect("no storyboard CSS gate is left", !modeCss.includes("data-previs-mode"));
 
 // Add > Camera toasts the shot it made (its name and start frame); a refusal leaves the toast to runStudioAction.
 const addCameraShot = readFileSync(new URL("../src/shell/add-camera-shot.js", import.meta.url), "utf8");

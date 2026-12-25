@@ -52,13 +52,11 @@ function offsetOf(area) {
 	};
 }
 
-export function updateVisibleViewOffsets({ editorCam, poserCam, canvas, aspect }) {
+export function updateVisibleViewOffsets({ editorCam, canvas, aspect }) {
 	const offset = aspect > 0 ? offsetOf(openAreaOnPage(canvas)) : null;
-	for (const camera of [editorCam, poserCam]) if (camera) {
-		camera.aspect = offset?.fullWidth / offset?.fullHeight || aspect;
-		offset
-			? camera.setViewOffset(offset.fullWidth, offset.fullHeight, offset.x, offset.y, offset.width, offset.height)
-			: camera.clearViewOffset();
-		camera.updateProjectionMatrix();
-	}
+	if (!editorCam) return;
+	editorCam.aspect = offset?.fullWidth / offset?.fullHeight || aspect;
+	if (offset) editorCam.setViewOffset(offset.fullWidth, offset.fullHeight, offset.x, offset.y, offset.width, offset.height);
+	else editorCam.clearViewOffset();
+	editorCam.updateProjectionMatrix();
 }

@@ -16,7 +16,7 @@ import { ShotFilmstrip, useFilmstrip } from "../scene-node/ShotFilmstrip.jsx";
 import { frameReadout, shotStripStyle, useCameraMarkers } from "../scene-node/camera-keys.js";
 import ToolLabel from "../scene-node/ToolLabel.jsx";
 import { RideRows, ShotOptions } from "../scene-node/CameraTools.jsx";
-import { BodyLane, BodyMotion } from "../scene-node/BodyLane.jsx";
+import { BodyLane, BodyTrack } from "../scene-node/BodyLane.jsx";
 import ShotActions from "./ShotActions.jsx";
 import "./timeline.css";
 
@@ -1306,7 +1306,7 @@ export default function Timeline({
 	}
 
 	function rootFrameFromEvent(e) {
-		const rect = e.currentTarget.getBoundingClientRect();
+		const rect = (e.currentTarget.closest(".tl-lane") ?? e.currentTarget).getBoundingClientRect();
 		return frameFromClientX(e.clientX, rect.left, rect.width, displayFrameCount, frameCount);
 	}
 
@@ -1476,7 +1476,7 @@ export default function Timeline({
 					</div>
 
 					<div className="tl-body" ref={bodyRef}>
-						<div className={"tl-surface" + (!shots.length ? " empty-shots" : "") + (pathObject ? " prop-subject" : "")} data-body={!bodyLane ? "none" : bodyLane.open ? "open" : "folded"} data-ride={hasCurve || undefined} data-zoomed={surfaceZoom > 1 || undefined} style={{ "--tl-zoom": surfaceZoom }}>
+						<div className={"tl-surface" + (!shots.length ? " empty-shots" : "") + (pathObject ? " prop-subject" : "")} data-body={!bodyLane ? "none" : bodyLane.open ? "open" : "folded"} data-ride={hasCurve || undefined} data-zoomed={surfaceZoom > 1 || undefined} style={{ "--tl-zoom": surfaceZoom, "--part-rows": Math.max(1, bodyLane?.parts?.rows.length ?? 1) }}>
 						<div className="tl-ruler">
 								<span className="tl-ruler-label">{ko("Frame", "프레임", "帧")}</span>
 							<div
@@ -1553,7 +1553,7 @@ export default function Timeline({
 											{ko("+ Add shot", "+ 샷 추가")}
 										</button>
 									)}
-									{name === IK_LANE && ikMode && (
+									{name === IK_LANE && ikMode && !bodyLane.parts?.rows.length && (
 										<button
 											className="tl-track-add ik"
 											type="button"
@@ -1571,7 +1571,7 @@ export default function Timeline({
 									{gridFrames.map((f) => (
 										<i key={f} className="tl-grid" style={{ "--tl-f": framePct(f, displayFrameCount) }} aria-hidden="true" />
 									))}
-									{name === IK_LANE && <><BodyMotion lane={bodyLane} at={f => framePct(f, displayFrameCount)} fps={fps} onScrub={(e) => handlers.current.onScrub?.(rootFrameFromEvent(e))} /><NotePins displayFrameCount={displayFrameCount} /></>}
+									{name === IK_LANE && <><BodyTrack lane={bodyLane} at={f => framePct(f, displayFrameCount)} fps={fps} frameAt={rootFrameFromEvent} onScrub={(f) => handlers.current.onScrub?.(f)} /><NotePins displayFrameCount={displayFrameCount} /></>}
 									{name === SHOTS_LANE && shots.length === 0 && (
 										<div className="tl-shot-empty">
 											<span>{ko("No shots yet — use + Add shot in the lane header to create one.", "아직 샷이 없습니다. 샷 추가를 누르면 지금 카메라로 첫 샷을 만듭니다.")}</span>
@@ -1700,7 +1700,7 @@ export default function Timeline({
 											</div>
 										);
 									})}
-									{name === IK_LANE &&
+									{name === IK_LANE && !bodyLane.parts?.rows.length &&
 										ikRuns.flatMap((run) => (run.length < KEY_RUN_MIN
 											// One or two keys still read as keys — draw them as before.
 											? Array.from({ length: run.length }, (_, i) => run.start + i).map((f) => (

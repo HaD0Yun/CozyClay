@@ -27,9 +27,9 @@ const server = await serveScene({ port: 0, file, sceneId: "qa-figure" }), port =
 const tool = (name, args = {}) => host.openTools()({ file, port }, "scene_" + name, args);
 const lane = "[data-testid=scene-body-toggle]", keys = `(${savedScene}.objects.find(object => object.name === "Man")?.poseKeys?.body ?? [])`;
 const hand = () => b.evaluate(`(() => {
-	const { poserCam, ikChains } = window.__cozyclay, joint = ikChains.get("leftHand").bones[2];
+	const { editorCam, ikChains } = window.__cozyclay, joint = ikChains.get("leftHand").bones[2];
 	joint.updateWorldMatrix(true, false);
-	const at = joint.getWorldPosition(joint.position.clone()), p = at.clone().project(poserCam), rect = document.querySelector(".vp-main").getBoundingClientRect();
+	const at = joint.getWorldPosition(joint.position.clone()), p = at.clone().project(editorCam), rect = document.querySelector(".vp-main").getBoundingClientRect();
 	return { world: at.toArray(), x: rect.x + (1 + p.x) * rect.width / 2, y: rect.y + (1 - p.y) * rect.height / 2 };
 })()`);
 const apart = (a, b) => Math.hypot(...a.world.map((value, index) => value - b.world[index]));
@@ -48,23 +48,36 @@ try {
 	const view = await b.evaluate("document.querySelector('.studio-right-column').getBoundingClientRect().x / 2");
 	assert.ok(Math.abs(middle - view) < 2, "the modes stand in the middle over the view");
 
+	const eye = () => b.evaluate("(c => [...c.position.toArray(), ...c.quaternion.toArray(), c.fov].join())(window.__cozyclay.editorCam)"), stageEye = await eye();
 	await b.click(lane);
 	await b.waitFor("document.querySelector('.app[data-workflow-mode=pose]') && window.__cozyclay.ikChains?.has('leftHand')");
 	const rows = await b.evaluate("[...new Set([...document.querySelectorAll('.tl-head button')].map(e => { const r = e.getBoundingClientRect(); return Math.round(r.y + r.height / 2); }))].length");
 	assert.equal(rows, 1, "play and the pose tools share one row");
-	await go(0);
-	const before = await hand();
+	await b.afterPaint();
+	assert.equal(await eye(), stageEye, "posing goes on in the view of the stage");
+	await go(40);
+	const before = await hand(), code = {};
+	for (const frame of [30, 60]) { await go(frame); code[frame] = await hand(); }
+	await go(40);
 	await b.drag(before, 60, -90);
-	const [key] = await b.sample(keys, "value.length === 1", 6000);
-	assert.equal(key.frame, 0);
+	assert.deepEqual((await b.sample(keys, "value.length === 3", 6000)).map(row => row.frame), [34, 40, 46], "a drag is a pose that comes in and goes out over six frames");
 	const after = await hand();
 	assert.ok(apart(before, after) > 0.1, "the hand went with the pointer");
-	await go(48);
-	assert.ok(apart(after, await hand()) < 0.25, "and stays there while the module moves the arm on");
-	await b.key("z", 2);
+	for (const frame of [30, 60]) { await go(frame); assert.ok(apart(code[frame], await hand()) < 1e-6, "farther off the module's own movement plays, frame " + frame); }
+	// Pulling the hollow dot away makes the blend longer.
+	const dot = await b.evaluate(`(() => { const r = document.querySelector('.tl-part-key[data-frame="46"]').getBoundingClientRect(), row = document.querySelector('.tl-part-row').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, frame: row.width / 95 }; })()`);
+	await b.drag(dot, dot.frame * 24, 0);
+	assert.deepEqual((await b.sample(keys, "value.at(-1).frame > 60", 6000)).map(row => row.frame), [34, 40, 70]);
+	const moving = {};
+	for (const frame of [36, 40, 60, 80]) { await go(frame); moving[frame] = await hand(); }
+	assert.ok(apart(code[60], moving[60]) > 0.02);
+	// Merged, the body moves the same and the keys are gone; Undo brings them back.
+	await b.click("[data-testid=pose-merge-leftArm]");
 	await b.sample(keys, "value.length === 0", 6000);
-	await b.key("z", 10);
-	await b.sample(keys, "value.length === 1", 6000);
+	for (const frame of [36, 40, 60, 80]) { await go(frame); assert.ok(apart(moving[frame], await hand()) < 1e-4, "merged, frame " + frame); }
+	assert.deepEqual((await tool("status")).objects.find(object => object.name === "Man").posedMotion, [34, 70], "the agent sees what was merged");
+	await b.key("z", 2);
+	await b.sample(keys, "value.length === 3", 6000);
 
 	await b.click(lane);
 	await b.waitFor("document.querySelector('.app[data-workflow-mode=scene]')");
@@ -72,7 +85,7 @@ try {
 	const { revision } = await tool("read");
 	const saved = await tool("edit", { revision, edits: [["0x3366aa", "0xaa6633"]] });
 	assert.ok(!saved.error && !saved.rejected, "the module is saved again");
-	assert.deepEqual((await tool("status")).objects.find(object => object.name === "Man").poseKeys, [0], "the user's key is still there, and the agent sees it");
+	assert.deepEqual((await tool("status")).objects.find(object => object.name === "Man").poseKeys, [40], "the user's key is still there, and the agent sees it");
 
 	await b.click("[data-node-id=camera] .hierarchy-row");
 	await b.waitFor("document.querySelector('[data-testid=camera-follow-target]')");
@@ -85,6 +98,10 @@ try {
 	})()`);
 	await b.sample(savedScene + ".shotDocument.shots[0]", "value.camera.mode === 'follow' && value.subjectIds?.length === 1", 6000);
 	assert.ok(Math.abs(await shotX(80) - await shotX(20) - 6) < 0.3, "the camera goes along with the car");
+	// The shot's camera goes along while a body is posed too.
+	await b.click(lane);
+	await b.waitFor("document.querySelector('.app[data-workflow-mode=pose]')");
+	assert.ok(Math.abs(await shotX(80) - await shotX(20) - 6) < 0.3, "and while posing");
 	console.log("PASS a module's person is posed by its joints, keeps its keys, and a camera follows the picked object");
 } finally {
 	b.close();

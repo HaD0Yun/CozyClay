@@ -3,7 +3,7 @@
 	"src/camera-follow.js": 493,
 	"src/camera-move.js": 281,
 	"src/controls.jsx": 327,
-	"src/dualview.jsx": 368,
+	"src/dualview.jsx": 346,
 	"src/hierarchy-panel.jsx": 751,
 	"src/matte-editor.js": 368,
 	"src/matte.js": 354,

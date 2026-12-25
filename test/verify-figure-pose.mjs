@@ -1,5 +1,8 @@
 // A person the scene's code builds from groups is posed by hand: its joints are found, keys go on top of the code's own
 // pose, and a camera can follow any object the code moves.
+import { keyPose, partRows, poseFrames } from "../src/motion/fix-key-edits.js";
+import { createFigureKeys } from "../src/scene-node/figure-keys.js";
+import { mergedStretch } from "../src/scene-node/merged-motion.js";
 import { movingStretches } from "../src/scene-node/body-motion.js";
 import assert from "node:assert/strict";
 import * as THREE from "three";
@@ -60,7 +63,7 @@ const source = createSource(({ scene, person, group, mesh, THREE: T }) => {
 	const camera = new T.PerspectiveCamera(40, 16 / 9);
 	camera.position.set(0, 1.5, 8);
 	return { scene, camera, frames: 120, cuts: [{ name: "One", start: 0 }],
-		frame(f) { code++; man.leftUpperArm.rotation.x = f / 100; man.rightUpperArm.rotation.x = -f / 100; car.position.x = -6 + f * 0.1; } };
+		frame(f) { code++; man.leftUpperArm.rotation.x = f / 100; man.rightUpperArm.rotation.x = -f / 100; man.hips.rotation.y = f < 100 ? 0 : Math.PI; car.position.x = -6 + f * 0.1; } };
 });
 const { figures } = source, [man] = figures.list;
 assert.equal(figures.list.length, 1);
@@ -69,6 +72,9 @@ assert.deepEqual(["hips", "spine", "chest", "neck", "head"].filter(id => !man.fk
 const arm = man.chains.get("leftHand"), hand = () => { arm.bones[2].updateWorldMatrix(true, false); return arm.bones[2].getWorldPosition(new THREE.Vector3()); };
 const at = frame => { source.seek(frame); source.showFigures(); return hand(); };
 const own = [0, 30, 60, 90].map(at);
+// Code that turns the body right round by one angle finds the other two as it left them.
+at(110);
+assert.ok(at(60).distanceTo(own[2]) < 1e-9, "back from there it stands as before");
 // one key, set at frame 30
 at(30);
 const goal = own[1].clone().add(new THREE.Vector3(0.2, 0.25, 0.1));
@@ -101,10 +107,67 @@ assert.deepEqual(movingStretches([...Array(20).fill(false), true, ...Array(20).f
 source.seek(30);
 const held = man.fkJoints.get("head").bone, dragged = held.quaternion.set(0.1, 0, 0, 1).normalize().clone();
 let stretches, bits = 0;
-while (!(stretches = source.bodyMotion(0))) bits++;
+while (!(stretches = source.bodyMotion.step(0))) bits++;
 assert.ok(bits > 50, "in many small bits");
 assert.ok(stretches.get(man.id).length > 0 && stretches.get(man.id).every(({ start, end }) => start >= 0 && end < 120 && end > start), "the man moves: " + JSON.stringify(stretches.get(man.id)));
 assert.ok(held.quaternion.angleTo(dragged) < 1e-6, "a drag nobody keyed yet is still there");
+
+// A drag is a pose with a rest key six frames to each side, where the body moves by itself: between them it comes in and goes out.
+const { edit, stored } = (() => {
+	let object = { id: man.owner }, scene = () => ({ objects: [object] });
+	return { stored: () => object, edit: createFigureKeys({ editor: { scene, edit: change => { object = change(scene()).objects[0]; } }, source, frameCount: 120 }) };
+})();
+const show = () => { const { rows, merged } = edit.record(man.id); figures.state(man.id, rows, merged); };
+const rowsNow = () => Object.fromEntries(partRows(edit.record(man.id).rows).map(({ part, dots }) => [part, dots.map(({ frame, rest }) => (rest ? "-" : "") + frame).join(" ")]));
+edit.key(man.id, 30, first.tracks);
+show();
+assert.deepEqual(rowsNow(), { leftArm: "-24 30 -36" }, "one drag");
+assert.deepEqual(poseFrames(edit.record(man.id).rows), [30]);
+const strength = frame => change(frame).angleTo(new THREE.Quaternion()) / change(30).angleTo(new THREE.Quaternion());
+assert.deepEqual([0, 24, 36, 90].map(frame => +strength(frame).toFixed(3)), [0, 0, 0, 0], "beyond six frames the body is the code's own");
+assert.ok(at(30).distanceTo(goal) < 1e-3 && strength(27) > 0.4 && strength(27) < 0.6 && strength(33) > 0.4 && strength(33) < 0.6, "it blends in and out");
+// pulling a rest key away makes the blend longer
+edit.move(man.id, "leftArm", 36, 60);
+edit.move(man.id, "leftArm", 24, 26);
+show();
+assert.deepEqual(rowsNow(), { leftArm: "-26 30 -60" });
+assert.ok(Math.abs(strength(45) - 0.5) < 0.05 && strength(24) === 0, "thirty frames to go out, four to come in");
+edit.move(man.id, "leftArm", 30, 40);
+assert.deepEqual(rowsNow(), { leftArm: "-36 40 -70" }, "a pose takes its blend along");
+edit.move(man.id, "leftArm", 40, 50, true);
+assert.deepEqual(rowsNow(), { leftArm: "-36 40 50 -80" }, "a copy holds the pose between the two");
+edit.move(man.id, "leftArm", 36, 110);
+assert.deepEqual(rowsNow(), { leftArm: "-39 40 50 -80" }, "a key never passes the next one");
+edit.rest(man.id, "leftArm", 100);
+edit.remove(man.id, null, 50);
+edit.remove(man.id, null, 40);
+assert.deepEqual([rowsNow(), stored().poseKeys], [{}, undefined], "rest keys go with the last pose");
+// merged, the movement is the same on every frame, and there are no keys
+edit.key(man.id, 30, first.tracks);
+edit.move(man.id, "leftArm", 36, 50);
+show();
+const frames = Array.from({ length: 120 }, (_, frame) => frame), moving = frames.map(frame => at(frame).clone());
+edit.merge(man.id, "leftArm");
+show();
+assert.deepEqual([rowsNow(), mergedStretch(edit.record(man.id).merged)], [{}, { start: 24, end: 50 }]);
+assert.ok(frames.every(frame => at(frame).distanceTo(moving[frame]) < 1e-4), "the movement is what the keys made of it");
+assert.deepEqual(normalizeSceneObject({ ...source.createDocument().scenes[0].objects[0], ...stored() }).poseMotion, stored().poseMotion, "it is saved with the object");
+// new keys lie on top of it, and merge into it as well
+at(40);
+solveIk(arm, goal, { exactHinge: true });
+edit.key(man.id, 40, figures.tracks(man.id, 40, ["leftHand"]));
+show();
+assert.ok(at(40).distanceTo(goal) < 1e-3 && at(30).distanceTo(moving[30]) < 1e-4);
+const again = frames.map(frame => at(frame).clone());
+edit.merge(man.id, null);
+show();
+assert.ok(frames.every(frame => at(frame).distanceTo(again[frame]) < 1e-4), "a second time too");
+edit.clear(man.id);
+const older = new Map([[24, new Map([["leftHand", { q: [] }]])], [25, new Map([["leftHand", { q: [] }]])]]);
+keyPose(older, 60, new Map([["leftHand", { q: [] }]]), { last: 119, eases: true });
+assert.deepEqual([...older].sort(([a], [b]) => a - b).map(([frame, entry]) => (entry.get("leftHand").fix.rest ? "-" : "") + frame).join(" "), "-18 24 25 -31 -54 60 -66", "keys without a blend get one");
+show();
+assert.ok(stored().poseMotion === undefined && at(30).distanceTo(own[1]) < 1e-9, "cleared, the body is the code's own again");
 
 // The camera follows the car as the code drives it.
 const { objects } = source.createDocument().scenes[0], car = objects.find(object => object.name === "Car");

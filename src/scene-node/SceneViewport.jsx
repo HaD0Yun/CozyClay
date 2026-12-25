@@ -50,7 +50,7 @@ export default function SceneViewport({ view }) {
 		gizmoMode, snapEnabled, posing, ikMode, playMode, shotCamRef, shotOutput, changeShotCameraFromGizmo,
 		changeKeyLightFromGizmo, changeSceneObject, beginSceneTransaction, endSceneTransaction, charKeyToHierarchyId,
 		routeOwner, pathPointIndex, setPathPointIndex, pathDragTokenRef, captureRef, insetPaneRef, shotPreviewRef,
-		planCamRef, poserCamRef, activeShot, webGlAvailable } = view;
+		planCamRef, activeShot, webGlAvailable } = view;
 	// A page out of sight gets no ResizeObserver call, and the canvas starts only once it has a size: have it measured.
 	useEffect(() => { if (document.hidden) window.dispatchEvent(new Event("resize")); }, [glRecovery.epoch]);
 	return (
@@ -169,13 +169,13 @@ export default function SceneViewport({ view }) {
 						shotPreviewRef={shotPreviewRef}
 						shotCamRef={shotCamRef}
 						planCamRef={planCamRef}
-						poserCamRef={poserCamRef}
 						editorCamRef={editorCamRef}
 						editorLook
-						ikMode={ikMode}
+						posing={ikMode}
+						syncProps={() => view.propSyncRef.current?.()}
 						playMode={preview}
 						lookThrough={lookThroughShot}
-						insetCollapsed={workspaceLayout.insetCollapsed || workflowMode === "pose"}
+						insetCollapsed={workspaceLayout.insetCollapsed}
 						planZoom={workspaceLayout.planZoom}
 						shotAspect={shotOutput.aspect}
 						shotOptics={activeShot?.optics ?? null}

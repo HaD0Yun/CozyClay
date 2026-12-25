@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from "react";
+import { withPoseFadeLifted } from "./pose-fade.js";
+import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { fitAspect } from "./shot-frame.js";
@@ -111,10 +112,9 @@ const EDGE_FRAGMENT = `
 	}
 `;
 
-export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCamRef, planCamRef, poserCamRef, editorCamRef, ikMode = false, playMode = false, lookThrough = false, insetCollapsed = false, planZoom = 1, shotAspect = SHOT_ASPECT, shotOptics = null, editorLook = false, shotSurround }) {
+export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCamRef, planCamRef, editorCamRef, posing = false, syncProps = null, playMode = false, lookThrough = false, insetCollapsed = false, planZoom = 1, shotAspect = SHOT_ASPECT, shotOptics = null, editorLook = false, shotSurround }) {
 	const { xray } = useViewportTools();
 	const invalidate = useThree((state) => state.invalidate);
-	const lastPoserPose = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), valid: false });
 	// Demand mode draws nothing by itself: the first frame can land before the
 	// layout settles (the inset reads 0x0), and async scene content commits
 	// later. Force frames on mount and after the DOM has caught up.
@@ -201,7 +201,6 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 	useEffect(() => {
 		const shot = shotCamRef.current;
 		const plan = planCamRef.current;
-		const poser = poserCamRef?.current;
 		const editor = editorCamRef?.current;
 		if (shot) {
 			shot.layers.set(0);
@@ -214,16 +213,11 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 			editor.layers.set(0);
 			editor.layers.enable(SHOT_LAYER);
 			editor.layers.enable(GIZMO_LAYER);
+			if (posing) editor.layers.enable(POSER_LAYER);
 		}
 		if (plan) {
 			plan.layers.set(0);
 			plan.layers.enable(PLAN_LAYER);
-		}
-		if (poser) {
-			poser.layers.set(0);
-			poser.layers.enable(SHOT_LAYER);
-			poser.layers.enable(POSER_LAYER);
-			poser.layers.enable(GIZMO_LAYER);
 		}
 	});
 
@@ -231,7 +225,6 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 	useFrame(() => {
 		const shotCam = shotCamRef.current;
 		const planCam = planCamRef.current;
-		const poserCam = poserCamRef?.current;
 		const editorCam = editorCamRef?.current;
 		const stage = stageRef.current;
 		if (!shotCam || !planCam || !stage || !mainRef.current || !insetRef.current) return;
@@ -242,7 +235,7 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 			return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
 		};
 		const mainRect = rectOf(mainRef.current);
-		updateVisibleViewOffsets({ editorCam, poserCam, canvas: gl.domElement.getBoundingClientRect(), aspect: mainRect.w / mainRect.h });
+		updateVisibleViewOffsets({ editorCam, canvas: gl.domElement.getBoundingClientRect(), aspect: mainRect.w / mainRect.h });
 		// A collapsed inset is just its tag pill: skip the whole inset pass
 		// instead of drawing a squished viewport into it.
 		const insetRect = insetCollapsed ? { x: 0, y: 0, w: 0, h: 0 } : rectOf(insetRef.current);
@@ -254,26 +247,12 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 
 		const planPane = insetRect;
 		const shotPane = mainRect;
-		// During camera navigation the poser view is the only surface changing.
-		// When the machine falls behind, the inset is held as a picture
+		// When the machine falls behind during camera navigation, the inset is held as a picture
 		// (held-pane.js) instead of drawing the scene for it again.
 		const cameraGesture = typeof window !== "undefined" && window.__cozyclayCameraGesture === true;
-		const lastPose = lastPoserPose.current;
-		const cameraMoved = ikMode && poserCam && (
-			!lastPose.valid ||
-			lastPose.position.distanceToSquared(poserCam.position) > 1e-12 ||
-			1 - Math.abs(lastPose.quaternion.dot(poserCam.quaternion)) > 1e-10
-		);
-		if (ikMode && poserCam) {
-			lastPose.position.copy(poserCam.position);
-			lastPose.quaternion.copy(poserCam.quaternion);
-			lastPose.valid = true;
-		} else {
-			lastPose.valid = false;
-		}
-		const navigatingCamera = cameraGesture || cameraMoved || [editorCam, shotCam, poserCam].some((cam) => cam?.userData.gliding);
+		const navigatingCamera = cameraGesture || [editorCam, shotCam].some((cam) => cam?.userData.gliding);
 		// Only the Top-View's own view moves: everything else on the canvas stands as it is.
-		const planOnly = !navigatingCamera && !playMode && !ikMode && !insetOff && !!planCam.userData.moving;
+		const planOnly = !navigatingCamera && !playMode && !insetOff && !!planCam.userData.moving;
 		// `fine`: the whole picture with its ink, also while the camera moves. A machine that falls behind gets fewer
 		// pixels and no ink until the view stands still.
 		const fine = movingQuality(navigatingCamera);
@@ -402,7 +381,9 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 			if (previewRect.w < 2 || previewRect.h < 2) return;
 			const previewMask = shotCam.layers.mask;
 			shotCam.layers.disable(GIZMO_LAYER);
-			draw(shotCam, previewRect, fitAspect(previewRect, shotAspect), fine);
+			// What the shot shows is the film: the see-through set is only for the view one poses in.
+			const film = () => draw(shotCam, previewRect, fitAspect(previewRect, shotAspect), fine);
+			if (posing) withPoseFadeLifted(syncProps, film); else film();
 			shotCam.layers.mask = previewMask;
 		};
 		// The heads' facing marks are the exported frame's heading cue, not
@@ -447,12 +428,6 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 				shotCam.layers.disable(GIZMO_LAYER);
 				draw(shotCam, mainRect, fitAspect(mainRect, shotAspect));
 				shotCam.layers.mask = playMask;
-			} else if (ikMode && poserCam) {
-				// IK mode: the main pane is the poser working view (free navigation,
-				// handle layer visible); the inset is the FROZEN shot camera — the
-				// separate camera-placement screen the framing lives on.
-				drawEditorPane(poserCam, mainRect, null, fine);
-				drawVisibleInset(shotCam, insetRect, fitAspect(insetRect, shotAspect), fine);
 			} else if (editorCam && !lookThrough) {
 				// Split-camera editing: the main pane is the EDITOR camera — free
 				// navigation that never touches the recording. The shot camera only

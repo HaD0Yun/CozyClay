@@ -25,7 +25,6 @@ import { useRuntimeError } from "./source-error.js";
 import { ko } from "../locale.js";
 import SceneViewport from "./SceneViewport.jsx";
 import "../previs.css";
-import "../shell/mode.css";
 
 const empty = [];
 export default function SceneEditor({ source: live, ref }) {

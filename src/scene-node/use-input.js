@@ -92,7 +92,6 @@ export function useInput(editor) {
 		window.__cozyclay = {
 			get editorCam() { return editor.view.editorCamRef.current; },
 			get shotCam() { return editor.view.shotCamRef.current; },
-			get poserCam() { return editor.view.poserCamRef.current; },
 			get rigA() { return editor.view.activeRig; },
 			get ikChains() { return editor.view.ikChains; },
 			get tlFrame() { return playbackFrame(); },
