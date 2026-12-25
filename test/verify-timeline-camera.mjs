@@ -35,7 +35,7 @@ expect("the Rail Follow ribbon is gone; the crane height editor owns the card in
 expect("no ribbon editing gestures survive in the timeline", !["beginRailMove", "beginRailResize", "onRailKeyDown", "railDragRef"].some((name) => timeline.includes(name)));
 expect("the rail schedule model still resolves per shot in the app", app.includes("resolveRailSchedule({ railFollow: camera.railFollow"));
 expect("Rail range playback is resolved per shot", app.includes("resolveRailSchedule({ railFollow: camera.railFollow") && app.includes("subjectSlice.slice(schedule.startFrame, schedule.endFrame + 1)"));
-expect("the crane graph itself selects, adds, and vertically drags height points", timeline.includes("function CraneHeightEditor") && timeline.includes("onSelect?.(nearest.index)") && timeline.includes("onChangePoints?.(drag.points)") && timeline.includes("onAddPoint?.(drag.addAt)"));
+expect("the crane graph itself selects, adds, and vertically drags height points", timeline.includes("function CraneHeightEditor") && timeline.includes("onSelect?.(nearest.index)") && timeline.includes("if (moved) live.move(next)") && timeline.includes("onAddPoint?.(drag.addAt)"));
 expect(
 	"height and speed are both drawn, each in its own row, so a new point is always in sight",
 	timeline.includes('className={"sg-shot " + lane}') && !timeline.includes("setCameraCurve"),
@@ -60,7 +60,7 @@ expect(
 	timeline.includes("event.shiftKey ? FINE_DRAG_FACTOR : 1") &&
 	timeline.includes("yMax / DRAG_TRAVEL_PX") &&
 	timeline.includes("maxHeight / DRAG_TRAVEL_PX") &&
-	timeline.includes("const maxHeight = heldScale ??"),
+	timeline.includes("const maxHeight = held?.scale ??"),
 );
 
 expect(

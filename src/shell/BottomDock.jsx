@@ -237,7 +237,9 @@ export default function BottomDock() {
 			onCameraKeyframeMove={moveCameraKeyframe}
 				onCameraKeyframeRemove={removeCameraKeyframe}
 				onCameraBlockSelect={selectTimelineShot}
-				onCameraBlockChange={(patch, shotId) => {
+				onCameraDragGiveUp={() => shotsDomain.finishGesture(true)}
+				onCameraBlockChange={(patch, shotId, { dragging = false } = {}) => {
+					if (dragging) shotsDomain.beginGesture(); // one undo step for the whole drag
 					const nextPatch = patch.mode === "rail" && activeCamera.railFollow?.mode === "off"
 						? { ...patch, railFollow: defaultRailRange(activeShotDuration) }
 						: patch;

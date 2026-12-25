@@ -6,7 +6,7 @@ import { startPlaybackRun } from "../playback-telemetry.js";
 
 import { ko } from "../locale.js";
 import ShotTitle from "./ShotTitle.jsx";
-import { buildRail, craneHeightAt } from "../camera-follow.js";
+import { buildRail, craneHeightAt } from "../camera-follow.js"; import { useLiveDrag } from "./live-drag.js";
 import { RAIL_FOLLOW_MIN_FRAMES, railSpeed } from "../camera-rail-schedule.js";
 import { insertPathMark, pathMarks, pathMetrics, pathProgressAt, MAX_PATH_LEAN } from "../object-path.js";
 import { NumberField } from "../ui.jsx";
@@ -121,18 +121,18 @@ function craneCurvePath(points, xFor, yFor) {
  * wrist rather than with the fingertip.
  */
 function CraneHeightEditor(props) { return props.crane?.points?.length && props.railRange ? <CraneHeightGraph {...props} /> : null; }
-function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onSelect, onAddPoint, onChangePoints }) {
+function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onSelect, onAddPoint, onChangePoints, onDragGiveUp }) {
 	const svgRef = useRef(null);
 	const dragRef = useRef(null);
 	const [draftPoints, setDraftPoints] = useState(null);
 	// The axis is frozen for the whole gesture. A scale that grew with the draft
 	// would re-map the pointer under itself on every move — one flick of the
 	// wrist and the value runs away by tens of metres.
-	const [heldScale, setHeldScale] = useState(null);
+	const [held, setHeld] = useState(null); // { index, scale }
 	const points = draftPoints ?? crane.points;
 	const origin = railRange.start / Math.max(1, durationFrames - 1);
 	const span = Math.max(0.001, (railRange.end - railRange.start) / Math.max(1, durationFrames - 1));
-	const maxHeight = heldScale ?? Math.max(4, Math.ceil(Math.max(...crane.points.map((point) => point.height), 1) * 1.25));
+	const maxHeight = held?.scale ?? Math.max(4, Math.ceil(Math.max(...crane.points.map((point) => point.height), 1) * 1.25));
 	const xFor = (t) => origin + t * span;
 	const yFor = (height) => 0.9 - (Math.max(0.1, Math.min(maxHeight, height)) - 0.1) / Math.max(0.1, maxHeight - 0.1) * 0.78;
 	const locate = (event) => {
@@ -144,16 +144,18 @@ function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onS
 		const height = 0.1 + (0.9 - graphY) / 0.78 * (maxHeight - 0.1);
 		return { takeX, graphY, t, height: Math.max(0.1, Math.min(maxHeight, height)) };
 	};
+	const dropDrag = () => { dragRef.current = null; setDraftPoints(null); setHeld(null); };
+	const live = useLiveDrag(held !== null, { send: (next) => onChangePoints?.(next), giveUp: () => onDragGiveUp?.(), drop: dropDrag });
 	const finishDrag = (event) => {
 		const drag = dragRef.current;
 		if (!drag) return;
 		event.preventDefault();
 		event.stopPropagation();
-		dragRef.current = null;
-		if (drag.points && drag.moved) onChangePoints?.(drag.points);
-		else if (!drag.moved && drag.addAt != null) onAddPoint?.(drag.addAt);
-		setDraftPoints(null);
-		setHeldScale(null);
+		// Back where it was taken, or taken away by the system: as if it had never been touched.
+		if (event.type === "pointercancel" || (drag.moved && drag.points?.[drag.index].height === drag.start.value)) live.stop();
+		else if (drag.moved) live.flush();
+		else if (drag.addAt != null) onAddPoint?.(drag.addAt);
+		dropDrag();
 		event.currentTarget.releasePointerCapture?.(event.pointerId);
 	};
 	const onPointerDown = (event) => {
@@ -176,7 +178,7 @@ function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onS
 				moved: false,
 				start: { clientY: event.clientY, value: points[nearest.index].height },
 			};
-			setHeldScale(maxHeight);
+			setHeld({ index: nearest.index, scale: maxHeight });
 			svgRef.current?.setPointerCapture?.(event.pointerId);
 			return;
 		}
@@ -201,7 +203,7 @@ function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onS
 		const moved = drag.moved || Math.abs(height - drag.start.value) > 0.005;
 		const next = points.map((point, index) => index === drag.index ? { ...point, height } : point);
 		dragRef.current = { ...drag, points: next, moved };
-		setDraftPoints(next);
+		setDraftPoints(next); if (moved) live.move(next);
 	};
 	useEffect(() => {
 		const move = (event) => onPointerMove(event);
@@ -270,7 +272,7 @@ function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onS
 						event.stopPropagation();
 						onSelect?.(index);
 						dragRef.current = { index, points, moved: false, start: { clientY: event.clientY, value: point.height } };
-						setHeldScale(maxHeight);
+						setHeld({ index, scale: maxHeight });
 						svgRef.current?.setPointerCapture?.(event.pointerId);
 					}}
 				/>
@@ -278,9 +280,9 @@ function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onS
 			<span className="sg-scale-top">{topLabel}</span>
 			<span className="sg-scale-avg" style={{ top: `${yFor(maxHeight / 2) * 100}%` }}>{midLabel}</span>
 			<span className="sg-scale-zero">0</span>
-			{draftPoints && dragRef.current?.index >= 0 && (
-				<span className="sg-readout" style={{ left: `${xFor(points[dragRef.current.index].t) * 100}%` }}>
-					{points[dragRef.current.index].height.toFixed(2)} m
+			{draftPoints && held && (
+				<span className="sg-readout" style={{ left: `${xFor(points[held.index].t) * 100}%` }}>
+					{points[held.index].height.toFixed(2)} m
 				</span>
 			)}
 		</div>
@@ -915,7 +917,7 @@ export default function Timeline({
 	onCameraKeyframeMove,
 	onCameraKeyframeRemove,
 	onCameraBlockSelect,
-	onCameraBlockChange,
+	onCameraBlockChange, onCameraDragGiveUp,
 	onCameraPreview,
 	railDraw = false,
 	pathDraw = false,
@@ -1655,7 +1657,8 @@ export default function Timeline({
 														selectedIndex={index === activeShotIdx ? craneSelectedIndex : null}
 														onSelect={(pointIndex) => { selectUnifiedShotBlock(index); onCranePointSelect?.(pointIndex, shot.id); }}
 														onAddPoint={(t) => { selectUnifiedShotBlock(index); onCranePointAdd?.(t, shot.id); }}
-														onChangePoints={(points) => { if (!shot.camera.keyedRail) selectUnifiedShotBlock(index); handlers.current.onCameraBlockChange?.({ craneHeight: { points } }, shot.id); }}
+														onChangePoints={(points) => handlers.current.onCameraBlockChange?.({ craneHeight: { points } }, shot.id, { dragging: true })}
+														onDragGiveUp={onCameraDragGiveUp}
 													/>
 												) : (
 													<SpeedGraph
