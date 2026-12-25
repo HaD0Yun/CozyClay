@@ -100,3 +100,8 @@ export function snapScrubValue(value, { step, precision = 2 } = {}) {
 	const digits = Number.isFinite(precision) ? Math.max(0, Math.min(15, Math.round(precision))) : 2;
 	return Number(snapped.toFixed(digits));
 }
+
+/** So many steps on from `base`: up or down from what stands there, on the field's own marks. */
+export function scrubSteps(base, steps, { step, precision }) {
+	return snapScrubValue(base + steps * step, { step, precision });
+}

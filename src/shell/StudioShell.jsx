@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { hintDisabledClick } from "../friction-hint.js";
 import { useHintFixes } from "../disabled-hint-fixes.js";
-import { installWheelNumber } from "../wheel-number.js";
 import { ko } from "../locale.js";
 import { useStudioShell } from "./studio-shell-context.js";
 import TopBar from "./TopBar.jsx";
@@ -34,7 +33,6 @@ export default function StudioShell({ viewport, children, ...props }) {
 	const [leftCollapsed, setLeftCollapsed] = useState(readLeftCollapsed);
 	const [narrowPanel, setNarrowPanel] = useState(null);
 	useHintFixes();
-	useEffect(() => installWheelNumber(), []);
 	useEffect(() => {
 		function onPointerDown(event) {
 			if (event.button !== 0) return;

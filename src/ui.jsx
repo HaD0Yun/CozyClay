@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { createScrubGesture } from "./ui-scrub.js";
+import { createScrubGesture, scrubRangeFor, scrubSteps } from "./ui-scrub.js"; import { useWheelSteps } from "./use-wheel-steps.js";
 import { isImeComposing } from "./ime.js";
 import { usePopover } from "./popover.js";
 import { ko } from "./locale.js";
@@ -451,10 +451,12 @@ export function NumberField({ label, value, step, precision = 2, scrubRange, onC
 		};
 	}, []);
 
-	const display = focused && draft !== null ? draft : formatValue(value);
+	// Two fingers or a wheel over the field. What was typed and not sent yet counts first.
+	const wheelRef = useWheelSteps(value, (from, steps) => { const next = scrubSteps((draftRef.current !== null ? commitDraft() : null) ?? from, steps, { step, precision }); onChange(next); return next; });
+
 
 	return (
-		<span
+		<span ref={wheelRef} data-wheel-steps={scrubRangeFor({ scrubRange, step }) / step}
 			className={`number-field v2-details-number-field${focused ? " editing" : ""}${disabled ? " disabled" : ""}`}
 			title={title}
 			onPointerDown={onFieldPointerDown}
@@ -466,7 +468,7 @@ export function NumberField({ label, value, step, precision = 2, scrubRange, onC
 				ref={inputRef}
 				type="text"
 				inputMode="decimal"
-				value={display}
+				value={focused && draft !== null ? draft : formatValue(value)}
 				disabled={disabled}
 				onFocus={onFocus}
 				onBlur={onBlur}

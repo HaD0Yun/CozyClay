@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ko } from "../locale.js";
 import { clampFlySpeed, stepFlySpeed } from "../fly-speed.js";
+import { useWheelSteps } from "../use-wheel-steps.js";
 import RailIcon from "./RailIcon.jsx";
 
 const shown = (value, digits) => String(Number(value.toFixed(digits)));
@@ -20,7 +21,6 @@ export default function FlySpeedPill({ flySpeed, setFlySpeed }) {
 	// null while the field follows the speed; the text once the user edits it.
 	const [typed, setTyped] = useState(null);
 	const wrap = useRef(null);
-	const pill = useRef(null);
 	const field = useRef(null);
 	// The handlers read this, not a render's values: two of them can run before
 	// the next render (two wheel notches; a key that closes and the blur it causes).
@@ -47,16 +47,10 @@ export default function FlySpeedPill({ flySpeed, setFlySpeed }) {
 	const handlers = useRef({ close, step });
 	useEffect(() => { handlers.current = { close, step }; });
 
-	// React's wheel listener is passive; a native one keeps the page still.
-	useEffect(() => {
-		const element = pill.current;
-		const onWheel = (event) => {
-			event.preventDefault();
-			handlers.current.step(event.deltaY);
-		};
-		element?.addEventListener("wheel", onWheel, { passive: false });
-		return () => element?.removeEventListener("wheel", onWheel);
-	}, []);
+	const pill = useWheelSteps(flySpeed, (from, steps) => {
+		for (let i = Math.abs(steps); i > 0; i--) step(-steps);
+		return from;
+	});
 	// The field takes the keys only where it can be seen and pressed. The narrow
 	// shell's rail clips every menu that opens beside it (narrow.css), and a
 	// hidden field would swallow the stage's shortcuts; there the click does nothing
@@ -115,6 +109,7 @@ export default function FlySpeedPill({ flySpeed, setFlySpeed }) {
 			<button
 				type="button"
 				ref={pill}
+				data-wheel-steps={40}
 				className="vp-pill vp-speed"
 				data-testid="fly-speed"
 				aria-haspopup="dialog"

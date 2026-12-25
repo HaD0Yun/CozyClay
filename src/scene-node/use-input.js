@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { toggleViewportTool, viewportTools } from "../viewport-tools.js";
 import { GIZMO_HOTKEYS } from "../stage-startup-defaults.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
+import { installWheelNumber } from "../wheel-number.js";
 
 const modes = { Digit1: "scene", Digit2: "pose", Digit3: "camera" };
 
@@ -88,6 +89,12 @@ export function useInput(editor) {
 			window.removeEventListener("keydown", keydown);
 		};
 	}, [editor]);
+	// A swipe over a number is a press that is held: one undo step, and Escape gives it up.
+	useEffect(() => installWheelNumber({
+		begin() { editor.startPointer(); editor.beginPointer(); },
+		end() { editor.finishPointer(); },
+		cancel() { editor.finish(true); editor.finishPointer(); },
+	}), [editor]);
 	// The browser checks read the mounted cameras. Keep the QA surface local
 	// to the page, with no remote transport or application action registry.
 	useEffect(() => {
