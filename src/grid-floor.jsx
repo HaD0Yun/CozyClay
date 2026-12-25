@@ -123,7 +123,7 @@ const PLAN_GRID_FRAGMENT = /* glsl */ `
 		float line = 0.0, side = 0.0, size = 1.0;
 		for (int i = 0; i < 4; i++) {
 			vec2 off = (fract(worldPos.xz / size - 0.5) - 0.5) * size / pixel;
-			float shown = smoothstep(6.0, 20.0, size / pixel.x / pixelRatio);
+			float shown = smoothstep(3.0, 14.0, size / pixel.x / pixelRatio);
 			line += shown * near(abs(off));
 			side += shown * near(abs(off - 1.0));
 			size *= 10.0;
@@ -131,7 +131,7 @@ const PLAN_GRID_FRAGMENT = /* glsl */ `
 		// A dark line with a light side, as in the 3D view: one of the two shows on any floor.
 		vec2 fromAxis = abs(worldPos.zx) / pixel.yx, axis = 1.0 - min(fromAxis, 1.0);
 		float clear = step(2.0, min(fromAxis.x, fromAxis.y)); // an axis stands alone
-		float light = clear * min(side * 0.075, 0.2), dark = clear * min(line * 0.3, 0.6);
+		float light = clear * min(side * 0.1, 0.24), dark = clear * min(line * 0.3, 0.6);
 		float alpha = light + dark * (1.0 - light);
 		vec3 color = mix(lineColor, vec3(1.0), alpha > 0.0 ? light / alpha : 0.0);
 		if (axis.x > 0.0) { color = axisXColor; alpha = max(alpha, axis.x * 0.7); }
