@@ -450,7 +450,7 @@
 		box-shadow: inset 0 0 0 1px var(--hairline);
 	}
 	/* The tag rides on the frame: the rec dot and shot name top-left, the
-	   guide toggle top-right. Look through lives in the card's footer. */
+	   guide toggle top-right. Look through lives in the card's head. */
 	.app[data-shell="glass"] .vp-shot-preview-tag {
 		top: 5px;
 		left: 8px;

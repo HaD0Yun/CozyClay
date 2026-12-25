@@ -404,11 +404,11 @@
 	bottom: 0;
 	box-sizing: border-box;
 	display: grid;
-	grid-template: 28px minmax(60px, 1fr) 28px / minmax(0, 1fr) 48px;
+	grid-template: 28px minmax(60px, 1fr) / minmax(0, 1fr) 48px;
 	column-gap: 8px;
 	width: var(--shell-camera);
 	/* Include the one-pixel divider in the preview's 14px inset. */
-	padding: 0 14px 6px 13px;
+	padding: 0 14px 8px 13px;
 	box-shadow: inset .5px 0 0 var(--divider-strong);
 	color: var(--text-1);
 	font-family: var(--sans);
@@ -429,7 +429,16 @@
 	stroke-linecap: round;
 	stroke-linejoin: round;
 }
-.app[data-shell="glass"] .dock-shot-title { flex: 1 1 auto; font: 600 12px var(--sans); }
+.app[data-shell="glass"] .dock-shot-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	font: 600 12px var(--sans);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* Room for the lens's step arrow, which comes out on its left. */
+.app[data-shell="glass"] .dock-shot-look + .dock-lens-scrub { margin-left: 6px; }
 .app[data-shell="glass"] .dock-shot-frame {
 	/* Only reserves the slot: the picture (.vp-shot-preview, glass.css) is
 	   the shot aspect fitted into it, and carries its own hairline. */
@@ -459,30 +468,12 @@
 	color: var(--text-1);
 	font-weight: 600;
 }
-.app[data-shell="glass"] .dock-shot-foot {
-	grid-column: 1 / -1;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 28px;
-	margin-top: 4px;
-}
-.app[data-shell="glass"] .dock-shot-name {
-	flex: 1 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	color: var(--text-2);
-	font-size: 12px;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.app[data-shell="glass"] .dock-shot-range { color: var(--text-3); }
 .app[data-shell="glass"] .dock-shot-look {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	height: 28px;
-	padding: 0 12px 0 10px;
+	height: 20px;
+	padding: 0 8px 0 6px;
 	border: 0;
 	border-radius: 14px;
 	background: var(--chip-fill);
@@ -595,7 +586,7 @@
 .app[data-shell="glass"] .dock-shot-card { container-type: inline-size; }
 .app[data-shell="glass"] .dock-shot-look { flex: none; white-space: nowrap; }
 @container (max-width: 290px) {
-	.app[data-shell="glass"] .dock-shot-look { width: 28px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+	.app[data-shell="glass"] .dock-shot-look { width: 24px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
 }
 
 .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head { padding-left: 16px; }
@@ -688,8 +679,7 @@
 .app[data-shell="glass"] .v2-outliner .hierarchy-toggle:not(.placeholder)::before { width: 10px; height: 10px; margin: 0; -webkit-mask-size: 10px; mask-size: 10px; }
 
 .app[data-shell="glass"] .dock-shot-look[data-active="true"] {
-	gap: 8px;
-	padding: 0 6px 0 12px;
+	padding: 0 3px 0 8px;
 	background: var(--select);
 	color: var(--on-select);
 }

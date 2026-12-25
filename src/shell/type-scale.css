@@ -17,7 +17,7 @@
 }
 .app[data-shell="glass"] :is(
 	.tl-tick, .tl-frame-box, .tl-track-subrow, .tl-track-subrow *, .tl-shot-label small,
-	.axis, .dock-shot-range, .vp-value:not(.vp-snap-value), .vp-speed-value, .vp-shot-preview-name, label > small, .readout > small
+	.axis, .vp-value:not(.vp-snap-value), .vp-speed-value, .vp-shot-preview-name, label > small, .readout > small
 ):not(#_):not(#_) {
 	font-size: var(--type-meta);
 }

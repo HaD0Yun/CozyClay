@@ -280,17 +280,26 @@ const CARD_RATIOS = [
 
 /** The shot camera's card at the dock's right end. The camera itself is drawn
  * into the stage canvas under `.vp-shot-preview`, which sits over the card's
- * frame slot (see glass.css); the card holds its title, lens, ratio and look-through. */
+ * frame slot (see glass.css); the card's head holds its title,
+ * look-through and lens, its right side the ratio. Nothing stands under the picture. */
 function ShotCard() {
-	const { activeShot, shot: sceneShot, fovDeg, shotsDomain, shotAspectKey, runStudioAction, enterShotLook, exitShotLook, lookThroughShot, tlFps, cameraReadoutAt } = useStudioShell(), readout = cameraReadoutAt(useStudioPlaybackFrame()), shot = readout.shot ?? sceneShot;
-	const frames = activeShot && Number.isFinite(activeShot.startFrame) && Number.isFinite(activeShot.endFrame)
-		? `${activeShot.startFrame}–${activeShot.endFrame} · ${((activeShot.endFrame - activeShot.startFrame + 1) / (tlFps || 24)).toFixed(1)}s`
-		: null;
+	const { activeShot, shot: sceneShot, fovDeg, shotsDomain, shotAspectKey, runStudioAction, enterShotLook, exitShotLook, lookThroughShot, cameraReadoutAt } = useStudioShell(), readout = cameraReadoutAt(useStudioPlaybackFrame()), shot = readout.shot ?? sceneShot;
 	return (
 		<section className="dock-shot-card" aria-label={ko("Shot Camera", "샷 카메라")}>
 			<header className="dock-shot-head">
 				<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.75A1.5 1.5 0 0 1 3.5 4.25h6A1.5 1.5 0 0 1 11 5.75v4.5a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 2 10.25z M11 7l3-1.5v5L11 9" /></svg>
 				<span className="dock-shot-title">{ko("Shot Camera", "샷 카메라")}</span>
+				{lookThroughShot ? (
+					<button type="button" className="dock-shot-look" data-active="true" aria-pressed="true" onClick={exitShotLook} title={ko("Back to the editor view (Esc)", "편집 시점으로 돌아가기 (Esc)")}>
+						{ko("Exit", "나가기")}
+						<kbd>Esc</kbd>
+					</button>
+				) : activeShot ? (
+					<button type="button" className="dock-shot-look" aria-pressed="false" onClick={enterShotLook} title={ko("Look through the shot camera (Esc returns)", "샷 카메라 시점으로 보기 (Esc로 복귀)")}>
+						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 8S4 3.75 8 3.75 14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8z M8 6.25a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 1 1 0-3.5z" /></svg>
+						{ko("Look through", "샷 시점")}
+					</button>
+				) : null}
 				<LensScrub fovDeg={readout.camera?.fovDeg ?? fovDeg} sensorHeightMm={shot?.usedSensorHeightMm} shotsDomain={shotsDomain} disabled={!shot} />
 			</header>
 			<div className="dock-shot-frame" aria-hidden="true" />
@@ -308,23 +317,6 @@ function ShotCard() {
 					</button>
 				))}
 			</div>
-			<footer className="dock-shot-foot">
-				<span className="dock-shot-name">
-					{activeShot?.name ?? ko("No shot yet", "샷 없음")}
-					{frames && <span className="dock-shot-range"> · {frames}</span>}
-				</span>
-				{lookThroughShot ? (
-					<button type="button" className="dock-shot-look" data-active="true" aria-pressed="true" onClick={exitShotLook} title={ko("Back to the editor view (Esc)", "편집 시점으로 돌아가기 (Esc)")}>
-						{ko("Exit", "나가기")}
-						<kbd>Esc</kbd>
-					</button>
-				) : activeShot ? (
-					<button type="button" className="dock-shot-look" aria-pressed="false" onClick={enterShotLook} title={ko("Look through the shot camera (Esc returns)", "샷 카메라 시점으로 보기 (Esc로 복귀)")}>
-						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 8S4 3.75 8 3.75 14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8z M8 6.25a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 1 1 0-3.5z" /></svg>
-						{ko("Look through", "샷 시점")}
-					</button>
-				) : null}
-			</footer>
 		</section>
 	);
 }
