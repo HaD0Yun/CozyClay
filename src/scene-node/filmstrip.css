@@ -21,6 +21,7 @@
 	position: absolute;
 	inset: var(--cut-title) 0 calc(var(--cut-motion) - var(--tl-clip-inset));
 	display: flex;
+	gap: 3px; /* each picture is a frame of its own, also over one plain ground */
 	background: var(--surface-bar);
 	overflow: hidden;
 	pointer-events: none;
