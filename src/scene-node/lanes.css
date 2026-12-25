@@ -84,6 +84,37 @@
 }
 .v2-sequencer .tl-track.ik .tl-track-add { top: calc(var(--lane-row) * 1.5); transform: translateY(-50%); }
 
+/* Where the scene's code moves the body: a box on the body's own row. Folded, the pose keys lie over it. */
+.v2-sequencer .tl-body-clip {
+	position: absolute;
+	top: 3px;
+	left: calc(var(--tl-f) * 100%);
+	width: calc((var(--tl-f2) - var(--tl-f)) * 100%);
+	height: calc(var(--lane-row) - 6px);
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	box-sizing: border-box;
+	padding: 0 8px 0 14px;
+	border-radius: 3px;
+	background: var(--surface-active);
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 7%);
+	color: var(--text-1);
+	font: 400 11px var(--sans);
+	white-space: nowrap;
+	overflow: hidden;
+	container-type: inline-size;
+	cursor: pointer;
+	&:hover { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%); }
+	& b { font-weight: 500; }
+	& small { color: var(--text-3); font: 400 10px var(--sans); font-variant-numeric: tabular-nums; }
+	& i { font-style: normal; }
+}
+
+@container (max-width: 110px) { .v2-sequencer .tl-body-clip small { display: none; } }
+@container (max-width: 40px) { .v2-sequencer .tl-body-clip b { display: none; } }
+
 /* The cuts' own name stands on the line of their titles, and the two rides on the lines of their curves. */
 .v2-sequencer .tl-track.shots .tl-track-label-stack { grid-template-rows: var(--cut-head); grid-auto-rows: 1fr; }
 .v2-sequencer .tl-track.shots .tl-track-subrow:first-child:not(#_) { align-items: flex-start; & > .tl-track-chip { align-self: flex-start; height: calc(var(--tl-clip-inset) * 2 + var(--cut-title)); } }
@@ -156,47 +187,78 @@
 .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head {
 	gap: 4px 14px;
 	& .tl-sequencer-actions { margin-left: auto; }
-	& .tl-pose-tools:empty { display: none; }
 }
 
-/* Posing puts its keys in a row under the head, so that play stays where it was. The timeline's length keeps its place
-   beside the ruler. */
-.app[data-shell="glass"] .v2-dock > .bottom-timeline:has(> .pose-key-bar.posing) {
-	--timeline-height: 100%;
-	& .v2-sequencer .tl-head:not(#_):not(#_) { padding-left: 8px; margin-bottom: var(--pose-row); }
-}
-.app[data-shell="glass"] .v2-dock { --pose-row: 28px; }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing:not(#_) {
+/* The timeline's length stands beside the ruler. */
+.v2-dock .timeline-length {
 	position: absolute;
 	z-index: 12;
-	top: var(--area-head);
-	left: 0;
-	right: 0;
-	height: var(--pose-row);
-	padding: 0 10px;
-	overflow: visible;
-	& > label:first-child {
-		position: absolute;
-		top: calc(var(--pose-row) + 1px);
-		left: 10px;
-		height: 22px;
-		color: var(--text-2);
-		& input[type="number"]:not(#_) { width: 64px; height: 18px; }
+	top: calc(var(--area-head) + 1px);
+	left: 10px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 22px;
+	color: var(--text-2);
+	font: 400 11px var(--sans);
+	& input {
+		box-sizing: border-box;
+		width: 64px;
+		height: 18px;
+		padding: 0 6px;
+		border: 0;
+		border-radius: var(--r-1);
+		background: var(--field-fill);
+		color: var(--text-1);
+		font: inherit;
+		font-variant-numeric: tabular-nums;
 	}
 }
-.app[data-shell="glass"] .v2-dock .bottom-timeline .v2-sequencer .tl-pose-tools { background: none; gap: 4px; }
-/* With the room for it they stand in the head, between play and the two contact switches. */
-@container scene-dock (width >= 1330px) {
-	.app[data-shell="glass"] .v2-dock > .bottom-timeline:has(> .pose-key-bar.posing) {
-		& .v2-sequencer .tl-head:not(#_):not(#_) { margin-bottom: 0; }
-		& .tl-pose-tools { margin-left: auto; }
-		& .pose-key-bar.posing:not(#_):not(#_) {
-			top: 0;
-			height: var(--area-head);
-			padding-left: 200px;
-			pointer-events: none;
-			& > * { pointer-events: auto; }
-			& > label:first-child { top: calc(var(--area-head) + 1px); }
-		}
+
+/* Posing: everything in the head's one row, beside play. What is on is bright. */
+.v2-dock .pose-tools {
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	gap: 14px;
+	min-width: 0;
+	overflow: auto hidden;
+	scrollbar-width: none;
+	& button {
+		flex: none;
+		height: 21px;
+		padding: 0 9px;
+		border: 0;
+		border-radius: var(--r-1);
+		background: var(--field-fill);
+		color: var(--text-1);
+		font: 400 11px var(--sans);
+		white-space: nowrap;
+		cursor: pointer;
 	}
+	& button:hover { background: var(--surface-active); }
+	& button:focus-visible { outline: 1px solid var(--select); outline-offset: -1px; }
+	& .pose-key { display: flex; align-items: center; gap: 7px; }
+	& .pose-key b { font-weight: 400; }
+	& .pose-key i { width: 7px; height: 7px; border: 1px solid var(--text-1); transform: rotate(45deg); }
+	& .pose-key i[data-keyed] { background: var(--text-1); }
+	& .pose-toggles { display: flex; flex: none; gap: 1px; border-radius: var(--r-1); overflow: hidden; }
+	& .pose-toggles button { border-radius: 0; color: var(--text-3); }
+	& .pose-toggles button[aria-pressed="true"] { background: var(--surface-active); color: var(--text-1); }
+	& .pose-between { display: flex; flex: none; align-items: center; gap: 8px; }
+	& input[type="range"] { width: 56px; min-width: 0; background: var(--grip-hover); }
+	& input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; background: var(--text-1); }
+	& input[type="range"]::-moz-range-thumb { border: 0; border-radius: 50%; background: var(--text-1); }
+}
+@container scene-dock (width < 1000px) {
+	.v2-dock .pose-tools {
+		gap: 8px;
+		& button { padding: 0 6px; }
+		& .pose-key b, & input[type="range"] { display: none; }
+		& .pose-key { padding: 0 8px; }
+	}
+}
+/* The two that hold the body are in Details as well. */
+@container scene-dock (width < 850px) {
+	.v2-dock .pose-tools :is([data-testid="pose-foot-snap"], [data-testid="pose-contact"]) { display: none; }
 }

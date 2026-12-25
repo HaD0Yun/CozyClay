@@ -766,24 +766,8 @@
 /* The scene row heads the tree: a little air before the first item. */
 .app[data-shell="glass"] .v2-outliner .hierarchy-row-wrap:has(.hierarchy-scene-pill) { margin-bottom: 6px; }
 .app[data-shell="glass"] .v2-outliner .v2-outliner-search-wrap:not(#_):not(#_) { margin-bottom: 10px; }
-/* Motion (posing) dock: the pose-key bar shares the tab row, so the
-   sequencer head below needs no tab offset; the head only reserves the
-   camera bar's height when a camera bar is actually shown. The pose-key bar
-   is compact and its Weight slider gives up width first. */
-.app[data-shell="glass"] .v2-dock .bottom-timeline:has(> .pose-key-bar.posing) .v2-sequencer .tl-head:not(#_) { padding-left: 16px; }
 .app[data-shell="glass"] .v2-sequencer:not(:has(.tl-camera-editor)) .tl-head:not(#_) { margin-bottom: 0; }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing { gap: 6px; padding-right: 12px; overflow: hidden; font-size: var(--type-body, 11px); }
-/* Every control keeps its own width (no overlap); the room comes from a
-   56px Weight slider and a 48px Frames box. */
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing > :is(label, button) { flex: none; }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing input[type="range"] { width: 56px; min-width: 0; background: var(--grip-hover); }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; background: var(--text-1); }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing input[type="range"]::-moz-range-thumb { border: 0; border-radius: 50%; background: var(--text-1); }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing input[type="number"] { width: 48px; }
 .app[data-shell="glass"] .v2-sequencer .tl-track.ik > .tl-lane { cursor: crosshair; }
-/* The Frames box sits in the ruler row's label cell; without a camera bar the
-   ruler starts right under the head (48px), so the box follows it. */
-.app .v2-dock .bottom-timeline:not(:has(.tl-camera-editor)) > .pose-key-bar:not(.posing) { top: 48px; }
 .app[data-shell="glass"] .v2-sequencer .tl-head .tl-sequencer-actions:empty { display: none; }
 
 /* The shot bar used to hang above the block, on the IK keys row, covering its key dots. A block wide enough for

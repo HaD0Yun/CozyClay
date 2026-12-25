@@ -14,6 +14,7 @@ import { sameJson } from "../same-json.js";
 import { poseKeyFields } from "../pose-key-fields.js";
 import { ko } from "../locale.js";
 import { usePoseCamera } from "./pose-camera.js";
+import { useBodyMotion } from "./body-motion.js";
 import { seekStage } from "./source-error.js";
 
 const noKeys = [];
@@ -192,6 +193,7 @@ export function usePose(editor, view) {
 	}
 	const [ikEditTool, setIkEditTool] = useState("ik");
 	return {
+		bodyMotion: useBodyMotion(source, view.tlPlaying),
 		poseSize: activeFigure ? activeFigure.size : 1, poseSubject: subject, poseRig: activeFigure ? activeFigure.figure : view.activeRig,
 		poseAt, framePoseCamera, ikState: state, ikStatesRef: { current: states }, ikStateRef: { current: state }, ikChains, ikFkJoints, ikFrames, ikTick,
 		poseDomain: { ...pose, project, layer, documentStore: editor.store,

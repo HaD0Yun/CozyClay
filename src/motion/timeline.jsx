@@ -16,7 +16,7 @@ import { ShotFilmstrip, useFilmstrip } from "../scene-node/ShotFilmstrip.jsx";
 import { frameReadout, shotStripStyle, useCameraMarkers } from "../scene-node/camera-keys.js";
 import ToolLabel from "../scene-node/ToolLabel.jsx";
 import { RideRows, ShotOptions } from "../scene-node/CameraTools.jsx";
-import { BodyLane } from "../scene-node/BodyLane.jsx";
+import { BodyLane, BodyMotion } from "../scene-node/BodyLane.jsx";
 import ShotActions from "./ShotActions.jsx";
 import "./timeline.css";
 
@@ -896,10 +896,8 @@ export default function Timeline({
 	playing,
 	workflowMode = "motion",
 	ikMode = false,
-	ikDisabled = false,
+	poseTools = null,
 	ikFrames = [], // sorted full-body key frames
-	footSnap = true, // feet stay planted while the body moves
-	bodyContact = true, // body markers stay above the floor
 	shots = [],
 	shotPreview = null,
 	activeShotIdx = 0,
@@ -912,8 +910,6 @@ export default function Timeline({
 	onIkKeyframeAdd,
 	onIkKeyframeRemove,
 	onIkKeyframeMove,
-	onFootSnapToggle,
-	onBodyContactToggle,
 	onCameraMoveSelect,
 	onCameraKeyframeAdd,
 	onCameraKeyframeMove,
@@ -979,7 +975,7 @@ export default function Timeline({
 	// The window key/interval handlers register once; the latest callbacks
 	// are read through a ref so they never go stale mid-playback.
 	const handlers = useRef({});
-	handlers.current = { onScrub, onAdvance, onStep, onPlayToggle, onIkKeyframeAdd, onIkKeyframeRemove, onIkKeyframeMove, onFootSnapToggle, onBodyContactToggle, onCameraMoveSelect, onCameraKeyframeAdd, onCameraKeyframeMove, onCameraKeyframeRemove, onCameraBlockSelect, onCameraBlockChange, onCameraPreview, onCameraRailDrawToggle, onCameraRailDelete, onObjectPathDrawToggle, onObjectPathChange, onObjectPathClear, onObjectTimingGestureStart, onObjectTimingGestureEnd, onObjectMarkAdd, onObjectMarkLean, onObjectMarkScrubStart, onObjectMarkScrubEnd, onShotSelect, onShotBoundaryMove, onShotRename, onShotRemove, onShotDuplicate, onShotCut, onShotSplit, onShotMove, onEditGestureStart };
+	handlers.current = { onScrub, onAdvance, onStep, onPlayToggle, onIkKeyframeAdd, onIkKeyframeRemove, onIkKeyframeMove, onCameraMoveSelect, onCameraKeyframeAdd, onCameraKeyframeMove, onCameraKeyframeRemove, onCameraBlockSelect, onCameraBlockChange, onCameraPreview, onCameraRailDrawToggle, onCameraRailDelete, onObjectPathDrawToggle, onObjectPathChange, onObjectPathClear, onObjectTimingGestureStart, onObjectTimingGestureEnd, onObjectMarkAdd, onObjectMarkLean, onObjectMarkScrubStart, onObjectMarkScrubEnd, onShotSelect, onShotBoundaryMove, onShotRename, onShotRemove, onShotDuplicate, onShotCut, onShotSplit, onShotMove, onEditGestureStart };
 
 	// Trackpad/wheel zoom over the FRAME ruler lane only. React registers
 	// onWheel as passive, so a synthetic onWheel could never preventDefault —
@@ -1442,6 +1438,7 @@ export default function Timeline({
 						</div>
 						{pathControl}
 						{cameraEditor}
+						{poseTools}
 						<div className="tl-sequencer-actions" role="group" aria-label={ko("Sequencer actions", "시퀀서 작업")}>
 							{workflowMode === "pose" || ikMode || (pathObject) ? null : (<>
 								{shots.length > 0 && <button
@@ -1465,39 +1462,6 @@ export default function Timeline({
 									<ToolLabel icon="track">{ko("Add shot", "샷 추가", "添加镜头")}</ToolLabel>
 								</button>}
 							</>) }
-						</div>
-						<div className="tl-head-group tl-pose-tools" role="group" aria-label={ko("Pose correction tools", "포즈 보정 도구")}>
-							{/* No rig, no pose editing: the group says why instead of
-							    offering a button that cannot do anything (R3). */}
-							{ikDisabled && !ikMode ? (
-								<span className="tl-pose-hint">{ko("Load a rig to edit poses", "리그를 로드하면 포즈를 편집할 수 있어요")}</span>
-							) : (<>
-								{/* Foot snap and Body contact only reinterpret an IK drag, so
-								    they live for exactly as long as IK does (R7). Two
-								    independent bits, two toggles. */}
-								{ikMode && (<>
-									<button
-										type="button"
-										className={"tl-btn ik snap" + (footSnap ? " on" : "")}
-										aria-pressed={footSnap}
-										aria-label={ko("Foot snap", "발 스냅")}
-										title={ko("Foot snap — keep the feet planted while you move the body (hips); the knees bend instead of the feet sinking through the floor", "발 스냅 — 몸(엉덩이)을 움직여도 발을 바닥에 고정합니다. 발이 바닥으로 가라앉는 대신 무릎이 구부러집니다")}
-										onClick={() => handlers.current.onFootSnapToggle?.()}
-									>
-										{footSnap ? ko("Snap on", "스냅 켬", "吸附：开") : ko("Snap off", "스냅 끔", "吸附：关")}
-									</button>
-									<button
-										type="button"
-										className={"tl-btn ik contact" + (bodyContact ? " on" : "")}
-										aria-pressed={bodyContact}
-										aria-label={ko("Body contact", "바닥 접촉")}
-										title={ko("Body contact — keep hands, knees, feet, head, and hips above the floor", "바닥 접촉 — 손, 무릎, 발, 머리, 엉덩이가 바닥 아래로 내려가지 않게 합니다")}
-										onClick={() => handlers.current.onBodyContactToggle?.()}
-									>
-										{bodyContact ? ko("Body contact on", "바닥 접촉 켬", "身体接触：开") : ko("Body contact off", "바닥 접촉 끔", "身体接触：关")}
-									</button>
-								</>)}
-							</>)}
 						</div>
 						<button
 							type="button"
@@ -1607,7 +1571,7 @@ export default function Timeline({
 									{gridFrames.map((f) => (
 										<i key={f} className="tl-grid" style={{ "--tl-f": framePct(f, displayFrameCount) }} aria-hidden="true" />
 									))}
-									{name === IK_LANE && <NotePins displayFrameCount={displayFrameCount} />}
+									{name === IK_LANE && <><BodyMotion lane={bodyLane} at={f => framePct(f, displayFrameCount)} fps={fps} onScrub={(e) => handlers.current.onScrub?.(rootFrameFromEvent(e))} /><NotePins displayFrameCount={displayFrameCount} /></>}
 									{name === SHOTS_LANE && shots.length === 0 && (
 										<div className="tl-shot-empty">
 											<span>{ko("No shots yet — use + Add shot in the lane header to create one.", "아직 샷이 없습니다. 샷 추가를 누르면 지금 카메라로 첫 샷을 만듭니다.")}</span>
@@ -1817,7 +1781,7 @@ export default function Timeline({
 					</div>
 				</>
 			) : (
-				<div className="tl-collapsed">
+				<div className="tl-collapsed">{poseTools}
 					<button
 						type="button"
 						className="tl-toggle"

@@ -51,7 +51,7 @@ expect("timeline cadence and v2 readout expose native preview speed", timeline.i
 expect("desktop stage fills the remaining viewport", css.includes("aspect-ratio: auto") && css.includes("height: 100%"));
 expect("sidebar width is bounded", css.includes("min-width: 280px") && css.includes("max-width: 50vw"));
 expect("timeline height is bounded", css.includes("min-height: 110px") && css.includes("max-height: 58vh"));
-expect("timeline IK text controls size to their labels", css.includes(".tl-btn.ik {") && css.includes("min-width: 48px") && css.includes("white-space: nowrap"));
+expect("posing tools stand in the timeline's one head row and never wrap", timeline.includes("{cameraEditor}\n\t\t\t\t\t\t{poseTools}") && /\.pose-tools \{[^}]*overflow: auto hidden;[\s\S]*?white-space: nowrap/.test(readFileSync(new URL("../src/scene-node/lanes.css", import.meta.url), "utf8")));
 {
 	// The set is drawn by the scene itself, in its own colours; over it every mark keeps its size on the screen, and is
 	// picked by that size, so the board reads the same at any zoom.

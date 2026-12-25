@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { draftShots, draftTools } from "./draft.js";
 import { codeMotion } from "./code-motion.js";
 import { createFigures } from "./figures.js";
+import { createBodyMotion } from "./body-motion.js";
 import { createInstances } from "./instances.js";
 import { rootIdentities } from "./root-identity.js";
 import { sourceResources } from "./source-resources.js";
@@ -110,6 +111,7 @@ function buildSource(factory, locale, resources, previous) {
 	const figures = createFigures(bindings);
 	const middleOf = codeMotion({ bindings, seek, frameCount, shownFrame: () => lastFrame ?? poster,
 		anchorOf: id => figures.list.filter(figure => figure.owner === id).map(({ fkJoints }) => fkJoints.get("chest") ?? fkJoints.get("spine") ?? fkJoints.get("hips"))[0]?.bone });
+	const shownFrame = () => lastFrame ?? poster;
 	// Where the editor's big view starts: the view the module names, the starter's while its camera is where the starter
 	// put it, else the shot camera's own place and direction.
 	const named = source.editor ?? (camera?.position.equals(new THREE.Vector3(...starterCamera)) ? starterView : null);
@@ -163,7 +165,8 @@ function buildSource(factory, locale, resources, previous) {
 	}
 	return {
 		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument, sampleShot, middleOf, figures,
-		showFigures: () => figures.show(lastFrame ?? poster),
+		bodyMotion: createBodyMotion({ figures, seek, frameCount, shownFrame }),
+		showFigures: () => figures.show(shownFrame()),
 		grid: source.grid === true,
 		dispose() {
 			if (disposed) return;

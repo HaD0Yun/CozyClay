@@ -1,5 +1,6 @@
 // A person the scene's code builds from groups is posed by hand: its joints are found, keys go on top of the code's own
 // pose, and a camera can follow any object the code moves.
+import { movingStretches } from "../src/scene-node/body-motion.js";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { bodyPart, findFigures } from "../src/scene-node/figure-joints.js";
@@ -93,6 +94,17 @@ assert.ok(at(30).distanceTo(own[1]) < 1e-9, "without keys nothing is changed");
 
 const record = { ...source.createDocument().scenes[0].objects[0], poseKeys: { body: [first], broken: [{ frame: "x" }] } };
 assert.deepEqual(normalizeSceneObject(JSON.parse(JSON.stringify(record))).poseKeys, JSON.parse(JSON.stringify({ body: [first] })), "the keys are saved with the object");
+
+// When the code moves a body is found bit by bit, and looking for it leaves the frame on screen and a drag on it alone.
+assert.deepEqual(movingStretches([false, true, true, true, false, false, true, true]), [{ start: 0, end: 7 }], "a short rest does not end a movement");
+assert.deepEqual(movingStretches([...Array(20).fill(false), true, ...Array(20).fill(false)]), [], "a jump at a cut is not one");
+source.seek(30);
+const held = man.fkJoints.get("head").bone, dragged = held.quaternion.set(0.1, 0, 0, 1).normalize().clone();
+let stretches, bits = 0;
+while (!(stretches = source.bodyMotion(0))) bits++;
+assert.ok(bits > 50, "in many small bits");
+assert.ok(stretches.get(man.id).length > 0 && stretches.get(man.id).every(({ start, end }) => start >= 0 && end < 120 && end > start), "the man moves: " + JSON.stringify(stretches.get(man.id)));
+assert.ok(held.quaternion.angleTo(dragged) < 1e-6, "a drag nobody keyed yet is still there");
 
 // The camera follows the car as the code drives it.
 const { objects } = source.createDocument().scenes[0], car = objects.find(object => object.name === "Car");

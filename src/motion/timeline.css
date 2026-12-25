@@ -221,34 +221,6 @@
 	background: var(--tl-transparent, transparent);
 }
 
-.v2-sequencer .tl-pose-tools {
-	color: var(--text-2, #9b9ba1);
-}
-
-.v2-sequencer .tl-pose-hint {
-	max-width: var(--tl-hint-width, 240px);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--text-3, #636369);
-	font-size: var(--tl-font-secondary, 11px);
-	white-space: nowrap;
-}
-
-.v2-sequencer .tl-btn.ik {
-	width: auto;
-	min-width: var(--h-control, 28px);
-	padding: 0 var(--sp-1, 8px);
-	color: var(--text-row, #c9c9ce);
-	white-space: nowrap;
-}
-
-.v2-sequencer .tl-btn.ik.on,
-.v2-sequencer .tl-btn.ik.snap.on,
-.v2-sequencer .tl-btn.ik.contact.on {
-	background: var(--select-tint, rgba(232, 163, 61, .14));
-	color: var(--select, #e8a33d);
-}
-
 .v2-sequencer .tl-toggle {
 	/* Pinned to the first row's right edge, clear of the wrapping controls. */
 	position: absolute;

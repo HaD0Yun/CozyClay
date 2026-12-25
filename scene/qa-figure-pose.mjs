@@ -42,8 +42,16 @@ try {
 	assert.equal(await b.evaluate(`document.querySelector(${JSON.stringify(lane)}).getAttribute("aria-expanded")`), "false", "the lane starts folded");
 	assert.deepEqual((await tool("status")).objects.find(object => object.name === "Man").joints.includes("leftHand"), true, "the agent is told which joints can be posed");
 
+	const motion = "[data-testid=scene-body-motion]";
+	assert.equal(await b.sample(`document.querySelector('${motion} small')?.textContent`), "0–95 · 4.0s", "what the module moves is a box on the body's row");
+	const middle = await b.evaluate("(r => r.x + r.width / 2)(document.querySelector('.mode-tabs').getBoundingClientRect())");
+	const view = await b.evaluate("document.querySelector('.studio-right-column').getBoundingClientRect().x / 2");
+	assert.ok(Math.abs(middle - view) < 2, "the modes stand in the middle over the view");
+
 	await b.click(lane);
 	await b.waitFor("document.querySelector('.app[data-workflow-mode=pose]') && window.__cozyclay.ikChains?.has('leftHand')");
+	const rows = await b.evaluate("[...new Set([...document.querySelectorAll('.tl-head button')].map(e => { const r = e.getBoundingClientRect(); return Math.round(r.y + r.height / 2); }))].length");
+	assert.equal(rows, 1, "play and the pose tools share one row");
 	await go(0);
 	const before = await hand();
 	await b.drag(before, 60, -90);

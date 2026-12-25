@@ -3081,38 +3081,6 @@ input[type=range]::-moz-range-thumb {
 	border-color: #4a382a;
 }
 
-.tl-btn.ik:disabled {
-	opacity: .4;
-	cursor: not-allowed;
-}
-
-/* IK and foot snap are text controls, not 26px transport icons. Keep their
-   labels on one line and size the button around the text. */
-.tl-btn.ik {
-	width: auto;
-	min-width: 48px;
-	padding: 0 7px;
-	white-space: nowrap;
-}
-
-/* foot snap toggle sits next to the IK button and shares its accent */
-.tl-btn.ik.snap {
-	border-color: #4a382a;
-}
-.tl-btn.ik.snap.on {
-	color: #ffc79a;
-	border-color: #ff8a3d;
-	box-shadow: 0 0 8px rgba(255, 138, 61, .35);
-}
-
-/* A tool group with nothing to offer yet says why, in the same quiet voice
-   the timeline head uses for its other hints. */
-.tl-pose-hint {
-	font-size: 10.5px;
-	color: var(--muted);
-	white-space: nowrap;
-}
-
 .tl-playhead {
 	position: absolute;
 	top: 0;
@@ -3962,17 +3930,9 @@ input[type=range]::-moz-range-thumb {
 	box-shadow: 0 0 0 3px rgba(154, 123, 212, .25);
 }
 
-.tl-track-add.ik,
-.tl-btn.ik.snap {
+.tl-track-add.ik {
 	color: #e58a80;
 	border-color: rgba(214, 95, 85, .34);
-}
-
-.tl-btn.ik.snap.on {
-	color: #e58a80;
-	background: rgba(214, 95, 85, .09);
-	border-color: var(--danger);
-	box-shadow: none;
 }
 
 .tl-playhead {
@@ -4635,8 +4595,6 @@ input[type=range]::-moz-range-thumb {
 }
 /* The shot preview stays in Motion: it fills the dock's Shot Camera frame. */
 .app[data-workflow-mode="motion"] .vp-inset { display: none !important; }
-.app[data-workflow-mode="scene"] .tl-pose-tools,
-.app[data-workflow-mode="camera"] .tl-pose-tools { display: none !important; }
 
 /* ------------------------------------------- Unity widget material -------- */
 /* Flat editor widgets: 1px borders, 2px radius, no gradients, no glow. This

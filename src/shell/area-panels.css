@@ -154,33 +154,6 @@
 	& :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action) { height: 21px; min-height: 0; border-radius: var(--r-1); }
 }
 .app[data-shell="glass"] .v2-sequencer .tl-toggle { top: 3px; right: 6px; width: 24px; height: 21px; border-radius: var(--r-1); }
-/* The timeline's length stands beside its ruler. */
-.app[data-shell="glass"] .v2-dock .bottom-timeline .pose-key-bar:not(.posing):not(#_) {
-	top: calc(var(--area-head) + 1px);
-	left: 10px;
-	height: 22px;
-	color: var(--text-2);
-	font-size: 11px;
-	& input[type="number"] { height: 18px; font-size: 11px; }
-}
-/* Posing puts its keys in a row of their own over the header. */
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing { padding: 4px 10px 0; font-size: 11px; }
-/* A short timeline tightens the row, and what is still longer scrolls sideways. */
-@container (width < 540px) {
-	.app[data-shell="glass"] .v2-dock .pose-key-bar.posing {
-		gap: 4px;
-		overflow: auto hidden;
-		scrollbar-width: none;
-		& input[type] { width: 42px; }
-		& input[type="number"] { padding: 0 4px; appearance: textfield; }
-		& :is(output, .pose-key-count) { display: none; }
-		& button { padding-inline: 6px; }
-	}
-}
-@container (width < 450px) {
-	.app[data-shell="glass"] .v2-dock .pose-key-bar.posing { padding-right: 24px; mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
-}
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing :is(button, input[type="number"]) { height: 21px; font-size: 11px; }
 .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head-group { height: 21px; padding: 0; border-radius: var(--r-1); }
 .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head-group .tl-btn { height: 21px; min-height: 0; font-size: 11px; }
 .app[data-shell="glass"] .v2-dock .dock-shot-card { border-left: 1px solid var(--shell-frame); }

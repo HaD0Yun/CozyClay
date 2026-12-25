@@ -2,7 +2,7 @@
    mode, the view's own menus, the Outliner's header), the view with its tools, the Outliner over Details in one
    column, and the timeline. Loaded after the region sheets it lays out. */
 .app[data-shell="glass"] {
-	--area-bar: 30px;
+	--area-bar: 25px;
 	--area-head: 27px;
 	--shell-gap: 1px;
 	--shell-dock-bottom: 0px;
@@ -43,8 +43,8 @@
 	color: var(--text-1);
 	font: 400 11.5px var(--sans);
 	pointer-events: auto;
-	& .menubar { position: static; height: 22px; margin: 0; padding: 0; background: none; }
-	& .menubar-trigger { height: 22px; padding: 0 8px; border-radius: var(--r-1); color: var(--text-1); }
+	& .menubar { position: static; height: 21px; margin: 0; padding: 0; background: none; }
+	& .menubar-trigger { height: 21px; padding: 0 8px; border-radius: var(--r-1); color: var(--text-1); }
 	& .menubar-trigger[aria-expanded="true"] { background: var(--select); color: var(--on-select); }
 	& .menubar-trigger-name { display: none; }
 	& .project-name, & .project-name-input { flex: 0 1 auto; min-width: 0; max-width: 220px; }
@@ -68,14 +68,18 @@
 }
 .mode-tabs {
 	display: flex;
+	position: absolute;
+	left: calc((100vw - var(--shell-center-right)) / 2);
+	transform: translateX(-50%);
 	align-items: center;
 	gap: 1px;
-	height: 16px;
-	padding: 0 6px;
-	border-left: 1px solid var(--divider-strong);
+	height: 21px;
+	border-radius: var(--r-1);
+	background: var(--field-fill);
 	& button {
-		height: 22px;
-		padding: 0 10px;
+		height: 21px;
+		padding: 0 14px;
+		white-space: nowrap;
 		border: 0;
 		border-radius: var(--r-1);
 		background: none;
@@ -87,6 +91,11 @@
 	& button[aria-selected="true"] { background: var(--surface-active); color: var(--text-1); }
 	& button[aria-disabled="true"] { color: var(--text-off); cursor: default; }
 	& button:focus-visible { outline: 1px solid var(--select); outline-offset: -1px; }
+}
+
+@media (width <= 600px) {
+	.app .mode-tabs { position: static; transform: none; margin-left: auto; & button { padding: 0 8px; } }
+	.app .v2-topbar :is(.project-name, .project-name-input):not(#_):not(#_) { flex-shrink: 1; max-width: calc(100vw - 230px); }
 }
 
 /* -------------------------------------------------------- timeline marks */
@@ -108,11 +117,11 @@
 	.app[data-shell="glass"][data-left-collapsed] { --area-outliner: var(--area-bar); }
 	/* The bar is as wide as what stands in it (TopBar.jsx measures it); the view's header goes on from there. */
 	.app[data-shell="glass"] .v2-topbar {
+		z-index: 22;
 		right: auto;
 		width: max-content;
 		padding-right: 0;
 		& .project-name, & .project-name-input { max-width: clamp(90px, 14vw, 220px); }
-		& .mode-tabs { border-right: 1px solid var(--divider-strong); }
 	}
 
 	/* ------------------------------------------------------ right column */
@@ -183,10 +192,10 @@
 		background: var(--surface-bar);
 		& > .vp-overlay-left, & > .vp-overlay-right, & .vp-view-pill, & .vp-values { display: contents; }
 		& .vp-toolbar-divider, & .vp-rail-divider, & .vp-pill-divider { display: none; }
-		& [data-vp-menu="camera-view"] { order: 1; }
+		& [data-vp-menu="camera-view"] { order: 1; margin-right: auto; }
 		& .vp-values > * { order: 3; }
 		& [data-vp-menu="shading"] { order: 5; }
-		& [data-vp-menu="view"] { order: 4; margin-left: auto; }
+		& [data-vp-menu="view"] { order: 4; margin-left: 0; }
 		& [data-vp-menu="fly-speed"] { order: 6; }
 	}
 	.app[data-shell="glass"] .vp-overlay-rail button:not(:where(.vp-menu *)) {

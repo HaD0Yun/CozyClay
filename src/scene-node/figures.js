@@ -56,6 +56,12 @@ export function createFigures(bindings) {
 		},
 		/** Put the keys of the document on, over the pose the code gave the frame on screen. */
 		show(frame) { restore(); layer(frame); for (const { figure } of list) figure.updateMatrixWorld(true); },
+		/** Where the code alone has every part of each body on the frame on screen, and what carries the body. */
+		codePose: () => new Map(list.map(({ id, nodes, figure }) => {
+			const parts = nodes.map(node => posed.get(node) ?? node);
+			for (let up = figure; up; up = up.parent) if (!nodes.includes(up)) parts.push(up);
+			return [id, parts.map(({ position, quaternion }) => ({ position: position.clone(), quaternion: quaternion.clone() }))];
+		})),
 		/** The bodies as they stand, also with a drag no key holds yet: the way back to that after a look at other frames. */
 		hold() {
 			const kept = list.flatMap(({ nodes }) => [...nodes].map(node => [node, node.position.clone(), node.quaternion.clone()]));

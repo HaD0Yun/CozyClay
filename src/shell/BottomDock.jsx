@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react"; import PoseKeyBar from "./PoseKeyBar.jsx";
+import { useLayoutEffect, useRef, useState } from "react"; import TimelineLength, { PoseTools } from "./PoseKeyBar.jsx";
 import { useStudioPlaybackFrame, useStudioShell } from "./studio-shell-context.js";
 import { readStored, writeStored } from "./dock-storage.js";
 import "./dock.css";
@@ -41,23 +41,22 @@ export default function BottomDock() {
 		isCameraSelection, addActiveCranePoint, deleteSelectedCranePoint, setCraneSelectedIndex, tlFrameCount,
 		tlFps, characters,
 		tlPlaying, workflowMode,
-		ikMode, ikChains, ikFrames,
-		footSnap,
-		bodyContact, shots, shotAspectKey, shotPreview, activeShotIdx, railDraw,
+		ikMode, ikFrames,
+		shots, shotAspectKey, shotPreview, activeShotIdx, railDraw,
 		pathDraw, pathTarget, setPathDraw, setRailDraw, setWorkspaceLayout,
 		changeSceneObject, timingTokenRef, beginSceneTransaction, endSceneTransaction, railCurve,
 		posing, ikAddKeyframe, ikDeleteKeyframe, ikMoveKeyframe,
-		setBodyContact, setToast, setFootSnap, setTlFrame, advanceFrame,
+		setToast, setTlFrame, advanceFrame,
 		stepFrame, cameraPreviewEndRef, manualCameraOverrideRef, setTlPlaying,
 		setSelectedHierarchyId,
 		selectWorkflowMode, addCameraKeyframe, moveCameraKeyframe, removeCameraKeyframe, syncActiveCameraFraming,
 		activeCamera, activeShotDuration, changeActiveCamera, cameraRail, previewCameraShot,
 		toggleCameraRailDraw, deleteCameraRail, selectTimelineShot, shotsDomain, runStudioAction,
-		pathPointIndex, setPathPointIndex, poseSubject, figures, poseFigure, openStudio, closePose,
+		pathPointIndex, setPathPointIndex, poseSubject, figures, bodyMotion, poseFigure, openStudio, closePose,
 	} = shell;
 	// Everything with joints can be posed: characters, and the bodies the scene's code is made of.
 	const bodies = [...characters.filter(entry => !isProxyFigure(entry)).map(entry => ({ id: entry.id, name: characterName(entry) })), ...figures.map(({ id, name }) => ({ id, name }))];
-	const bodyLane = bodies.length ? { open: ikMode, bodies, id: poseSubject.id, onPick: id => figures.some(figure => figure.id === id) ? poseFigure(id) : openStudio(id),
+	const bodyLane = bodies.length ? { open: ikMode, bodies, id: poseSubject.id, motion: bodyMotion.get(poseSubject.id) ?? [], onPick: id => figures.some(figure => figure.id === id) ? poseFigure(id) : openStudio(id),
 		onToggle: () => ikMode ? closePose() : selectWorkflowMode("pose") } : null;
 	const dockRef = useRef(null);
 	const [dockHeight, setDockHeight] = useState(readDockHeight);
@@ -70,7 +69,7 @@ export default function BottomDock() {
 	const object = pathTarget ? { id: pathTarget.id, name: sceneObjectNameDisplayKo(pathTarget.name), path: pathTarget.path } : null;
 	const { pathObject, pathControl } = useObjectPathTools(ikMode ? null : object, pathDraw, togglePathDraw);
 	// A saved compact size should still fit the pose toolbar and both body rows, or a route's rows and speed curve.
-	const minimum = pathObject ? 216 : ikMode ? 214 : bodyLane ? 190 : 164;
+	const minimum = pathObject ? 216 : bodyLane ? 190 : 164;
 	const cuts = useCameraCuts(!pathObject, dragHeight > minimum);
 	const visibleHeight = cuts.collapsed ? minimum : dragHeight ?? dockHeight ?? (pathObject ? minimum : null);
 
@@ -146,7 +145,7 @@ export default function BottomDock() {
 				aria-valuenow={visibleHeight == null ? undefined : clampDockHeight(visibleHeight, minimum)}
 				onPointerDown={beginDockResize} onKeyDown={onDockResizeKey}
 			/>
-			<div className="bottom-timeline"><PoseKeyBar frame={liveFrame} frameCount={tlFrameCount} poseMode={Boolean(ikMode)} keyedFrames={ikFrames ?? []} characterId={poseSubject.id} />
+			<div className="bottom-timeline"><TimelineLength frameCount={tlFrameCount} />
 			<Timeline
 				frame={liveFrame} bodyLane={bodyLane} allowNotes={(characters.length > 0)}
 				craneSelectedIndex={craneSelectedIndex}
@@ -159,10 +158,8 @@ export default function BottomDock() {
 			playing={tlPlaying}
 			workflowMode={workflowMode === "pose" ? "motion" : workflowMode}
 			ikMode={ikMode}
-			ikDisabled={!ikChains}
+			poseTools={ikMode && <PoseTools frame={liveFrame} keyedFrames={ikFrames ?? []} characterId={poseSubject.id} />}
 			ikFrames={ikFrames}
-			footSnap={footSnap}
-			bodyContact={bodyContact}
 				shots={shots}
 				shotAspect={shotAspectKey} shotPreview={!cuts.collapsed ? shotPreview : null}
 				cutsControl={cuts.control} pathControl={pathControl}
@@ -221,18 +218,6 @@ export default function BottomDock() {
 			onIkKeyframeAdd={ikAddKeyframe}
 			onIkKeyframeRemove={ikDeleteKeyframe}
 			onIkKeyframeMove={ikMoveKeyframe}
-			onBodyContactToggle={() => {
-				setBodyContact((v) => {
-					setToast(v ? ko("Body contact off — floor constraints are disabled", "바닥 접촉 꺼짐 — 바닥 제약이 비활성화됩니다") : ko("Body contact on — body markers stay above the floor", "바닥 접촉 켜짐 — 신체 접촉점이 바닥 아래로 내려가지 않습니다"));
-					return !v;
-				});
-			}}
-			onFootSnapToggle={() => {
-				setFootSnap((v) => {
-			setToast(v ? ko("Foot snap off — the feet follow the body", "발 스냅 꺼짐 — 발이 몸을 따라갑니다") : ko("Foot snap on — the feet stay planted while the body moves", "발 스냅 켜짐 — 몸이 움직여도 발은 바닥에 고정됩니다"));
-					return !v;
-				});
-			}}
 			onScrub={(frame) => { trackFeature("timeline_scrub"); setTlFrame(frame); }}
 			onAdvance={advanceFrame}
 			onStep={stepFrame}

@@ -33,10 +33,6 @@
 		display: flex;
 		gap: 4px;
 	}
-	/* The whole pose key bar fits beside the shot card: the slider and the ruler already show what is left out. */
-	.app[data-shell="glass"] .v2-dock .pose-key-bar.posing { gap: 4px; padding-left: 12px; }
-	.app[data-shell="glass"] .v2-dock .pose-key-bar.posing :is(output, .pose-key-count, .pose-key-status) { display: none; }
-	.app[data-shell="glass"] .v2-dock .pose-key-bar.posing button { padding-inline: 6px; }
 	/* The Top-View opens under the panel tabs, not beneath them. */
 	.app[data-shell="glass"] .vp-inset { top: var(--shell-stage-top); }
 	.shell-panel-tabs button {

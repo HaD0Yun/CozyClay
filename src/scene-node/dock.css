@@ -1,8 +1,3 @@
-/* The pose keys take a row of their own, and the tracks under them still show whole. */
-.app[data-shell="glass"]:has(.v2-dock .pose-key-bar.posing) {
-	--shell-dock-default: clamp(236px, 26dvh, 268px);
-}
-
 /* Shot selection never takes space from the filmstrip or shifts the graph
    under a drag. Keep the tools in the same row as playback and split. */
 .app[data-shell="glass"] .v2-sequencer .tl-head:has(.tl-camera-editor) {
@@ -35,18 +30,6 @@
 	}
 }
 
-.app[data-shell="glass"] .v2-dock .pose-key-bar:not(.posing) {
-	top: var(--area-head);
-	z-index: 12;
-}
-/* The notice over the view says it in full. */
-.v2-dock .pose-key-bar .pose-key-status {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	clip-path: inset(50%);
-}
-
 /* Keep the ruler, cuts and keys on the same horizontal scale. */
 .v2-sequencer .tl-body:has(.tl-track.shots) { --tl-surface-min-width: 0px; }
 
@@ -75,7 +58,7 @@
 	--shell-dock: var(--area-head);
 	& .v2-sequencer { --tl-collapsed-height: var(--area-head); }
 	& .v2-sequencer .tl-toggle svg { transform: rotate(-90deg); }
-	& :is(.pose-key-bar, .v2-dock-resize) { display: none; }
+	& :is(.timeline-length, .pose-tools, .v2-dock-resize) { display: none; }
 }
 @media (width > 600px) {
 	.app[data-shell="glass"]:has(.v2-sequencer.collapsed) {
