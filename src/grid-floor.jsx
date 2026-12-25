@@ -60,6 +60,7 @@ const GRID_FRAGMENT = /* glsl */ `
 		alpha *= radial;
 		if (alpha <= 0.003) discard;
 		gl_FragColor = vec4(color, alpha);
+		#include <colorspace_fragment>
 	}
 `;
 
@@ -77,6 +78,10 @@ export function GridFloor({ layer = null, light = false }) {
 		},
 		transparent: true,
 		depthWrite: false,
+		// A scene's own floor lies at the same height: far from the eye the millimetre between them is less than the depth can tell.
+		polygonOffset: true,
+		polygonOffsetFactor: -2,
+		polygonOffsetUnits: -16,
 		fog: false,
 	}), [colors]);
 	useEffect(() => () => material.dispose(), [material]);

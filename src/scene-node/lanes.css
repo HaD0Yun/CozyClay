@@ -29,6 +29,14 @@
 	&[data-body="open"] { --body-height: calc(var(--lane-row) + var(--part-rows, 1) * var(--part-row)); }
 }
 
+/* The rows scroll under the ruler when there are more of them than fit. */
+.app[data-shell="glass"] .v2-sequencer .tl-surface:not(.prop-subject) > .tl-ruler {
+	position: sticky;
+	z-index: 11;
+	top: 0;
+	background: var(--surface-bar);
+}
+
 /* One line across the whole width between what belongs to the body and what belongs to the camera. */
 .app[data-shell="glass"] .v2-sequencer .tl-track.ik:not(#_) {
 	height: var(--body-height);

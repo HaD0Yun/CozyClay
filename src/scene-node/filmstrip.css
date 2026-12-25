@@ -111,25 +111,10 @@
 	.v2-sequencer .tl-shot-label .cut-number { display: none; }
 }
 
-/* Compact editing still has room for a single representative frame. */
+/* Pictures only where there is the height for them; a lower row is its titles. */
 @container (height < 82px) {
-	.v2-sequencer .shot-filmstrip {
-		top: 0;
-		width: min(54px, 38cqw);
-	}
-	.v2-sequencer .shot-filmstrip + .tl-shot-label {
-		margin-left: min(54px, 38cqw);
-		height: calc(var(--cut-head) - var(--tl-clip-inset));
-	}
-	.v2-sequencer .tl-shot-block .tl-shot-name-input { margin: 0 2px; }
-}
-@container (height < 82px) and (width < 168px) {
-	.v2-sequencer .shot-filmstrip + .tl-shot-label .scene-tool-icon,
-	.v2-sequencer .shot-filmstrip + .tl-shot-label small { display: none; }
-}
-@container (height < 82px) and (width < 86px) {
-	.v2-sequencer .shot-filmstrip { width: 100%; }
-	.v2-sequencer .shot-filmstrip + .tl-shot-label { visibility: hidden; }
+	.v2-sequencer .shot-filmstrip { display: none; }
+	.v2-sequencer .tl-shot-block .tl-shot-label { height: calc(100% - var(--cut-motion) + var(--tl-clip-inset)); }
 }
 .v2-sequencer .tl-shot-block .tl-shot-edge {
 	width: min(9px, 25%);
