@@ -343,15 +343,17 @@ function SpeedGraph({
 	onChange,
 	onGestureStart,
 	onGestureEnd,
+	onDragGiveUp, // given for a shot's ride: its drag goes out live and can be given up (live-drag.js)
 }) {
 	const svgRef = useRef(null);
 	const dragRef = useRef(null);
 	const [selectedCut, setSelectedCut] = useState(null);
 	const [readout, setReadout] = useState(null);
-	const shown = timing ?? flatTiming();
+	const [draft, setDraft] = useState(null);
+	const shown = draft ?? timing ?? flatTiming();
 	const span = Math.max(1e-6, Math.min(1, windowFrac));
 	const origin = Math.max(0, Math.min(1, windowStart));
-	const hasCurve = !timingIsFlat(timing);
+	const hasCurve = !timingIsFlat(shown);
 	// While dragging, the axis may need to grow past the envelope's own peak;
 	// it never shrinks mid-gesture (that would move the curve out from under
 	// the pointer), and settles back to the data on release.
@@ -409,7 +411,8 @@ function SpeedGraph({
 		const local = (at.u - a) / Math.max(1e-9, b - a);
 		const radius = Math.min(0.45, 0.1 / Math.max(0.05, b - a));
 		const envelopes = shown.envelopes.map((envelope, i) => (i === index ? envelopeDrag(envelope, local, at.value, radius) : envelope));
-		onChange?.({ ...shown, envelopes }, { dragging: true });
+		const next = { ...shown, envelopes };
+		if (onDragGiveUp) { setDraft(next); live.move(next); } else onChange?.(next, { dragging: true });
 		setDragPeak((peak) => Math.max(peak, at.value));
 		setReadout({ x: at.takeX, value: at.value });
 	};
@@ -441,11 +444,12 @@ function SpeedGraph({
 		const value = Math.max(0, dragValue(drag.start, event, yMax / DRAG_TRAVEL_PX));
 		applyDrag({ ...at, value });
 	};
-	const onPointerUp = () => {
+	const dropDrag = () => { dragRef.current = null; setReadout(null); setDragPeak(0); setDraft(null); };
+	const live = useLiveDrag(draft !== null, { send: (next) => onChange?.(next, { dragging: true }), giveUp: () => onDragGiveUp?.(), drop: dropDrag });
+	const onPointerUp = (event) => {
 		const drag = dragRef.current;
-		dragRef.current = null;
-		setReadout(null);
-		setDragPeak(0);
+		if (drag?.recorded && onDragGiveUp) { if (event.type === "pointercancel") live.stop(); else live.flush(); }
+		dropDrag();
 		if (drag?.recorded) onGestureEnd?.();
 	};
 	const addCutAt = (u) => {
@@ -1342,9 +1346,6 @@ export default function Timeline({
 	const localCameraBlockIdx = (cameraSelected && workflowMode === "camera" ? activeShotIdx : -1);
 	const cameraBlockIdx = selectedCameraBlockIdx === undefined ? (localCameraBlockIdx === -1 ? null : localCameraBlockIdx) : selectedCameraBlockIdx;
 	const selectedCameraShot = cameraBlockIdx == null ? null : shots[cameraBlockIdx] ?? null;
-	// The dolly's speed curve edits as a DRAFT and commits once on release:
-	// every commit rebuilds the whole camera track and records an undo entry,
-	// so streaming per-pointer-move commits would jank and spam history.
 	const railLengthByShot = useMemo(() => {
 		const map = new Map();
 		for (const shot of shots) {
@@ -1355,12 +1356,6 @@ export default function Timeline({
 		}
 		return map;
 	}, [shots]);
-	const [dollyDraft, setDollyDraft] = useState(null); // { shotId, timing }
-	const dollyDraftRef = useRef(null);
-	useEffect(() => {
-		setDollyDraft(null);
-		dollyDraftRef.current = null;
-	}, [activeShotIdx]);
 	// A curve only exists for a Shot whose camera actually rides a rail: a keyed
 	// or follow camera has no dolly to time and no crane to lift.
 	const shotHere = shots[activeShotIdx] ?? null;
@@ -1375,7 +1370,7 @@ export default function Timeline({
 			: { start: 0, end: duration - 1 };
 		return { range, duration };
 	}, [curveShot]);
-	const dollyTiming = curveShot ? (dollyDraft?.shotId === curveShot.id ? dollyDraft.timing : curveShot.camera?.dollyTiming ?? null) : null;
+	const dollyTiming = curveShot ? curveShot.camera?.dollyTiming ?? null : null;
 	const curvePlayheadU = curveShot && curveRange
 		? (Math.min(Math.max(0, frame - curveShot.startFrame), curveRange.duration - 1) - curveRange.range.start) / Math.max(1, curveRange.range.end - curveRange.range.start)
 		: null;
@@ -1663,23 +1658,15 @@ export default function Timeline({
 												) : (
 													<SpeedGraph
 														bare
-														timing={dollyDraft?.shotId === shot.id ? dollyDraft.timing : shot.camera?.dollyTiming ?? null}
+														timing={shot.camera?.dollyTiming ?? null}
 														windowStart={durationFrames > 1 ? railRange.start / (durationFrames - 1) : 0}
 														windowFrac={durationFrames > 1 ? Math.max(1, railRange.end - railRange.start) / (durationFrames - 1) : 1}
 														frame={Math.min(Math.max(0, localProgress), Math.max(0, durationFrames - 1))}
 														frameCount={durationFrames}
 														averageSpeed={railLengthByShot.get(shot.id) / Math.max(1 / fps, (railRange.end - railRange.start) / fps)}
-														onChange={(timing) => {
-															if (index !== activeShotIdx) selectUnifiedShotBlock(index);
-															dollyDraftRef.current = { shotId: shot.id, timing };
-															setDollyDraft({ shotId: shot.id, timing });
-														}}
-														onGestureEnd={() => {
-															const draft = dollyDraftRef.current;
-															dollyDraftRef.current = null;
-															setDollyDraft(null);
-															if (draft) handlers.current.onCameraBlockChange?.({ dollyTiming: timingIsFlat(draft.timing) ? null : draft.timing }, draft.shotId);
-														}}
+														onGestureStart={() => { if (index !== activeShotIdx) selectUnifiedShotBlock(index); }}
+														onChange={(timing, options) => handlers.current.onCameraBlockChange?.({ dollyTiming: timingIsFlat(timing) ? null : timing }, shot.id, options)}
+														onDragGiveUp={onCameraDragGiveUp}
 													/>
 												)}
 											</div>
