@@ -26,13 +26,13 @@ import { starterCamera, starterView } from "../../bin/scene/starter.mjs";
 // The source owns animation below each root. A Studio transform lives above
 // it, so path/key edits never feed last frame's world matrix into animation.
 function bindRoot(root, id) {
-	const pivot = root.position.clone();
+	const pivot = root.position.clone(), rest = { position: pivot, quaternion: root.quaternion.clone() };
 	const content = new THREE.Group();
 	content.position.copy(pivot).negate();
 	content.add(root);
 	const record = { ...createSceneObject(EMPTY_KIND), id, name: root.userData.label || root.name,
 		x: pivot.x, y: pivot.y, z: pivot.z };
-	return { record, content };
+	return { record, content, rest };
 }
 
 // The picture format a module's camera asks for. 1 is what Three.js gives a camera nobody set one for.

@@ -5,7 +5,7 @@ export function withMiddles(objects, ids, source) {
 	if (!source || !objects.some(object => ids.has(object.id))) return objects;
 	return objects.map(object => {
 		const root = ids.has(object.id) && source.instances.bindingFor(object);
-		const middleAt = root && source.middleOf(root.record.id);
+		const middleAt = root && source.middleOf(root.record.id, object.path);
 		return middleAt ? { ...object, middleAt } : object;
 	});
 }

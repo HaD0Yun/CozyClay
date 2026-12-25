@@ -1,5 +1,6 @@
 import { Box3, Vector3 } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { onRoute } from "./on-route.js";
 
 // A duplicate has its own Studio transform and skeleton, but reads the
 // source's animation. Never evaluate the whole scene twice for a copy.
@@ -42,10 +43,17 @@ export function createInstances(bindings) {
 		const entry = id === binding.record.id ? { content: binding.content } : copyTree(binding.content);
 		return {
 			content: entry.content,
-			mount() {
+			/** `holder` is the group around the content; it keeps an object with a path on that path. */
+			mount(holder) {
+				entry.holder = holder;
+				entry.rest = binding.rest;
 				mounted.set(id, entry);
-				entry.sync?.();
+				syncEntry(entry);
 				return () => { if (mounted.get(id) === entry) mounted.delete(id); };
+			},
+			follow(path) {
+				entry.path = path;
+				syncEntry(entry);
 			},
 		};
 	}
@@ -70,8 +78,14 @@ export function createInstances(bindings) {
 		const center = box.getCenter(new Vector3()), size = box.getSize(new Vector3());
 		return { center, reach: Math.max(size.x, size.y, size.z, 0.5) * 0.65 };
 	}
+	function syncEntry({ content, holder, path, rest, sync }) {
+		sync?.();
+		if (!holder) return;
+		onRoute(path, content.children[0], rest, holder.matrix);
+		holder.matrixWorldNeedsUpdate = true;
+	}
 	function sync() {
-		for (const entry of mounted.values()) entry.sync?.();
+		for (const entry of mounted.values()) syncEntry(entry);
 	}
 	function traverseVisible(visit) {
 		for (const { content } of mounted.values()) {

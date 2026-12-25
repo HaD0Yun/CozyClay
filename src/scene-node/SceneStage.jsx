@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { MeshStandardMaterial } from "three";
 import { autoFlat } from "../auto-flat.js";
@@ -25,11 +25,13 @@ function paintFlat(content, color) {
 	};
 }
 
-export function SceneRoot({ instances, binding, id, autoColor = null }) {
+export function SceneRoot({ instances, binding, id, path = null, autoColor = null }) {
+	const holder = useRef(null);
 	const entry = useMemo(() => instances.instance(binding, id), [instances, binding, id]);
-	useLayoutEffect(() => entry.mount(), [entry]);
+	useLayoutEffect(() => entry.mount(holder.current), [entry]);
+	useLayoutEffect(() => entry.follow(path), [entry, path]);
 	useLayoutEffect(() => (autoColor ? paintFlat(entry.content, autoColor) : undefined), [entry, autoColor]);
-	return <primitive object={entry.content} dispose={null} />;
+	return <group ref={holder} matrixAutoUpdate={false}><primitive object={entry.content} dispose={null} /></group>;
 }
 
 const stageFields = ["background", "backgroundIntensity", "backgroundRotation", "backgroundBlurriness",
