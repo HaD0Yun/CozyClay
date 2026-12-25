@@ -4,7 +4,7 @@ import { createShotSurround } from "./shot-surround.js";
 import ViewportToolbar from "../shell/ViewportToolbar.jsx";
 import ReviewOverlay from "../review-overlay.jsx";
 import ObjectGizmo from "../object-gizmo.jsx";
-import { GIZMO_LAYER, DualRender } from "../dualview.jsx";
+import { GIZMO_LAYER, PLAN_LAYER, DualRender } from "../dualview.jsx";
 import { isEffectivelyHidden } from "../scene-objects.js";
 import { ko } from "../locale.js";
 import { Canvas, useThree } from "@react-three/fiber";
@@ -14,7 +14,7 @@ import { ViewportLayoutInvalidator } from "../viewport-layout-invalidator.jsx";
 import { KeyLightPuck, ObjectPathHandles } from "../stage-editor-gizmos.jsx";
 import { CaptureRig } from "../stage-capture.jsx";
 import { StageAtmosphere, StageLights, Room } from "../room.jsx";
-import { GridFloor } from "../grid-floor.jsx";
+import { GridFloor, PlanGrid } from "../grid-floor.jsx";
 import { SetProps } from "../props.jsx";
 import { ViewportPanes } from "../shell/ViewportPanes.jsx";
 import { StagePlan } from "../shell/StagePlan.jsx";
@@ -93,6 +93,7 @@ export default function SceneViewport({ view }) {
 						onChange={(patch) => changeKeyLight("puck", patch)}
 						onDragEnd={endGestureUndo}
 					/>
+					{gridView && <PlanGrid layer={PLAN_LAYER} />}
 					{gridView ? <GridFloor layer={GIZMO_LAYER} light={uiTheme === "light" && studio} /> : floor && <Room studio={studio} light={uiTheme === "light" && studio} />}
 					<SetProps
 						source={source} objects={stageSceneObjects}

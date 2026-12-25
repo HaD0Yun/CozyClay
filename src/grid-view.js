@@ -1,6 +1,6 @@
 // Blender-style viewport mode: no floor deck, a coordinate grid overlay and a
 // theme-matched background. The grid is a reference, not a set piece — it
-// belongs to the editor viewport, never to the scene, the plan board or an
+// belongs to the editor viewport and the Top-View, never to the scene or an
 // exported frame. Pure constants + persistence here; the shader mesh lives in
 // grid-floor.jsx.
 
