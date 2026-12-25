@@ -440,14 +440,27 @@
 /* Room for the lens's step arrow, which comes out on its left. */
 .app[data-shell="glass"] .dock-shot-look + .dock-lens-scrub { margin-left: 6px; }
 .app[data-shell="glass"] .dock-shot-frame {
-	/* Only reserves the slot: the picture (.vp-shot-preview, glass.css) is
-	   the shot aspect fitted into it, and carries its own hairline. */
-	background: none;
+	/* The screen: the picture (.vp-shot-preview, glass.css) is the shot aspect
+	   fitted into it, black beside it. The picture is drawn under the dock,
+	   so the black leaves it open. */
+	align-self: center;
+	display: grid;
+	place-items: center;
+	overflow: hidden;
+	height: var(--shot-screen-h);
+}
+.app[data-shell="glass"] .dock-shot-frame::before {
+	content: "";
+	width: var(--shot-pic-w);
+	height: var(--shot-pic-h);
+	box-shadow: 0 0 0 100vmax #000;
 }
 .app[data-shell="glass"] .dock-shot-ratios {
 	box-sizing: border-box;
+	align-self: center;
 	display: grid;
 	grid-auto-rows: minmax(0, 1fr);
+	height: var(--shot-screen-h);
 	gap: 1px;
 	padding: 2px;
 	border-radius: 14px;

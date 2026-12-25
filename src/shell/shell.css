@@ -30,13 +30,15 @@
 		--shell-row-top: calc(var(--shell-gap) + 8px);
 		/* The shot card's picture. The slot is the room the card leaves between
 		   its 28px head, 8px under it and the 56px of ratios beside it; the picture is
-		   the shot aspect fitted into that slot and centred in it, so the stage
-		   shows exactly the frame, with no letterbox bars above or below.
+		   the shot aspect fitted into a 16:9 screen in that slot. The screen and
+		   the ratios beside it have one height, whichever ratio is picked, and
+		   both stand in the middle of the slot.
 		   Offsets are from the dock's right edge and from its bottom edge
 		   (above the status row). --shot-aspect comes from App. */
 		--shot-slot-w: calc(var(--shell-camera) - 84px);
 		--shot-slot-h: max(60px, calc(var(--shell-dock) - 36px));
-		--shot-pic-w: min(var(--shot-slot-w), calc(var(--shot-slot-h) * var(--shot-aspect, 1.7778)));
+		--shot-screen-h: min(var(--shot-slot-h), calc(var(--shot-slot-w) / 1.7778));
+		--shot-pic-w: min(var(--shot-slot-w), calc(var(--shot-screen-h) * var(--shot-aspect, 1.7778)));
 		--shot-pic-h: calc(var(--shot-pic-w) / var(--shot-aspect, 1.7778));
 		--shot-pic-right: calc(70px + (var(--shot-slot-w) - var(--shot-pic-w)) / 2);
 		--shot-pic-bottom: calc(8px + (var(--shot-slot-h) - var(--shot-pic-h)) / 2);

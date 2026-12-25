@@ -96,7 +96,8 @@
 		box-shadow: none;
 		border-left: 1px solid var(--hairline);
 	}
-	& .v2-dock .dock-shot-frame { border-radius: 0; box-shadow: none; }
+	/* A hint of the yellow that the camera has in the view, just outside the picture. */
+	& .v2-dock .dock-shot-frame { border-radius: 0; box-shadow: 0 0 0 1px rgb(231 181 87 / 38%); }
 	& .shell-panel-tabs { left: calc(var(--shell-gap) + var(--tool-inset)); }
 }
 
