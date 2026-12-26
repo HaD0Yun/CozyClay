@@ -6,7 +6,6 @@ import { SUBJECT_HEIGHT_M } from "./shot.js";
 import { shotAtFrame } from "./cuts.js";
 import { sampleAt } from "./sample-at.js";
 import { probeVisibility } from "./motion/playback-probe.js";
-import { RENDER_ACTIVITY_EVENT } from "./use-render-activity.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
 import { PRESETS, editorFrameForSubject } from "./stage-startup-defaults.js";
 import { isAuto, markAuto } from "./scene-node/pane-view.js";
@@ -340,24 +339,5 @@ export function EditorCamSeed({ camRef, lookRef, subject, seed = null, resume = 
 		if (frame !== resume) markAuto(cam);
 		invalidate();
 	});
-	return null;
-}
-
-export function RenderLoopController({ stageRef }) {
-	const frameloop = useThree((state) => state.frameloop);
-	const setFrameloop = useThree((state) => state.setFrameloop);
-	const invalidate = useThree((state) => state.invalidate);
-	useEffect(() => {
-		const apply = (next) => {
-			setFrameloop(next ? "always" : "demand");
-			if (next) invalidate();
-		};
-		const onActivity = (event) => apply(event.detail);
-		window.addEventListener(RENDER_ACTIVITY_EVENT, onActivity);
-		return () => window.removeEventListener(RENDER_ACTIVITY_EVENT, onActivity);
-	}, [invalidate, setFrameloop]);
-	useEffect(() => {
-		if (stageRef.current) stageRef.current.dataset.actualRenderLoop = frameloop;
-	}, [frameloop, stageRef]);
 	return null;
 }

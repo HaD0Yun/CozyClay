@@ -9,7 +9,7 @@ import { isEffectivelyHidden } from "../scene-objects.js";
 import { ko } from "../locale.js";
 import { Canvas, useThree } from "@react-three/fiber";
 import { ContextLossGuard, GlRecoveryNotice } from "../gl-context-recovery.jsx";
-import { RenderLoopController } from "../stage-canvas-rigs.jsx";
+import { RenderLoopController } from "../render-loop-controller.jsx";
 import { ViewportLayoutInvalidator } from "../viewport-layout-invalidator.jsx";
 import { KeyLightPuck, ObjectPathHandles } from "../stage-editor-gizmos.jsx";
 import { CaptureRig } from "../stage-capture.jsx";
@@ -57,10 +57,10 @@ export default function SceneViewport({ view }) {
 		<div className="viewport" data-drop={viewportDrop.over ? "over" : undefined} {...viewportDrop.handlers}>
 		<ViewportToolbar />
 		<ReviewOverlay />
-			<div className="stage" id="stage" ref={stageRef} data-render-loop={renderActive ? "always" : "demand"}>
+			<div className="stage" id="stage" ref={stageRef} data-render-loop="demand" data-render-activity={renderActive ? "active" : "idle"}>
 				<Canvas
 					shadows="percentage"
-					frameloop={renderActive ? "always" : "demand"}
+					frameloop="demand"
 					dpr={[1, 2]}
 					resize={{ offsetSize: true }}
 					gl={{ preserveDrawingBuffer: true, antialias: true }}
@@ -69,7 +69,7 @@ export default function SceneViewport({ view }) {
 				>
 					<ContextLossGuard recovery={glRecovery} />
 					{view.sketch.enabled && <SketchFinish settings={view.sketch} source={source} />}
-					<RenderLoopController stageRef={stageRef} />
+					<RenderLoopController stageRef={stageRef} active={renderActive} />
 					<ViewportLayoutInvalidator
 						insetX={insetPos?.x ?? null}
 						insetY={insetPos?.y ?? null}
