@@ -98,7 +98,7 @@ export function sceneChannel(file) {
 		}
 		const timer = setTimeout(() => finish(408, { error: "The editor did not respond in time." }), query.action === "export" ? EXPORT_TIMEOUT_MS : 10000);
 		pending.set(id, { client, finish, action: query.action });
-		send(client, compactSceneMessage({ ...query, revision: disk.revision }));
+		send(client, compactSceneMessage({ id, ...query, revision: disk.revision }));
 	}
 	// The editor sends the video it exported for a pending request. It lands in "exports" beside the module.
 	async function receive(req, res, id) {
