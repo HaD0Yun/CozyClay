@@ -1,4 +1,5 @@
 // The Top-View shows every way that something takes: drawn routes, and where the scene's code leads objects.
+import { sameFootprint } from "../src/plan-view.js";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { objectWays } from "../src/plan-paths.js";
@@ -48,4 +49,7 @@ assert.deepEqual(way(rows.map((entry) => entry === shown ? { ...shown, path } : 
 assert.ok(way([...rows, { ...shown, id: "copy", sourceRoot: shown.id, x: 20 }], "copy").strokes[0].at(-1).x > 19, "a copy goes beside it");
 for (const gone of [{ hidden: true }, { attach: { characterId: "a" } }]) assert.equal(way(rows.map((entry) => entry === shown ? { ...shown, ...gone } : entry), shown.id), undefined);
 assert.deepEqual(objectWays(rows, null), [], "nothing before the film has been run through");
+const mark = { x: 1, z: 2, yaw: 0, lies: 0, footprint: { width: 1, depth: 2 } };
+assert.ok(sameFootprint(mark, structuredClone(mark)), "a picked thing that stands still keeps its mark");
+assert.ok(!sameFootprint(mark, { ...mark, x: 1.5 }) && !sameFootprint(mark, { ...mark, footprint: { width: 1, depth: 3 } }), "one that moves or grows takes it along");
 console.log("PASS routes, moved objects, copies and cuts on the map");

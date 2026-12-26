@@ -59,6 +59,11 @@ Editor
   and speed as curves in the timeline.
 - Video export goes up to 2160 lines, next to depth and blur and mosaic
   references.
+- Playback follows the screen's refresh and no longer skips a frame now and
+  then.
+- A character can stand anywhere on the stage. 3.x pulled it back to within
+  4 m of the middle when it was dragged. (#1539)
+- The Top-View's mark on the picked object stands where the frame shows it.
 
 Analytics and privacy
 
