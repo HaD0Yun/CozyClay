@@ -125,9 +125,9 @@ function buildSource(factory, locale, resources, previous) {
 	});
 	const identities = rootIdentities(sceneId, roots, previous);
 	const bindings = new Map(identities.roots.map(({ id }, i) => [id, bindRoot(roots[i], id)]));
-	const instances = createInstances(bindings, { staticSource: typeof source.frame !== 'function' });
 	const figures = createFigures(bindings);
 	staticSource = typeof source.frame !== "function" && !track && typeof source.cameraFrame !== "function" && figures.list.length === 0;
+	const instances = createInstances(bindings, { staticSource });
 	const middleOf = codeMotion({ bindings, seek, frameCount, shownFrame: () => lastFrame ?? poster,
 		anchorOf: id => figures.list.filter(figure => figure.owner === id).map(({ fkJoints }) => fkJoints.get("chest") ?? fkJoints.get("spine") ?? fkJoints.get("hips"))[0]?.bone });
 	const shownFrame = () => lastFrame ?? poster;
