@@ -17,7 +17,8 @@ assert.match(app, /entry=\{view\.entry\}/);
 assert.match(characters, /PlaybackCharacter/);
 assert.doesNotMatch(app, /followTrack\?\.\[tlFrame\]/);
 assert.match(playback, /propFrameRef\.current = at/);
-assert.match(characters, /usePlaybackSnapshot\(playbackFrame\)/);
+assert.match(characters, /subscribePlaybackFrame\(place\)/);
+assert.doesNotMatch(characters.slice(characters.indexOf("export const PlaybackCharacter")), /usePlaybackSnapshot/);
 assert.match(characters, /placementAt\(entry, frame/);
 
 const cast = [0, 1, 2].map((x, index) => ({ id: `cast-${index}`, x, z: 0, rot: 0, ...(index === 2 ? { parent: "carrier" } : {}) }));

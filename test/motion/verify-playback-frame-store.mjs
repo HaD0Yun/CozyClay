@@ -5,10 +5,19 @@ import {
 	createPlaybackFrameSetter,
 	playbackFrame,
 	setPlaybackFrame,
+	subscribePlaybackFrame,
 } from "../../src/motion/playback-frame-store.js";
 import { shotIndexAtFrame } from "../../src/cuts.js";
 
 setPlaybackFrame(0);
+const imperativelyPlaced = [];
+const unsubscribe = subscribePlaybackFrame((frame) => imperativelyPlaced.push(frame));
+setPlaybackFrame(3);
+setPlaybackFrame(3);
+setPlaybackFrame(4);
+unsubscribe();
+setPlaybackFrame(5);
+assert.deepEqual(imperativelyPlaced, [3, 4]);
 let reactFrame = 0;
 const setFrame = createPlaybackFrameSetter({
 	getFrameCount: () => 20,
