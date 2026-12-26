@@ -1,9 +1,8 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Color, GreaterDepth, Object3D } from "three";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Object3D } from "three";
 import { useThree } from "@react-three/fiber";
-import { Line } from "@react-three/drei";
-import { GIZMO_LAYER } from "../dualview.jsx";
 import { useViewportTools } from "../viewport-tools.js";
+import { PencilRope } from "./PencilRope.jsx";
 import { pencilColor } from "./pencil-store.js";
 import { beginStroke, overdrawn, pictureOf, pointsOf, remember, spliced, turnedOver } from "./stroke/live-stroke.js";
 import { follower, standing } from "./stroke/stroke-anchor.js";
@@ -90,7 +89,7 @@ export default function Pencil3D({ camRef, paneRef, shotAspect = null, strokes, 
 	const lines = live?.points.length >= 2 ? [...strokes, { id: "live", ...live }] : strokes;
 	return (
 		<group userData={{ pencilIgnore: true, pick: false, noInk: true }}>
-			{lines.map(({ on, ...line }) => <Carried key={line.id} on={on}><Rope {...line} through={annotate} /></Carried>)}
+			{lines.map(({ on, ...line }) => <Carried key={line.id} on={on}><PencilRope {...line} through={annotate} /></Carried>)}
 		</group>
 	);
 }
@@ -109,18 +108,3 @@ function Carried({ on, children }) {
 	}, [on, scene]);
 	return <group ref={group}>{children}</group>;
 }
-
-const WIDTH = 6;
-
-/** A plump line: a dark edge that lifts it off the picture, its colour, and a light along its back. With the pencil in hand,
- * what lies behind a thing shows faintly `through` it. */
-const Rope = memo(function Rope({ points, color, through }) {
-	const [edge, light, dim] = useMemo(() => [new Color(color).multiplyScalar(0.28), new Color(color).lerp(new Color("#fff"), 0.55), new Color(color).lerp(new Color("#555"), 0.6)], [color]);
-	const same = { points, depthWrite: false };
-	return <>
-		<Line {...same} color={edge} lineWidth={WIDTH + 2.5} renderOrder={20} />
-		<Line {...same} color={color} lineWidth={WIDTH} renderOrder={21} />
-		<Line {...same} color={light} lineWidth={WIDTH * 0.28} renderOrder={22} />
-		{through && <Line {...same} color={dim} lineWidth={WIDTH * 0.6} depthFunc={GreaterDepth} layers={GIZMO_LAYER} renderOrder={19} />}
-	</>;
-});

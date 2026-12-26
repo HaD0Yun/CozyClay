@@ -32,14 +32,25 @@ export function pictureOf(camera, canvas, pane, shotAspect) {
 	};
 }
 
+/** The line of a hand without its trembling; both ends stay. */
+export function calmed(pixels) {
+	let line = pixels;
+	for (let round = 0; round < 4; round++) line = line.map((p, i) => {
+		const a = line[i - 1], b = line[i + 1];
+		return a && b ? { x: (a.x + 2 * p.x + b.x) / 4, y: (a.y + 2 * p.y + b.y) / 4 } : p;
+	});
+	return line;
+}
+
 /** A stroke while it is drawn. */
 export function beginStroke(scene, picture, start) {
 	const field = strokeField(guideShapes(scene, picture.eye));
-	const pixels = [], sights = [], picks = new Map();
+	const pixels = [], sights = [], missed = [], picks = new Map();
 	let hand = start, line = null;
 
 	function put(pixel, ignore) {
 		pixels.push(pixel);
+		missed.push(ignore);
 		sights.push(sight(field, picture.ray(pixel), ignore));
 	}
 	/** `ignore`: this part of the line goes by nothing it passes. */
@@ -54,6 +65,18 @@ export function beginStroke(scene, picture, start) {
 			put(from, ignore);
 		}
 		return grown;
+	}
+	/** Takes out what the hand trembled. What was picked while drawing stays with the thing it was picked for. */
+	function calm() {
+		calmed(pixels).forEach((pixel, i) => {
+			if (Math.hypot(pixel.x - pixels[i].x, pixel.y - pixels[i].y) < 0.05) return;
+			pixels[i] = pixel;
+			sights[i] = sight(field, picture.ray(pixel), missed[i]);
+		});
+		if (!picks.size) return;
+		const now = strokeCurve(field, pixels, picture.ray, sights)?.stops.map(({ run }) => run.start) ?? [], kept = [...picks];
+		picks.clear();
+		for (const [start, index] of kept) if (now.length) picks.set(now.reduce((best, at) => Math.abs(at - start) < Math.abs(best - start) ? at : best), index);
 	}
 	/** The hand never ends quite where the other line was, and on the ground a few pixels are a long way. So the ends are led there. */
 	function meet([from, to]) {
@@ -89,6 +112,7 @@ export function beginStroke(scene, picture, start) {
 		/** `over`: the part of another stroke that this one takes the place of. */
 		done(to, over = null) {
 			reach(to, false);
+			calm();
 			if (over) meet(over.places);
 			const line = read(DONE_ROUNDS, over?.ends);
 			return line && { ...line, on: line.curve && !over ? anchorOf(field, line.curve, line.points, line.closed) : null };
@@ -110,7 +134,7 @@ const plain = (points, closed) => evenLine(points, closed).map((point) => point.
 // was put together from two, only the line itself is known.
 const known = new Map();
 export const remember = (id, line) => { if (id && line.curve) known.set(id, line); };
-export const pointsOf = (line) => plain(line.points, line.closed);
+export const pointsOf = (line) => plain(line.path ?? line.points, line.closed);
 
 const nearestTo = (at, places) => places.reduce((best, place, i) => {
 	const off = place ? Math.hypot(place.x - at.x, place.y - at.y) : Infinity;

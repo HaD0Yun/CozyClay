@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { BoxGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SphereGeometry, Vector2, Vector3 } from "three";
 import { guideShapes } from "../src/scene-node/stroke/guide-shapes.js";
+import { calmed } from "../src/scene-node/stroke/live-stroke.js";
 import { strokeField } from "../src/scene-node/stroke/stroke-field.js";
+import { curved } from "../src/scene-node/stroke/stroke-shape.js";
 import { evenLine, strokeCurve } from "../src/scene-node/stroke/stroke-curve.js";
 import { anchorOf, carried, standing } from "../src/scene-node/stroke/stroke-anchor.js";
 import { cleanStrokes } from "../src/pencil-strokes.js";
@@ -130,6 +132,24 @@ const ground = [new PlaneGeometry(100, 100).rotateX(-Math.PI / 2), 0, 0, 0];
 	const down = strokeCurve(field, through(...[[-1, 1], [1, 0.8], [-1, 0.5], [1, 0.3], [-1, 0.1]].map(([x, y]) => pixel(x, y))), rayAt).line().points;
 	assert.ok(!down.some(inside), "not through the box");
 	console.log("PASS from the ground over a box, a hoop round it, and a line wound down to the ground");
+}
+// Over the edges of a box the line goes round them: no part of it runs through the box, also between its points. It bends
+// where the hand did and not where the hand trembled.
+{
+	const { field, rayAt, pixel } = stage([[new BoxGeometry(1, 1, 1), 0, 0.5, 0], ground], [2, 3, 6], [0, 0.5, 0]);
+	const strokes = { over: [[0.1, 0.1, 0.5], [0.05, 1, 0.5], [-0.1, 1, -0.5], [-0.1, 0, -4]], slip: [[0.1, 0.5, 0.5], [0.05, 1, 0.5], [-0.1, 1, -0.5], [-0.2, 0, -3]], round: [[-0.4, 0.6, 0.5], [0.5, 0.4, 0.5], [0.5, 0.7, -0.4]], corner: [[0.2, 0.7, 0.5], [0.45, 1, 0.45], [0.5, 0.6, 0.2]] };
+	for (const [name, places] of Object.entries(strokes)) {
+		const { path, points } = strokeCurve(field, through(...places.map((at) => pixel(...at))), rayAt).line(), stored = evenLine(path, false);
+		assert.ok(path.length >= points.length);
+		const drawn = through(...places.map((at) => pixel(...at))), shown = curved(stored.map((p) => p.toArray())).map((p) => pixel(...(p.toArray?.() ?? p)));
+		const aside = Math.max(...shown.map((p) => Math.min(...drawn.map((q) => Math.hypot(p.x - q.x, p.y - q.y)))));
+		assert.ok(aside < 5, name + " stays where it was drawn: " + aside); // 8 px from one to the next
+		for (const line of [path, stored]) assert.ok(line.slice(1).every((p, i) => field.clear(line[i], p)), name + " goes round the edges");
+	}
+	const hand = Array.from({ length: 60 }, (_, i) => ({ x: i * 8, y: 100 * Math.sin(i / 12) + (i % 2 ? 2 : -2) })), calm = calmed(hand);
+	assert.deepEqual([calm[0], calm.at(-1)], [hand[0], hand.at(-1)]);
+	assert.ok(calm.slice(4, -4).every(({ x, y }) => Math.abs(y - 100 * Math.sin(x / 96)) < 1.5), "the trembling is gone, the bend is there");
+	console.log("PASS round the edges of a box, and a calm hand");
 }
 // A thing with steps in it, as a car has from its roof to its bonnet: what is drawn on it lies on what is seen of it, from
 // every side, and goes where the thing goes.

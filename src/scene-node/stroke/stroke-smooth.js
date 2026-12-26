@@ -56,5 +56,6 @@ export function smoothDepths(field, rows, { rounds = 6, closed = false, held = f
 			weights[i] = Math.max(weights[i], 30);
 		}
 	}
-	return rows.map(({ ray, end }, i) => ray.origin.clone().addScaledVector(ray.dir, Math.max(field.lift, Math.min(depths[i + lap], end))));
+	// What lies on a thing is never deeper than what is seen of it.
+	return rows.map(({ ray, end, touching, t }, i) => ray.origin.clone().addScaledVector(ray.dir, Math.max(field.lift, Math.min(depths[i + lap], touching ? t : end))));
 }

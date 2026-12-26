@@ -40,6 +40,7 @@ export function runsOf(field, sights, between) {
 }
 
 const AHEAD = Math.PI / 3;
+const SLIP = 3; // points: only so far over the edge of a thing the hand did not go round it
 
 /** Tells each run that is `on` a thing which `thing` it is, and whether the hand `winds` round it: it left the thing, turned and
  * came back, or it closed a ring. One that left through a gap and went straight on `goesOn` on the side it was. */
@@ -52,7 +53,7 @@ export function wound(field, sights, runs, closed) {
 		if (closed) winding.add(run.thing);
 		if (last?.thing === run.thing && last.end + 1 < run.start) {
 			const into = heading(last.end + 1, Math.max(last.start, last.end - 2)), out = heading(Math.min(run.end, run.start + 2), run.start - 1);
-			run.goesOn = into.angleTo(out) < AHEAD;
+			run.goesOn = run.start - last.end < SLIP || into.angleTo(out) < AHEAD;
 			if (!run.goesOn) winding.add(run.thing);
 		}
 		last = run;

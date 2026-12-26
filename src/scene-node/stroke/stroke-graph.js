@@ -28,7 +28,7 @@ function unevenness(points, step) {
 }
 
 /** Points at even steps along a polyline, both ends included. */
-export function evenly(points, step) {
+function evenly(points, step) {
 	if (points.length < 2) return points.slice();
 	const out = [points[0]];
 	let rest = step, last = points[0];
