@@ -78,6 +78,36 @@ function buildSource(factory, locale, resources, previous) {
 	const track = source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
 	const camera = track?.camera ?? source.camera;
 	const cuts = track?.cuts ?? (Array.isArray(source.cuts) ? source.cuts : [{ name: title, start: 0 }]);
+	// Camera-only sampling is deterministic for a source revision. Keep compact
+	// framing values so shot creation and legacy-rail repair do not rerun the
+	// same callback for every frame.
+	let cameraSampleValues = null, cameraSampled = null;
+	function cachedCameraKey(frame) {
+		if (!cameraSampled?.[frame]) return null;
+		const offset = frame * 7, values = cameraSampleValues;
+		const rollDeg = values[offset + 6];
+		return { frame, ease: "linear", framing: {
+			pos: { x: values[offset], y: values[offset + 1], z: values[offset + 2] },
+			yaw: values[offset + 3], pitch: values[offset + 4], fovDeg: values[offset + 5],
+			...(Number.isFinite(rollDeg) ? { rollDeg } : {}),
+		} };
+	}
+	function rememberCameraKey(key) {
+		const { frame, framing } = key;
+		if (!cameraSampleValues) {
+			cameraSampleValues = new Float64Array(frameCount * 7);
+			cameraSampled = new Uint8Array(frameCount);
+		}
+		const offset = frame * 7;
+		cameraSampleValues[offset] = framing.pos.x;
+		cameraSampleValues[offset + 1] = framing.pos.y;
+		cameraSampleValues[offset + 2] = framing.pos.z;
+		cameraSampleValues[offset + 3] = framing.yaw;
+		cameraSampleValues[offset + 4] = framing.pitch;
+		cameraSampleValues[offset + 5] = framing.fovDeg;
+		cameraSampleValues[offset + 6] = framing.rollDeg ?? Number.NaN;
+		cameraSampled[frame] = 1;
+	}
 	let lastFrame, disposed = false, staticSource = false, shadowsSynced = false;
 	function seek(frame, cameraOnly = false) {
 		if (lastFrame === frame) return;
@@ -161,10 +191,19 @@ function buildSource(factory, locale, resources, previous) {
 			for (let i = 1; i < 8; i++) inside.push(start + Math.round((end - start) * i / 8));
 		}
 		const angles = new THREE.Euler();
+		let endWasSampled = false;
 		const keys = [start, ...new Set(inside), end].map(frame => {
+			const cached = cachedCameraKey(frame);
+			if (cached) return cached;
 			seek(frame, true);
-			return cameraKey(camera, frame, angles);
+			const key = cameraKey(camera, frame, angles);
+			rememberCameraKey(key);
+			if (frame === end) endWasSampled = true;
+			return key;
 		});
+		// Preserve the old postcondition that sampling leaves the source camera at
+		// the shot's final frame, even when every requested key was cached.
+		if (!endWasSampled) seek(end, true);
 		const still = (probe || track) && keys.length > 2 && keys.every(key => sameData(key.framing, keys[0].framing));
 		const shot = createShot(name, start, end, still ? [keys[0], keys.at(-1)] : keys);
 		const rail = railFromKeys(shot);
