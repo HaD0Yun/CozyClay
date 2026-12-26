@@ -23,6 +23,7 @@ import { TIMELINE_FPS } from "../timeline-defaults.js";
 import { WORLD } from "../world-scale.js";
 import { SHOT_ASPECT_PRESETS } from "../stage-startup-defaults.js";
 import { starterCamera, starterView } from "../../bin/scene/starter.mjs";
+import { createCameraSampleCache } from "./source-camera-samples.js";
 
 // The source owns animation below each root. A Studio transform lives above
 // it, so path/key edits never feed last frame's world matrix into animation.
@@ -78,53 +79,8 @@ function buildSource(factory, locale, resources, previous) {
 	const track = source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
 	const camera = track?.camera ?? source.camera;
 	const cuts = track?.cuts ?? (Array.isArray(source.cuts) ? source.cuts : [{ name: title, start: 0 }]);
-	// Camera-only sampling is deterministic for a source revision. Keep compact
-	// framing values so shot creation and legacy-rail repair do not rerun the
-	// same callback for every frame.
-	let cameraSampleValues = null, cameraSampled = null, lastCameraState = null;
-	function rememberCameraState() {
-		if (!camera?.position || !camera.quaternion) return;
-		lastCameraState ??= Array(8);
-		lastCameraState[0] = camera.position.x;
-		lastCameraState[1] = camera.position.y;
-		lastCameraState[2] = camera.position.z;
-		lastCameraState[3] = camera.quaternion.x;
-		lastCameraState[4] = camera.quaternion.y;
-		lastCameraState[5] = camera.quaternion.z;
-		lastCameraState[6] = camera.quaternion.w;
-		lastCameraState[7] = camera.fov;
-	}
-	function cameraStateMatches() {
-		return lastCameraState && camera?.position && camera.quaternion
-			&& [camera.position.x, camera.position.y, camera.position.z, camera.quaternion.x, camera.quaternion.y,
-				camera.quaternion.z, camera.quaternion.w, camera.fov].every((value, index) => value === lastCameraState[index]);
-	}
-	function cachedCameraKey(frame) {
-		if (!cameraSampled?.[frame]) return null;
-		const offset = frame * 7, values = cameraSampleValues;
-		const rollDeg = values[offset + 6];
-		return { frame, ease: "linear", framing: {
-			pos: { x: values[offset], y: values[offset + 1], z: values[offset + 2] },
-			yaw: values[offset + 3], pitch: values[offset + 4], fovDeg: values[offset + 5],
-			...(Number.isFinite(rollDeg) ? { rollDeg } : {}),
-		} };
-	}
-	function rememberCameraKey(key) {
-		const { frame, framing } = key;
-		if (!cameraSampleValues) {
-			cameraSampleValues = new Float64Array(frameCount * 7);
-			cameraSampled = new Uint8Array(frameCount);
-		}
-		const offset = frame * 7;
-		cameraSampleValues[offset] = framing.pos.x;
-		cameraSampleValues[offset + 1] = framing.pos.y;
-		cameraSampleValues[offset + 2] = framing.pos.z;
-		cameraSampleValues[offset + 3] = framing.yaw;
-		cameraSampleValues[offset + 4] = framing.pitch;
-		cameraSampleValues[offset + 5] = framing.fovDeg;
-		cameraSampleValues[offset + 6] = framing.rollDeg ?? Number.NaN;
-		cameraSampled[frame] = 1;
-	}
+	const cameraSamples = createCameraSampleCache(frameCount, camera);
+	const { rememberCameraState, cameraStateMatches, cachedCameraKey, rememberCameraKey } = cameraSamples;
 	let lastFrame, disposed = false, staticSource = false, shadowsSynced = false;
 	function seek(frame, cameraOnly = false) {
 		if (lastFrame === frame) return;
@@ -213,7 +169,7 @@ function buildSource(factory, locale, resources, previous) {
 		const keys = [start, ...new Set(inside), end].map(frame => {
 			const cached = cachedCameraKey(frame);
 			if (cached && cameraStateMatches()) return cached;
-			if (cached) cameraSampleValues = cameraSampled = null;
+			if (cached) cameraSamples.clear();
 			seek(frame, true);
 			const key = cameraKey(camera, frame, angles);
 			rememberCameraKey(key);
