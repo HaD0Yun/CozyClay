@@ -1,11 +1,6 @@
+import { muxMP4 } from "./mp4-muxer.js";
 import { abortable, abortError, supportedEncoderConfig, withExportFailureCode } from "./offscreen-codec.js";
 import { forgetEncoderConfig } from "./offscreen-encoder-cache.js";
-
-let muxerPromise;
-
-async function muxMP4(options) {
-	return (muxerPromise ??= import("./mp4-muxer.js")).then(({ muxMP4: mux }) => mux(options));
-}
 
 
 export function normalizeFrameRange(startFrame, endFrame) {
