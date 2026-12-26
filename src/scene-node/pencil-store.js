@@ -28,6 +28,12 @@ export function pencilActions(editor) {
 			change(strokes => [...strokes, stroke]);
 			return { affectedIds: [stroke.id] };
 		},
+		// The same line drawn another way. It gets an ID of its own, so that undo brings the other one back as it was.
+		"pencil.replace"({ id, points }) {
+			const next = createStableItemId("pencil");
+			editor.edit(scene => ({ ...scene, pencil: (scene.pencil ?? []).flatMap(stroke => stroke.id === id ? cleanStrokes([{ ...stroke, id: next, points }]) : [stroke]) }));
+			return { affectedIds: [next] };
+		},
 		"pencil.undo": () => change(strokes => strokes.slice(0, -1)),
 		"pencil.clear": () => change(() => []),
 	};
