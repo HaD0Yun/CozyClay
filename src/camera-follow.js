@@ -65,7 +65,7 @@ export const followFixedTimestep = (fps) => 1 / Math.max(Number.isFinite(fps) ? 
  * orbit offset records whether that composition was in front, beside or behind
  * the subject relative to its travel direction.
  */
-export function followFramingFromCamera(position, pitch, subject, aimHeight = FOLLOW_DEFAULTS.aimHeight, travelDir = null) {
+export function followFramingFromCamera(position, pitch, subject, aimHeight = FOLLOW_DEFAULTS.aimHeight, travelDir = null, reach = 15) {
 	const planarDistance = Math.hypot(position.x - subject.x, position.z - subject.z);
 	const automaticPitch = aimAngles(position, { x: subject.x, y: aimHeight, z: subject.z }).pitch;
 	const cameraOffset = normalize({ x: position.x - subject.x, z: position.z - subject.z });
@@ -76,7 +76,7 @@ export function followFramingFromCamera(position, pitch, subject, aimHeight = FO
 		behind.x * cameraOffset.x + behind.z * cameraOffset.z,
 	) * 180) / Math.PI;
 	return {
-		distance: rounded(clamp(planarDistance, 0.5, 15), 2),
+		distance: rounded(clamp(planarDistance, 0.5, reach), 2),
 		height: rounded(Math.max(position.y, 0.2), 2),
 		pitchOffsetDeg: rounded(clamp(((pitch - automaticPitch) * 180) / Math.PI, -170, 170), 1),
 		orbitOffsetDeg: rounded(clamp(orbitOffsetDeg, -180, 180), 1),
@@ -192,7 +192,7 @@ export function buildFollowTrack(subject, fps, params = {}) {
 	const p = { ...FOLLOW_DEFAULTS, ...params };
 	if (!subject || subject.length === 0) return [];
 	const dt = followFixedTimestep(fps);
-	const dirs = travelDirections(subject, fps, p.initialDir, p.dirBlend);
+	const dirs = p.keepSide ? subject.map(() => p.initialDir) : travelDirections(subject, fps, p.initialDir, p.dirBlend);
 	const offsets = dirs.map((dir) => rotateDirection({ x: -dir.x, z: -dir.z }, p.orbitOffsetDeg));
 	const vels = smoothedVelocities(subject, fps);
 	const omega = omegaFor(p.response);
@@ -257,7 +257,7 @@ export function buildFollowTrack(subject, fps, params = {}) {
 			[az, avz] = springStep(az, avz, aimTz, aimOmega, dt);
 		}
 		const pos = { x: px, y: py, z: pz };
-		const { yaw, pitch } = aimAngles(pos, framedAim({ x: ax, y: p.aimHeight, z: az }, subject[f], pos, p.lead, p.lensHalfTan));
+		const { yaw, pitch } = aimAngles(pos, framedAim({ x: ax, y: subject[f].aimY ?? p.aimHeight, z: az }, subject[f], pos, p.lead, p.lensHalfTan));
 		track.push({ pos, yaw, pitch: offsetPitch(pitch, p.pitchOffsetDeg) });
 	}
 	return track;
@@ -500,7 +500,7 @@ export function buildRailFollowTrack(subject, fps, rail, params = {}) {
 		}
 		const rp = railPoint(rail, s);
 		const pos = { x: rp.x, y: py, z: rp.z };
-		const { yaw, pitch } = aimAngles(pos, framedAim({ x: ax, y: p.aimPerFrame ? (subject[f].y ?? p.aimHeight) : p.aimHeight, z: az }, subject[f], pos, p.lead, p.lensHalfTan));
+		const { yaw, pitch } = aimAngles(pos, framedAim({ x: ax, y: p.aimPerFrame ? (subject[f].y ?? p.aimHeight) : subject[f].aimY ?? p.aimHeight, z: az }, subject[f], pos, p.lead, p.lensHalfTan));
 		track.push({ pos, yaw, pitch: offsetPitch(pitch, p.pitchOffsetDeg), s });
 	}
 	return track;

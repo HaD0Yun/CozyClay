@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import * as THREE from "three";
+import { createWheelGlide, glideCamera } from "../src/scene-node/wheel-glide.js";
 
 // Line 4 of controls.jsx holds three imports on one line; the whole line goes.
 const source = readFileSync(new URL("../src/controls.jsx", import.meta.url), "utf8")
@@ -78,6 +79,8 @@ function mount({ enabled = true, lockMode = "normal" } = {}) {
 		THREE, window, document,
 		CustomEvent: class { constructor(type, options = {}) { this.type = type; this.detail = options.detail; } },
 		useRef: (current) => ({ current }),
+		useState: (first) => [first()],
+		createWheelGlide, glideCamera,
 		useEffect: (effect) => { effects.push(effect); },
 		useFrame: (callback) => { frameCallback = callback; },
 		useThree: () => ({ gl: { domElement: canvas }, invalidate: () => { invalidations += 1; } }),

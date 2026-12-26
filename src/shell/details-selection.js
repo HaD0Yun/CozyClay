@@ -1,7 +1,8 @@
 // The Details panel's selection header: the selected item's name and its
 // "Kind · detail" type line.
 import { ko } from "../locale.js";
-import { sceneObjectNameDisplayKo, HIERARCHY_INSPECTOR_TITLES, CHARACTER_MODEL_LABELS } from "../app-stage.jsx";
+import { sceneObjectNameDisplayKo, HIERARCHY_INSPECTOR_TITLES } from "../stage-labels-ko.js";
+import { CHARACTER_MODEL_LABELS } from "../character-name.js";
 import { CUTOUT_KIND, EMPTY_KIND, SCULPT_KIND } from "../scene-objects.js";
 import { TEXT_KIND } from "../text/text-record.js";
 import { LIGHT_KIND } from "../object-look.js";
@@ -10,12 +11,16 @@ import { characterIdFromHierarchyId } from "../hierarchy-model.js";
 const characterIndexForRow = (rowId, characters) => characters.findIndex(entry => entry.id === characterIdFromHierarchyId(rowId));
 const characterTitle = (index) => ko(`Character ${index + 1}`, `인물 ${index + 1}`, `角色 ${index + 1}`);
 
+/** An object the scene's own code makes, not one added in the editor. */
+export const isCodeObject = object => !!(object.sourceRoot ?? object.id)?.startsWith("three-");
+
 /** The 2a selection header: the selected item's name and a "Kind · detail"
  * type line. Null when nothing that owns settings is selected. */
 export function detailsSelection({ selectedHierarchyId: id, selectedSceneObject, rigSelection, characters, shot, inspectorHasContent }) {
 	if (!inspectorHasContent) return null;
 	if (selectedSceneObject) {
 		const { renderer, light } = selectedSceneObject;
+		if (isCodeObject(selectedSceneObject)) return { name: sceneObjectNameDisplayKo(selectedSceneObject.name), type: ko("3D object", "3D 오브젝트", "3D 对象") };
 		if (renderer === LIGHT_KIND) return { name: sceneObjectNameDisplayKo(selectedSceneObject.name), type: `${ko("Light", "조명")} · ${light?.type === "spot" ? ko("Spot", "스포트") : light?.type === "directional" ? ko("Directional", "방향") : ko("Point", "점")}` };
 		const kind = renderer === CUTOUT_KIND ? ko("Cutout", "컷아웃") : renderer === EMPTY_KIND ? ko("Empty", "빈 오브젝트") : renderer === SCULPT_KIND ? ko("Sculpt", "조형") : renderer === TEXT_KIND ? ko("Text", "텍스트") : ko("Mesh", "메시");
 		return { name: sceneObjectNameDisplayKo(selectedSceneObject.name), type: renderer === EMPTY_KIND ? kind : `${ko("Prop", "소품")} · ${kind}` };

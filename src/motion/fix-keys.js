@@ -9,11 +9,9 @@
 // more pose keys shape the motion frame by frame.
 // The first drag on a part adds its own rest keys KEY_EASE frames each side; every mark after that is one key.
 // Pure: ik.js (ikEvaluate), the motion owner and the node tests import it.
-import { FIX_PARTS, partOf } from "./fix-weight.js";
 
 const smooth = (t) => t * t * (3 - 2 * t);
-export const KEY_EASE = 6;
-export const isFixKey = (key) => Boolean(key?.fix?.kf);
+const isFixKey = (key) => Boolean(key?.fix?.kf);
 export const isRestKey = (key) => Boolean(key?.fix?.kf && key.fix.rest);
 
 /** What `trackId` plays at `frame` from its fix keys: { w, sampled, delta }, or null when the track has no fix keys (or
@@ -43,47 +41,4 @@ export function fixKeySample(keys, trackId, frame, ikState = null) {
 		chainP: pa.chainP && pb.chainP ? pa.chainP.map((p, i) => p.clone().lerp(pb.chainP[i], t)) : (pa.chainP ?? pb.chainP), chainPWeight: 1,
 		keepTranslations: pa.keepTranslations === true || pb.keepTranslations === true,
 	} };
-}
-
-/** The fix keys of a stored layer's IK key rows (motion-intent-codec.js shape) by part, each in frame order:
- * Map(part -> [{ frame, rest, tracks }]); a frame is a rest dot when every fix key the part has there is a rest key. */
-export function partKeysOf(rows = []) {
-	const out = new Map();
-	for (const row of rows) {
-		const groups = new Map();
-		for (const [track, key] of Object.entries(row.tracks ?? {})) {
-			if (!isFixKey(key)) continue;
-			const part = partOf(track);
-			if (!groups.has(part)) groups.set(part, { frame: row.frame, rest: true, tracks: [] });
-			const group = groups.get(part);
-			group.tracks.push(track);
-			if (!key.fix.rest) group.rest = false;
-		}
-		for (const [part, dot] of groups) { if (!out.has(part)) out.set(part, []); out.get(part).push(dot); }
-	}
-	for (const dots of out.values()) dots.sort((a, b) => a.frame - b.frame);
-	return new Map(FIX_PARTS.filter((part) => out.has(part)).map((part) => [part, out.get(part)]));
-}
-
-/** Rows saved by the band model (`fix` = { before, after, hold? }, fix-weight.js) as fix keys with the same shape: the
- * pose key stays, a rest key lands one frame outside each end of its reach, and a held band keeps its pose on the two
- * frames it held between. Rows without band keys come back as they are (the same array). `last`: the take's last frame. */
-export function convertBandKeys(rows = [], last = Infinity) {
-	if (!rows.some((row) => Object.values(row.tracks ?? {}).some((key) => key.fix && !key.fix.kf))) return rows;
-	const frames = new Map(rows.map((row) => [row.frame, { ...row.tracks }]));
-	const put = (frame, track, key) => {
-		if (frame < 0 || frame > last) return;
-		if (!frames.has(frame)) frames.set(frame, {});
-		if (!frames.get(frame)[track]) frames.get(frame)[track] = key;
-	};
-	for (const row of rows) for (const [track, key] of Object.entries(row.tracks ?? {})) {
-		if (!key.fix || key.fix.kf) continue;
-		const { id, takeId = null, before = 0, after = 0, hold = null } = key.fix, fix = { id, takeId, kf: true };
-		const { fix: _, blend: __, ...pose } = key, start = row.frame - before, end = row.frame + after;
-		frames.get(row.frame)[track] = { ...pose, fix };
-		if (hold) { put(start + Math.min(before, hold.in ?? 0), track, { ...pose, fix: { ...fix } }); put(end - Math.min(after, hold.out ?? 0), track, { ...pose, fix: { ...fix } }); }
-		put(start - 1, track, { fix: { ...fix, rest: true } });
-		put(end + 1, track, { fix: { ...fix, rest: true } });
-	}
-	return [...frames].sort(([a], [b]) => a - b).map(([frame, tracks]) => ({ frame, tracks }));
 }

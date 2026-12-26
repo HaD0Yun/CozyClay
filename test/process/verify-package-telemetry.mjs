@@ -9,17 +9,18 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
 import { terminateOwned } from "../../tools/process-supervisor.mjs";
 import { computePackageDigest } from "../../bin/package-signature.mjs";
 
 const REPO = new URL("../..", import.meta.url);
 const stateRoot = mkdtempSync(join(tmpdir(), "cozyclay-package-telemetry-"));
 const packageRoot = join(stateRoot, "package");
-mkdirSync(join(packageRoot, "tools"), { recursive: true });
 cpSync(new URL("../../bin", import.meta.url), join(packageRoot, "bin"), { recursive: true });
-cpSync(new URL("../../dist", import.meta.url), join(packageRoot, "dist"), { recursive: true });
+cpSync(new URL("../../dist/scene-node", import.meta.url), join(packageRoot, "dist", "scene-node"), { recursive: true });
 cpSync(new URL("../../package.json", import.meta.url), join(packageRoot, "package.json"));
-cpSync(new URL("../../tools/process-supervisor.mjs", import.meta.url), join(packageRoot, "tools", "process-supervisor.mjs"));
 
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const publicDer = publicKey.export({ format: "der", type: "spki" }).toString("base64");
@@ -113,7 +114,6 @@ function launch(port, extraArgs = [], extraEnv = {}) {
 		"bin/cozyclay.mjs",
 		"--port", String(port),
 		"--no-open",
-		"--no-motion",
 		"--no-star",
 		"--no-update-check",
 		...extraArgs,
@@ -169,191 +169,133 @@ async function sourceCommand(...args) {
 	return { code, output: output.all() };
 }
 
-try {
-	// A source checkout sends nothing (docs/privacy.md). This line said "Telemetry: on" while the launcher handed every
-	// clone's page a live config; the signed-package gate is back (bin/package-signature.mjs officialPackageCheck).
-	const sourceStatus = await sourceCommand("telemetry", "status");
-	assert.equal(sourceStatus.code, 0);
-	assert.match(sourceStatus.output, /Telemetry: off \(source checkout\)/);
-	const sourcePort = await freePort();
-	const source = spawn(process.execPath, ["bin/cozyclay.mjs", "--port", String(sourcePort), "--no-open", "--no-star", "--no-update-check"], {
-		cwd: REPO, env: { ...process.env, CI: "", COZYCLAY_TELEMETRY: "", DO_NOT_TRACK: "", XDG_CONFIG_HOME: join(stateRoot, "source"), COZYCLAY_LIVE_PORT: String(await freePort()) },
-		stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32",
-	});
+async function withServer(env, args, run) {
+	const { child, output } = launch(await freePort(), args, env);
 	try {
-		await outputWatcher(source).waitFor(/CozyClay is running at/);
-		const sourceRuntime = JSON.parse((await (await fetch(`http://127.0.0.1:${sourcePort}/app/`)).text()).match(/window\.__COZYCLAY_RUNTIME__ = (\{.*?\});/)[1]);
-		assert.equal(sourceRuntime.telemetryEnabled, false, "a source checkout hands its page no telemetry");
-		assert.equal(sourceRuntime.installationId, null);
+		const ready = await output.waitFor(/CozyClay is running at (http:\/\/[^\s]+)/);
+		await run(new URL(ready[1]).origin, output);
 	} finally {
-		await terminateOwned(source);
+		await terminateOwned(child);
 	}
+}
 
+try {
+	const status = await sourceCommand("telemetry", "status");
+	assert.equal(status.code, 0);
+	assert.match(status.output, /Telemetry: off \(source checkout\)/);
 	const osLabel = { darwin: "macos", win32: "windows", linux: "linux" }[process.platform] ?? "unknown";
 	for (const [source, expected] of [["unlisted-source", null], ["installer", "installer"]]) {
 		const config = join(stateRoot, source);
-		// Two runs of one installation whose page never acknowledges install:first_launch (a browser that blocks analytics).
-		for (const firstRun of [true, false]) {
-			const fresh = launch(await freePort(), ["--via", source], { XDG_CONFIG_HOME: config });
-			try {
-				const ready = await fresh.output.waitFor(/CozyClay is running at (http:\/\/[^\s]+)/);
-				const html = await (await fetch(new URL("/app/", ready[1]))).text();
-				const runtime = JSON.parse(html.match(/window\.__COZYCLAY_RUNTIME__ = (\{.*?\});/)[1]);
-				assert.equal(runtime.firstLaunch, true, "the page is offered install:first_launch until it acknowledges");
-				assert.equal(runtime.firstLaunchHeardFrom, expected, `--via ${source} first-launch attribution`);
+		let installationId;
+		for (const first of [true, false]) {
+			await withServer({ XDG_CONFIG_HOME: config }, ["--via", source], async (origin, output) => {
+				assert.equal(output.all().includes("ignoring --via " + source), expected === null);
+				const response = await fetch(origin + "/app/?lang=en");
+				assert.equal(response.url, origin + "/scene/?lang=en");
+				const html = await response.text();
 				const persisted = JSON.parse(readFileSync(join(config, "cozyclay", "state.json"), "utf8"));
 				assert.equal(persisted.telemetryFirstLaunchHeardFrom ?? null, expected);
-				assert.equal(fresh.output.all().includes(`ignoring --via ${source}`), expected === null);
-				await fetch(new URL("/app/", ready[1]));
-				// cli:launched as the launcher really sends it: once per run however often the page loads, closed values only,
-				// first_launch true on the first accepted run and false from then on, without the page's acknowledgement.
+				if (first) installationId = persisted.installationId;
+				assert.ok(installationId);
+				assert.equal(persisted.installationId, installationId);
+				assert.doesNotMatch(html, /__COZYCLAY_RUNTIME__|__COZYCLAY_LIVE__/);
+				assert.ok(!html.includes(installationId), "no installation identifier in the editor");
+				await fetch(origin + "/scene/");
 				const sent = await sentToSink(1);
-				assert.deepEqual(sent, [{
-					url: "/e/", api_key: runtime.apiKey, event: "cli:launched", distinct_id: runtime.installationId,
+				assert.equal(sent.length, 1, "one launch per process regardless of reloads");
+				const { api_key, ...payload } = sent[0];
+				assert.equal(typeof api_key, "string");
+				assert.deepEqual(payload, {
+					url: "/e/", event: "cli:launched", distinct_id: installationId,
 					properties: {
-						distribution: "npm", app_version: packageMetadata.version, origin_kind: "local", os: osLabel, install_kind: runtime.installKind,
-						launch_host: expected === "installer" ? "installer" : "none", internal_qa: false, first_launch: firstRun, update_status: "unknown",
+						distribution: "npm", app_version: packageMetadata.version, origin_kind: "local", os: osLabel, install_kind: "npx",
+						launch_host: expected ?? "none", launch_entry: "studio", internal_qa: false, first_launch: first, update_status: "unknown",
 						$process_person_profile: false,
 					},
-				}], `cli:launched of run ${firstRun ? 1 : 2} (--via ${source})`);
-			} finally {
-				await terminateOwned(fresh.child);
-			}
+				});
+			});
 		}
 	}
 
-	const port = await freePort();
-	// A copied landing command answers the first-launch source without a TTY prompt (#466).
-	const first = launch(port, ["--via", "site"]);
-	try {
-		await first.output.waitFor(/CozyClay is running at/);
-		const html = await (await fetch(`http://127.0.0.1:${port}/app/`)).text();
-		const match = html.match(/window\.__COZYCLAY_RUNTIME__ = (\{.*?\});/);
-		assert.ok(match, "the official package injects runtime telemetry configuration");
-		const runtime = JSON.parse(match[1]);
-		assert.equal(runtime.distribution, "npm");
-		assert.equal(runtime.telemetryEnabled, true);
-		assert.equal(runtime.firstLaunch, true);
-		assert.equal(runtime.firstLaunchHeardFrom, "site", "--via site is recorded with the first launch");
-		assert.equal(runtime.updateStatus, "unknown", "--no-update-check never claims latest or outdated");
-		assert.match(runtime.installationId, /^[0-9a-f-]{36}$/);
-		assert.match(html, /window\.__COZYCLAY_LIVE__ = true;/, "the served studio opts into the loopback live socket (issue #58)");
-
-		const forged = await fetch(`http://127.0.0.1:${port}/__cozyclay/telemetry`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: "https://evil.example" },
-			body: JSON.stringify({ enabled: false }),
+	await withServer({}, [], async (origin) => {
+		const route = origin + "/__cozyclay/telemetry";
+		const read = async () => (await fetch(route)).json();
+		const post = (from, enabled) => fetch(route, {
+			method: "POST", headers: from ? { origin: from } : {}, body: JSON.stringify({ enabled }),
 		});
-		assert.equal(forged.status, 403, "a remote website cannot change loopback telemetry state");
-		const originless = await fetch(`http://127.0.0.1:${port}/__cozyclay/telemetry`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ enabled: false }),
+		assert.deepEqual(await read(), { enabled: true, active: true });
+		for (const from of [null, "http://example.com"]) assert.equal((await post(from, false)).status, 403);
+		assert.equal((await post(origin, "false")).status, 400);
+		assert.equal((await post(origin, false)).status, 200);
+		assert.deepEqual(await read(), { enabled: false, active: false });
+		await fetch(origin + "/scene/");
+		assert.deepEqual(await sentToSink(0), []);
+	});
+	assert.match((await command("telemetry", "status")).output, /Telemetry: off/);
+	assert.match((await command("telemetry", "on")).output, /Telemetry: on/);
+	for (const env of [{ COZYCLAY_TELEMETRY: "0" }, { DO_NOT_TRACK: "1" }, { GITHUB_ACTIONS: "true" }]) {
+		await withServer(env, [], async (origin) => {
+			await fetch(origin + "/scene/");
+			assert.deepEqual(await sentToSink(0), []);
 		});
-		assert.equal(originless.status, 403, "an originless request cannot change telemetry state");
-		const malformed = await fetch(`http://127.0.0.1:${port}/%ZZ`);
-		assert.equal(malformed.status, 400, "malformed URL encoding cannot crash the launcher");
-
-		// Serving the page no longer marks the first launch; the page acknowledges once it sent it (#1408).
-		const reloaded = JSON.parse((await (await fetch(`http://127.0.0.1:${port}/app/`)).text()).match(/window\.__COZYCLAY_RUNTIME__ = (\{.*?\});/)[1]);
-		assert.equal(reloaded.firstLaunch, true, "an unacknowledged first launch is offered again");
-		const forgedAck = await fetch(`http://127.0.0.1:${port}/__cozyclay/first-launch`, { method: "POST", headers: { origin: "https://evil.example" } });
-		assert.equal(forgedAck.status, 403, "a remote website cannot acknowledge the first launch");
-		const ack = await fetch(`http://127.0.0.1:${port}/__cozyclay/first-launch`, { method: "POST", headers: { origin: `http://127.0.0.1:${port}` } });
-		assert.equal(ack.status, 204, "the studio page acknowledges install:first_launch");
-
-		const cliDisabled = await command("telemetry", "off");
-		assert.equal(cliDisabled.code, 0);
-		assert.match(cliDisabled.output, /Telemetry: off/);
-		const afterCliOff = await (await fetch(`http://127.0.0.1:${port}/app/`)).text();
-		const disabledRuntime = JSON.parse(afterCliOff.match(/window\.__COZYCLAY_RUNTIME__ = (\{.*?\});/)[1]);
-		assert.equal(disabledRuntime.telemetryEnabled, false, "a CLI opt-out reaches the running server after reload");
-		assert.equal(disabledRuntime.installationId, null, "CLI opt-out removes the anonymous installation identity");
-
-		const cliEnabled = await command("telemetry", "on");
-		assert.equal(cliEnabled.code, 0);
-		const afterCliOn = await (await fetch(`http://127.0.0.1:${port}/app/`)).text();
-		const enabledRuntime = JSON.parse(afterCliOn.match(/window\.__COZYCLAY_RUNTIME__ = (\{.*?\});/)[1]);
-		assert.equal(enabledRuntime.telemetryEnabled, true);
-		assert.notEqual(enabledRuntime.installationId, runtime.installationId, "opt-in starts with a fresh identity");
-		assert.equal(enabledRuntime.firstLaunch, false, "the fresh identity is not a new installation");
-
-		const disabled = await fetch(`http://127.0.0.1:${port}/__cozyclay/telemetry`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: `http://127.0.0.1:${port}` },
-			body: JSON.stringify({ enabled: false }),
-		});
-		assert.equal(disabled.status, 200);
-		assert.equal((await disabled.json()).telemetryEnabled, false);
-		await fetch(`http://127.0.0.1:${port}/app/`);
-		// Five page loads, an opt-out, an opt-in with a new id and another opt-out in this run: one cli:launched, for the first id.
-		const sent = await sentToSink(1);
-		assert.deepEqual(sent.map((hit) => [hit.event, hit.distinct_id, hit.properties.first_launch]), [["cli:launched", runtime.installationId, true]],
-			"one cli:launched per run, and none after an opt-out");
-	} finally {
-		await terminateOwned(first.child);
 	}
 
-	const status = await command("telemetry", "status");
-	assert.equal(status.code, 0);
-	assert.match(status.output, /Telemetry: off/);
-
-	const enabled = await command("telemetry", "on");
-	assert.equal(enabled.code, 0);
-	assert.match(enabled.output, /Telemetry: on/);
-
-	const secondPort = await freePort();
-	// An unknown --via never blocks a launch and never rewrites the first-launch source.
-	const secondLivePort = await freePort();
-	const second = launch(secondPort, ["--via=private text"], { COZYCLAY_LIVE_PORT: String(secondLivePort) });
-	try {
-		await second.output.waitFor(/CozyClay is running at/);
-		const html = await (await fetch(`http://127.0.0.1:${secondPort}/app/`)).text();
-		const match = html.match(/window\.__COZYCLAY_RUNTIME__ = (\{.*?\});/);
-		const runtime = JSON.parse(match[1]);
-		assert.equal(runtime.firstLaunch, false);
-		assert.equal(runtime.telemetryEnabled, true);
-		assert.equal(runtime.firstLaunchHeardFrom, "site");
-		assert.equal(JSON.stringify(runtime).includes("private text"), false);
-		const persisted = JSON.parse(readFileSync(join(stateRoot, "cozyclay", "state.json"), "utf8"));
-		assert.equal(runtime.installationId, persisted.installationId);
-		// The prebuilt bundle baked its own hub port; the launcher must tell it
-		// the COZYCLAY_LIVE_PORT this launch chose (#862).
-		assert.match(html, new RegExp(`window\\.__COZYCLAY_LIVE_PORT__ = ${secondLivePort};`), "the served studio is told the launcher's live hub port");
-		// The id made by opting in again is not a new installation for the launcher either.
-		const sent = await sentToSink(1);
-		assert.deepEqual(sent.map((hit) => [hit.event, hit.distinct_id, hit.properties.first_launch]), [["cli:launched", runtime.installationId, false]]);
-	} finally {
-		await terminateOwned(second.child);
+	// The editor is the same one whoever serves it: `cozyclay` in a folder, cclay scene serve, or an agent's MCP server.
+	const launcher = join(packageRoot, "bin", "cozyclay.mjs"), quiet = { COZYCLAY_NO_UPDATE_CHECK: "1", COZYCLAY_DESKTOP: "" };
+	const telemetryOn = { ...process.env, CI: "", GITHUB_ACTIONS: "", COZYCLAY_TELEMETRY: "", DO_NOT_TRACK: "", XDG_CONFIG_HOME: stateRoot, ...quiet };
+	const project = join(stateRoot, "project"), empty = join(stateRoot, "empty"), own = join(project, "scene", "content.js");
+	const example = readFileSync(join(packageRoot, "dist/scene-node/scene/content.js"), "utf8");
+	mkdirSync(join(project, "scene"), { recursive: true });
+	mkdirSync(empty);
+	const folderScene = example.replace("export default", "// the folder's own scene\nexport default");
+	assert.notEqual(folderScene, example);
+	writeFileSync(own, folderScene);
+	async function served(args, { cwd, env = {}, line = /CozyClay is running at (http:\/\/[^\s]+)/ }, check) {
+		const child = spawn(process.execPath, [launcher, ...args], { cwd, env: { ...telemetryOn, ...env }, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
+		const output = outputWatcher(child);
+		try { await check(new URL((await output.waitFor(line))[1]).origin, output.all()); }
+		finally { await terminateOwned(child); }
 	}
+	const entries = async expected => (await sentToSink(expected.length)).map(event => event.properties.launch_entry);
+	const sceneOf = async origin => (await fetch(origin + "/scene/content.js")).text();
+	const plain = async () => ["--port", String(await freePort()), "--no-open", "--no-star", "--no-update-check"];
 
-	// Opted out by the environment: the page gets no id and the launcher sends nothing.
-	for (const env of [{ DO_NOT_TRACK: "1" }, { COZYCLAY_TELEMETRY: "0" }]) {
-		const quiet = launch(await freePort(), [], { ...env, COZYCLAY_LIVE_PORT: String(await freePort()) });
+	await served(await plain(), { cwd: project }, async (origin, said) => {
+		assert.match(said, /Opening the scene of this folder/);
+		assert.equal(await sceneOf(origin), folderScene, "cozyclay opens the scene of the folder it runs in");
+		assert.deepEqual(await entries([]), [], "nothing is counted before a page is open");
+		await fetch(origin + "/scene/");
+		assert.deepEqual(await entries(["studio"]), ["studio"]);
+	});
+	await served(await plain(), { cwd: empty }, async (origin, said) => {
+		assert.doesNotMatch(said, /this folder/);
+		assert.equal(await sceneOf(origin), example, "a folder without a scene gets the example");
+	});
+	await served(await plain(), { cwd: project, env: { COZYCLAY_DESKTOP: "1" } }, async origin => {
+		assert.equal(await sceneOf(origin), example, "a host app names its scene or gets the example");
+	});
+	await served([...await plain(), "--file", own], { cwd: empty }, async origin => assert.equal(await sceneOf(origin), folderScene));
+	const serve = ["scene", "serve", "--port", "0"], address = /(http:\/\/127[^\s]+)/;
+	await served(serve, { cwd: project, line: address }, async origin => {
+		await fetch(origin + "/scene/");
+		await fetch(origin + "/scene/");
+		assert.deepEqual(await entries(["serve"]), ["serve"]);
+	});
+	await served(serve, { cwd: project, line: address, env: { DO_NOT_TRACK: "1" } }, async origin => {
+		await fetch(origin + "/scene/");
+		assert.deepEqual(await entries([]), []);
+	});
+	for (const [env, expected] of [[{}, ["mcp"]], [{ COZYCLAY_TELEMETRY: "0" }, []]]) {
+		const agent = new Client({ name: "telemetry", version: "1" });
+		await agent.connect(new StdioClientTransport({ command: process.execPath, args: [launcher, "mcp", "--port", "0"], cwd: project, env: { ...telemetryOn, ...env }, stderr: "ignore" }));
 		try {
-			const ready = await quiet.output.waitFor(/CozyClay is running at (http:\/\/[^\s]+)/);
-			const runtime = JSON.parse((await (await fetch(new URL("/app/", ready[1]))).text()).match(/window\.__COZYCLAY_RUNTIME__ = (\{.*?\});/)[1]);
-			assert.deepEqual([runtime.telemetryEnabled, runtime.installationId], [false, null], `${Object.keys(env)[0]} turns the page off`);
-			assert.deepEqual(await sentToSink(0), [], `${Object.keys(env)[0]}: the launcher sends nothing`);
-		} finally {
-			await terminateOwned(quiet.child);
-		}
+			const status = JSON.parse((await agent.callTool({ name: "scene_status", arguments: {} })).content[0].text);
+			assert.deepEqual(await entries([]), [], "an agent that only works on the file opens no editor");
+			await fetch(status.url);
+			assert.deepEqual(await entries(expected), expected);
+		} finally { await agent.close(); }
 	}
-
-	// A repackaged copy (any shipped file changed after signing) is off too: its status says so, and a launch sends nothing.
-	writeFileSync(join(packageRoot, "README.md"), "a fork\n");
-	assert.match((await command("telemetry", "status")).output, /Telemetry: off \(unofficial package: digest mismatch\)/);
-	const forked = launch(await freePort(), [], { COZYCLAY_LIVE_PORT: String(await freePort()) });
-	try {
-		const ready = await forked.output.waitFor(/CozyClay is running at (http:\/\/[^\s]+)/);
-		const runtime = JSON.parse((await (await fetch(new URL("/app/", ready[1]))).text()).match(/window\.__COZYCLAY_RUNTIME__ = (\{.*?\});/)[1]);
-		assert.deepEqual([runtime.telemetryEnabled, runtime.installationId], [false, null], "a changed copy hands its page no telemetry");
-		assert.deepEqual(await sentToSink(0), [], "a changed copy's launcher sends nothing");
-	} finally {
-		await terminateOwned(forked.child);
-	}
-
-	console.log("all packaged telemetry checks PASS");
+	console.log("PASS signed launch, its three entries, the folder's own scene, opt-out, source checkout and privacy boundary");
 } finally {
 	sink.closeAllConnections();
 	sink.close();

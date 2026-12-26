@@ -17,7 +17,6 @@
 	--tl-playhead-head-width: 5px;
 	--tl-playhead-head-height: 6px;
 	--tl-key-size: 8px;
-	--tl-pin-height: 6px;
 	--tl-control-gap: 2px;
 	--tl-font-ui: 12px;
 	--tl-font-secondary: 11px;
@@ -35,12 +34,10 @@
 	--tl-camera-rail: var(--clip-camera-alt);
 	--tl-chip-folder: var(--chip-folder);
 	--tl-chip-mesh: var(--chip-mesh);
-	--tl-chip-cast: var(--chip-cast);
 	--tl-chip-camera: var(--chip-camera);
 	--tl-chip-light: var(--chip-light);
 	--tl-chip-motion: var(--chip-motion);
 	--tl-focus: rgba(232, 163, 61, .72);
-	--tl-pin: rgba(232, 163, 61, .35);
 	--tl-overlay: rgba(12, 12, 13, .78);
 	box-sizing: border-box;
 	flex: none;
@@ -133,7 +130,6 @@
 .v2-sequencer .tl-btn:focus-visible,
 .v2-sequencer .tl-seq-action:focus-visible,
 .v2-sequencer .tl-track-add:focus-visible,
-.v2-sequencer .tl-pin-band:focus-visible,
 .v2-sequencer .tl-shot-block:focus-visible,
 .v2-sequencer .tl-crane-knob:focus-visible {
 	outline: var(--tl-divider-width, 1px) solid var(--select, #e8a33d);
@@ -225,94 +221,6 @@
 	background: var(--tl-transparent, transparent);
 }
 
-.v2-sequencer .tl-view-tools .tl-btn.zoom,
-.v2-sequencer .tl-view-tools .tl-btn.wp {
-	width: auto;
-	min-width: var(--h-control, 28px);
-	padding: 0 var(--sp-1, 8px);
-	font-size: var(--tl-font-secondary, 11px);
-}
-
-.v2-sequencer .tl-btn.wp.on {
-	background: var(--select-tint, rgba(232, 163, 61, .14));
-	color: var(--select, #e8a33d);
-}
-
-.v2-sequencer .tl-pose-tools {
-	color: var(--text-2, #9b9ba1);
-}
-
-.v2-sequencer .tl-pose-hint,
-.v2-sequencer .tl-wp-hint {
-	max-width: var(--tl-hint-width, 240px);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--text-3, #636369);
-	font-size: var(--tl-font-secondary, 11px);
-	white-space: nowrap;
-}
-
-.v2-sequencer .tl-btn.ik,
-.v2-sequencer .tl-btn.clear {
-	width: auto;
-	min-width: var(--h-control, 28px);
-	padding: 0 var(--sp-1, 8px);
-	color: var(--text-row, #c9c9ce);
-	white-space: nowrap;
-}
-
-.v2-sequencer .tl-btn.ik.on,
-.v2-sequencer .tl-btn.ik.snap.on,
-.v2-sequencer .tl-btn.ik.contact.on {
-	background: var(--select-tint, rgba(232, 163, 61, .14));
-	color: var(--select, #e8a33d);
-}
-
-.v2-sequencer .tl-motion-tools {
-	min-width: 0;
-}
-
-.v2-sequencer .tl-motion-speed-editor {
-	min-width: 0;
-	height: var(--h-control, 28px);
-	padding: 0 var(--sp-1, 8px);
-	display: inline-flex;
-	align-items: center;
-	gap: var(--tl-control-gap, 2px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--surface-field, #0f0f11);
-	color: var(--text-2, #9b9ba1);
-	font-size: var(--tl-font-secondary, 11px);
-}
-
-.v2-sequencer .tl-motion-speed-editor input[type="range"] {
-	width: var(--tl-speed-width, 90px);
-	accent-color: var(--ok, #4fbf7a);
-}
-
-.v2-sequencer .tl-motion-speed-editor input[type="number"] {
-	width: var(--tl-speed-number-width, 44px);
-	height: var(--h-row, 24px);
-	padding: 0 var(--tl-control-gap, 2px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--field-deep, #0c0c0d);
-	color: var(--text-1, #e4e4e7);
-	font: inherit;
-	font-family: var(--mono, 'JetBrains Mono'), monospace;
-	font-variant-numeric: tabular-nums;
-}
-
-.v2-sequencer .tl-motion-speed-editor input:focus-visible {
-	outline: var(--tl-divider-width, 1px) solid var(--select, #e8a33d);
-	outline-offset: var(--tl-divider-width, 1px);
-}
-
-.v2-sequencer .tl-motion-speed-editor small {
-	color: var(--ok, #4fbf7a);
-}
-
 .v2-sequencer .tl-toggle {
 	/* Pinned to the first row's right edge, clear of the wrapping controls. */
 	position: absolute;
@@ -384,7 +292,7 @@
 .v2-sequencer .tl-camera-head.active,
 .v2-sequencer .tl-camera-tool.active {
 	background: var(--primary, #7258a0);
-	color: var(--text-1, #e4e4e7);
+	color: var(--on-select, #e4e4e7);
 }
 
 .v2-sequencer .tl-camera-tool.danger {
@@ -432,23 +340,14 @@
 	min-height: 0;
 	height: 100%;
 	display: grid;
-	/* Ruler, then the lanes in TRACKS order: Body group, Root path row, Camera Cuts group. */
+	/* Ruler, Body / IK and Camera Cuts. */
 	grid-template-rows:
 		var(--tl-ruler-height, 24px)
-		var(--tl-track-group-height, 114px)
-		var(--tl-track-row-height, 38px)
+		calc(var(--tl-track-row-height, 38px) * 2)
 		var(--tl-track-group-height, 114px);
 	border-radius: var(--r-2, 6px);
 	background: var(--surface-bar, #121214);
 	overflow: hidden;
-}
-
-.v2-sequencer .tl-surface.empty-shots {
-	grid-template-rows:
-		var(--tl-ruler-height, 24px)
-		var(--tl-track-group-height, 114px)
-		var(--tl-track-row-height, 38px)
-		var(--tl-track-group-height, 114px);
 }
 
 .v2-sequencer .tl-ruler {
@@ -524,8 +423,7 @@
 	border-bottom: var(--tl-divider-width, 1px) solid var(--row-divider, #1d1d20);
 }
 
-.v2-sequencer .tl-track.prompts,
-.v2-sequencer .tl-track:not(.ik):not(.shots):not(.objmo) {
+.v2-sequencer .tl-track.prompts {
 	height: var(--tl-track-row-height, 38px);
 }
 
@@ -607,23 +505,6 @@
 .v2-sequencer .tl-track-chip.rail,
 .v2-sequencer .tl-track-chip.crane { --tl-chip-dot: var(--camera, #a78bfa); }
 
-.v2-sequencer .tl-track-chip.root { --tl-chip-dot: var(--tl-chip-cast, #5fb584); }
-
-.v2-sequencer .tl-track-owner,
-.v2-sequencer .tl-path-speed {
-	position: absolute;
-	right: var(--sp-1, 8px);
-	color: var(--text-3, #636369);
-	font-family: var(--mono, 'JetBrains Mono'), monospace;
-	font-size: var(--tl-font-secondary, 11px);
-	font-style: normal;
-	font-variant-numeric: tabular-nums;
-}
-
-.v2-sequencer .tl-path-speed {
-	bottom: var(--tl-control-gap, 2px);
-}
-
 .v2-sequencer .tl-track-add {
 	position: absolute;
 	top: var(--tl-control-gap, 2px);
@@ -652,10 +533,6 @@
 	font-size: var(--tl-font-secondary, 11px);
 }
 
-.v2-sequencer .tl-track-add.motion-cut {
-	color: var(--select, #e8a33d);
-}
-
 .v2-sequencer .tl-track-add.ik {
 	color: var(--select, #e8a33d);
 }
@@ -669,10 +546,6 @@
 	background: var(--surface-raised, #1e1e21);
 }
 
-.v2-sequencer .tl-lane.root {
-	cursor: crosshair;
-}
-
 .v2-sequencer .tl-grid {
 	top: 0;
 	bottom: 0;
@@ -680,58 +553,6 @@
 	width: var(--tl-divider-width, 1px);
 	background: var(--row-divider, #1d1d20);
 	pointer-events: none;
-}
-
-.v2-sequencer .tl-motion-clip {
-	top: var(--tl-clip-inset, 7px);
-	height: calc(var(--tl-track-row-height, 38px) - (var(--tl-clip-inset, 7px) * 2));
-	transform: none;
-	left: calc(var(--tl-f-start) * 100% + var(--tl-clip-inset, 7px));
-	width: max(var(--tl-min-clip-width, 1px), calc((var(--tl-f-end) - var(--tl-f-start)) * 100% - (var(--tl-clip-inset, 7px) * 2)));
-	padding: 0 var(--sp-1, 8px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--tl-body-clip, #23402f);
-	color: var(--text-row, #c9c9ce);
-	font-size: var(--tl-font-secondary, 11px);
-	font-weight: 500;
-	box-shadow: none;
-}
-
-.v2-sequencer .tl-motion-clip.selected {
-	background: var(--tl-body-clip-selected, #2e5a3f);
-	border: 0;
-	box-shadow: inset 0 0 0 var(--tl-divider-width, 1px) var(--ok, #4fbf7a);
-}
-
-.v2-sequencer .tl-motion-clip.trimming,
-.v2-sequencer .tl-motion-clip.retiming {
-	background: var(--tl-body-clip-selected, #2e5a3f);
-	border: 0;
-	box-shadow: inset 0 0 0 var(--tl-divider-width, 1px) var(--select, #e8a33d);
-}
-
-.v2-sequencer .tl-motion-clip-label {
-	min-width: 0;
-	font-family: var(--mono, 'JetBrains Mono'), monospace;
-	font-size: var(--tl-font-secondary, 11px);
-	font-variant-numeric: tabular-nums;
-}
-
-.v2-sequencer .tl-motion-clip-handle {
-	width: var(--tl-handle-width, 6px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--ok, #4fbf7a);
-}
-
-.v2-sequencer .tl-motion-clip-handle:hover {
-	background: var(--text-1, #e4e4e7);
-}
-
-.v2-sequencer .tl-motion-clip-handle.speed,
-.v2-sequencer .tl-motion-clip-handle.speed:hover {
-	background: var(--select, #e8a33d);
 }
 
 /* Shots cut against each other: a hairline between neighbours, not a wide gutter, so a run of cuts reads as
@@ -772,16 +593,9 @@
 	color: var(--text-1, #e4e4e7);
 }
 
-.v2-sequencer .tl-shot-label small,
-.v2-sequencer .tl-shot-camera-summary > small {
+.v2-sequencer .tl-shot-label small {
 	background: var(--tl-camera-clip, #3d3354);
 	color: var(--text-2, #9b9ba1);
-	font-size: var(--tl-font-secondary, 11px);
-}
-
-.v2-sequencer .tl-shot-camera-summary > b,
-.v2-sequencer .tl-camera-block-state {
-	color: var(--camera, #a78bfa);
 	font-size: var(--tl-font-secondary, 11px);
 }
 
@@ -821,13 +635,6 @@
    and an in-block bar would sit on the shot's name, turning a click on the
    name into Delete. Keep the edges flush so the pointer can travel from the
    block into the bar without ending :hover in a gap. */
-.v2-sequencer .tl-shot-actions {
-	top: auto;
-	bottom: 100%;
-	left: 0;
-	right: auto;
-	background: var(--overlay, rgba(12, 12, 13, .78));
-}
 
 /* The block clips its own box (overflow hidden) so the hanging bar only exists
    while it is wanted; the label clips its own text, so nothing else escapes. */
@@ -836,25 +643,6 @@
 .v2-sequencer .tl-shot-block.selected,
 .v2-sequencer .tl-shot-block.active {
 	overflow: visible;
-}
-
-.v2-sequencer .tl-shot-block.selected .tl-shot-actions,
-.v2-sequencer .tl-shot-block.active .tl-shot-actions {
-	display: flex;
-}
-
-.v2-sequencer .tl-shot-actions button {
-	height: var(--h-row, 24px);
-	border-radius: var(--r-1, 4px);
-	background: var(--surface-raised, #1e1e21);
-	color: var(--text-row, #c9c9ce);
-	font-size: var(--tl-font-secondary, 11px);
-}
-
-.v2-sequencer .tl-shot-actions button:hover,
-.v2-sequencer .tl-shot-actions button:focus-visible {
-	background: var(--surface-active, #26262a);
-	color: var(--text-1, #e4e4e7);
 }
 
 .v2-sequencer .tl-shot-name-input {
@@ -905,24 +693,21 @@
 .v2-sequencer .tl-marker.cam[data-edge="start"] { margin-left: 7px; }
 .v2-sequencer .tl-marker.cam[data-edge="end"] { margin-left: -7px; }
 
-.v2-sequencer .tl-marker.wp {
-	background: var(--ok, #4fbf7a);
-}
-
-.v2-sequencer .tl-marker.wp.pending {
-	background: var(--tl-transparent, transparent);
-	border: var(--tl-divider-width, 1px) solid var(--select, #e8a33d);
-}
-
 .v2-sequencer .tl-marker.ik {
 	top: calc((var(--tl-track-row-height, 38px) * 2) + (var(--tl-track-row-height, 38px) / 2));
-	background: var(--select, #e8a33d);
+	background: var(--camera, #a78bfa);
 	transform: translate(-50%, -50%) rotate(45deg);
 }
 
 .v2-sequencer .tl-marker:hover,
 .v2-sequencer .tl-marker.current {
 	box-shadow: 0 0 0 var(--tl-divider-width, 1px) var(--select, #e8a33d);
+}
+
+/* The key at the playhead: white, and set off from the line through it. */
+.v2-sequencer .tl-marker.ik.current {
+	background: var(--pick, #fff);
+	box-shadow: 0 0 0 2px var(--clip-camera-alt, #3d3354), 0 0 0 3px var(--pick, #fff);
 }
 
 .v2-sequencer .tl-ik-run {
@@ -943,53 +728,6 @@
 .v2-sequencer .tl-ik-run.current {
 	background: var(--select, #e8a33d);
 	box-shadow: 0 0 0 var(--tl-divider-width, 1px) var(--select, #e8a33d);
-}
-
-.v2-sequencer .tl-pin-band,
-.v2-sequencer .tl-pin-pending {
-	position: absolute;
-	top: calc(var(--tl-track-row-height, 38px) + (var(--tl-track-row-height, 38px) / 2));
-	left: calc(var(--tl-f-start) * 100%);
-	width: max(var(--tl-min-pin-width, 1px), calc((var(--tl-f-end) - var(--tl-f-start)) * 100%));
-	height: var(--tl-pin-height, 6px);
-	padding: 0;
-	transform: translateY(-50%);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--tl-pin, rgba(232, 163, 61, .35));
-	pointer-events: auto;
-	z-index: 4;
-}
-
-.v2-sequencer .tl-pin-band:hover,
-.v2-sequencer .tl-pin-band.selected {
-	background: var(--select, #e8a33d);
-}
-
-.v2-sequencer .tl-pin-band-ramp,
-.v2-sequencer .tl-pin-band-core {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	display: block;
-	background: inherit;
-}
-
-.v2-sequencer .tl-pin-band-core {
-	left: 0;
-	right: 0;
-}
-
-.v2-sequencer .tl-pin-band-ramp.start {
-	left: 0;
-	width: calc((var(--tl-pin-ramp-start) - var(--tl-f-start)) / max(.0001, var(--tl-f-end) - var(--tl-f-start)) * 100%);
-	opacity: .55;
-}
-
-.v2-sequencer .tl-pin-band-ramp.end {
-	right: 0;
-	width: calc((var(--tl-f-end) - var(--tl-pin-ramp-end)) / max(.0001, var(--tl-f-end) - var(--tl-f-start)) * 100%);
-	opacity: .55;
 }
 
 .v2-sequencer .tl-playhead {
@@ -1023,35 +761,6 @@
 	align-items: center;
 	gap: var(--sp-1, 8px);
 	background: var(--surface-bar, #121214);
-}
-
-.v2-sequencer .tl-badge {
-	flex: none;
-	height: var(--h-row, 24px);
-	display: inline-flex;
-	align-items: center;
-	padding: 0 var(--sp-1, 8px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: var(--select-tint, rgba(232, 163, 61, .14));
-	color: var(--select, #e8a33d);
-	font-family: var(--mono, 'JetBrains Mono'), monospace;
-	font-size: var(--tl-font-secondary, 11px);
-}
-
-.v2-sequencer .tl-track.objmo .tl-track-label,
-.v2-sequencer .tl-track.objmo .tl-lane {
-	background: var(--surface-bar, #121214);
-	color: var(--text-row, #c9c9ce);
-}
-
-.v2-sequencer .tl-track.objmo .tl-track-label {
-	align-items: center;
-	padding: 0 var(--sp-2, 12px);
-}
-
-.v2-sequencer .tl-track.objmo .tl-lane {
-	min-height: var(--tl-track-row-height, 38px);
 }
 
 .v2-sequencer .tl-camera-tool:disabled,
@@ -1111,17 +820,8 @@
 	background: var(--select, #e8a33d);
 }
 
-/* In a Shot box the height graph is a ~20 px strip: the points are small dots ON the curve, quiet on other
-   shots and full on the selected or hovered one, and their hit area stays a full finger wide. Hovering a curve
-   thickens it and the cursor says which way it moves. The axis labels have no room. */
-.v2-sequencer .tl-shot-block .tl-crane-knob {
-	width: 7px;
-	height: 7px;
-	border: 1.5px solid var(--tl-camera-rail, #302a40);
-	box-shadow: none;
-	opacity: .5;
-	transition: opacity .12s;
-}
+/* In a Shot box the height graph is a ~20 px strip: the points are small dots ON the curve,
+   their hit area stays a full finger wide, and hovering a curve thickens it. */
 .v2-sequencer .tl-shot-block .sg-shot.height { z-index: 2; }
 .v2-sequencer .tl-shot-block .tl-crane-knob::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
 .v2-sequencer .tl-shot-block .tl-crane-knob.selected { width: 9px; height: 9px; }
@@ -1206,169 +906,6 @@
 		width: var(--tl-track-tree-width, 190px);
 	}
 }
-
-/* ------------------------------------------------- Route strip (v2) ----
-   A prop's route rows wear the sequencer's own chips and type: neutral
-   pills, the segmented "on" look for toggles, muted facts, and the select
-   colour only on the curve. The legacy green instrument stays for the
-   classic shell (styles.css). */
-.v2-sequencer .tl-track.objmo .tl-track-label {
-	gap: 6px;
-	color: var(--text-1, #e4e4e7);
-	font: 500 12px var(--sans);
-}
-.v2-sequencer .tl-track.objmo .tl-track-label .tl-subject-kind {
-	color: var(--label, #8e8e96);
-	font: 500 10px var(--sans);
-	letter-spacing: .04em;
-}
-.v2-sequencer .tl-track.objmo .tl-lane {
-	background: none;
-	border-bottom: 1px solid var(--hairline, rgba(255,255,255,.07));
-}
-.v2-sequencer .objmo-tools {
-	gap: 6px;
-	padding: 4px 10px;
-	color: var(--text-2, #6e6e73);
-	font: 400 11px var(--sans);
-}
-.v2-sequencer .objmo-tools .tl-camera-tool,
-.v2-sequencer .objmo .sg-head .tl-camera-tool {
-	height: 24px;
-	padding: 0 10px;
-	border: 0;
-	border-radius: 12px;
-	background: var(--chip-fill, rgba(255,255,255,.06));
-	color: var(--text-soft, #c9c9ce);
-	font: 500 11px var(--sans);
-}
-.v2-sequencer .objmo-tools .tl-camera-tool:hover:not(:disabled),
-.v2-sequencer .objmo .sg-head .tl-camera-tool:hover:not(:disabled) {
-	background: var(--field-fill, rgba(255,255,255,.05));
-	color: var(--text-1, #e4e4e7);
-}
-.v2-sequencer .objmo-tools .tl-camera-tool.active {
-	background: var(--seg-on, rgba(255,255,255,.14));
-	box-shadow: var(--seg-on-shadow, none);
-	color: var(--seg-on-text, #e08a55);
-}
-.v2-sequencer .objmo-tools .tl-camera-tool.danger,
-.v2-sequencer .objmo .sg-head .tl-camera-tool.danger {
-	background: none;
-	color: var(--text-3, #636369);
-}
-.v2-sequencer .objmo-tools .tl-camera-tool.danger:hover:not(:disabled),
-.v2-sequencer .objmo .sg-head .tl-camera-tool.danger:hover:not(:disabled) {
-	background: var(--chip-fill, rgba(255,255,255,.06));
-	color: var(--danger, #e5484d);
-}
-.v2-sequencer .objmo-tools .objmo-end { margin-left: auto; }
-.v2-sequencer .objmo-speed {
-	height: 24px;
-	padding: 0 10px 0 9px;
-	border: 0;
-	border-radius: 12px;
-	background: var(--chip-fill, rgba(255,255,255,.06));
-	color: var(--label, #8e8e96);
-	font: 500 11px var(--sans);
-}
-.v2-sequencer .objmo-speed input[type="range"]::-webkit-slider-runnable-track { background: var(--divider-strong, rgba(255,255,255,.18)); }
-.v2-sequencer .objmo-speed input[type="range"]::-moz-range-track { background: var(--divider-strong, rgba(255,255,255,.18)); }
-.v2-sequencer .objmo-speed input[type="range"]::-webkit-slider-thumb {
-	background: var(--seg-on, #fff);
-	box-shadow: var(--seg-on-shadow, 0 1px 2px rgba(0,0,0,.3));
-}
-.v2-sequencer .objmo-speed input[type="range"]::-moz-range-thumb {
-	background: var(--seg-on, #fff);
-	box-shadow: var(--seg-on-shadow, 0 1px 2px rgba(0,0,0,.3));
-}
-.v2-sequencer .objmo-speed input[type="range"]:focus-visible { outline-color: var(--select, #e8a33d); }
-.v2-sequencer .objmo-speed .objmo-speed-value { color: var(--text-1, #e4e4e7); }
-.v2-sequencer .objmo-lean .number-field {
-	height: 24px;
-	border: 0;
-	border-radius: 12px;
-	background: var(--chip-fill, rgba(255,255,255,.06));
-	color: var(--text-1, #e4e4e7);
-	overflow: hidden;
-}
-.v2-sequencer .objmo-lean .number-field .axis {
-	background: none;
-	color: var(--label, #8e8e96);
-	font: 500 11px var(--sans);
-}
-.v2-sequencer .objmo-lean .number-field input {
-	border: 0;
-	background: none;
-	color: var(--text-1, #e4e4e7);
-	font: 500 11px var(--sans);
-}
-.v2-sequencer .objmo-lean .number-field:focus-within { box-shadow: 0 0 0 1.5px var(--select, #e8a33d) inset; }
-.v2-sequencer .tl-path-hint {
-	color: var(--text-3, #636369);
-	font: 400 10.5px var(--sans);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.v2-sequencer .objmo .sg-head {
-	gap: 8px;
-	padding: 4px 10px 3px;
-	color: var(--label, #8e8e96);
-	font: 400 11px var(--sans);
-}
-.v2-sequencer .objmo .sg-head .sg-facts { color: var(--text-1, #e4e4e7); font-weight: 500; }
-/* The body spans the lane edge to edge: the SVG maps time across its own
-   width, so a side margin would put the curve on a different clock from the
-   ruler and the playhead above it. */
-.v2-sequencer .objmo .sg-body {
-	margin: 0 0 6px;
-	border: 0;
-	border-radius: 0;
-	background: var(--tile-fill, rgba(255,255,255,.04));
-}
-/* The sequencer's own playhead already crosses the strip. */
-.v2-sequencer .objmo .sg-playhead { display: none; }
-.v2-sequencer .objmo .sg-line { stroke: var(--select, #e8a33d); }
-.v2-sequencer .objmo .sg-fill { fill: var(--select-tint, rgba(232,163,61,.14)); }
-.v2-sequencer .objmo .sg-axis,
-.v2-sequencer .objmo .sg-average { stroke: var(--divider-strong, rgba(255,255,255,.18)); }
-.v2-sequencer .objmo .sg-outside { fill: var(--chip-fill, rgba(255,255,255,.06)); }
-.v2-sequencer .objmo .sg-scale-top,
-.v2-sequencer .objmo .sg-scale-avg,
-.v2-sequencer .objmo .sg-scale-zero { color: var(--text-3, #636369); }
-.v2-sequencer .objmo .sg-readout { background: var(--text-1, #e4e4e7); color: var(--bg, #fff); }
-
-/* The prop strip is three rows of its own — controls, dots, the speed graph —
-   not the performer's row / group / row / group grid: give the surface that
-   shape while it is loaded, and let the graph take whatever height is left
-   instead of spilling past the dock. */
-.v2-sequencer .tl-surface.prop-subject {
-	grid-template-rows:
-		var(--tl-ruler-height, 24px)
-		var(--tl-prop-row-height, 32px)
-		var(--tl-prop-row-height, 32px)
-		minmax(0, 1fr);
-}
-.v2-sequencer .tl-track.objmo {
-	height: var(--tl-prop-row-height, 32px);
-	min-height: 0;
-}
-.v2-sequencer .tl-track.objmo .tl-lane {
-	min-height: 0;
-	height: 100%;
-	overflow: hidden;
-}
-.v2-sequencer .tl-track.objmo.sg-row,
-.v2-sequencer .tl-track.objmo.sg-row .tl-lane {
-	height: 100%;
-	min-height: 0;
-}
-.v2-sequencer .tl-track.objmo.sg-row .tl-track-label { padding-top: 6px; }
-.v2-sequencer .objmo-tools { height: 100%; padding: 0 10px; flex-wrap: nowrap; overflow: hidden; }
-.v2-sequencer .objmo .sg { position: absolute; inset: 0; }
-.v2-sequencer .objmo .sg-head { padding: 3px 10px 2px; }
-.v2-sequencer .objmo .sg-body { min-height: 36px; margin: 0 0 6px; }
 
 /* The motion controls' Physics box (physics-toggle.jsx) */
 .v2-sequencer .tl-btn.physics {

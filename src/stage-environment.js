@@ -10,7 +10,7 @@
 //
 // Brightness: the sky half is scaled to carry the hemisphere's sky light (hemiSky)
 // in total, and stageLook() hands the hemisphere's
-// share to the map as envLight rises (0 = hemisphere only, the studio look;
+// share to the map as envLight rises (0 = hemisphere only;
 // 1 = the map alone at the same level; 2 = twice as bright).
 
 export const ENV_WIDTH = 128;
@@ -25,7 +25,7 @@ const HORIZON_BAND = 8;
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 /** "#rrggbb" to linear RGB 0..1. */
 export const linearRgb = (hex) => [1, 3, 5].map((i) => toLinear(parseInt(hex.slice(i, i + 2), 16) / 255));
-export const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const mix = (a, b, t) => a.map((value, i) => value + (b[i] - value) * t);
 const scale = (a, k) => a.map((value) => value * k);
 const round = (a) => a.map((value) => Number(value.toFixed(5)));
@@ -65,7 +65,7 @@ export function environmentSpec(lighting, keyLight, sky) {
 }
 
 /** Radiance (linear RGB) of the map in a unit direction [x, y, z] (y up). */
-export function environmentRadiance(spec, [x, y, z]) {
+function environmentRadiance(spec, [x, y, z]) {
 	const elevation = (Math.asin(Math.max(-1, Math.min(1, y))) * 180) / Math.PI;
 	const skyAt = mix(spec.horizon, spec.zenith, skyBlend(elevation));
 	const base = elevation >= 0 ? skyAt : mix(spec.horizon, spec.ground, Math.min(1, -elevation / HORIZON_BAND));

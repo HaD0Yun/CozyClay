@@ -4,7 +4,7 @@
 // Notes ride the character's layer (layer.notes), so they save, load and undo
 // with the cast. Pure: scenes.js and the node tests import it.
 
-export const NOTE_HALF_RANGE = 12; // the default range is the pinned frame ±12
+const NOTE_HALF_RANGE = 12; // the default range is the pinned frame ±12
 export const NOTE_MAX = 32; // per character
 
 const int = (value, fallback = 0) => (Number.isFinite(value) ? Math.round(value) : fallback);
@@ -22,7 +22,7 @@ export function createTimelineNote({ id, frame, frameCount, takeId = null }) {
 }
 
 /** The notes a saved layer carries, repaired; never more than NOTE_MAX. */
-export function normalizeTimelineNotes(value) {
+function normalizeTimelineNotes(value) {
 	if (!Array.isArray(value)) return [];
 	const seen = new Set();
 	const notes = [];
@@ -41,9 +41,3 @@ export const noteLayerField = (value) => {
 	const notes = normalizeTimelineNotes(value);
 	return notes.length ? { notes } : {};
 };
-
-/** The three stills a note carries: six frames either side of the pin, clamped. */
-export function noteStillFrames(frame, frameCount) {
-	const last = Math.max(0, int(frameCount, 1) - 1);
-	return [frame - 6, frame, frame + 6].map((value) => Math.max(0, Math.min(last, value)));
-}

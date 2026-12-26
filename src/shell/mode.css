@@ -1,9 +1,0 @@
-/* Pose mode (#521) is IK editing on the motion workspace: it hides what
-   Motion hides (the inset) and
-   shows the mode hint. The shot preview stays: it is drawn into the dock's
-   Shot Camera frame, and hiding it left that frame a hole onto the editor
-   view. The timeline's pose-correction tools are hidden only in Scene and
-   Camera, so they stay visible here. */
-.app[data-workflow-mode="pose"] .vp-inset { display: none !important; }
-
-

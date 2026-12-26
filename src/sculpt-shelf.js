@@ -7,9 +7,8 @@
 // The Content pane's Sculpts folder subscribes here; Save to shelf, import and
 // delete publish the new list. `openDb` is injectable for the node tests.
 import { deleteAsset, getAsset, listAssetIds, openAssetDb, putAsset } from "./scene-assets.js";
-import { isSculptAssetId, parseCard, readSculptCard, sculptCardFileName, sculptCardRecord, SCULPT_CARD_TYPE } from "./sculpt-shelf-file.js";
+import { isSculptAssetId, parseCard, readSculptCard, sculptCardRecord } from "./sculpt-shelf-file.js";
 import { renderSculptThumb } from "./sculpt-thumb.js";
-import { saveExport } from "./export-workspace.js";
 import { ko } from "./locale.js";
 
 const listeners = new Set();
@@ -66,12 +65,6 @@ export async function deleteSculptCard(id, { openDb = openAssetDb } = {}) {
 	return true;
 }
 
-/** The stored `.cozysculpt.json` text of a card, or null when it is gone. */
-async function sculptCardText(id, { openDb = openAssetDb } = {}) {
-	const record = await withDb(openDb, (db) => getAsset(db, id));
-	return record ? new TextDecoder().decode(record.bytes) : null;
-}
-
 /** Sculpt panel's Save to shelf: a copy of the recipe, its name and a thumbnail. Answers a toast line. */
 export async function saveSculptToShelf(sculpt, { openDb = openAssetDb, renderThumb = renderSculptThumb } = {}) {
 	if (!sculpt?.recipe) return ko("Select a sculpt to save it to the shelf.", "선반에 저장할 조형물을 선택하세요.");
@@ -97,12 +90,4 @@ export async function importSculptCardFiles(files, { openDb = openAssetDb } = {}
 	}
 	if (problems.length) return ko(`Not imported — ${problems.join("; ")}`, `가져오지 못했어요 — ${problems.join("; ")}`, `未导入 — ${problems.join("; ")}`);
 	return names.length ? ko(`Imported ${names.join(", ")}`, `가져옴: ${names.join(", ")}`, `已导入 ${names.join("、")}`) : "";
-}
-
-/** Save one card as `<name>.cozysculpt.json` through the export workspace (or a download). */
-export async function exportSculptCard(card, { openDb = openAssetDb } = {}) {
-	const text = await sculptCardText(card.id, { openDb });
-	if (!text) return ko("That card is no longer on the shelf.", "이 카드는 이미 선반에 없어요.");
-	const result = await saveExport(new Blob([text], { type: SCULPT_CARD_TYPE }), sculptCardFileName(card.name));
-	return ko(`Saved ${result.name ?? sculptCardFileName(card.name)}`, `${result.name ?? sculptCardFileName(card.name)} 저장됨`, `已保存 ${result.name ?? sculptCardFileName(card.name)}`);
 }

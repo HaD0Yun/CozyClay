@@ -30,7 +30,7 @@ const memory = (entries = []) => { const values = new Map(entries); return { get
 	const handle = await project.pickProjectFileForSave("Chase");
 	assert.deepEqual(calls.at(-1), ["pickForSave", "Chase.cclayproject"], "the host's save dialog suggests the file name");
 	assert.deepEqual(handle, { hostToken: "t-save", name: "Chase.cclayproject" });
-	assert.deepEqual(structuredClone(handle), handle, "the handle is plain data, so IndexedDB keeps it in the recent list and the last-project record");
+	assert.deepEqual(structuredClone(handle), handle, "the host file handle stays a plain record");
 	await project.writeProjectFile(handle, "{\"saved\":1}");
 	assert.equal(files.get("t-save"), "{\"saved\":1}", "Save writes the whole file through the host");
 	assert.deepEqual(await project.readProjectFile(handle), { name: "Chase", text: "{\"saved\":1}", savedAt: 42 });

@@ -9,32 +9,32 @@ import { probeVisibility } from "./motion/playback-probe.js";
 import { RENDER_ACTIVITY_EVENT } from "./use-render-activity.js";
 import { bodyScale } from "./lowvis/studio/figure.js";
 import { PRESETS, editorFrameForSubject } from "./stage-startup-defaults.js";
+import { isAuto, markAuto } from "./scene-node/pane-view.js";
 
 /** Selection marker for the picked cast member: a Unity-style XYZ tripod
  * plus a ground ring at the feet. X/Z arrows also drag the character on the
  * floor (Y is display-only — characters stand on the deck). */
-export function ShotRig({ preset, nonce, fovDeg, subject, subjectsAt, frameRef, camRef, look, onMetrics, appliedPresetRef, lastPosRef }) {
+export function ShotRig({ preset, fovDeg, subject, subjectsAt, frameRef, camRef, look, onMetrics, seededRef, lastPosRef }) {
 	useEffect(() => {
 		const cam = camRef.current;
 		if (!cam) return;
-		// A preset is applied once per (preset, nonce), not once per mount. The
-		// Canvas has no Suspense boundary of its own, so a cast member whose FBX
-		// is still downloading suspends the whole scene graph; when it resolves,
-		// React remounts the siblings — this rig included, on a fresh camera
-		// object — and a per-mount seed would snap the shot back to the preset,
-		// discarding a frame_shot or a manual move that landed in the meantime
-		// (#86 on slow CI runners). Both refs live in App so they survive the
-		// remount: the stamp says whether this preset was already applied, the
-		// position ref (with look.current) says where the camera last was.
-		const stamp = `${preset}:${nonce}`;
-		if (appliedPresetRef && appliedPresetRef.current === stamp && lastPosRef?.current) {
+		// The preset seeds a fresh scene, once, not once per mount. The Canvas has
+		// no Suspense boundary of its own, so a cast member whose FBX is still
+		// downloading suspends the whole scene graph; when it resolves, React
+		// remounts the siblings — this rig included, on a fresh camera object — and
+		// a per-mount seed would discard a frame_shot or a manual move that landed
+		// in the meantime (#86 on slow CI runners). Both refs live in App so they
+		// survive the remount. A preset picked later places the camera itself
+		// (applyPreset): the canvas commits late, so doing it here too would lay an
+		// earlier pick over the newest one.
+		if (seededRef?.current && lastPosRef?.current) {
 			const last = lastPosRef.current;
 			cam.position.set(last.x, last.y, last.z);
 			cam.rotation.order = "YXZ";
 			cam.rotation.set(look.current.pitch, look.current.yaw, 0);
 			return;
 		}
-		if (appliedPresetRef) appliedPresetRef.current = stamp;
+		if (seededRef) seededRef.current = true;
 		const p = PRESETS[preset];
 		const az = (p.azimuth * Math.PI) / 180;
 		const el = (p.elevation * Math.PI) / 180;
@@ -50,8 +50,7 @@ export function ShotRig({ preset, nonce, fovDeg, subject, subjectsAt, frameRef, 
 		look.current.pitch = angles.pitch;
 		look.current.roll = 0; // a preset framing is level
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [preset, nonce]);
-
+	}, []);
 
 	useEffect(() => {
 		const cam = camRef.current;
@@ -213,7 +212,7 @@ export function FollowCamRig({ enabled, frame, frameRef, scene, shot, camRef, lo
 	useEffect(() => { if (enabled) invalidate(); }, [frame, enabled, invalidate]);
 	useFrame(() => {
 		if (!enabled) return;
-		if (isInterrupted?.()) return; // the user is flying; yield until released
+		if (isInterrupted?.()) { applied.current = null; return; } // the user is flying; yield until released, then show what the shot holds
 		const cam = camRef.current;
 		if (!cam) return;
 		const playhead = frameRef?.current ?? frame;
@@ -318,24 +317,27 @@ export function CameraGlide({ glide, camRef, lookRef, onDone }) {
 	return null;
 }
 
-export function EditorCamSeed({ camRef, lookRef, subject }) {
-	const seeded = useRef(false);
+// Places the editor's view once, and again for each new revision of the module (another seed) while the user has not
+// moved it. resume: the view the user left, which stays theirs.
+export function EditorCamSeed({ camRef, lookRef, subject, seed = null, resume = null, paneRef }) {
+	const seeded = useRef(null);
 	const invalidate = useThree((state) => state.invalidate);
 	useEffect(() => {
-		if (seeded.current) return;
-		const cam = camRef.current;
-		if (!cam) return;
-		seeded.current = true;
+		const cam = camRef.current, last = seeded.current;
+		if (!cam || last?.seed === seed) return;
+		seeded.current = { seed };
+		if (last && !isAuto(cam)) return;
 		// The selected character owns the first read. The shot camera remains a
 		// useful reference in the inset; mixing its position into this seed pushed
 		// the editor eye several metres back and made the mannequin look tiny.
-		const frame = editorFrameForSubject(subject && { ...subject, scale: bodyScale(subject) }); // as large as it stands (figure.js)
+		const frame = resume ?? seed?.(cam, paneRef?.current) ?? editorFrameForSubject(subject && { ...subject, scale: bodyScale(subject) }); // as large as it stands (figure.js)
 		const { target, position } = frame;
 		cam.position.set(position.x, position.y, position.z);
 		const angles = aimAt(cam.position, target);
 		lookRef.current = { yaw: angles.yaw, pitch: angles.pitch };
 		cam.rotation.order = "YXZ";
 		cam.rotation.set(angles.pitch, angles.yaw, 0);
+		if (frame !== resume) markAuto(cam);
 		invalidate();
 	});
 	return null;
@@ -357,19 +359,5 @@ export function RenderLoopController({ stageRef }) {
 	useEffect(() => {
 		if (stageRef.current) stageRef.current.dataset.actualRenderLoop = frameloop;
 	}, [frameloop, stageRef]);
-	return null;
-}
-
-export function ViewportLayoutInvalidator({ insetX, insetY, insetWidth, insetHeight, hierarchyWidth, sidebarWidth, timelineHeight, planZoom }) {
-	const invalidate = useThree((state) => state.invalidate);
-	useEffect(() => {
-		// The pane frame is regular DOM while its picture is a scissored WebGL
-		// viewport. In demand mode a drag can commit its final DOM position just
-		// after the continuous loop stops, leaving the picture at the previous
-		// coordinates. Redraw now and once more after layout has settled.
-		invalidate();
-		const frame = requestAnimationFrame(invalidate);
-		return () => cancelAnimationFrame(frame);
-	}, [invalidate, insetX, insetY, insetWidth, insetHeight, hierarchyWidth, sidebarWidth, timelineHeight, planZoom]);
 	return null;
 }

@@ -5,7 +5,7 @@ import * as THREE from "three";
 // Exercise the CaptureRig effect through its public ref, with real cameras and
 // render targets. Only the GPU calls are substituted at the readback boundary.
 const source = readFileSync(new URL("../src/stage-capture.jsx", import.meta.url), "utf8");
-const component = source.slice(source.indexOf("export function CaptureRig("), source.indexOf("export async function captureMcpFrame("));
+const component = source.slice(source.indexOf("export function CaptureRig("));
 const targets = [];
 class RenderTarget extends THREE.WebGLRenderTarget {
 	constructor(...args) {
@@ -38,7 +38,6 @@ const gl = {
 	},
 };
 let cleanup;
-const browser = {};
 const page = { visibilityState: "visible" };
 // The finish (stage-finish.js) is the toon look's frame pass; it draws only when scene.userData.finishLook is set,
 // so this stub records its calls. With the look off the renderer draws the frame itself, into a target of its own
@@ -49,11 +48,11 @@ const createFinish = () => {
 	finishes.push(finish);
 	return finish;
 };
-const CaptureRig = new Function("THREE", "useThree", "useEffect", "window", "document", "GIZMO_LAYER",
-	"CAPTURE_W", "CAPTURE_H", "MCP_CAPTURE_W", "MCP_CAPTURE_H", "CAPTURE_FOG_NEAR", "CAPTURE_FOG_FAR", "createFinish",
+const CaptureRig = new Function("THREE", "useThree", "useEffect", "document", "GIZMO_LAYER",
+	"CAPTURE_W", "CAPTURE_H", "CAPTURE_FOG_NEAR", "CAPTURE_FOG_FAR", "createFinish",
 	`${component.replace("export function", "function")}; return CaptureRig;`)(
 	{ ...THREE, WebGLRenderTarget: RenderTarget }, () => ({ gl, scene }), (effect) => { cleanup = effect(); },
-	browser, page, 5, 1920, 1080, 640, 360, 55, 95, createFinish,
+	page, 5, 1920, 1080, 55, 95, createFinish,
 );
 const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 100);
 camera.position.set(1, 2, 3);
@@ -65,7 +64,7 @@ const editorApi = apiRef.current;
 const exportApi = editorApi.createExportCapture({ width: 12, height: 7 });
 assert.equal(exportApi.scene, scene);
 // A hidden tab keeps the renderer usable: the video export writes each frame's
-// bones and camera before it renders, so only live captures are refused.
+// bones and camera before it renders, independently of visibility.
 page.visibilityState = "hidden";
 assert.equal(exportApi.render().byteLength, 12 * 7 * 4, "export rendering still works in a hidden tab");
 capturedCamera = undefined;

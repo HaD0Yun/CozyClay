@@ -4,35 +4,21 @@ import { join, relative, resolve, sep } from "node:path";
 
 const PACKAGE_SIGNATURE_PUBLIC_KEY = "MCowBQYDK2VwAyEAiDLutMZ8CX/NzpuQF/juhT8v9QwPBUvIOHFRqEZoG3U=";
 
+// Keep the digest fixed to the published contents, independent of any local
+// build of the public website. The signature marker cannot sign itself.
 const CONTENT_ROOTS = [
-	"bin",
-	"dist",
-	"src",
-	"tools",
-	"mcp/runtime",
-	"mcp/server.mjs",
-	"mcp/tool-handlers.mjs",
-	"mcp/live-hub.mjs",
-	"mcp/package.json",
-	"mcp/README.md",
-	"mcp/LIVE-PROTOCOL.md",
 	"package.json",
+	"bin",
+	"dist/scene-node",
+	"plugins/cozyclay/skills",
+	"scene/README.md",
 	"README.md",
-	"CHANGELOG.md",
+	"INSTALL_FOR_AGENTS.md",
 	"LICENSE",
 	"LICENSES",
 	"LICENSING.md",
-	"THIRD_PARTY_NOTICES.md",
+	"THIRD_PARTY_NOTICES.md"
 ];
-
-function ignored(relativePath) {
-	return relativePath === "dist/cozyclay-package.json"
-		|| (/^dist\/media\/[^/]+\.mp4$/i.test(relativePath))
-		|| /^tools\/qa-[^/]+\.mjs$/i.test(relativePath)
-		// the lowvis development files package.json#files leaves out
-		|| /^(tools\/lowvis|src\/lowvis\/engine-m3|src\/lowvis\/engine-simple\/demos)(\/|$)/.test(relativePath)
-		|| /^src\/lowvis\/(kick-cc-free|viewer\/main)\.js$/.test(relativePath);
-}
 
 function collectFiles(path, packageRoot, output) {
 	let entries;
@@ -41,7 +27,7 @@ function collectFiles(path, packageRoot, output) {
 	} catch (error) {
 		if (error?.code === "ENOTDIR") {
 			const relativePath = relative(packageRoot, path).split(sep).join("/");
-			if (!ignored(relativePath)) output.push({ path, relativePath });
+			output.push({ path, relativePath });
 			return;
 		}
 		if (error?.code === "ENOENT") return;
@@ -50,7 +36,6 @@ function collectFiles(path, packageRoot, output) {
 	for (const entry of entries) {
 		const child = join(path, entry.name);
 		const relativePath = relative(packageRoot, child).split(sep).join("/");
-		if (ignored(relativePath)) continue;
 		if (entry.isDirectory()) collectFiles(child, packageRoot, output);
 		if (entry.isFile()) output.push({ path: child, relativePath });
 	}

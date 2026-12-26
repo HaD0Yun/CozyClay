@@ -24,7 +24,7 @@
 	}
 
 	/* ---------------------------------------------------------- top bar */
-	.app:not([data-embed-mode]) .v2-topbar {
+	.app .v2-topbar {
 		display: flex;
 		align-items: center;
 		gap: var(--sp-3, 16px);
@@ -40,40 +40,7 @@
 		gap: 10px;
 		min-width: 0;
 	}
-	/* The project name is the project menu's trigger: plain name, dirty dot after.
-	   The trigger's 8px inline padding (details.css) is pulled back so the
-	   name sits 10px after the swatch, as in 2a. */
-	.v2-topbar .project-menu-wrap { margin: 0 0 0 -8px; }
-	.v2-topbar .project-menu-trigger {
-		gap: 10px;
-		max-width: 240px;
-		padding: 0 4px;
-		font-weight: 600;
-	}
-	.v2-topbar .project-menu-trigger .project-dirty-dot { order: 1; }
-	.v2-topbar .project-menu-trigger .caret { display: none; }
 	.v2-topbar .topbar-spacer { flex: 1 1 auto; min-width: 0; }
-
-	.v2-topbar .topbar-mcp {
-		display: inline-flex;
-		flex: 0 1 auto;
-		align-items: center;
-		gap: var(--sp-1, 8px);
-		min-width: 0;
-		max-width: none;
-		overflow: hidden;
-		color: var(--text-2, #9b9ba1);
-		font-size: var(--secondary-size);
-		white-space: nowrap;
-	}
-	.v2-topbar .topbar-mcp-dot {
-		flex: none;
-		width: var(--topbar-dot);
-		height: var(--topbar-dot);
-		border-radius: 50%;
-		background: var(--text-off, #4f4f55);
-	}
-	.v2-topbar .topbar-mcp[data-state="connected"] .topbar-mcp-dot { background: var(--ok, #4fbf7a); }
 
 	.menubar-dialog-close svg {
 		width: 12px;
@@ -96,8 +63,10 @@
 		align-items: center;
 		gap: 2px;
 	}
-	.v2-topbar .menubar-slot { position: relative; display: flex; }
 	.v2-topbar .menubar-trigger {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 		padding: var(--menubar-trigger-pad);
 		border: 0;
 		border-radius: var(--r-1, 4px);
@@ -112,17 +81,6 @@
 		background: var(--surface-raised, #1e1e21);
 		color: var(--text-1, #e4e4e7);
 	}
-
-	/* Edit › Preferences… opens the Preferences dialog (a body portal). The
-	   Settings trigger that owns it stays mounted for its state and focus
-	   contract, but it is not part of the 2a bar. */
-	.v2-topbar .menubar-preferences-host {
-		position: absolute;
-		inset: 0 auto 0 0;
-		display: flex;
-	}
-	.v2-topbar .menubar-preferences-host .settings-menu-wrap { position: static; }
-	.v2-topbar .menubar-preferences-host .settings-menu-trigger { display: none; }
 
 	/* ---------------------------------------------------- menu popovers */
 	.menubar-menu {
@@ -278,7 +236,7 @@
 	}
 
 	/* -------------------------------------------------------- status bar */
-	.app:not([data-embed-mode]) .v2-statusbar {
+	.app .v2-statusbar {
 		display: flex;
 		align-items: center;
 		gap: var(--sp-3, 16px);
@@ -288,14 +246,6 @@
 		font: 400 var(--status-size) var(--mono);
 		white-space: nowrap;
 	}
-	.v2-statusbar .statusbar-left {
-		display: flex;
-		flex: 1 1 auto;
-		align-items: center;
-		min-width: 0;
-	}
-	.v2-statusbar .statusbar-text { overflow: hidden; text-overflow: ellipsis; }
-	.v2-statusbar .statusbar-fps,
 	.v2-statusbar .project-save-status {
 		flex: none;
 		min-width: 0;
@@ -324,7 +274,7 @@
 		overflow: hidden;
 		border: 0;
 		color: var(--text-2, #9b9ba1);
-		font: 400 var(--secondary-size) / 1 var(--mono);
+		font: 400 var(--secondary-size) / 1.4 var(--mono);
 		overflow-wrap: normal;
 	}
 	.v2-statusbar .export-status strong {
@@ -343,8 +293,15 @@
 		width: var(--status-progress-width);
 		height: var(--status-progress-height);
 		margin: 0;
-		accent-color: var(--select, #e8a33d);
+		appearance: none;
+		overflow: hidden;
+		border: 0;
+		border-radius: 2px;
+		background: var(--seg-on);
 	}
+	.v2-statusbar .export-status progress::-webkit-progress-bar { background: var(--seg-on); }
+	.v2-statusbar .export-status progress::-webkit-progress-value { border-radius: 2px; background: var(--select); }
+	.v2-statusbar .export-status progress::-moz-progress-bar { border-radius: 2px; background: var(--select); }
 	.v2-statusbar .statusbar-export-count { flex: none; }
 	.v2-statusbar .statusbar-export-message {
 		flex: 0 1 auto;
@@ -364,21 +321,24 @@
 		cursor: pointer;
 	}
 	.v2-statusbar .statusbar-action:hover:not(:disabled) { background: var(--surface-active, #26262a); }
+	.v2-statusbar .statusbar-close {
+		display: grid;
+		place-items: center;
+		width: var(--status-button-height);
+		padding: 0;
+		background: none;
+	}
 	.v2-statusbar .statusbar-action:disabled { color: var(--text-off, #4f4f55); cursor: default; }
 
 	/* ------------------------------------------------ narrow windows (G11) */
 	@media (max-width: 720px) {
-		.app:not([data-embed-mode]) .v2-topbar { gap: var(--sp-1, 8px); }
-		.v2-topbar .project-menu-trigger { max-width: 96px; }
+		.app .v2-topbar { gap: var(--sp-1, 8px); }
 		.v2-topbar { --menubar-trigger-pad: 5px 6px; }
-		.v2-statusbar .statusbar-fps { display: none; }
 	}
 	@media (max-width: 520px) {
-		.app:not([data-embed-mode]) .v2-topbar { padding: 0 var(--sp-1, 8px); }
-		.v2-topbar .project-menu-wrap,
-		.v2-topbar .topbar-mcp { display: none; }
+		.app .v2-topbar { padding: 0 var(--sp-1, 8px); }
 		.v2-statusbar .source-offer,
 		.v2-statusbar .export-status progress { display: none; }
-		.app:not([data-embed-mode]) .v2-statusbar { gap: var(--sp-1, 8px); padding: 0 var(--sp-1, 8px); }
+		.app .v2-statusbar { gap: var(--sp-1, 8px); padding: 0 var(--sp-1, 8px); }
 	}
 }

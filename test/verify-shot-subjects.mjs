@@ -2,11 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCharacterEntry } from '../src/scenes.js';
 import { createShotAuthoringDocument } from '../src/shot-authoring.js';
-import { frameDraft } from '../src/studio-agent-commands.js';
-import { validateStudioCommand, validateStudioSchema, StudioSchemas } from '../src/studio-agent-protocol.js';
-import { shotGeometryFacts } from '../src/studio-geometry-facts.js';
-import { planDiagramLayout } from '../src/plan-diagram.js';
-import { createSceneObject } from '../src/scene-objects.js';
 import { shotSubjects, subjectsCenter } from '../src/shot-subjects.js';
 import { cutAtFrame, duplicateShot } from '../src/cuts.js';
 
@@ -34,9 +29,6 @@ test('shot subject IDs survive normalization and an empty legacy shot', () => {
   const legacy = createShotAuthoringDocument({ frameCount: 48, shots: [{ id: 'legacy', startFrame: 0, endFrame: 47 }] });
   assert.equal(Object.hasOwn(legacy.shots[0], 'subjectIds'), false);
   const many = Array.from({ length: 28 }, (_, index) => `performer-${index + 1}`);
-  const command = validateStudioCommand({ name: 'frame_shot', args: { subjectIds: many,
-    framing: { intent: { size: 'wide shot' } } } });
-  assert.deepEqual(command.args.subjectIds, many);
   assert.deepEqual(createShotAuthoringDocument({ frameCount: 48, shots: [{ ...legacy.shots[0], subjectIds: many }] }).shots[0].subjectIds, many);
 });
 
@@ -63,28 +55,4 @@ test('splitting and duplicating a shot retains independent subject lists', () =>
   assert.deepEqual(duplicate.subjectIds, ids);
   duplicate.subjectIds.pop();
   assert.deepEqual(shot.subjectIds, ids);
-});
-
-test('frame_shot measures and persists all three subjects, not only the first', () => {
-  const { state, ports } = fixture();
-  const command = validateStudioCommand({ name: 'frame_shot', args: { subjectIds: ids,
-    framing: { intent: { size: 'wide shot', view: 'front', level: 'eye', side: 'right', focalMm: 35 } } } });
-  const before = structuredClone(state);
-  const plan = frameDraft(command, state, ports);
-  assert.deepEqual(state, before);
-  assert.deepEqual(plan.draft.shotDocument.shots[0].subjectIds, ids);
-  assert.deepEqual(plan.details.subjectIds, ids);
-  assert.equal(plan.checks.clipped, false);
-  assert.ok(Math.abs(plan.draft.camera.lookAt.x - 3) < 1e-9);
-});
-
-test('geometry facts and the plan measure occlusion for a third named character', () => {
-  const { state, ports } = fixture();
-  state.objects = [{ ...createSceneObject('cube'), id: 'third-blocker', x: 4.5, z: 3, scaleY: 2 }];
-  const facts = shotGeometryFacts(state, { ports });
-  validateStudioSchema(StudioSchemas.GeometryFacts, facts);
-  assert.deepEqual(facts.shots[0].subjectIds, ids);
-  assert.ok(facts.shots[0].occluders.some(hit => hit.subjectId === 'third' && hit.byObjectId === 'third-blocker'));
-  const layout = planDiagramLayout(state, { ports });
-  assert.ok(layout.primitives.some(item => item.kind === 'occluder' && item.subjectId === 'third' && item.byObjectId === 'third-blocker'));
 });

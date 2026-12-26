@@ -4,8 +4,6 @@
 // blocker, no surface and no depth rank. The vintage-car assembly (a chassis
 // with ~70 parts) gets one handle to move, turn and route the whole car.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { objectsFixture } from "./bus/objects-fixture.mjs";
 import {
 	EMPTY_KIND,
 	OBJECT_LIBRARY,
@@ -23,7 +21,6 @@ import {
 	updateSceneObject,
 } from "../src/scene-objects.js";
 import { sceneObjectBlockers } from "../src/motion/collision-blockers.js";
-import { createGroundSampler } from "../src/motion/ground.js";
 import { coplanarDepthRanks } from "../src/coplanar-depth.js";
 import { sceneObjectsAt } from "../src/object-travel.js";
 import { buildHierarchyNodes } from "../src/hierarchy-model.js";
@@ -39,10 +36,6 @@ async function check(name, fn) {
 		console.log(`FAIL ${name} - ${error.stack?.split("\n").slice(0, 3).join(" | ") ?? error.message}`);
 	}
 }
-const ok = (receipt) => {
-	assert.equal(receipt.ok, true, JSON.stringify(receipt));
-	return receipt;
-};
 const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
 const cube = (id, x, y, z, extra = {}) => ({ ...createSceneObject("cube", [], { x, z }), id, name: id, y, ...extra });
 
@@ -65,9 +58,9 @@ await check("an empty is creatable and is a zero-size node record", () => {
 	assert.deepEqual(objectSize(empty), { width: 0, height: 0, depth: 0 });
 });
 
-await check("the create menu lists the empty beside the primitives; the library contract is unchanged", () => {
-	assert.ok(OBJECT_MENU_ENTRIES.some((entry) => entry.kind === EMPTY_KIND && entry.group === "Primitives"));
-	assert.ok(OBJECT_MENU_ENTRIES.some((entry) => entry.kind === "cube"));
+await check("the create menu offers the shapes and an empty; the library contract is unchanged", () => {
+	assert.ok(OBJECT_MENU_ENTRIES.some((entry) => entry.kind === EMPTY_KIND && entry.group === "Transform"));
+	assert.ok(OBJECT_LIBRARY.every((entry) => OBJECT_MENU_ENTRIES.includes(entry)));
 	assert.ok(!OBJECT_LIBRARY.some((entry) => entry.kind === EMPTY_KIND), "OBJECT_LIBRARY (sized catalogue) never lists a zero-size entry");
 	assert.ok(elementByPath("object.renderer").enum.includes("empty"));
 });
@@ -107,15 +100,12 @@ await check("normalization round trip keeps an empty, with transform, parent and
 
 /* ------------------------------------------- no geometry contribution ---- */
 
-await check("an empty contributes no blocker, no ground and no support", () => {
+await check("an empty contributes no blocker, no support", () => {
 	const empty = { ...createSceneObject(EMPTY_KIND, [], { x: 0, z: 0 }), y: 0.5 };
 	assert.deepEqual(sceneObjectBlockers([empty], { library: OBJECT_LIBRARY }), []);
 	const box = cube("box", 3, 0, 3);
 	const blockers = sceneObjectBlockers([empty, box], { library: OBJECT_LIBRARY });
 	assert.deepEqual(blockers.map((row) => row.id), ["obj:box"], "only the cube blocks");
-	const ground = createGroundSampler([empty]);
-	assert.equal(ground.surfaces.length, 0);
-	assert.equal(ground(0, 0), 0, "the floor is the ground under an empty");
 	const b = objectFootprintBounds(empty);
 	assert.ok(b.maxX - b.minX === 0 && b.maxZ - b.minZ === 0 && b.topY === b.baseY);
 });
@@ -208,88 +198,6 @@ await check("groupUnderNewEmpty: empty at the object's position, name, parent ha
 	assert.equal(twice.objects.find((row) => row.id === twice.emptyId).name, "Crate Group 2", "names stay unique");
 	assert.equal(groupUnderNewEmpty(objects, "nope"), null);
 	assert.equal(groupUnderNewEmpty([cube("held", 0, 0, 0, { attach: { characterId: "a", bone: null } })], "held"), null);
-});
-
-/* --------------------------------------------- the command bus (real) ---- */
-
-await check("object.add empty through the bus, undo and redo", () => {
-	const f = objectsFixture();
-	try {
-		const before = structuredClone(f.objects.read());
-		const receipt = ok(f.run("object.add", { kind: "empty", placement: { x: 1, z: 2 }, name: "Vintage Car" }));
-		const id = receipt.affectedIds[0];
-		const row = f.objects.read().find((entry) => entry.id === id);
-		assert.equal(row.renderer, "empty");
-		assert.equal(row.name, "Vintage Car");
-		assert.ok(near(row.x, 1) && near(row.z, 2));
-		assert.deepEqual(row.footprint, { width: 0, depth: 0 });
-		// parts parent under it through the ordinary grouping command
-		ok(f.run("object.group", { parent: id, children: ["cube", "sphere"] }));
-		assert.equal(f.objects.read().find((entry) => entry.id === "cube").parent, id);
-		const moved = ok(f.run("object.update", { id, patch: { x: 4 } }));
-		assert.ok(near(f.objects.read().find((entry) => entry.id === "cube").x, 4 + (before.find((entry) => entry.id === "cube").x - 1)), "the whole assembly moved");
-		assert.equal(f.run("edit.undo", { receiptId: moved.receiptId }).status, "undone");
-		assert.ok(near(f.objects.read().find((entry) => entry.id === id).x, 1));
-		f.actual.redoScene();
-		assert.ok(near(f.objects.read().find((entry) => entry.id === id).x, 4), "redo restores the move");
-		// the scene document round-trips with the empty in it
-		const loaded = loadScene(serializeScene(f.objects.read()));
-		assert.equal(loaded.dropped, 0);
-		assert.ok(loaded.objects.some((entry) => entry.id === id && entry.renderer === "empty"));
-	} finally {
-		f.dispose();
-	}
-});
-
-await check("object.groupUnderEmpty is one undo step and re-parents correctly", () => {
-	const f = objectsFixture();
-	try {
-		ok(f.run("object.group", { parent: "sphere", children: ["cube"] }));
-		const before = structuredClone(f.objects.read());
-		const depth = f.store.current.depths().past;
-		const receipt = ok(f.run("object.groupUnderEmpty", { id: "cube" }));
-		const [emptyId, id] = receipt.affectedIds;
-		assert.equal(id, "cube");
-		const after = f.objects.read();
-		const empty = after.find((row) => row.id === emptyId);
-		assert.equal(empty.renderer, "empty");
-		assert.equal(empty.name, "Cube Group");
-		assert.equal(empty.parent, "sphere", "the empty took the cube's parent");
-		assert.equal(after.find((row) => row.id === "cube").parent, emptyId);
-		assert.equal(f.store.current.depths().past, depth + 1, "exactly one history entry");
-		assert.equal(f.run("edit.undo", { receiptId: receipt.receiptId }).status, "undone");
-		assert.deepEqual(f.objects.read(), before, "one undo removes the empty and restores the parent");
-		f.actual.redoScene();
-		assert.ok(f.objects.read().some((row) => row.id === emptyId), "redo brings it back");
-		const missing = f.run("object.groupUnderEmpty", { id: "no-such-object" });
-		assert.equal(missing.ok, false);
-	} finally {
-		f.dispose();
-	}
-});
-
-await check("the Studio agent can build an assembly under an empty root (arrange_objects)", () => {
-	const f = objectsFixture([]);
-	try {
-		const receipt = ok(f.run("objects.arrange", {
-			ops: [
-				{ op: "create", source: { kind: "empty" }, name: "Vintage Car", position: { world: { x: 0, y: 0, z: 0 } } },
-				{ op: "create", source: { kind: "cube" }, name: "Chassis", parent: "Vintage Car", position: { world: { x: 0, y: 0.4, z: 0 } } },
-			],
-		}));
-		assert.ok(receipt.affectedIds.length >= 2);
-		const rows = f.objects.read();
-		const root = rows.find((row) => row.name === "Vintage Car");
-		assert.equal(root.renderer, "empty");
-		assert.equal(rows.find((row) => row.name === "Chassis").parent, root.id);
-	} finally {
-		f.dispose();
-	}
-});
-
-await check("the agent prompt names the empty root in one short line", () => {
-	const prompt = readFileSync(new URL("../bin/agent/studio-prompt.mjs", import.meta.url), "utf8");
-	assert.match(prompt, /use an empty \(kind "empty", no geometry\) as the root and parent the parts under it/);
 });
 
 if (failures > 0) {

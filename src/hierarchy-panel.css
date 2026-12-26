@@ -233,10 +233,19 @@
 	overflow: hidden;
 }
 
+.v2-outliner .hierarchy-row-wrap:hover .hierarchy-eye,
+.v2-outliner .hierarchy-eye[data-hidden="true"],
 .v2-outliner .hierarchy-eye:focus-visible {
 	flex-basis: var(--outliner-eye-width, 24px);
 	width: var(--outliner-eye-width, 24px);
 	opacity: 1;
+}
+
+.v2-outliner .hierarchy-eye:hover {
+	color: var(--text-1, #e4e4e7);
+}
+
+.v2-outliner .hierarchy-eye:focus-visible {
 	outline: var(--outliner-border-width, 1px) solid var(--select, #e8a33d);
 }
 
@@ -341,6 +350,7 @@
 
 .v2-outliner .hierarchy-context-menu {
 	min-width: var(--outliner-menu-width, 220px);
+	max-height: min(500px, 100vh - 8px);
 	padding: var(--outliner-menu-padding, 4px);
 }
 
@@ -367,7 +377,7 @@
 }
 
 .v2-outliner .add-object-item {
-	min-height: var(--h-control, 28px);
+	min-height: var(--h-row, 24px);
 	padding: 0 var(--sp-1, 8px);
 	border: 0;
 	border-radius: var(--r-1, 4px);
@@ -386,7 +396,15 @@
 .v2-outliner .add-object-heading {
 	padding: var(--sp-1, 8px) var(--sp-1, 8px) calc(var(--sp-1, 8px) / 2);
 	color: var(--text-3, #636369);
-	font-size: var(--outliner-type-size, 10.5px);
+	font-size: var(--outliner-secondary-size, 11px);
+	font-weight: 500;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.v2-outliner .add-object-item small {
+	color: var(--text-3, #636369);
+	font-size: inherit;
 }
 
 @media (max-width: 700px) {

@@ -2,6 +2,7 @@
 // Clicks that are legitimate no-ops say why, beside the control (src/control-hints.js, #1435): the viewport tool that
 // is already on, and a crane-strip click outside the follow range or on a full graph. ui:dead_click no_effect was led
 // by tool_move, tool_rotate and camera_key_add.
+import "./english.mjs";
 import { readFileSync } from "node:fs";
 import { frictionHintSeam } from "../src/friction-hint.js";
 import { clickTool, craneClickRefusal } from "../src/control-hints.js";

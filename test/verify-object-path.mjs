@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createObjectPath, nearestPathFraction, pathCurve, pathCurvePointBetween, pathLeanAt, pathMarkFractions, pathMarks, pathProgressAt, insertPathMark, pathMetrics, pathPointAtFraction, objectTransformAt, strokeToPathPoints, translateObjectPath, MAX_PATH_MARKS, MAX_PATH_POINTS, STROKE_MAX_POINTS } from "../src/object-path.js";
 import { simplifyStroke, craneHeightAt } from "../src/camera-follow.js";
+import { liftPath, pathAtSpeed, pathHeights, pathPace, pathWithHeights } from "../src/object-ride.js";
 import { monotoneCubicAt } from "../src/monotone-cubic.js";
 import { claimsPress } from "../src/gizmo-claim.js";
 import { updateSceneObject } from "../src/scene-objects.js";
@@ -276,29 +277,42 @@ ok("a stroke is not capped at the old five points", STROKE_MAX_POINTS === MAX_PA
 /* --- the strip loads the selected subject -------------------------------- */
 
 const timelineSource = readFileSync(new URL("../src/motion/timeline.jsx", import.meta.url), "utf8");
-// The studio source spans App.jsx and app-stage.jsx (module-level extraction); pin against both.
-const appSource = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
+const appSource = readFileSync(new URL("../src/scene-node/SceneViewport.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/stage-editor-gizmos.jsx", import.meta.url), "utf8");
 
-const travelTrackSource = timelineSource.slice(
-	timelineSource.indexOf("function ObjectTravelTrack("),
-	timelineSource.indexOf("function CameraBlockEditor("),
-);
+const ridePieces = ["ObjectPathTools.jsx", "use-object-ride.js"].map((name) => readFileSync(new URL("../src/scene-node/" + name, import.meta.url), "utf8")).join("\n");
 
-ok("the strip has a travel track for a selected prop", timelineSource.includes("function ObjectTravelTrack("));
+ok("a picked object keeps the tracks: its ride stands in the camera's place", timelineSource.includes("ride ? <ObjectRideRows ride={ride} /> : hasCurve ? <RideRows") && !timelineSource.includes("ObjectTravelTrack"));
+ok("its curves are the camera's own graphs", /className="tl-object-ride"[\s\S]*?<CraneHeightGraph[\s\S]*?<SpeedGraph/.test(timelineSource));
 ok(
-	"selecting a prop swaps the performer's lanes instead of joining them",
-	timelineSource.includes("{pathObject ? (") && timelineSource.includes(") : tracks.map((name) => ("),
+	"the head carries the route controls",
+	["Preview", "Draw path", "Path settings", "Faces travel", "Keep going", "Loop", "Delete path"].every((label) => ridePieces.includes(`"${label}"`)),
 );
-ok(
-	"the prop's track carries the route controls",
-	["Draw path", "Speed", "Keep going", "Loop", "Delete path"].every((label) => travelTrackSource.includes(label)),
-);
-ok("the prop's track names its subject", travelTrackSource.includes('ko("PROP", "소품")'));
-ok("the prop's track folds duration into the graph header", travelTrackSource.includes("metrics.length.toFixed(1)") && travelTrackSource.includes("seconds.toFixed(1)"));
 ok("prop motion did not become a separate bottom tab", !appSource.includes('bottomTab === "object"'));
-ok("the inspector still does not host the path controls", !appSource.includes('ko("Travel path", "이동 경로")'));
+
+/* --- height and speed as the timeline shows them ------------------------- */
+{
+	const route = createObjectPath({ points: [{ x: -5, y: 0, z: -5 }, { x: 2.5, y: 0, z: -3 }, { x: -2.5, y: 0, z: 2 }, { x: 4, y: 0, z: 5 }], marks: [{ t: 0.5, bank: 0, pitch: 0 }] });
+	const raised = (path, height) => pathWithHeights(path, pathHeights(path).map((row, i) => (i === 1 ? { ...row, height } : row)));
+	ok("a route on the floor is level", pathHeights(route).length === 3 && pathHeights(route).every(({ height }) => height === 0));
+	let up = raised(route, 2);
+	ok("the raised dot is as high as asked, the ends stay", near(pathHeights(up)[1].height, 2, 0.02) && pathHeights(up)[0].height === 0 && pathHeights(up)[2].height === 0);
+	for (let i = 0; i < 40; i += 1) up = raised(up, 2 + i * 0.02);
+	const off = Math.max(...Array.from({ length: 101 }, (_, i) => {
+		const at = pathPointAtFraction(up, i / 100);
+		return nearestPathFraction(route, ({ x, z }) => ({ x, y: z }), at.x, at.z).d;
+	}));
+	ok("forty lifts in a row leave its way over the floor within 5 cm", off < 0.05);
+	ok("and add no more points than the first", up.points.length === raised(route, 2).points.length && up.points.length <= MAX_PATH_POINTS);
+	ok("a straight stretch of two points can be lifted in the middle", near(pathPointAtFraction(raised(createObjectPath({ points: [{ x: 0, y: 0, z: 0 }, { x: 6, y: 0, z: 0 }], marks: [{ t: 0.5, bank: 0, pitch: 0 }] }), 1), 0.5).y, 1, 0.02));
+	ok("lifting the whole route never puts it under the floor", liftPath(liftPath(route, 1), -3).points.every(({ y }) => near(y, 0, 1e-9)));
+
+	const even = pathPace(route, 121, 24);
+	ok("without a speed the way fills the film", even.window === 1 && near(even.speed * 5, even.length, 1e-6));
+	const fast = pathAtSpeed(route, 121, 24, even.speed * 2);
+	ok("twice as fast takes half the film", near(pathPace(fast, 121, 24).window, 0.5, 1e-6));
+	ok("no slower than the film is long", pathAtSpeed(fast, 121, 24, even.speed / 2).speed === 0);
+}
 
 /* --- mid-path points ------------------------------------------------------- */
 
@@ -318,7 +332,7 @@ ok("dragging a mark bends the route with the camera rail's own preparation", han
 ok("Shift slides a mark along the route, as a crane mark slides", handlesSource.includes("event.shiftKey"));
 // The camera rail's dots in the 3D view: a free drag used to ride a camera-facing vertical plane, so it changed
 // only the dot's height and the rail never moved. It now moves the dot over the floor, bending the rail under it.
-const craneSource = appSource.slice(appSource.indexOf("function CraneHandles("), appSource.indexOf("function ShotPathPreview("));
+const craneSource = appSource.slice(appSource.indexOf("function CraneHandles("));
 const railDotDrag = readFileSync(new URL("../src/rail-dot-drag.js", import.meta.url), "utf8");
 ok(
 	"a free drag on a camera-rail dot moves it over the floor, bending the rail under it",
@@ -330,7 +344,7 @@ ok("a press on the route is claimed, so the object stays selected for the double
 ok("only an interior mark can be deleted", handlesSource.includes("s.selectedIndex <= 0 || s.selectedIndex >= fractions.length - 1"));
 ok(
 	"a selected point owns Delete, so the prop survives the press",
-	appSource.includes("if (pathPointIndex != null) return;"),
+	readFileSync(new URL("../src/scene-node/use-input.js", import.meta.url), "utf8").includes("view.pathPointIndex == null) view.deleteSelectedSceneObject()"),
 );
 
 
@@ -339,7 +353,7 @@ ok(
 const planSource = readFileSync(new URL("../src/planview.jsx", import.meta.url), "utf8");
 
 ok("the Top-View takes a mark on double-click", planSource.includes('addEventListener("dblclick", onDouble)'));
-ok("the board draws the camera rail's own line for the route", planSource.includes("<CameraRailLine points={curve.points} color={lit ? OBJECT_PATH_LIT_COLOR : OBJECT_PATH_COLOR} />"));
+ok("the board draws the camera rail's own line for the route", readFileSync(new URL("../src/plan-lines.jsx", import.meta.url), "utf8").includes("<CameraRailLine board={board} points={curve.points} color={lit ? OBJECT_PATH_LIT_COLOR : OBJECT_PATH_COLOR} />"));
 ok("route points outrank pucks when picking on the board", planSource.includes('mode: "pathPoint"'));
 ok("dragging a board point is one undo entry", planSource.includes("onObjectPathGestureStart") && planSource.includes("onObjectPathGestureEnd"));
 ok(
@@ -347,44 +361,9 @@ ok(
 	planSource.includes("prepareRailBend(route.points") && !planSource.includes("entry.y +"),
 );
 ok(
-	"the gestures are taught once (the first-selection toast) and by tooltip, not as a running caption",
-	!travelTrackSource.includes("선을 더블클릭하면 점 추가 · 끌면 휨") &&
-	readFileSync(new URL("../src/motion/timeline.jsx", import.meta.url), "utf8").includes('title={ko("Drag the curve') &&
-	readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8").includes("선을 더블클릭하면 점이 추가돼요"),
+	"curve gestures are available as tooltips",
+	timelineSource.includes('title={ko("Drag the curve'),
 );
-
-/* --- the strip's own layout ----------------------------------------------- */
-
-const cssSource = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
-
-// A range input on a dark lane draws nothing but its thumb unless the track is
-// styled, which reads as a broken control rather than a slider.
-ok(
-	"the speed slider paints a track and a thumb",
-	cssSource.includes("::-webkit-slider-runnable-track") && cssSource.includes("::-webkit-slider-thumb"),
-);
-ok("the slider has a real width", /\.objmo-speed input\[type="range"\][^}]*width: 96px/s.test(cssSource));
-ok(
-	"speed reads as one unit rather than drifting apart",
-	cssSource.includes(".objmo-speed {") && travelTrackSource.includes('className="objmo-speed"'),
-);
-ok("a long prop name is clipped, not spilled", cssSource.includes(".tl-track.objmo .tl-track-label .objmo-name") && cssSource.includes("text-overflow: ellipsis"));
-ok(
-	"the hint shares the controls row instead of owning an empty one",
-	travelTrackSource.includes('<span className="tl-path-hint">') &&
-	// the controls row, the dots row (add dot / lean) and the speed graph
-	(travelTrackSource.match(/tl-track objmo/g) ?? []).length === 3 &&
-	!travelTrackSource.includes('ko("Travel"'),
-);
-ok("the strip keeps the default height — no growth hack for the graph", !cssSource.includes("has(.tl-track.sg-row)"));
-ok("the speed editor is a real instrument: header, graph body, axes",
-	cssSource.includes(".sg-head") && cssSource.includes(".sg-body svg") &&
-	cssSource.includes(".sg-axis") && cssSource.includes(".sg-average"));
-ok("cuts are visible affordances, not hidden gestures",
-	timelineSource.includes('ko("Cut at playhead", "재생 위치에 컷")') &&
-	cssSource.includes(".sg-cut-pin"));
-ok("the travel bar row is gone, folded into the graph", !travelTrackSource.includes('ko("Travel", "이동")') && !cssSource.includes(".objmo-travel {"));
-
 
 ok("the speed graph never display-clamps: the axis follows the data",
 	timelineSource.includes("GRAPH_MIN_SCALE") &&

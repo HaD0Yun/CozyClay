@@ -37,12 +37,6 @@ function toEuler([x, y, z, w], near) {
 	return { rotX, rot, rotZ };
 }
 
-/** The yaw (degrees) of a record's orientation: its turn about the vertical (swing-twist about +Y). */
-function yawOf(record) {
-	const [, qy, , qw] = fromEuler(num(record.rotX), num(record.rot), num(record.rotZ));
-	return wrap((2 * Math.atan2(qy, qw)) / DEG);
-}
-
 /** One record's pose moved by the frame change: from world (fx, fz, yaw) to (tx, ty offset, tz, yaw'). */
 function carry(record, from, to) {
 	const dx = num(record.x) - from.x, dz = num(record.z) - from.z, turn = (to.yaw - from.yaw) * DEG;
@@ -50,13 +44,6 @@ function carry(record, from, to) {
 	const q = multiply(yawQuat(to.yaw - from.yaw), fromEuler(num(record.rotX), num(record.rot), num(record.rotZ)));
 	const near = [num(record.rotX), num(record.rot) + to.yaw - from.yaw, num(record.rotZ)];
 	return { ...record, x: round(to.x + cos * dx + sin * dz), y: round(num(record.y) + to.dy), z: round(to.z - sin * dx + cos * dz), ...toEuler(q, near) };
-}
-
-/** The records (the root first) in the root's frame: the root on x = z = 0 facing yaw 0, its height and tilt kept. */
-export function toRootFrame(records) {
-	const root = records[0];
-	const from = { x: num(root.x), z: num(root.z), yaw: yawOf(root) };
-	return records.map(record => carry(record, from, { x: 0, z: 0, dy: 0, yaw: 0 }));
 }
 
 /** Root-frame records put at { x, y?, z, rot }: the root's floor point and yaw; y, when given, is the root's height. */

@@ -22,6 +22,7 @@ let send = (event, props) => {
  * render error to window "error", so app:error never sees it and the friction
  * `errors` counter moves here, not twice. */
 export function reportRenderCrash(error) {
+	if (import.meta.env?.VITE_THREE_NODE === "1") return;
 	try {
 		bump("errors");
 		const props = { error_type: describeError({ error }).error_type, locale: uiLocale() };
@@ -33,6 +34,7 @@ export function reportRenderCrash(error) {
 
 /** The stage's WebGL failed: "unavailable" at mount, "context_lost" later. Once per kind per session. */
 export function reportGlLost(kind) {
+	if (import.meta.env?.VITE_THREE_NODE === "1") return;
 	try {
 		if (GL_LOST_KINDS.has(kind) && admit(`app:gl_lost:${kind}`, 1)) send("app:gl_lost", { kind });
 	} catch {
@@ -50,6 +52,7 @@ export function glWaitBucket(ms) {
 
 /** How a lost stage context ended (gl-context-recovery.jsx): up to 3 per outcome per session. */
 export function reportGlRecovery(outcome, waitMs) {
+	if (import.meta.env?.VITE_THREE_NODE === "1") return;
 	try {
 		if (GL_OUTCOMES.has(outcome) && admit(`app:gl_recovery:${outcome}`, 3)) send("app:gl_recovery", { outcome, wait: glWaitBucket(waitMs) });
 	} catch {

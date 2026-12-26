@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Line, Text } from "@react-three/drei";
+import { Line } from "@react-three/drei"; import { Text } from "./scene-node/viewport-label.jsx";
 import * as THREE from "three";
 import { GIZMO_LAYER } from "./dualview.jsx";
+import { RailGuide, RailPoint, RailStroke } from "./scene-node/rail-guide.jsx";
 import { craneHeightAt, prepareRailBend, railPoint } from "./camera-follow.js";
-import { floorDragStart } from "./rail-dot-drag.js"; import { railTurnAt } from "./camera-rail-head.js";
+import { FLOOR, floorDragStart } from "./rail-dot-drag.js"; import { railTurnAt } from "./camera-rail-head.js";
 import { insertPathMark, MARK_GAP, MAX_PATH_LEAN, MAX_PATH_MARKS, MAX_PATH_POINTS, nearestPathFraction, pathCurve, pathMarkFractions, pathMarks, pathPointAtFraction } from "./object-path.js";
 
 /**
@@ -169,62 +170,6 @@ export function KeyLightPuck({ keyLight, selected, visible, paneRef, camRef, onS
 }
 
 /**
- * The shot camera drawn as an object in the editor view: a body and a short
- * frustum wireframe on GIZMO_LAYER, synced from the live camera every frame.
- * Preview, capture and PlayView draws all drop GIZMO_LAYER, so the ghost can
- * never reach a recorded frame.
- */
-export function ShotCameraGhost({ camRef, fovDeg, aspect, visible, selected }) {
-	const groupRef = useRef(null);
-	const invalidate = useThree((state) => state.invalidate);
-	const frustum = useMemo(() => {
-		const depth = 0.62;
-		const h = Math.tan(THREE.MathUtils.degToRad(fovDeg) / 2) * depth;
-		const w = h * aspect;
-		const corners = [[-w, h], [w, h], [w, -h], [-w, -h]];
-		const points = [];
-		for (const [x, y] of corners) points.push(0, 0, 0, x, y, -depth);
-		for (let i = 0; i < 4; i++) {
-			const [ax, ay] = corners[i];
-			const [bx, by] = corners[(i + 1) % 4];
-			points.push(ax, ay, -depth, bx, by, -depth);
-		}
-		return new Float32Array(points);
-	}, [fovDeg, aspect]);
-	useEffect(() => {
-		groupRef.current?.traverse((node) => node.layers?.set(GIZMO_LAYER));
-		invalidate();
-	}, [visible, frustum, selected, invalidate]);
-	useFrame(() => {
-		const cam = camRef.current;
-		const group = groupRef.current;
-		if (!cam || !group) return;
-		group.position.copy(cam.position);
-		group.quaternion.copy(cam.quaternion);
-	});
-	if (!visible) return null;
-	return (
-		<group ref={groupRef}>
-			<mesh userData={{ shotCameraPick: true }} position={[0, 0, 0.06]}>
-				<boxGeometry args={[0.15, 0.11, 0.2]} />
-				<meshBasicMaterial color={selected ? "#ffb454" : "#3b6ea5"} />
-			</mesh>
-			{/* the lens: a short cone opening toward the view direction */}
-			<mesh userData={{ shotCameraPick: true }} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -0.075]}>
-				<coneGeometry args={[0.052, 0.09, 20, 1, true]} />
-				<meshBasicMaterial color={selected ? "#e09a3e" : "#2f5a8a"} side={THREE.DoubleSide} />
-			</mesh>
-			<lineSegments key={`${fovDeg}:${aspect}`}>
-				<bufferGeometry>
-					<bufferAttribute attach="attributes-position" array={frustum} count={frustum.length / 3} itemSize={3} />
-				</bufferGeometry>
-				<lineBasicMaterial color={selected ? "#ffb454" : "#6f9cc9"} transparent opacity={0.85} />
-			</lineSegments>
-		</group>
-	);
-}
-
-/**
  * The drawn camera rail in the 3D Scene view: editor furniture on the gizmo
  * layer, so PlayView, the ink prepass and exports never see it.
  */
@@ -245,16 +190,7 @@ export function CameraRailScenePreview({ points, cumLen, length, crane }) {
 		rootRef.current?.traverse((node) => node.layers.set(GIZMO_LAYER));
 	});
 	if (!lines) return null;
-	// drei's Line renders screen-space fat lines: a WebGL <line> is always
-	// 1px, which reads as a hairline on dense displays.
-	return (
-		<group ref={rootRef}>
-			<Line points={lines.floor} color="#a78bfa" lineWidth={2} transparent opacity={lines.lifted ? 0.35 : 0.8} depthWrite={false} />
-			{lines.lifted && (
-				<Line points={lines.lifted} color="#a78bfa" lineWidth={2.5} transparent opacity={0.9} depthWrite={false} />
-			)}
-		</group>
-	);
+	return <group ref={rootRef}><RailGuide {...lines} /></group>;
 }
 
 
@@ -324,6 +260,7 @@ const PATH_RINGS = [
 	{ key: "bank", color: "#ffb454", rotation: [0, 0, 0] },
 	{ key: "pitch", color: "#7cc7ff", rotation: [0, Math.PI / 2, 0] },
 ];
+const PATH_INK = "#6fcf97", PATH_LIT = "#d4f7e2";
 const wrapDeg = (deg) => ((((deg + 180) % 360) + 360) % 360) - 180;
 
 /** A world point in the pane's client pixels, or null behind the camera. */
@@ -517,13 +454,14 @@ export function ObjectPathHandles({ path, selectedIndex, enabled, mode = "move",
 			const index = hit.object.userData.pathIndex;
 			const prepared = prepareBend(s, index);
 			if (!prepared?.bend) return;
-			// A press on the mark moves it freely on the camera plane — the sun
-			// puck's grammar, so the route can be nudged without aiming at an arrow.
-			const facing = new THREE.Vector3();
-			camRef.current.getWorldDirection(facing);
-			const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(facing, new THREE.Vector3(prepared.base.x, prepared.base.y, prepared.base.z));
+			// A press on the mark moves it over the floor, as a camera rail's dot does; its height stays on the Y arrow.
+			// Up in the sky, with no floor behind it, it moves across the view.
 			const hitStart = new THREE.Vector3();
-			if (!raycaster.ray.intersectPlane(plane, hitStart)) return;
+			let plane = FLOOR;
+			if (!raycaster.ray.intersectPlane(plane, hitStart)) {
+				plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camRef.current.getWorldDirection(new THREE.Vector3()), new THREE.Vector3(prepared.base.x, prepared.base.y, prepared.base.z));
+				if (!raycaster.ray.intersectPlane(plane, hitStart)) return;
+			}
 			event.stopImmediatePropagation();
 			event.preventDefault();
 			s.onSelect(index);
@@ -754,7 +692,7 @@ export function ObjectPathHandles({ path, selectedIndex, enabled, mode = "move",
 	return (
 		<group ref={groupRef}>
 			<primitive object={lineProxy} />
-			<Line points={linePoints} color={lineHover ? "#d4f7e2" : "#6fcf97"} lineWidth={lineHover ? 4 : 2.5} transparent opacity={lineHover ? 1 : 0.9} />
+			<RailStroke points={linePoints} color={lineHover ? PATH_LIT : PATH_INK} active={lineHover} />
 			{selected && (
 				<group ref={gizmoRef} position={[selected.x, selected.y, selected.z]} renderOrder={999}>
 					{mode === "rotate" && leanFrame && (
@@ -800,11 +738,7 @@ export function ObjectPathHandles({ path, selectedIndex, enabled, mode = "move",
 			)}
 			{marks.map((point, index) => point && (
 				<group key={`${index}:${marks.length}`} position={[point.x, point.y, point.z]}>
-					<mesh userData={{ pathIndex: index }} renderOrder={998} scale={hover === index ? 1.3 : 1}>
-						<sphereGeometry args={[0.085, 16, 12]} />
-						{/* the selected mark keeps its own colour; hover only brightens */}
-						<meshBasicMaterial color={index === selectedIndex ? (hover === index ? "#ffd08a" : "#ffb454") : hover === index ? "#d4f7e2" : "#6fcf97"} depthTest={false} transparent opacity={0.95} />
-					</mesh>
+					<RailPoint selected={index === selectedIndex} color={hover === index ? PATH_LIT : PATH_INK} />
 					{/* the real click target: a dot is a dozen pixels from a few
 					    metres back, so an invisible halo carries the press */}
 					{/* a dot that leans the body: a bar through it tilted the way the
@@ -846,8 +780,7 @@ export function ObjectPathHandles({ path, selectedIndex, enabled, mode = "move",
 						span.push([curve.points[i].x, curve.points[i].y + 0.03, curve.points[i].z]);
 					}
 				}
-				if (span.length < 2) return null;
-				return <Line points={span} color="#ffb454" lineWidth={4} transparent opacity={0.9} />;
+				return span.length > 1 && <RailStroke points={span} active />;
 			})()}
 		</group>
 	);
@@ -1132,10 +1065,7 @@ export function CraneHandles({ rail, crane, controlPoints, selectedIndex, enable
 				const base = railPoint(rail, point.t * rail.length);
 				return (
 					<group key={`${index}:${crane.points.length}`} position={[base.x, point.height, base.z]}>
-						<mesh userData={{ craneIndex: index }} renderOrder={998}>
-							<sphereGeometry args={[0.085, 16, 12]} />
-							<meshBasicMaterial color={index === selectedIndex ? "#ffb454" : "#a78bfa"} depthTest={false} transparent opacity={0.95} />
-						</mesh>
+						{<RailPoint selected={index === selectedIndex} />}
 						{/* the real click target: a dot is a dozen pixels from a few
 						    metres back, so an invisible halo carries the press */}
 						<mesh userData={{ craneIndex: index }}>
@@ -1163,65 +1093,8 @@ export function CraneHandles({ rail, crane, controlPoints, selectedIndex, enable
 					}
 				}
 				if (span.length < 2) return null;
-				return <Line points={span} color="#ffb454" lineWidth={4} transparent opacity={0.9} />;
+				return <RailStroke points={span} active />;
 			})()}
-		</group>
-	);
-}
-
-export function ShotPathPreview({ waypoints, start, activeWaypointId }) {
-	const rootRef = useRef(null);
-	const line = useMemo(() => {
-		if (!waypoints.length) return null;
-		const points = [{ x: start.x, z: start.z }, ...waypoints];
-		const positions = new Float32Array(points.length * 3);
-		points.forEach((point, i) => {
-			positions[i * 3] = point.x;
-			positions[i * 3 + 1] = 0.03;
-			positions[i * 3 + 2] = point.z;
-		});
-		const geometry = new THREE.BufferGeometry();
-		geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-		return geometry;
-	}, [start.x, start.z, waypoints]);
-	useEffect(() => {
-		// Every render: drei's Text meshes appear asynchronously, and each new
-		// node must land on the gizmo layer before the next capture.
-		rootRef.current?.traverse((node) => node.layers.set(GIZMO_LAYER));
-	});
-	if (!waypoints.length) return null;
-	return (
-		<group ref={rootRef}>
-			{line && (
-				<line geometry={line}>
-					<lineBasicMaterial color="#4e9fb3" transparent opacity={0.8} depthWrite={false} />
-				</line>
-			)}
-			{waypoints.map((waypoint, i) => {
-				const active = waypoint.id === activeWaypointId;
-				const color = active ? "#ffd76c" : "#4e9fb3";
-				return (
-					<group key={waypoint.id} position={[waypoint.x, 0.03, waypoint.z]}>
-						<mesh rotation={[-Math.PI / 2, 0, 0]}>
-							<ringGeometry args={[0.21, 0.25, 32]} />
-							<meshBasicMaterial color={color} depthWrite={false} />
-						</mesh>
-						<Text
-							position={[0, 0.02, 0.36]}
-							rotation={[-Math.PI / 2, 0, 0]}
-							fontSize={0.12}
-							color={color}
-							anchorX="center"
-							anchorY="middle"
-							outlineWidth={0.01}
-							outlineColor="#1c1a17"
-							outlineOpacity={0.85}
-						>
-							{String(i + 1)}
-						</Text>
-					</group>
-				);
-			})}
 		</group>
 	);
 }

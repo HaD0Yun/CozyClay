@@ -34,24 +34,18 @@ jobs:
         with:
           node-version: 22.19
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            mcp/package-lock.json
       - run: npm ci
       - run: npm run build
         env:
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
           # Optional first-party proxy host (repo variable); empty falls back to us.i.posthog.com.
           VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
-          # Public Turnstile site key for the hosted demo composer (pairs with
-          # the TURNSTILE_SECRET_KEY Worker secret; not sensitive).
-          VITE_TURNSTILE_SITE_KEY: "0x4AAAAAAEbNDDTxohyi9XFd"
           # Read-only token for the star count; unauthenticated calls share a rate limit.
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: dist/site
 
   # Keep deployment protected by the same complete Node suite as pull
   # requests, on the same four shards (#666), so a main push is not serialized.
@@ -69,28 +63,7 @@ jobs:
         with:
           node-version: 22.19
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            mcp/package-lock.json
       - run: npm ci
-      - run: npm --prefix mcp ci
-      - name: Install media inspection tools
-        run: |
-          sudo rm -f /etc/apt/sources.list.d/google-chrome*.list /etc/apt/sources.list.d/google-chrome*.sources
-          sudo apt-get update
-          # The Azure mirror occasionally stalls between packages for minutes
-          # (8 min on one shard in run 37955319380). Bound the download; on a
-          # stall drop that mirror and fetch from the main archive, then
-          # install from the local package cache.
-          if ! sudo timeout 120 apt-get install -y --no-install-recommends --download-only ffmpeg; then
-            echo "::warning title=apt mirror stalled::ffmpeg download exceeded 120 s; retrying without the Azure mirror"
-            if [ -f /etc/apt/apt-mirrors.txt ]; then
-              sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
-            fi
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends --download-only ffmpeg
-          fi
-          sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run build
       # The shard split is balanced by tools/test-durations.json; each shard
       # records its own per-file seconds for tools/update-test-durations.mjs

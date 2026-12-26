@@ -6,7 +6,7 @@
 // stage-sky.jsx prefilters the texture with PMREMGenerator for the light and
 // draws it as the background.
 import { useEffect, useSyncExternalStore } from "react";
-import * as THREE from "three";
+import { textureOf } from "./stage-hdr-texture.js";
 import { isBuiltinHdrId, isHdrAssetId } from "./stage-hdr.js";
 import { BUILTIN_HEIGHT, BUILTIN_WIDTH, builtinEnvironmentPixels } from "./stage-hdr-builtins.js";
 import { analyzedMap, decodeEnvironment, halfMapFromFloats } from "./stage-hdr-image.js";
@@ -20,16 +20,6 @@ const RETRIES = 3;
 const entries = new Map(), listeners = new Set(), failures = new Map();
 const notify = () => { for (const listener of listeners) listener(); };
 const subscribe = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };
-
-function textureOf({ width, height, data }) {
-	const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
-	texture.mapping = THREE.EquirectangularReflectionMapping;
-	texture.colorSpace = THREE.LinearSRGBColorSpace;
-	texture.magFilter = THREE.LinearFilter;
-	texture.minFilter = THREE.LinearFilter;
-	texture.needsUpdate = true;
-	return texture;
-}
 
 function store(id, map) {
 	const entry = Object.freeze({ id, width: map.width, height: map.height, horizon: map.horizon, brightest: map.brightest, texture: textureOf(map) });
@@ -81,10 +71,6 @@ export function rememberHdrMap(id, map) {
 }
 
 /** The ready map for an id ({ texture, horizon, brightest, width, height }), or null while it loads or when it cannot. */
-export function readyHdrMap(id) {
-	const entry = snapshot(id);
-	return entry?.texture ? entry : null;
-}
 
 /** React: the ready map for `id`, loading it when needed; re-renders when it lands. */
 export function useHdrMap(id) {

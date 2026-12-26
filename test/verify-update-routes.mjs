@@ -8,7 +8,7 @@
  * real npm or the user's config: state lives in temp dirs.
  *
  * POST /__cozyclay/update/restart (#960): its gating, and the real restarter
- * with an SSE stream held open, a real live hub with a client attached, and
+ * with an SSE stream held open, and
  * test/fixtures/fake-launcher.mjs as the new launcher on the same port.
  *
  * Run: `node test/verify-update-routes.mjs`.
@@ -17,7 +17,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { request, createServer } from "node:http";
-import { createServer as createNetServer } from "node:net";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +26,6 @@ import { lookupLatest, updateChecksOn } from "../bin/update-check.mjs";
 import { canSelfUpdate, createInstaller, globalLauncherPath } from "../bin/update-install.mjs";
 import { createUpdateRoutes } from "../bin/update-routes.mjs";
 import { BIND_TIMEOUT_MS, RESTART_FALLBACK, closeServer, createRestarter } from "../bin/update-restart.mjs";
-import { RESTART_WAIT_MS } from "../src/update/update-client.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_NPM = join(ROOT, "test", "fixtures", "fake-npm.mjs");
@@ -483,29 +481,13 @@ try {
 	assert.ok(Date.now() - t0 < 500, `closeServer returns at once with an SSE stream open (${Date.now() - t0} ms)`);
 	pass("an open SSE stream holds server.close() for 600 ms+; closeServer (closeAllConnections first) closes at once");
 
-	// The real hub the launcher starts: a connected client, then close, then its port binds again.
-	const reserve = () => new Promise((resolve) => { const probe = createNetServer(); probe.listen(0, "127.0.0.1", () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
-	const hubPort = await reserve();
-	process.env.COZYCLAY_LIVE_PORT = String(hubPort);
-	process.env.COZYCLAY_AGENT_SESSIONS_DIR = join(temp, "sessions");
-	const { createAgentHandler } = await import("../bin/agent/agent-routes.mjs");
-	const agentHandler = createAgentHandler({ port: () => 5180 });
-	let client = null;
-	for (let t = 0; t < 100 && !client; t += 1) {
-		client = await new Promise((resolve) => { const socket = new WebSocket(`ws://127.0.0.1:${hubPort}/live`); socket.onopen = () => resolve(socket); socket.onerror = () => resolve(null); });
-		if (!client) await new Promise((resolve) => setTimeout(resolve, 100));
-	}
-	assert.ok(client, "a client is attached to the live hub");
-	const clientClosed = new Promise((resolve) => { client.onclose = resolve; });
-
-	// The whole path through the route: SSE open, hub attached, 202, the fake new launcher on the same port.
 	resetNpm("ok");
 	const launcherLog = join(temp, "launcher.log");
 	const exits = [], lines = [];
 	const signals = new EventEmitter();
 	const full = await mount({
 		restarter: (port, server) => createRestarter({
-			port, getServer: () => server, closeHub: () => agentHandler.close(), launcherPath: async () => FAKE_LAUNCHER,
+			port, getServer: () => server, launcherPath: async () => FAKE_LAUNCHER,
 			argv: ["--port", String(port), "--no-star"], env: { ...process.env, FAKE_LAUNCHER_LOG: launcherLog, FAKE_LAUNCHER_EXIT: "7" },
 			exit: (code) => exits.push(code), log: (line) => lines.push(line), signals,
 		}),
@@ -515,7 +497,6 @@ try {
 	const fullSse = await openSse(full.port);
 	assert.equal((await full.restart()).status, 202);
 	await fullSse.ended;
-	await clientClosed;
 	let answer = null;
 	for (let t = 0; t < 100 && answer?.current !== "3.9.9"; t += 1) {
 		try { answer = (await call(full.port, "GET")).body; } catch { /* between the two launchers */ }
@@ -523,13 +504,11 @@ try {
 	}
 	assert.equal(answer?.current, "3.9.9", "the new launcher answers on the same port");
 	assert.deepEqual(readFileSync(launcherLog, "utf8").trim().split("\n").map((line) => JSON.parse(line)), [["--port", String(full.port), "--no-star", "--no-open"]], "same argv, plus --no-open");
-	const hubFree = await new Promise((resolve) => { const probe = createNetServer(); probe.once("error", () => resolve(false)); probe.listen(hubPort, "127.0.0.1", () => probe.close(() => resolve(true))); });
-	assert.equal(hubFree, true, "the live hub's port is free again");
 	assert.deepEqual([exits, lines], [[], []], "the parent waits on the child");
 	signals.emit("SIGTERM");
 	for (let t = 0; t < 50 && !exits.length; t += 1) await new Promise((resolve) => setTimeout(resolve, 50));
 	assert.deepEqual(exits, [7], "SIGTERM reaches the child, and the parent exits with the child's code");
-	pass("restart: SSE stream and hub client dropped, hub port released, the new launcher binds the same port with the same argv, exit code passed through");
+	pass("restart: SSE stream closed, the new launcher binds the same port with the same argv, exit code passed through");
 
 	// A child that never binds: the fallback line and exit 1 after the bind window.
 	const quiet = [], quietExits = [];
@@ -549,10 +528,8 @@ try {
 	assert.match(RESTART_FALLBACK, /run `cclay` again/);
 	pass("a new launcher that does not bind in time: the fallback line and exit 1");
 
-	// The launcher waits for the new version as long as the Studio page does (#1413).
-	assert.equal(BIND_TIMEOUT_MS, RESTART_WAIT_MS, "bind window = the page's restart wait");
 	assert.equal(BIND_TIMEOUT_MS, 30_000);
-	pass("the bind window is 30 s, the same as the Studio's restart wait");
+	pass("the bind window is 30 s, before falling back");
 
 	// A Studio its host locked (#1490) stays locked after the restart: the child gets the secret in a new private file.
 	for (const hostSecret of [null, "h".repeat(40)]) {

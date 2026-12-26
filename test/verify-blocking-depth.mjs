@@ -22,9 +22,8 @@ const expect = (name, condition, detail = "") => {
 	if (!condition) failures += 1;
 };
 
-// The studio source spans App.jsx and app-stage.jsx (module-level extraction); pin against both.
-const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8")
-	+ readFileSync(new URL("../src/app-stage.jsx", import.meta.url), "utf8")
+const app = readFileSync(new URL("../src/scene-node/SceneViewport.jsx", import.meta.url), "utf8")
+	+ readFileSync(new URL("../src/scene-node/SceneCameras.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/stage-capture.jsx", import.meta.url), "utf8")
 	+ readFileSync(new URL("../src/stage-characters.jsx", import.meta.url), "utf8");
 const room = readFileSync(new URL("../src/room.jsx", import.meta.url), "utf8");
@@ -37,7 +36,7 @@ const look = readFileSync(new URL("../src/stage-lighting.js", import.meta.url), 
 // useless. Drawing the lines in the floor's own shader ends that contest; the
 // lines are computed per pixel (fwidth), so they stay ~1 px at any distance
 // and fade out before they alias into a moire band.
-expect("the deck draws its grid in its own shader", room.includes("function makeDeckMaterial(light)") && room.includes("material.onBeforeCompile") && room.includes("material={material}"));
+expect("the deck draws its grid in its own shader", room.includes("function makeDeckMaterial(deck)") && room.includes("material.onBeforeCompile") && room.includes("material={material}"));
 expect("the grid has metre lines and heavier ten-metre lines", room.includes("gridLines(1.0, 1.0)") && room.includes("gridLines(${TILE_M.toFixed(1)}, 1.6)") && room.includes("const TILE_M = 10;"));
 expect("the grid lines are pixel-wide and fade before they alias", room.includes("fwidth(cell)") && room.includes("1.0 - smoothstep(0.08, 0.2,"));
 expect("the material is released with the room", room.includes("material.dispose()"));
@@ -46,7 +45,7 @@ expect("no floating grid helper is layered over the deck", !app.includes("new TH
 /* --- the floor shades with distance and takes a contact shadow ------------- */
 
 // a diffuse standard surface, so it takes the finish's surface look like the rest of the set
-expect("the deck is lit rather than flat-filled", room.includes("new THREE.MeshPhysicalMaterial({") && room.includes("specularIntensity: 0,") && room.includes("color: light ? FLOOR_LIGHT : FLOOR,"));
+expect("the deck is lit rather than flat-filled", room.includes("new THREE.MeshPhysicalMaterial({") && room.includes("specularIntensity: 0,") && room.includes("color: { dark: FLOOR, light: FLOOR_LIGHT, studio: FLOOR_STUDIO }[deck],"));
 expect("the deck receives shadow", room.includes("receiveShadow"));
 expect("the key light casts one shadow", (room.match(/castShadow/g) ?? []).length === 1 && room.includes("ref={key}"));
 // The box follows the set for each draw (measured at the end of this file) rather than the whole 500 m deck.
@@ -108,8 +107,8 @@ expect("sheet mode drops the preset subject and environment text", !sheeted.incl
 
 /* --- the key's shadow box follows the set (src/stage-shadow-fit.js) -------- */
 
-// A figure 20 m from the origin shadows the deck around it (the old fixed box stopped at 14 m); a set that fits the
-// old 28 m box keeps its texel density; only what can cast into the camera's view sizes the box; a wider box keeps the
+// A figure 20 m from the origin shadows the deck around it (the old fixed box stopped at 14 m); a small set
+// gets a smaller box and so finer shadows; only what can cast into the camera's view sizes the box; every box keeps the
 // penumbra's width in metres; and the same draw fits the same box.
 {
 	const scene = new THREE.Scene();
@@ -143,15 +142,15 @@ expect("sheet mode drops the preset subject and environment text", !sheeted.incl
 	};
 	const beside = camera([22.6, 1.6, 1.4], [20, 0.9, -3]), besideFit = fit(beside);
 	expect("a figure 20 m out casts onto the deck around it", inMap([20, 1.8, -3]) && inMap([20, 0, -3]) && inMap([19, 0, -4.5]));
-	expect("a set that fits the old 28 m box keeps its texel density and its kernel", besideFit.width === 28 && besideFit.radius === 2 && light.shadow.mapSize.x === 2048, `${besideFit.width} m, radius ${besideFit.radius}`);
+	expect("one figure takes the smallest box, with the penumbra as wide in metres as at 28 m", besideFit.width === 10 && Math.abs(besideFit.radius * besideFit.width - 2 * 28) < 1e-9 && light.shadow.mapSize.x === 2048, `${besideFit.width} m, radius ${besideFit.radius}`);
 	expect("the same draw fits the same box", JSON.stringify(fit(beside).matrix) === JSON.stringify(besideFit.matrix));
 	// the camera beside the far figure looks away from the one at home, 20 m behind it: that one cannot cast into the view
 	const alone = light.shadow.camera.left;
 	home.position.set(0, 0.9, 3);
-	expect("a caster that cannot cast into the view does not move the box", fit(beside).width === 28 && light.shadow.camera.left === alone);
+	expect("a caster that cannot cast into the view does not move the box", fit(beside).width === besideFit.width && light.shadow.camera.left === alone);
 	home.position.set(0, 0.9, 0);
 	const wideFit = fit(camera([10, 6, 16], [10, 0, -2]));
-	expect("a camera that sees both figures shadows both", inMap([0, 1.8, 0]) && inMap([20, 1.8, -3]) && wideFit.width === 28);
+	expect("a camera that sees both figures shadows both", inMap([0, 1.8, 0]) && inMap([20, 1.8, -3]) && wideFit.width > besideFit.width && wideFit.width <= 28, `${wideFit.width} m`);
 	far.position.x += 0.003;
 	const moved = fit(beside), left = light.shadow.camera.left / (moved.width / 2048);
 	expect("a figure that moves by a hair leaves the box edge on a texel, so shadow edges do not crawl", Math.abs(left - Math.round(left)) < 1e-6);

@@ -1,7 +1,8 @@
 // Each domain owns immutable authored slices here. The facade composes sessions
 // across stores; neither this store nor its callers restore native snapshots.
 import { createHistory, pushHistory, undoHistory, redoHistory } from './history.js';
-import { StudioProtocolError } from './studio-agent-protocol.js';
+import { StudioProtocolError } from './studio-error-codes.js';
+import { sameJson } from './same-json.js';
 import { copyAuthoredIntent, deepFreeze } from './store/authored-intent.js';
 
 const fail = (code, message) => { throw new StudioProtocolError(code, message); };
@@ -40,7 +41,7 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
       run(fn) { check(); running++; try { return fn(); } finally { running--; } },
       touch(domain) { check(); requireOwner(domain); },
       update(domain, update) { return session.run(() => write(domain, update)); },
-      // A point inside the open transaction (a script's start in an agent turn): rollback(mark)
+      // A point inside the open transaction. rollback(mark)
       // restores it and the transaction stays open; rollback() restores where it began.
       mark() { check(); return slices; },
       rollback(mark = before) { check(); publish(mark); },
@@ -61,7 +62,7 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
     active = session;
     return session;
   }
-  function recordAction(domain, fn, targetId = null, nested = false) {
+  function recordAction(domain, fn, nested = false) {
     if (nested && active) {
       active.touch(domain);
       const result = active.run(fn);
@@ -82,6 +83,24 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
     if (next !== slices[domain]) publish({ ...slices, [domain]: copy(next) });
     return slices[domain];
   }
+  // A new external source is the baseline for every hand edit. Rebase both
+  // sides of the cursor atomically so Undo cannot resurrect a stale object.
+  function rebase(domain, update) {
+    requireOwner(domain);
+    if (active) fail('TARGET_BUSY', 'Finish the current edit before refreshing its source.');
+    function transform(entry) {
+      const before = entry.snapshot[domain], next = update(before);
+      if (next === before) return entry;
+      return { ...entry, snapshot: freeze({ ...entry.snapshot, [domain]: copy(next) }) };
+    }
+    // A step that only touched what the new source took away has nothing left to undo.
+    const same = (a, b) => a.snapshot[domain] !== b.snapshot[domain] && sameJson(a.snapshot, b.snapshot);
+    const present = transform(history.present);
+    const past = history.past.map(transform).filter((entry, i, rows) => !same(entry, rows[i + 1] ?? present));
+    const future = history.future.map(transform).filter((entry, i, rows) => !same(entry, rows[i - 1] ?? present));
+    history = { present, past, future };
+    publish(history.present.snapshot);
+  }
   // The oldest snapshot has no retained pre-image. Its id cannot promise Undo.
   const retainedEntries = () => [...(history.past.length ? [...history.past.slice(1), history.present] : []), ...history.future];
   function step(redo) {
@@ -93,7 +112,7 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
     return entry;
   }
   return {
-    owns, read: domain => { requireOwner(domain); return slices[domain]; }, write, beginAction, recordAction,
+    owns, read: domain => { requireOwner(domain); return slices[domain]; }, write, beginAction, recordAction, rebase,
     dispose() { active?.cancel(); listeners.clear(); },
     undo: () => step(false), redo: () => step(true),
     canUndo: id => !active && history.past.length > 0 && (id === undefined || history.present.historyEntryId === id),

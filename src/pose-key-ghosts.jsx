@@ -10,20 +10,24 @@ import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { GIZMO_LAYER } from "./dualview.jsx";
 import { usePoseGhosts } from "./motion/pose-key-door.js";
+import { isPosed } from "./motion/pose-breakdown.js";
+import { poseFrames } from "./motion/fix-key-edits.js";
 
 const GHOST_MAX = 8;
 /** The ghosts' look: faded, desaturated, never writing depth. */
-export const ghostMaterial = () => new THREE.MeshBasicMaterial({ color: "#9ca8b8", transparent: true, opacity: 0.2, depthWrite: false });
+const ghostMaterial = () => new THREE.MeshBasicMaterial({ color: "#9ca8b8", transparent: true, opacity: 0.2, depthWrite: false });
 const noRay = () => {};
-export const bonesOf = (root) => { const bones = []; root.traverse((node) => { if (node.isBone) bones.push(node); }); return bones; };
+const bonesOf = (root) => { const bones = []; root.traverse((node) => { if (isPosed(node)) bones.push(node); }); return bones; };
 
-export function ghostOf(rig, material) {
+function ghostOf(rig, material) {
 	const copy = cloneSkeleton(rig);
 	copy.traverse((node) => {
 		node.layers.set(GIZMO_LAYER);
 		node.raycast = noRay;
 		node.castShadow = false;
 		node.receiveShadow = false;
+		// the rig's own meshes are hidden while the block figure is drawn over it (lowvis/studio/skin.jsx)
+		if (node.userData.underLook) node.visible = true;
 		if (node.isMesh) { node.material = material; node.frustumCulled = false; node.renderOrder = 38; }
 	});
 	copy.matrixAutoUpdate = true;
@@ -66,7 +70,7 @@ export function PoseKeyGhosts({ app, rig, characterId, frame, on, hidden }) {
 	const owner = app?.storeDomain?.("motion") ?? null;
 	const keys = (on && owner && characterId ? owner.layer(characterId)?.ikKeys : null) ?? null;
 	const enabled = Boolean(shown && on && !hidden && rig && keys?.length);
-	const frames = useMemo(() => (enabled ? [...new Set(keys.map((row) => row.frame))].filter((f) => f !== frame)
+	const frames = useMemo(() => (enabled ? [...new Set(poseFrames(keys))].filter((f) => f !== frame)
 		.sort((a, b) => Math.abs(a - frame) - Math.abs(b - frame) || a - b).slice(0, GHOST_MAX) : []), [enabled, keys, frame]);
 	const material = useMemo(() => ghostMaterial(), []);
 	const group = useMemo(() => { const node = new THREE.Group(); node.name = "pose-key-ghosts"; node.matrixAutoUpdate = false; return node; }, []);

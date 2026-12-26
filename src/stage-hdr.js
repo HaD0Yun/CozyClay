@@ -12,7 +12,7 @@ const HDR_ID = /^hdr-[0-9a-f]{32}$/;
 /** The file ceiling: the same 32 MB a project file decodes an embedded asset against (scene-assets.js ASSET_MAX_SOURCE_BYTES). */
 export const HDR_MAX_BYTES = 32 * 1024 * 1024;
 /** Decoded size ceiling for float maps (half floats: 8 bytes a pixel while decoding). */
-export const HDR_MAX_PIXELS = 4096 * 4096;
+const HDR_MAX_PIXELS = 4096 * 4096;
 /** Stored MIME types: Radiance RGBE, OpenEXR, and an LDR equirectangular picture. */
 const HDR_TYPES = Object.freeze(["image/vnd.radiance", "image/x-exr", "image/png", "image/jpeg"]);
 
@@ -35,11 +35,11 @@ const BUILTIN_IDS = new Set(HDR_BUILTINS.map((entry) => entry.id));
 export const isHdrAssetId = (value) => typeof value === "string" && HDR_ID.test(value);
 export const isBuiltinHdrId = (value) => BUILTIN_IDS.has(value);
 /** What stage.lighting.hdr may hold: a built-in name or a stored file's id. */
-export const isHdrEnvironmentId = (value) => isBuiltinHdrId(value) || isHdrAssetId(value);
+const isHdrEnvironmentId = (value) => isBuiltinHdrId(value) || isHdrAssetId(value);
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 /** Degrees into [-180, 180): 180 wraps to -180, like the other yaw fields. */
-export const wrapDegrees = (value) => ((((value + 180) % 360) + 360) % 360) - 180;
+const wrapDegrees = (value) => ((((value + 180) % 360) + 360) % 360) - 180;
 
 /** The four HDR fields of stage.lighting, present and in range: no map is the default. */
 export function normalizeHdrFields(source = {}) {

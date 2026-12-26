@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { normalizeBoneName, POSE_BONES, DEFAULT_POSE } from "../poses.js";
+import { jointNameOf, normalizeBoneName, POSE_BONES, DEFAULT_POSE } from "../poses.js";
 import { resolveFingers } from "./fingers.js";
 import { findBone } from "./find-bone.js"; import { fixHeld, fixWeight } from "./fix-weight.js"; import { fixKeySample, isRestKey } from "./fix-keys.js";
 export { findBone };
@@ -51,13 +51,6 @@ const contactJointFor = (normalized) => {
  * its bind pose (a skeleton clone). The measurement reads bind-pose geometry
  * only, so the numbers are identical and re-scanning every skinned vertex per
  * clone is pure waste: studioBounds clones the rig per query (#413). */
-export function shareContactMeasurements(from, to) {
-	if (!from || !to || from === to) return;
-	const radii = contactRadiusCache.get(from);
-	const heights = contactHeightCache.get(from);
-	if (radii && !contactRadiusCache.has(to)) contactRadiusCache.set(to, radii);
-	if (heights && !contactHeightCache.has(to)) contactHeightCache.set(to, heights);
-}
 
 function pointSegmentDistance(point, start, end) {
 	const segment = end.clone().sub(start);
@@ -154,7 +147,7 @@ function restDeltas(rig) {
 	const matchesByJoint = new Map();
 	rig.traverse((node) => {
 		if (!node.isBone) return;
-		const normalized = normalizeBoneName(node.name);
+		const normalized = jointNameOf(node);
 		for (const entry of POSE_BONES) {
 			if (!boneMatchesJoint(normalized, normalizeBoneName(entry.bone))) continue;
 			let list = matchesByJoint.get(entry.id);
@@ -270,7 +263,7 @@ export function measureContactRadii(rig) {
 		const weights = mesh.geometry.attributes.skinWeight;
 		if (!indices || !weights) return;
 		const distances = new Map(CONTACT_JOINTS.map((name) => [name, []]));
-		const names = mesh.skeleton.bones.map((bone) => normalizeBoneName(bone.name));
+		const names = mesh.skeleton.bones.map(jointNameOf);
 		const vertex = new THREE.Vector3();
 		for (let index = 0; index < indices.count; index += 1) {
 			let dominant = -1;
@@ -337,7 +330,7 @@ function measureContactHeights(rig) {
 		const indices = mesh.geometry.attributes.skinIndex;
 		const weights = mesh.geometry.attributes.skinWeight;
 		if (!indices || !weights) return;
-		const names = mesh.skeleton.bones.map((bone) => normalizeBoneName(bone.name));
+		const names = mesh.skeleton.bones.map(jointNameOf);
 		const vertex = new THREE.Vector3();
 		for (let index = 0; index < indices.count; index += 1) {
 			let dominant = -1;
@@ -415,7 +408,6 @@ const CHAINS = {
 	leg: (side) => [`mixamorig${side}UpLeg`, `mixamorig${side}Leg`, `mixamorig${side}Foot`],
 };
 
-
 /**
  * Resolve the IK rig against a character: the four two-bone chains, plus
  * the FK swing joints. Returns null when any chain is short a bone — the
@@ -429,7 +421,7 @@ export function resolveIkRig(rig) {
 	rig.updateMatrixWorld(true);
 	// Character facing, from the toes: the toe sticks out of the foot in the
 	// facing direction at any upright pose. Falls back to the group's +Z.
-	const charQ = rig.quaternion;
+	const charQ = rig.getWorldQuaternion(new THREE.Quaternion());
 	let forward = null;
 	for (const side of ["Left", "Right"]) {
 		const foot = findBone(rig, `mixamorig${side}Foot`);
@@ -604,7 +596,7 @@ export function solveIk(chain, targetWorld, { maxExtension = null, softening = 0
 	}
 	if (!bend || bend.lengthSq() < 1e-8) {
 		// Straight chain — no side to continue; use the pole hint.
-		const poleWorld = poleLocal.clone().applyQuaternion(rig.quaternion);
+		const poleWorld = poleLocal.clone().applyQuaternion(rig.getWorldQuaternion(new THREE.Quaternion()));
 		bend = poleWorld.clone().addScaledVector(dir, -poleWorld.dot(dir));
 		if (bend.lengthSq() < 1e-8) {
 			bend = new THREE.Vector3(0, 1, 0).addScaledVector(dir, -dir.y);
@@ -622,7 +614,7 @@ export function solveIk(chain, targetWorld, { maxExtension = null, softening = 0
  * positions. Only b0 and b1 rotate; the effector (b2) keeps its local
  * rotation, so the hand follows the forearm and the foot follows the shin —
  * the same convention for every limb. */
-function aimChain(bones, points) {
+export function aimChain(bones, points) {
 	const qDeltaWorld = new THREE.Quaternion();
 	const qWorld = new THREE.Quaternion();
 	const qParentWorldInv = new THREE.Quaternion();
@@ -694,7 +686,7 @@ export function solveHipsTranslateToFloor(joint, worldDelta, startLocalPos, floo
 	solveHipsTranslate(joint, worldDelta, startLocalPos);
 	if (!Number.isFinite(contactHeights?.Hips)) return;
 	const root = joint.bone, at = (name) => { let hit = null; root.traverse((node) => { if (!hit && node.isBone && node.name.endsWith(name)) hit = node; }); return hit; };
-	const lift = Math.max(0, ...[["Hips", contactHeights.Hips], ...["LeftArm", "RightArm", "LeftUpLeg", "RightUpLeg"].map((name) => [name, contactRadii?.[name]])].map(([name, r]) => { const bone = at(name); return bone && Number.isFinite(r) ? floorY + r - bone.getWorldPosition(new THREE.Vector3()).y : 0; }));
+	const lift = Math.max(0, ...[["Hips", contactHeights.Hips], ...["LeftArm", "RightArm", "LeftUpLeg", "RightUpLeg"].map((name) => [name, contactRadii?.[name]])].map(([name, r]) => { const bone = name === "Hips" ? root : at(name); return bone && Number.isFinite(r) ? floorY + r - bone.getWorldPosition(new THREE.Vector3()).y : 0; }));
 	if (lift <= 0) return;
 	const parent = root.parent;
 	const localLift = new THREE.Vector3(0, lift, 0)
@@ -908,7 +900,7 @@ export function ikRemoveKeyframe(ikState, frame) {
 }
 
 /** The two leg chains that get planted. */
-const LEG_IDS = ["leftFoot", "rightFoot"];
+export const LEG_IDS = ["leftFoot", "rightFoot"];
 
 /** Capture the ankle world positions as plant points, once, when a body (hips) drag starts and BEFORE the hips move: the
  * feet stay there for the drag (Cascadeur's ankle controllers / UE's foot-pin, over the two-bone solver). Only a foot under
@@ -921,19 +913,6 @@ export function ikPlantFeet(chains, ikState, maxY = 0.35) {
 		if (!chain) continue;
 		const [hip, knee] = [0, 1].map((i) => chain.bones[i].getWorldPosition(new THREE.Vector3())), leg = hip.distanceTo(knee) + knee.distanceTo(chain.bones[2].getWorldPosition(pos));
 		if (pos.y <= maxY || hip.y - pos.y >= leg / 2) ikState.plants.set(id, pos.clone()); else ikState.plants.delete(id);
-	}
-}
-
-/** Re-solve each planted leg chain so its ankle returns to its plant point.
- * Runs after every hips transform while the body drag is active: the hips
- * move, the feet stay, the knees bend. Legs that cannot reach their plant
- * stretch toward it and the foot comes off — the natural reach limit. */
-export function ikSolvePlantedFeet(chains, ikState) {
-	for (const id of LEG_IDS) {
-		const plant = ikState.plants.get(id);
-		const chain = chains.get(id);
-		if (!plant || !chain) continue;
-		solveIk(chain, plant);
 	}
 }
 
@@ -1196,7 +1175,7 @@ function trackIslands(keys, trackId, blendWindow) {
  * boundary pins, a fully baked pose — is one island, so full-strength playback
  * of authored ranges is unchanged too.
  */
-export function correctionWeight(keys, trackId, frame, blendWindow) {
+function correctionWeight(keys, trackId, frame, blendWindow) {
 	const islands = trackIslands(keys, trackId, blendWindow);
 	let best = 0;
 	for (const [first, last, firstBlend, lastBlend] of islands) {

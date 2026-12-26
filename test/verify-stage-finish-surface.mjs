@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
+import { createSketchColors, readSketch, saveSketch } from "../src/scene-node/sketch.js";
 import { GLASS_PANE_OPACITY } from "../src/material-presets.js";
 
 const source = readFileSync(new URL("../src/stage-finish-surface.js", import.meta.url), "utf8");
@@ -63,4 +64,81 @@ assert.equal(prop.material.defines.COZY_BANDS, undefined);
 assert.deepEqual([deck.material.defines.COZY_FILL, deck.material.defines.COZY_LAMP_STOCK], [undefined, undefined]);
 assert.equal(glass.material.transmission, 0.9, "the pane's own transmission comes back with the look off");
 assert.deepEqual(direction(fill).toArray(), [-6, 4, -4], "with the look off the fill light aims where it did");
-console.log("PASS the finish's surface patch and applySurfaceLook");
+// A sketch borrows each surface's paint only for the colour pass. Exercise
+// two colours, a texture, a multi-material mesh and a live material change.
+const sketch = createSketchColors(), camera = new THREE.PerspectiveCamera();
+const red = new THREE.MeshStandardMaterial({ color: "#ed5436", map: new THREE.Texture(), vertexColors: true, side: THREE.DoubleSide });
+const green = new THREE.MeshPhongMaterial({ color: "#55bd80", transparent: true, opacity: .55, alphaTest: .1 });
+const cozySketch = { value: false };
+const shader = new THREE.ShaderMaterial({ uniforms: { cozySketch } });
+const reflection = new THREE.ShaderMaterial();
+reflection.userData.sketchColor = green.color;
+const originals = [red, green, shader, glass.material, reflection, shader];
+const multi = mesh(originals), samePaint = mesh(red), offCamera = mesh(red);
+offCamera.layers.set(GIZMO_LAYER);
+let paint, released = 0;
+sketch.draw({ render() {
+	const [a, b, custom, pane] = multi.material;
+	assert.ok(a.isMeshBasicMaterial && b.isMeshBasicMaterial);
+	assert.ok(a.color.equals(red.color) && b.color.equals(green.color));
+	assert.notEqual(a.color, red.color);
+	assert.equal(a, samePaint.material);
+	assert.equal(a.map, red.map);
+	assert.equal(a.vertexColors, true);
+	assert.equal(a.side, THREE.DoubleSide);
+	assert.deepEqual([b.transparent, b.opacity, b.alphaTest], [true, .55, .1]);
+	assert.equal(custom, shader);
+	assert.equal(cozySketch.value, true, "procedural surfaces can draw a flat variant");
+	assert.equal(pane, glass.material);
+	assert.equal(a.fog, false);
+	const swatch = multi.material[4];
+	assert.ok(swatch.isMeshBasicMaterial && swatch.color.equals(green.color));
+	assert.equal(swatch.toneMapped, false);
+	assert.equal(offCamera.material, red);
+	paint = a;
+	a.addEventListener("dispose", () => released++);
+	b.addEventListener("dispose", () => released++);
+} }, scene, camera);
+assert.equal(multi.material, originals);
+assert.equal(samePaint.material, red);
+assert.equal(cozySketch.value, false, "shared shader uniforms are restored once");
+red.userData.sketchColor = 0;
+sketch.draw({ render() {
+	assert.equal(samePaint.material.color.getHex(), 0);
+	assert.equal(samePaint.material.vertexColors, false);
+	assert.equal(samePaint.material.map, null);
+} }, scene, camera);
+delete red.userData.sketchColor;
+red.color.set("#31448f");
+assert.throws(() => sketch.draw({ render() {
+	assert.equal(multi.material[0], paint);
+	assert.equal(paint.map, red.map);
+	assert.equal(paint.vertexColors, true);
+	assert.ok(paint.color.equals(red.color), "the cached sketch follows the edited surface");
+	throw new Error("interrupted render");
+} }, scene, camera), /interrupted render/);
+assert.equal(multi.material, originals, "a failed capture restores the exact material array");
+assert.equal(cozySketch.value, false);
+assert.equal(samePaint.material, red);
+red.dispose();
+assert.equal(released, 1);
+sketch.dispose();
+assert.equal(released, 2);
+
+const storage = { setItem(k, v) { this[k] = v; }, getItem(k) { return this[k]; } };
+const defaults = { enabled: false, width: 1, paint: 0 }, chosen = { enabled: true, width: 1.7, paint: .54 };
+assert.deepEqual(readSketch(storage), defaults);
+// Settings saved before the line-only style should open on white paper.
+saveSketch({ enabled: true, width: 1.7 }, storage);
+assert.deepEqual(readSketch(storage), { ...chosen, paint: 0 });
+for (const paint of [0, 1, -1, 1.1, "1", null]) {
+	saveSketch({ ...chosen, paint }, storage);
+	assert.deepEqual(readSketch(storage), { ...chosen, paint: paint === 1 ? 1 : 0 });
+}
+saveSketch(chosen, storage);
+assert.deepEqual(readSketch(storage), chosen);
+saveSketch({ ...chosen, width: 100 }, storage);
+assert.deepEqual(readSketch(storage), defaults);
+assert.deepEqual(readSketch({ getItem: () => "{" }), defaults);
+assert.doesNotThrow(() => saveSketch(chosen, { setItem() { throw new Error("private mode"); } }));
+console.log("PASS the finish's surface patch, applySurfaceLook and scene sketch colours");

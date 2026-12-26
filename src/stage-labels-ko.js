@@ -1,6 +1,6 @@
 import { ko } from "./locale.js";
 import { CUSTOM_MOVE } from "./shot.js";
-import { CUTOUT_KIND, MESH_KIND } from "./scene-objects.js";
+import { CUTOUT_KIND, EMPTY_KIND, MESH_KIND } from "./scene-objects.js";
 
 export const RIG_HIERARCHY_FOCUS = {
 	"rig.torso": "spine",
@@ -55,7 +55,7 @@ export const HIERARCHY_INSPECTOR_TITLES = {
 	"rig.rightFoot": ko("Right Foot", "오른발"),
 };
 
-export const CAMERA_MOVE_LABELS_KO = new Map([
+const CAMERA_MOVE_LABELS_KO = new Map([
 	["Static / locked-off", ko("Static / locked-off", "고정 샷")],
 	["Zoom in", ko("Zoom in", "줌 인")],
 	["Zoom out", ko("Zoom out", "줌 아웃")],
@@ -77,7 +77,7 @@ export const CAMERA_MOVE_LABELS_KO = new Map([
 	[CUSTOM_MOVE, ko(CUSTOM_MOVE, "직접 입력…", "自定义…")],
 ]);
 
-export const POSE_LABELS_KO = new Map([
+const POSE_LABELS_KO = new Map([
 	["T-pose", ko("T-pose", "T 포즈")],
 	["Relaxed", ko("Relaxed", "편안한 자세")],
 	["Contrapposto", ko("Contrapposto", "콘트라포스토")],
@@ -90,7 +90,7 @@ export const POSE_LABELS_KO = new Map([
 	["Hands up", ko("Hands up", "손 올리기")],
 ]);
 
-export const SHOT_SIZE_LABELS_KO = new Map([
+const SHOT_SIZE_LABELS_KO = new Map([
 	["extreme close-up", ko("extreme close-up", "익스트림 클로즈업")],
 	["close-up", ko("close-up", "클로즈업")],
 	["medium close-up", ko("medium close-up", "미디엄 클로즈업")],
@@ -100,7 +100,7 @@ export const SHOT_SIZE_LABELS_KO = new Map([
 	["extreme wide shot", ko("extreme wide shot", "익스트림 와이드 샷")],
 ]);
 
-export const SHOT_LEVEL_LABELS_KO = new Map([
+const SHOT_LEVEL_LABELS_KO = new Map([
 	["overhead", ko("overhead", "오버헤드")],
 	["high angle", ko("high angle", "하이 앵글")],
 	["eye level", ko("eye level", "아이 레벨")],
@@ -110,19 +110,20 @@ export const SHOT_LEVEL_LABELS_KO = new Map([
 	["ground level", ko("ground level", "바닥 높이")],
 ]);
 
-export const SCENE_RENDERER_LABELS_KO = new Map([
+const SCENE_RENDERER_LABELS_KO = new Map([
 	["cube", ko("cube", "큐브")],
 	["sphere", ko("sphere", "구")],
 	["capsule", ko("capsule", "캡슐")],
 	["cylinder", ko("cylinder", "원기둥")],
 	["cone", ko("cone", "원뿔")],
 	["plane", ko("plane", "평면")],
+	[EMPTY_KIND, ko("empty", "빈 오브젝트", "空对象")],
 	[CUTOUT_KIND, ko("cutout", "컷아웃")],
 	[MESH_KIND, ko("Mesh", "모델", "模型")],
 	["sculpt", ko("Sculpt", "조형")],
 ]);
 
-export const SCENE_OBJECT_NAME_LABELS_KO = new Map([
+const SCENE_OBJECT_NAME_LABELS_KO = new Map([
 	["Cube", ko("Cube", "큐브")],
 	["Sphere", ko("Sphere", "구")],
 	["Capsule", ko("Capsule", "캡슐")],
@@ -138,7 +139,7 @@ export function poseLabelKo(pose) {
 	return POSE_LABELS_KO.get(pose?.label) ?? pose?.label ?? "";
 }
 
-export function cameraMoveLabelKo(move) {
+function cameraMoveLabelKo(move) {
 	return CAMERA_MOVE_LABELS_KO.get(move) ?? move;
 }
 
@@ -154,7 +155,7 @@ export function sceneObjectNameDisplayKo(name) {
 	return match[2] ? `${label} ${match[2]}` : label;
 }
 
-export function viewShortKo(viewShort) {
+function viewShortKo(viewShort) {
 	if (viewShort === "front") return ko("front", "정면");
 	if (viewShort === "back") return ko("back", "후면");
 	if (viewShort?.includes("profile")) return viewShort.startsWith("left") ? ko("left profile", "왼쪽 측면") : ko("right profile", "오른쪽 측면");

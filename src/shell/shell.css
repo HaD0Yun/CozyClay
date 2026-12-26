@@ -2,18 +2,24 @@
 	/* #570 floating-glass frame. The viewport fills the window; the top bar,
 	   both columns, the dock and the status strip float over it. Region
 	   controls keep their own styles; glass.css restyles their surfaces. */
-	.app:not([data-embed-mode]) {
+	.app {
 		--shell-gap: var(--float-gap, 12px);
-		--shell-left: var(--shell-left-width, var(--shell-left-default));
-		--shell-right: var(--shell-right-width, var(--shell-right-default));
+		--shell-stage-min: 440px;
+		--shell-left: min(var(--shell-left-width, var(--shell-left-default)), max(140px, 35vw));
+		--shell-right: min(var(--shell-right-width, var(--shell-right-default)), max(180px, min(50vw, calc(100vw - var(--shell-left) - var(--shell-stage-min) - var(--shell-gap) * 4))));
 		--shell-left-default: 190px;
 		--shell-right-default: 252px;
 		--shell-dock: var(--shell-dock-height, var(--shell-dock-default));
 		/* Timeline lanes share the available body height (timeline-notes.css). */
-		--shell-dock-default: 220px;
-		/* The shot card never takes more than 36 % of the dock, so the
+		--shell-dock-default: 184px;
+		/* The shot card never takes more than 45 % of the dock, so the
 		   Sequencer keeps room on narrow windows. */
-		--shell-camera: min(var(--shell-camera-width, 340px), calc((100vw - var(--shell-center-left) - var(--shell-center-right)) * .36));
+		--shot-above: 56px;
+		--shot-below: 26px;
+		--shot-slot-h: max(60px, calc(var(--shell-dock) - var(--shot-above) - var(--shot-below)));
+		/* As wide as a 16:9 picture of the open dock's height (82px of it are above
+		   and under the picture) with the ratios beside it. */
+		--shell-camera: min(var(--shell-camera-width, max(250px, calc((var(--shell-dock-open, var(--shell-dock-default)) - 82px) * 1.7778 + 84px))), calc((100vw - var(--shell-gap) - var(--shell-center-right)) * .45));
 		/* No standing status row (StatusBar.jsx): live status floats instead. */
 		--shell-status-h: 0px;
 		--shell-dock-bottom: var(--shell-gap);
@@ -27,20 +33,22 @@
 		--shell-stage-top: calc(var(--shell-gap) * 2 + var(--shell-bar-h));
 		/* The top row sits 8px inside the stage frame, not on its edge. */
 		--shell-row-top: calc(var(--shell-gap) + 8px);
-		/* The shot card's picture. The slot is the room the card leaves between
-		   its 48px head and the 84px of ratios + footer under it; the picture is
-		   the shot aspect fitted into that slot and centred in it, so the stage
-		   shows exactly the frame, with no letterbox bars above or below.
-		   Offsets are from the dock's right edge and from its bottom edge
-		   (above the status row). --shot-aspect comes from App. */
-		--shot-slot-w: calc(var(--shell-camera) - 28px);
-		--shot-slot-h: max(60px, calc(var(--shell-dock) - 132px));
-		--shot-pic-w: min(var(--shot-slot-w), calc(var(--shot-slot-h) * var(--shot-aspect, 1.7778)));
+		/* The shot card's picture. It stands on the lines of the cut beside it:
+		   under the ruler, above the keys. The shot aspect is fitted into a 16:9
+		   screen there, which the ratios beside it match, whichever is picked.
+		   In a card too narrow for that height the screen is lower and the cut
+		   follows it (lanes.css). Offsets are from the dock's right edge and
+		   from its bottom edge (above the status row). --shot-aspect comes from App. */
+		--shot-slot-w: calc(var(--shell-camera) - 84px);
+		--shot-screen-h: min(var(--shot-slot-h), calc(var(--shot-slot-w) / 1.7778));
+		--shot-screen-w: calc(var(--shot-screen-h) * 1.7778);
+		--shot-pic-w: min(var(--shot-screen-w), calc(var(--shot-screen-h) * var(--shot-aspect, 1.7778)));
 		--shot-pic-h: calc(var(--shot-pic-w) / var(--shot-aspect, 1.7778));
-		--shot-pic-right: calc(14px + (var(--shot-slot-w) - var(--shot-pic-w)) / 2);
-		--shot-pic-bottom: calc(84px + (var(--shot-slot-h) - var(--shot-pic-h)) / 2);
+		--shot-pic-right: calc(70px + (var(--shot-slot-w) - var(--shot-pic-w)) / 2);
+		--shot-pic-bottom: calc(var(--shot-below) + var(--shot-slot-h) - (var(--shot-screen-h) + var(--shot-pic-h)) / 2);
 		position: relative;
 		display: block;
+		width: 100%;
 		height: 100vh;
 		min-height: 0;
 		overflow: hidden;
@@ -48,14 +56,20 @@
 	}
 
 	@media (max-width: 1440px) {
-		.app:not([data-embed-mode]) { --shell-left-default: 190px; --shell-right-default: 252px; }
+		.app { --shell-left-default: 190px; --shell-right-default: 252px; }
 	}
 	@media (max-width: 1180px) {
-		.app:not([data-embed-mode]) { --shell-left-default: 174px; --shell-right-default: 230px; }
+		.app { --shell-left-default: 174px; --shell-right-default: 230px; }
 	}
 
-	.app:not([data-embed-mode]) > .main { display: contents; }
-	.app:not([data-embed-mode]) .workspace {
+	.app > .main { display: contents; }
+	/* A passing notice stands over the stage, clear of the dock's controls. */
+	.app .toast:not(.friction-hint-near, .scene-runtime-error) {
+		bottom: calc(var(--shell-center-bottom) + 12px);
+		left: calc((var(--shell-center-left) + 100% - var(--shell-center-right)) / 2);
+	}
+	.app:has(.statusbar-float) .toast:not(.friction-hint-near, .scene-runtime-error) { bottom: calc(var(--shell-center-bottom) + 52px); }
+	.app .workspace {
 		position: absolute;
 		inset: 0;
 		display: block;
@@ -64,7 +78,7 @@
 	}
 
 	/* The stage is full-bleed: panels are glass over it. */
-	.app:not([data-embed-mode]) .viewport {
+	.app .viewport {
 		position: absolute;
 		inset: 0;
 		width: auto;
@@ -76,9 +90,9 @@
 	   scale(.985), and the canvas measures its box at mount, so the drawing
 	   buffer stayed ~1.5% short of the layout box and the scene was stretched
 	   (soft edges, misaligned pixels). */
-	.app:not([data-embed-mode]) .stage { border: 0; animation: none; }
+	.app .stage { border: 0; animation: none; }
 
-	.app:not([data-embed-mode]) .topbar {
+	.app .topbar {
 		position: absolute;
 		z-index: 20;
 		top: var(--shell-row-top);
@@ -90,8 +104,8 @@
 		background: none;
 	}
 
-	.app:not([data-embed-mode]) .studio-left-column,
-	.app:not([data-embed-mode]) .studio-right-column {
+	.app .studio-left-column,
+	.app .studio-right-column {
 		position: absolute;
 		z-index: 12;
 		top: var(--shell-gap);
@@ -104,12 +118,12 @@
 	}
 	/* The left column stops above the dock, which runs under it to the
 	   window's left edge. */
-	.app:not([data-embed-mode]) .studio-left-column {
+	.app .studio-left-column {
 		left: var(--shell-gap);
 		bottom: var(--shell-center-bottom);
 		width: var(--shell-left);
 	}
-	.app:not([data-embed-mode]) .studio-right-column {
+	.app .studio-right-column {
 		right: var(--shell-gap);
 		width: var(--shell-right);
 	}
@@ -167,11 +181,11 @@
 	   run to the left gap (--shell-left 0); only the menu bar steps right to
 	   make room for the toggle, a pill as tall as the bar (glass.css drops the
 	   column's surface). */
-	.app[data-left-collapsed]:not([data-embed-mode]) { --shell-left: 0px; --shell-center-left: var(--shell-gap); }
-	.app[data-left-collapsed]:not([data-embed-mode]) .studio-left-column { overflow: visible; pointer-events: none; }
+	.app[data-left-collapsed] { --shell-left: 0px; --shell-center-left: var(--shell-gap); }
+	.app[data-left-collapsed] .studio-left-column { overflow: visible; pointer-events: none; }
 	/* Folded, the toggle is a slim tab on the stage's left edge, centred
 	   top to bottom, so the top row starts at the edge inset. */
-	.app[data-left-collapsed]:not([data-embed-mode]) .topbar { left: calc(var(--shell-gap) + 8px); }
+	.app[data-left-collapsed] .topbar { left: calc(var(--shell-gap) + 8px); }
 	.app[data-left-collapsed] .shell-left-toggle { top: 50%; right: auto; left: 0; width: 14px; height: 44px; transform: translateY(-50%); pointer-events: auto; }
 	.app[data-left-collapsed] .shell-left-toggle svg { transform: rotate(180deg); }
 	.app[data-left-collapsed] .shell-left-splitter { display: none; }
@@ -186,17 +200,8 @@
 		display: flex;
 		flex-direction: column;
 	}
-	.studio-right-column .studio-agent-inspector {
-		position: relative;
-		flex: 0 0 auto;
-		display: flex;
-		flex-direction: column;
-		height: var(--shell-agent-height, 380px);
-		min-height: 0;
-	}
-	.studio-right-column .studio-agent-inspector[hidden] { display: none; }
 
-	.app:not([data-embed-mode]) .studio-dock-slot {
+	.app .studio-dock-slot {
 		position: absolute;
 		z-index: 12;
 		left: var(--shell-gap);
@@ -207,15 +212,15 @@
 		min-height: 0;
 	}
 	/* The status line is the dock's own last row (see .brandbar below). */
-	.app:not([data-embed-mode]) .bottom-window {
+	.app .bottom-window {
 		height: calc(100% - var(--shell-status-h));
 		border: 0;
 	}
-	.app:not([data-embed-mode]) .bottom-timeline {
+	.app .bottom-timeline {
 		min-width: 0;
 		overflow: auto;
 	}
-	.app:not([data-embed-mode]) .timeline:not(.collapsed) {
+	.app .timeline:not(.collapsed) {
 		flex: 1 1 auto;
 		height: 0;
 		min-height: 0;
@@ -224,7 +229,7 @@
 
 	/* Live status floats in the viewport window's bottom-left corner, a
 	   gutter in from its edges, like the rails. */
-	.app:not([data-embed-mode]) .brandbar {
+	.app .brandbar {
 		position: absolute;
 		z-index: 13;
 		left: calc(var(--shell-center-left) + var(--shell-gap));
@@ -233,42 +238,35 @@
 		height: 32px;
 		border: 0;
 	}
-	.app:not([data-embed-mode]) .brandbar::before { display: none; }
+	.app .brandbar::before { display: none; }
 
 	/* Resize hit areas sit in the 12px gutters between floating panels. */
-	.app:not([data-embed-mode]) .shell-splitter {
+	.app .shell-splitter {
 		position: absolute;
 		z-index: 14;
 		margin: 0;
 		background: none;
 		touch-action: none;
 	}
-	.app:not([data-embed-mode]) .shell-left-splitter {
+	.app .shell-left-splitter {
 		top: var(--shell-gap);
 		bottom: var(--shell-center-bottom);
-		left: calc(var(--shell-gap) + var(--shell-left));
-		width: var(--shell-gap);
+		left: calc(var(--shell-gap) + var(--shell-left) - 4px);
+		width: max(var(--shell-gap), 10px);
 		cursor: col-resize;
 	}
-	.app:not([data-embed-mode]) .shell-sidebar-splitter {
+	.app .shell-sidebar-splitter {
 		top: var(--shell-gap);
 		bottom: var(--shell-gap);
-		right: calc(var(--shell-gap) + var(--shell-right));
-		width: var(--shell-gap);
+		right: calc(var(--shell-gap) + var(--shell-right) - 4px);
+		width: max(var(--shell-gap), 10px);
 		cursor: col-resize;
 	}
-	.app:not([data-embed-mode]) .shell-agent-splitter {
-		position: absolute;
-		top: calc(var(--shell-gap) * -1);
-		left: 0;
-		right: 0;
-		height: 12px;
-		cursor: row-resize;
-	}
-	.app:not([data-embed-mode]) .shell-camera-splitter {
+	.app .shell-camera-splitter {
 		top: 0;
 		bottom: 0;
-		right: calc(var(--shell-camera) - 6px);
+		/* All of it on the preview's side: the last frames of the timeline end at the seam. */
+		right: calc(var(--shell-camera) - 14px);
 		width: 12px;
 		cursor: col-resize;
 	}
@@ -280,9 +278,8 @@
 	   crack in the UI (and tinted the dock grey next to the columns). This
 	   frame paints all of that in the shell surface, with the viewport window
 	   (20px round, as the panels) and the shot card's frame (10px round) cut
-	   out, so the stage sits in a window of the UI instead of leaking around it.
-	   The Assets tab has no shot card, so its hole closes. */
-	.app:not([data-embed-mode]) .workspace::after {
+	   out, so the stage sits in a window of the UI instead of leaking around it. */
+	.app .workspace::after {
 		content: "";
 		position: absolute;
 		inset: 0;
@@ -320,8 +317,6 @@
 		-webkit-mask-composite: xor;
 		mask-composite: exclude;
 	}
-	.app[data-dock-tab="assets"]:not([data-embed-mode]) .workspace::after,
-	.app[data-shot-look]:not([data-embed-mode]) .workspace::after { --shell-shot-w: 0px; --shell-shot-h: 0px; }
 	/* Look through: the panels and the frame mask cover the canvas outside the
 	   open stage, and inside it the tool rails (44px, a gutter off each side,
 	   glass.css) and the top-centre exit pill (styles.css) float over it. The
@@ -330,21 +325,10 @@
 	   this pane, centred, with bars (fitAspect); the gizmo and the guides map
 	   onto the same rect. Drawn under the panels or the rails, the frame lost
 	   picture the export keeps. */
-	.app[data-shot-look]:not([data-embed-mode]) .vp-main,
-	.app[data-shot-look]:not([data-embed-mode]) .shot-guides.lookthrough {
+	.app[data-shot-look] .vp-main,
+	.app[data-shot-look] .shot-guides.lookthrough {
 		--shot-look-x: calc(var(--shell-gap) * 2 + 44px);
 		--shot-look-y: 36px;
 		inset: calc(var(--shell-stage-top) + var(--shot-look-y)) calc(var(--shell-center-right) + var(--shot-look-x)) calc(var(--shell-center-bottom) + var(--shot-look-y)) calc(var(--shell-center-left) + var(--shot-look-x));
 	}
-	.app[data-dock-tab="assets"]:not([data-embed-mode]) .vp-shot-preview,
-	.app[data-dock-tab="assets"]:not([data-embed-mode]) .shell-camera-splitter { display: none; }
-
-	.preferences-slot { display: contents; }
-
-	/* Embeds keep the viewport-only / compact transport layout. */
-	.app[data-embed-mode] .studio-right-column,
-	.app[data-embed-mode] .studio-left-column,
-	.app[data-embed-mode] .shell-splitter { display: none; }
-	.app[data-embed-mode] .studio-dock-slot { position: relative; min-width: 0; min-height: 0; }
-	.app[data-embed-mode="playview"] .studio-dock-slot { display: none; }
 }

@@ -163,6 +163,13 @@ function envelopePrefix(envelope, x) {
 	return area / total;
 }
 
+/** Index of the segment containing normalized time u (0 .. cuts.length). */
+export function segmentAt(cuts, u) {
+	let index = 0;
+	while (index < cuts.length && u > cuts[index].t) index += 1;
+	return index;
+}
+
 /**
  * Normalized time → normalized distance. Monotone, pinned to (0,0), (1,1)
  * and to every cut's (t, d). Null timing is the identity — constant speed.
@@ -171,8 +178,7 @@ export function timingProgress(timing, u) {
 	const clamped = clamp(finite(u, 0), 0, 1);
 	if (!timing) return clamped;
 	const bounds = [{ t: 0, d: 0 }, ...timing.cuts, { t: 1, d: 1 }];
-	let segment = 0;
-	while (segment < bounds.length - 2 && clamped > bounds[segment + 1].t) segment += 1;
+	const segment = segmentAt(timing.cuts, clamped);
 	const a = bounds[segment];
 	const b = bounds[segment + 1];
 	const span = b.t - a.t;
@@ -202,8 +208,7 @@ export function insertCut(timing, u) {
 	for (const cut of base.cuts) if (Math.abs(cut.t - t) < CUT_MIN_GAP) return timing;
 	const d = timingProgress(base, t);
 	if (!(d > 1e-6 && d < 1 - 1e-6)) return timing;
-	let segment = 0;
-	while (segment < base.cuts.length && t > base.cuts[segment].t) segment += 1;
+	const segment = segmentAt(base.cuts, t);
 	const a = segment === 0 ? { t: 0 } : base.cuts[segment - 1];
 	const b = segment === base.cuts.length ? { t: 1 } : base.cuts[segment];
 	const local = (t - a.t) / (b.t - a.t);

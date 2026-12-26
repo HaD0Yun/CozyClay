@@ -27,10 +27,10 @@ import { isEffectivelyHidden } from "./object-hidden.js";
 import { retireObjectKind } from "./retired-kinds.js";
 import { freshObjectId, madeFields } from "./object-made.js";
 import { objectSize } from "./object-size.js";
-import { EFFECT_ENTRY, effectFields } from "./effects/effect-record.js";
+import { EFFECT_ENTRY, effectFields, effectPatch } from "./effects/effect-record.js";
 import { TEXT_ENTRY, TEXT_KIND, textFields, textPatch } from "./text/text-record.js";
-import { LIGHT_KIND, LIGHT_MENU_ENTRIES, lightLibraryEntry, objectLookFields, objectLookPatch, objectGraspFields, objectGraspPatch, objectMaterialKeys } from "./object-look.js";
-export { OBJECT_COLORS, normalizeObjectColor, rememberObjectColor, readStoredObjectColors, writeStoredObjectColors } from "./object-colors.js";
+import { poseKeyFields } from "./pose-key-fields.js"; import { LIGHT_KIND, LIGHT_MENU_ENTRIES, lightLibraryEntry, objectLookFields, objectLookPatch, objectGraspFields, objectGraspPatch, objectMaterialKeys } from "./object-look.js";
+export { OBJECT_COLORS, normalizeObjectColor, rememberObjectColor } from "./object-colors.js";
 export { isEffectivelyHidden };
 
 export const DEFAULT_SCENE_OBJECTS = [];
@@ -155,7 +155,7 @@ export const EMPTY_MARKER_SIZE = 0.3;
 const EMPTY_ENTRY = {
 	kind: EMPTY_KIND,
 	label: "Empty",
-	group: "Primitives",
+	group: "Transform",
 	footprint: { width: 0, depth: 0 },
 	height: 0,
 	color: "#ffffff",
@@ -167,10 +167,8 @@ export function isEmptyObject(object) {
 	return object?.renderer === EMPTY_KIND || object?.renderer === LIGHT_KIND;
 }
 
-/** The catalogue grouped for the create menu: the library plus the empty, a
- * text, the two practical lights and the effect emitter, which are creatable
- * but have no fixed footprint to satisfy the library's contract. */
-export const OBJECT_MENU_ENTRIES = Object.freeze([EMPTY_ENTRY, ...OBJECT_LIBRARY, TEXT_ENTRY, ...LIGHT_MENU_ENTRIES, EFFECT_ENTRY]);
+// The add menu, the shapes a scene is blocked out with first.
+export const OBJECT_MENU_ENTRIES = Object.freeze([...OBJECT_LIBRARY, EMPTY_ENTRY, TEXT_ENTRY, ...LIGHT_MENU_ENTRIES, EFFECT_ENTRY]);
 
 /**
  * The entry for every kind that can exist in a scene: the catalogue plus the
@@ -312,7 +310,7 @@ export function createSceneObject(kind, existing = [], placement = {}, text = un
 		// A light kind (point-light, spot-light) is a preset of the one light renderer.
 		renderer: entry.renderer ?? kind,
 		x: TRANSFORM_LIMITS.x(Number(placement.x) || 0),
-		y: entry.placeY ?? 0,
+		y: Number.isFinite(placement.y) ? TRANSFORM_LIMITS.y(placement.y) : entry.placeY ?? 0,
 		z: TRANSFORM_LIMITS.z(Number(placement.z) || 0),
 		rot: TRANSFORM_LIMITS.rot(Number(placement.rot) || 0),
 		rotX: 0,
@@ -517,10 +515,6 @@ export function createSculptObject({ recipe, name = "" } = {}, existing = [], pl
 	};
 }
 
-export function duplicateSculptOptions(object) {
-	return { recipe: object.recipe, name: object.name };
-}
-
 /** Every writable transform channel and the rule that keeps it in the room. */
 const TRANSFORM_LIMITS = {
 	x: (value) => clamp(value, OBJECT_POSITION_LIMITS.min.x, OBJECT_POSITION_LIMITS.max.x),
@@ -574,7 +568,7 @@ const tidy = (value) => {
 	const rounded = Math.round(value * 1e9) / 1e9;
 	return rounded === 0 ? 0 : rounded;
 };
-export const tidyAngle = (deg) => tidy(wrapAngle(tidy(deg)));
+const tidyAngle = (deg) => tidy(wrapAngle(tidy(deg)));
 
 const orientationOf = (record) =>
 	new Quaternion().setFromEuler(new Euler((record.rotX ?? 0) * DEG, (record.rot ?? 0) * DEG, (record.rotZ ?? 0) * DEG, EULER_ORDER));
@@ -839,7 +833,7 @@ export function updateSceneObject(objects, id, patch) {
 			}
 		}
 		// Light, glow and a text's words merge over the record's own and are repaired (object-look.js, text-record.js); grasp sockets replace (object-grasp.js).
-		Object.assign(update, objectLookPatch(object, patch), textPatch(object, patch), objectGraspPatch(object, patch));
+		Object.assign(update, objectLookPatch(object, patch), textPatch(object, patch), effectPatch(object, patch), objectGraspPatch(object, patch));
 		if (!Object.keys(update).length) return object;
 		changed = true;
 		return { ...object, ...update };
@@ -981,8 +975,7 @@ export function normalizeSceneObject(record) {
 	const sculpt = entry.kind === SCULPT_KIND ? normalizeSculptRecipe(record.recipe) : null;
 	// Same rule as a cutout without its picture: nothing to draw, so dropped.
 	if (sculpt && !sculpt.ok) return null;
-	if (isCutout && (typeof record.assetId !== "string" || !record.assetId)) return null;
-	if (isMesh && (typeof record.assetId !== "string" || !record.assetId)) return null;
+	if ((isCutout || isMesh) && (typeof record.assetId !== "string" || !record.assetId)) return null;
 	// Defensive import fallback, not a migration: hand-authored or external
 	// payloads may carry one `scale` (the pre-split record shape). It fans
 	// out to all three axes only when no axis is present — an explicit
@@ -1060,13 +1053,15 @@ export function normalizeSceneObject(record) {
 					? { assetId: record.assetId, clay: record.clay === true, footprint: meshFootprint, height: Math.max(MESH_HEIGHT_MIN, pick(record.height, entry.height)) }
 				: { footprint: { ...entry.footprint }, height: entry.height, supportY: Number.isFinite(entry.supportY) ? entry.supportY : entry.height }),
 		// A light's light, and a glow on any record (object-look.js); grasp sockets (object-grasp.js).
-		...objectLookFields(record, entry), ...objectGraspFields(record),
+		...objectLookFields(record, entry), ...objectGraspFields(record), ...poseKeyFields(record),
 		// An effect record's emitter (src/effects/effect-record.js).
 		...effectFields(record),
 		// A text's words; its box is measured from them (src/text/text-record.js).
 		...textFields(record),
 		// Who made it, in which turn, for which motion, and what its maker said it is for (object-made.js).
 		...madeFields(record),
+		// A duplicated local scene root references trusted geometry by name, never by URL or executable code.
+		...(entry.kind === EMPTY_KIND && typeof record.sourceRoot === "string" && record.sourceRoot.startsWith("three-") ? { sourceRoot: record.sourceRoot } : {}),
 	};
 }
 
@@ -1104,10 +1099,14 @@ export function loadScene(raw) {
 	if (version > SCENE_VERSION) {
 		return { status: "future", objects: [], dropped: 0 };
 	}
+	return normalizeObjectList(payload.objects);
+}
+
+export function normalizeObjectList(records) {
 	const seen = new Set();
 	const objects = [];
 	let dropped = 0;
-	for (const record of payload.objects) {
+	for (const record of records) {
 		const normalized = normalizeSceneObject(record);
 		// Unknown renderers and duplicate ids are dropped and counted, so the
 		// caller can report what was lost instead of silently degrading.

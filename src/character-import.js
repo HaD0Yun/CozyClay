@@ -26,9 +26,9 @@ const sharedBoneCopy = o => o.parent?.isBone && o.parent.name === o.name && o.po
 export function adaptCharacterScene(scene, { assetId, name = "", template = null }) {
 	const bones = [];
 	scene.traverse(o => { if (o.isBone && !sharedBoneCopy(o)) bones.push(o); });
-	if (!bones.length) refuse("That file has no skeleton: import it as a prop instead");
+	if (!bones.length) refuse(ko("That file has no skeleton: import it as a prop instead", "뼈대가 없는 파일이에요. 소품으로 가져오세요", "该文件没有骨骼，请作为道具导入"));
 	const read = readThreeSkeleton(scene, { bones }), names = new Set(read.sources);
-	if (names.size !== read.sources.length) refuse("That skeleton has two bones with the same name");
+	if (names.size !== read.sources.length) refuse(ko("That skeleton has two bones with the same name", "이름이 같은 뼈가 두 개 있어요", "骨骼中有两个同名骨头"));
 	read.raw.bones.forEach((b, i) => {
 		if (b.parent >= 0 && bones[i].parent !== bones[b.parent]) refuse(`The bone ${read.sources[i]} hangs under a node that is not a bone`);
 	});
@@ -49,7 +49,7 @@ export function adaptCharacterScene(scene, { assetId, name = "", template = null
 async function importCharacterFile(file) {
 	const { asset } = await importMeshFile(file);
 	const scene = await loadMeshScene(asset.id, asset);
-	if (!scene) refuse("That model could not be read");
+	if (!scene) refuse(ko("That model could not be read", "모델을 읽을 수 없어요", "无法读取该模型"));
 	const fields = adaptCharacterScene(scene, { assetId: asset.id, name: String(asset.name ?? "").replace(/\.[^.]+$/, "") });
 	const db = await openAssetDb();
 	try {

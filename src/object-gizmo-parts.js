@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { objectSize } from "./scene-objects.js";
+import { objectSize, translatePatch } from "./scene-objects.js";
+import { LIGHT_KIND } from "./object-look.js";
+import { EFFECT_KIND } from "./effects/effect-record.js";
 
 // The ObjectGizmo's fixed parts: handle layout, sizes, colours and the two
 // placement rules (where the gizmo stands, and which way its rings face).
@@ -59,9 +61,13 @@ export const PICK_CENTRE_R = 0.16;
  * screen whether the object is at the lens or across the room */
 export const SCREEN_SCALE = 0.12;
 
-/** the object's own centre height, where the gizmo sits */
-function gizmoHeight(object) {
-	return (object.y ?? 0) + Math.max(objectSize(object).height / 2, 0.25);
+const turned = new THREE.Euler();
+/** From an object's place to its middle, as it is turned. A light or an effect is a point. */
+function toMiddle(object, out) {
+	if (object.renderer === LIGHT_KIND || object.renderer === EFFECT_KIND) return out.set(0, 0, 0);
+	const { rotX = 0, rot = 0, rotZ = 0 } = object;
+	return out.set(0, Math.max(objectSize(object).height / 2, 0.25), 0)
+		.applyEuler(turned.set(THREE.MathUtils.degToRad(rotX), THREE.MathUtils.degToRad(rot), THREE.MathUtils.degToRad(rotZ)));
 }
 
 /** the handles-Map key a pick entry was registered under — the same
@@ -104,12 +110,46 @@ export const PICK_CORNER_R = 0.13;
 // Path authoring intersects presses with the set floor, exactly where a
 // dropped pin will live.
 export const GROUND = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-/** Where the gizmo stands: on the pose a take draws the object at (`held.pose`, held-object-edit.jsx), else at the authored centre. */
-export function gizmoOrigin(object, held, out) {
-	return held?.pose ? out.fromArray(held.pose.centre) : out.set(object.x, gizmoHeight(object), object.z);
+/** Where the gizmo stands: a module's object is where its code draws it on this frame (boxOf), which its record does not
+ * know; any other at its own middle. */
+export function gizmoOrigin(object, out, boxOf) {
+	const box = boxOf?.(object.id);
+	if (box) return box.getCenter(out);
+	toMiddle(object, out);
+	return out.set(object.x + out.x, (object.y ?? 0) + out.y, object.z + out.z);
 }
 
-/** The rotation the handles take: the drawn object's own axes while a held-object drag edits it in rotate mode, else none (world axes). */
-export function gizmoTurn(held, mode) {
-	return mode === "rotate" && held?.editable ? held.pose.quat : null;
+/** The object's place on the surface under the pointer, not on the level its drag began on. */
+export function surfacePatch(start, { x, y, z }, snapping) {
+	const step = snapping ? undefined : 0;
+	return { ...translatePatch(start, "x", x - start.x, step), ...translatePatch(start, "z", z - start.z, step), y };
+}
+
+/** The handle a press is for, of those under it from near to far. An arrow or knob that points at the camera is a dot over
+ * the pivot: what else is there was meant. */
+export function meantHandle(entries, ray, mode) {
+	const dot = (entry) => mode !== "rotate" && entry?.dir && Math.abs(entry.dir.dot(ray.direction)) > 0.85;
+	return entries.find((entry) => entry && !dot(entry)) ?? entries[0];
+}
+
+/** The plane a ring is turned in and a stable basis to read the pointer's angle from. A ring seen from its edge is a line
+ * with no angle in it: there the pointer's way along the line turns the near side of the ring with it. */
+export function spinBasis(axis, view, pivot, radius) {
+	if (Math.abs(axis.dot(view)) > 0.2) {
+		const tangent = new THREE.Vector3(axis.y, axis.z, axis.x).cross(axis).normalize();
+		return { plane: new THREE.Plane().setFromNormalAndCoplanarPoint(axis, pivot), origin: pivot.clone(), tangent, binormal: axis.clone().cross(tangent).normalize() };
+	}
+	return { plane: new THREE.Plane().setFromNormalAndCoplanarPoint(view, pivot), origin: pivot.clone().addScaledVector(axis, -radius),
+		tangent: axis.clone(), binormal: view.clone().cross(axis).normalize() };
+}
+
+const toBody = new THREE.Vector3();
+/** How much of the shot camera's body the view shows: 1 whole, 0 from its own place, a trace from behind it along its
+ * sight, where it would hide the picture it takes. `body` faces -Z, as cameras do. */
+export function bodyShown(eye, body) {
+	const { x, y, z } = body.getWorldPosition(toBody).sub(eye), distance = Math.hypot(x, y, z);
+	if (distance <= 0.25) return 0;
+	const e = body.matrixWorld.elements;
+	const along = -(x * e[8] + y * e[9] + z * e[10]) / distance;
+	return THREE.MathUtils.clamp((0.97 - along) / 0.09, 0.12, 1);
 }

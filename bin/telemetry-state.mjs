@@ -173,6 +173,8 @@ export function takeRuntimeTelemetryConfig(
 // never awaited and never retried, and nothing at all when telemetry is off.
 const OS_LABEL = { darwin: "macos", win32: "windows", linux: "linux" };
 const UPDATE_STATUSES = ["latest", "outdated", "unknown"];
+// What served the page: cozyclay itself, cclay scene serve, or the MCP server of a coding agent.
+const LAUNCH_ENTRIES = ["studio", "serve", "mcp"];
 let cliLaunchSent = false;
 // Never from a source checkout (docs/privacy.md) or a GitHub Actions runner: the package process tests launch the
 // official package in CI and were counted as launches (#1450).
@@ -185,7 +187,7 @@ export function sendCliLaunch(runtime, { fetchImpl = globalThis.fetch, platform 
 	const firstLaunch = runtime.firstLaunch === true && !(stateFile && readTelemetryState(stateFile).cliFirstLaunchSentAt);
 	const properties = {
 		distribution: "npm", app_version: runtime.appVersion ?? null, origin_kind: "local", os: OS_LABEL[platform] ?? "unknown",
-		install_kind: runtime.installKind, launch_host: runtime.launchHost ?? "none", internal_qa: runtime.internalQa === true, first_launch: firstLaunch,
+		install_kind: runtime.installKind, launch_host: runtime.launchHost ?? "none", launch_entry: LAUNCH_ENTRIES.includes(runtime.entry) ? runtime.entry : "studio", internal_qa: runtime.internalQa === true, first_launch: firstLaunch,
 		update_status: UPDATE_STATUSES.includes(runtime.updateStatus) ? runtime.updateStatus : "unknown",
 		$process_person_profile: false,
 	};

@@ -4,7 +4,7 @@
 // wiring pins hold the mode to what it promises: display-only, cutouts
 // excluded, persisted under its own key, one toggle.
 import { readFileSync } from "node:fs";
-import { AUTO_COLOR_KEY, autoColorHex, hashObjectId } from "../src/auto-color.js";
+import { autoColorHex, hashObjectId, readAutoColor, writeAutoColor } from "../src/auto-color.js";
 
 let failures = 0;
 function expect(name, condition, detail = "") {
@@ -42,8 +42,8 @@ expect(
 
 /* --- the wiring keeps the mode display-only ------------------------------ */
 
-import { readStudioSource } from "./bus/verify-domain-modules.mjs";
-const app = readStudioSource();
+const app = ["scene-node/use-objects.js", "shell/ViewportToolbar.jsx", "panels/ObjectTransformPanel.jsx"]
+	.map(path => readFileSync(new URL("../src/" + path, import.meta.url), "utf8")).join("\n");
 const props = readFileSync(new URL("../src/props.jsx", import.meta.url), "utf8");
 const autoFlatSource = readFileSync(new URL("../src/auto-flat.js", import.meta.url), "utf8");
 const planview = readFileSync(new URL("../src/planview.jsx", import.meta.url), "utf8");
@@ -57,7 +57,9 @@ expect(
 	app.includes("if (object.renderer === CUTOUT_KIND) return object;") &&
 		app.includes("autoColor: autoColorHex(object.id)"),
 );
-expect("the toggle persists under its own key", app.includes("saveAutoColor(") && AUTO_COLOR_KEY === "cozyclay.auto-color.v1");
+const kept = new Map(), store = { getItem: (name) => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value) };
+writeAutoColor(store, true);
+expect("the toggle is kept with its scene, and another scene has its own", readAutoColor(store) && !readAutoColor({ getItem: () => null }) && !readAutoColor(null));
 // The toggle lives in the viewport bar's View menu (#194); it kept its class
 // and its aria-pressed contract through the move.
 expect(
@@ -74,8 +76,8 @@ expect(
 	autoFlatSource.includes("function autoFlat") && autoFlatSource.includes("emissive: hex") && autoFlatSource.includes("roughness: 1") && props.includes("autoFlat(autoColor)"),
 );
 expect(
-	"the plan board agrees with the viewport",
-	planview.includes("object.autoColor ?? OBJECT_COLOR"),
+	"the plan board shows the scene's own props, auto colours included, with no colour of its own over them",
+	!planview.includes("autoColor") && !planview.includes("OBJECT_COLOR = "),
 );
 expect(
 	"the inspector shows the derived hex without swapping its data source",

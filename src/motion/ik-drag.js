@@ -3,7 +3,7 @@ import { clampIkTargetToFloor, createIkState, ikBakeKeyframe, ikTouch, MID_TRACK
 import { buildCollisionCapsules } from "./fix-collisions.js";
 import { blockerCharacterId, characterBlockers } from "./collision-blockers.js";
 import { createContactProjector } from "./contact-project.js";
-import { allowance } from "../motion3/qa/checks.js";
+import { allowance } from "./contact-allowance.js";
 import { ko } from "../locale.js";
 
 /**

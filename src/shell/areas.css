@@ -1,0 +1,268 @@
+/* The window is a set of areas that touch, with one hairline between them: a single line across the top (the menu, the
+   mode, the view's own menus, the Outliner's header), the view with its tools, the Outliner over Details in one
+   column, and the timeline. Loaded after the region sheets it lays out. */
+.app[data-shell="glass"] {
+	--area-bar: 25px;
+	--area-head: 27px;
+	--shell-gap: 1px;
+	--shell-dock-bottom: 0px;
+	--shell-center-left: 0px;
+	--shell-stage-top: calc(var(--area-bar) + 2px);
+	& .studio-dock-slot { left: 0; }
+	/* The frame's own colour is the hairline. */
+	& .workspace::after {
+		--shell-view-top: var(--area-bar);
+		--shell-round-cut: linear-gradient(#000 0 0);
+	}
+}
+
+/* A narrow window keeps its tools in one column at the right edge, under the bar. */
+@media (width <= 1000px) {
+	.app[data-shell="glass"]:not(#_) {
+		--tool-top: calc(var(--area-bar) + var(--tool-inset));
+		--shell-stage-top: 74px;
+		& .shell-panel-tabs { top: calc(var(--area-bar) + 8px); }
+		--shell-center-right: 0px;
+		& :is(.studio-left-column, .studio-right-column) { right: 0; left: 0; }
+	}
+}
+@media (1000px < width <= 1180px) {
+	.app[data-shell="glass"]:not(#_) { --shell-right-default: 236px; }
+}
+
+/* ------------------------------------------------------------ top bar */
+.app[data-shell="glass"] .v2-topbar {
+	inset: 0 0 auto;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: var(--area-bar);
+	padding: 0 6px 0 4px;
+	background: var(--surface-bar);
+	color: var(--text-1);
+	font: 400 11.5px var(--sans);
+	pointer-events: auto;
+	& .menubar { position: static; height: 21px; margin: 0; padding: 0; background: none; }
+	& .menubar-trigger { height: 21px; padding: 0 8px; border-radius: var(--r-1); color: var(--text-1); }
+	& .menubar-trigger[aria-expanded="true"] { background: var(--select); color: var(--on-select); }
+	& .menubar-trigger-name { display: none; }
+	& .project-name, & .project-name-input { flex: 0 1 auto; min-width: 0; max-width: 220px; }
+	& .project-name { display: flex; align-items: center; gap: 6px; padding: 0 10px 0 4px; font-weight: 500; }
+	& .project-name-input {
+		box-sizing: border-box;
+		width: 200px;
+		height: 21px;
+		padding: 0 6px;
+		border: 1px solid var(--select);
+		border-radius: var(--r-1);
+		outline: none;
+		background: var(--field);
+		color: var(--text-1);
+		font: inherit;
+	}
+	& .project-dirty-dot { flex: none; width: 6px; height: 6px; background: var(--pick); }
+	/* The dot says the work is not kept yet; words stand here only when a save failed. */
+	& .project-save-status { flex: none; min-width: 0; padding-right: 10px; color: var(--pick); font: inherit; }
+	& .project-save-status:not(.status-error) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+}
+.mode-tabs {
+	display: flex;
+	position: absolute;
+	left: calc((100vw - var(--shell-center-right)) / 2);
+	transform: translateX(-50%);
+	align-items: center;
+	gap: 1px;
+	height: 21px;
+	border-radius: var(--r-1);
+	background: var(--field-fill);
+	& button {
+		height: 21px;
+		padding: 0 14px;
+		white-space: nowrap;
+		border: 0;
+		border-radius: var(--r-1);
+		background: none;
+		color: var(--text-2);
+		font: inherit;
+		cursor: pointer;
+	}
+	& button:hover:not([aria-disabled="true"]) { background: rgb(255 255 255 / 8%); color: var(--text-1); }
+	& button[aria-selected="true"] { background: var(--surface-active); color: var(--text-1); }
+	& button[aria-disabled="true"] { color: var(--text-off); cursor: default; }
+	& button:focus-visible { outline: 1px solid var(--select); outline-offset: -1px; }
+}
+
+@media (width <= 600px) {
+	.app .mode-tabs { position: static; transform: none; margin-left: auto; & button { padding: 0 8px; } }
+	.app .v2-topbar :is(.project-name, .project-name-input):not(#_):not(#_) { flex-shrink: 1; max-width: calc(100vw - 230px); }
+}
+
+/* -------------------------------------------------------- timeline marks */
+.app[data-shell="glass"] .v2-sequencer {
+	& .tl-tick { color: var(--text-3); }
+	& .tl-ruler-lane { background: var(--surface-bar); }
+	& .tl-crane-knob { background: var(--text-2); border-color: var(--surface-0); }
+	& .tl-crane-knob.selected { background: var(--pick); border-color: var(--surface-0); }
+	& .tl-lane.shots .tl-shot-block.active { outline-color: var(--pick); }
+}
+
+@media (width > 1000px) {
+	.app[data-shell="glass"] {
+		--shell-left: 0px;
+		--shell-right-default: 284px;
+		--shell-center-right: calc(var(--shell-right) + var(--shell-gap));
+		--area-outliner: clamp(120px, var(--shell-outliner-height, 30vh), calc(100vh - 260px));
+	}
+	.app[data-shell="glass"][data-left-collapsed] { --area-outliner: var(--area-bar); }
+	/* The bar is as wide as what stands in it (TopBar.jsx measures it); the view's header goes on from there. */
+	.app[data-shell="glass"] .v2-topbar {
+		z-index: 22;
+		right: auto;
+		width: max-content;
+		padding-right: 0;
+		& .project-name, & .project-name-input { max-width: clamp(90px, 14vw, 220px); }
+	}
+
+	/* ------------------------------------------------------ right column */
+	.app[data-shell="glass"] .studio-left-column {
+		display: flex;
+		top: 0;
+		right: 0;
+		bottom: auto;
+		left: auto;
+		width: var(--shell-right);
+		height: var(--area-outliner);
+		overflow: hidden;
+		background: var(--surface-list);
+		pointer-events: auto;
+	}
+	.app[data-shell="glass"] .studio-right-column {
+		top: calc(var(--area-outliner) + var(--shell-gap));
+		right: 0;
+		bottom: 0;
+	}
+	/* This header stands in the top line too. */
+	.app[data-shell="glass"] .v2-outliner:not(#_) { --area-head: var(--area-bar); }
+	.app[data-shell="glass"] .shell-left-toggle {
+		inset: 4px 4px auto auto;
+		width: 21px;
+		height: 21px;
+		transform: none;
+		border-radius: var(--r-1);
+		background: none;
+		color: var(--text-2);
+		& svg { width: 12px; height: 12px; transform: rotate(-90deg); }
+	}
+	.app[data-shell="glass"] .shell-left-toggle:hover { background: var(--surface-raised); color: var(--text-1); }
+	.app[data-shell="glass"][data-left-collapsed] .shell-left-toggle svg { width: 12px; height: 12px; transform: rotate(90deg); }
+	.app .shell-outliner-splitter {
+		top: calc(var(--area-outliner) - 4px);
+		right: 0;
+		width: var(--shell-right);
+		height: 9px;
+		cursor: row-resize;
+	}
+	.app[data-left-collapsed] .shell-outliner-splitter { display: none; }
+	.app .shell-sidebar-splitter { top: 0; bottom: 0; }
+	.app[data-shell="glass"] .shell-splitter::after { width: 32px; height: 3px; }
+	.app[data-shell="glass"] :is(.shell-sidebar-splitter, .shell-camera-splitter)::after { width: 3px; height: 32px; }
+
+	/* ------------------------------------------------------- view header */
+	.app[data-shell="glass"] .viewport-titlebar {
+		top: 0;
+		left: var(--topbar-width, 340px);
+		right: var(--shell-center-right);
+		display: flex;
+		height: var(--area-bar);
+		padding: 0;
+	}
+	.app[data-shell="glass"] .viewport-titlebar .vp-overlay-rail {
+		position: static;
+		flex: 1;
+		align-self: stretch;
+		flex-direction: row;
+		align-items: center;
+		gap: 2px;
+		width: auto;
+		max-height: none;
+		padding: 0 6px;
+		overflow: visible;
+		border-radius: 0;
+		background: var(--surface-bar);
+		& > .vp-overlay-left, & > .vp-overlay-right, & .vp-view-pill, & .vp-values { display: contents; }
+		& .vp-toolbar-divider, & .vp-rail-divider, & .vp-pill-divider { display: none; }
+		& [data-vp-menu="camera-view"] { order: 1; margin-right: auto; }
+		& .vp-values > * { order: 3; }
+		& [data-vp-menu="shading"] { order: 5; }
+		& [data-vp-menu="view"] { order: 4; margin-left: 0; }
+		& [data-vp-menu="fly-speed"] { order: 6; }
+	}
+	.app[data-shell="glass"] .vp-overlay-rail button:not(:where(.vp-menu *)) {
+		flex-direction: row;
+		width: auto;
+		min-width: 24px;
+		height: 21px;
+		min-height: 21px;
+		padding: 0 7px;
+		border-radius: var(--r-1);
+		color: var(--text-1);
+		font: 400 11.5px var(--sans);
+	}
+	/* Add and View are menus and say so; the rest are marks or values with an arrow. */
+	.app[data-shell="glass"] .vp-overlay-rail :is([data-vp-menu="add"], [data-vp-menu="camera-view"]) > button {
+		& .vp-label:not(#_):not(#_):not(#_) { position: static; width: auto; height: auto; clip-path: none; }
+		& :is(.vp-icon, .vp-add-plus) { display: none; }
+	}
+	.app[data-shell="glass"] .vp-overlay-rail .vp-values > button,
+	.app[data-shell="glass"] .vp-overlay-rail .vp-values > :where(.vp-menu-wrap) > button,
+	.app[data-shell="glass"] .vp-overlay-rail [data-vp-menu="fly-speed"] > button {
+		border: 1px solid var(--divider-strong);
+		background: var(--surface-list);
+	}
+	.app[data-shell="glass"] .vp-overlay-rail :is([data-vp-menu="lens"], [data-vp-menu="ratio"], [data-vp-menu="shading"], [data-vp-menu="view"], [data-vp-menu="fly-speed"]) > button::after {
+		content: "";
+		width: 8px;
+		height: 8px;
+		margin-left: 3px;
+		background: currentColor;
+		opacity: .7;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5'/%3E%3C/svg%3E") center / 8px no-repeat;
+	}
+	.app[data-shell="glass"] .vp-overlay-rail button:not(:where(.vp-menu *)):hover { background: rgb(255 255 255 / 12%); }
+	.app[data-shell="glass"] .vp-overlay-rail :is(button[aria-expanded="true"], .vp-snap-value.on):not(:where(.vp-menu *)) { background: var(--select); color: var(--on-select); }
+	.app[data-shell="glass"] .viewport-titlebar .vp-overlay-rail .vp-menu:not(#_) { inset: calc(100% + 4px) auto auto 0; transform: none; }
+	.app[data-shell="glass"] .viewport-titlebar .vp-overlay-rail :is([data-vp-menu="shading"], [data-vp-menu="view"], [data-vp-menu="fly-speed"]) .vp-menu:not(#_) { inset: calc(100% + 4px) 0 auto auto; }
+
+	/* ------------------------------------------------------- view tools */
+	/* A slim strip at the right edge, in the middle of the open view's height. */
+	.app[data-shell="glass"] .vp-overlay-rail .vp-tool-keys {
+		position: absolute;
+		top: calc((100dvh - var(--shell-center-bottom) + var(--area-bar)) / 2);
+		right: 8px;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 2px;
+		transform: translateY(-50%);
+		border-radius: 5px;
+		background: var(--surface-bar);
+		pointer-events: auto;
+	}
+	.app[data-shell="glass"] .vp-overlay-rail .vp-tool-keys .vp-tool-key:not(:where(.vp-menu *)) {
+		justify-content: center;
+		width: 22px;
+		min-width: 0;
+		height: 22px;
+		padding: 0;
+		border-radius: 3px;
+		color: var(--text-2);
+		& .vp-icon { width: 14px; height: 14px; }
+		&:hover { color: var(--text-1); }
+		&.active { background: var(--seg-on); color: var(--seg-on-text); }
+	}
+
+	/* The plan and the look-through picture keep clear of the header. */
+	.app[data-shell="glass"] .vp-inset { top: calc(var(--shell-stage-top) + 6px); left: calc(var(--shell-center-left) + 8px); border-radius: 5px; }
+	.app .scene-shot-surround { top: var(--area-bar); }
+}

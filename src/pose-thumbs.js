@@ -111,12 +111,6 @@ function frameCamera(rig) {
 	return camera;
 }
 
-/** Preload a rig model during browser idle so the first studio open does
- * not pay the rig build in one frame. Fire-and-forget by design. */
-export function warmThumbnailModels(models) {
-	for (const model of models) enqueueRender(() => thumbRig(model));
-}
-
 /** Render one pose of one rig model to a PNG data URL. */
 export function poseThumbnail(model, pose) {
 	const key = `${model}:${pose.id}`;

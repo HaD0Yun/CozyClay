@@ -19,7 +19,7 @@ let activeRun = null, unloadListener = false;
 const endActive = () => { try { activeRun?.end(); } catch { /* telemetry is advisory */ } };
 
 /** 1, 2, 3-5, gte6: the most frames one timer tick had to catch up. */
-export function bucketCatchup(steps) {
+function bucketCatchup(steps) {
 	if (!(steps >= 2)) return "1";
 	if (steps < 3) return "2";
 	if (steps < 6) return "3-5";
@@ -27,12 +27,12 @@ export function bucketCatchup(steps) {
 }
 
 /** The take's own frame rate: 12, 24, 30, 60, else other. */
-export function bucketPlaybackFps(fps) {
+function bucketPlaybackFps(fps) {
 	return [12, 24, 30, 60].includes(fps) ? String(fps) : "other";
 }
 
 /** Playback speed: 0.5, 1, 2, else other. */
-export function bucketSpeed(speed) {
+function bucketSpeed(speed) {
 	return [0.5, 1, 2].includes(speed) ? String(speed) : "other";
 }
 
@@ -47,6 +47,7 @@ export function startPlaybackRun(fps, speed, {
 	cancelRaf = globalThis.cancelAnimationFrame,
 	active = analyticsActive,
 } = {}) {
+	if (import.meta.env?.VITE_THREE_NODE === "1") return IDLE_RUN;
 	try {
 		if (!active()) return IDLE_RUN;
 		const startedAt = now();
@@ -97,11 +98,4 @@ export function startPlaybackRun(fps, speed, {
 	} catch {
 		return IDLE_RUN;
 	}
-}
-
-/** Tests only: capture what is sent; returns the restore. */
-export function playbackTelemetrySeam(capture) {
-	const previous = send;
-	send = capture;
-	return () => { send = previous; };
 }

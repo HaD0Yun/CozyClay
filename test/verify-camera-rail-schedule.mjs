@@ -19,6 +19,8 @@ import {
 	moveRailRange,
 	railFollowForNewGeometry,
 	railCameraOwner,
+	railSpeed,
+	rideAtSpeed,
 	resizeRailRange,
 	resolveRailSchedule,
 } from "../src/camera-rail-schedule.js";
@@ -150,6 +152,16 @@ expect("none schedule: no rail owner", owner(true, true, { kind: RAIL_SCHEDULE_N
 expect("inside the range the rail owns", owner(true, true, ranged, 50) === RAIL_OWNER_RAIL && owner(true, true, ranged, 120) === RAIL_OWNER_RAIL);
 expect("just outside the range the keys own", owner(true, true, ranged, 49) === RAIL_OWNER_KEYS && owner(true, true, ranged, 121) === RAIL_OWNER_KEYS);
 expect("legacy: the rail owns the whole timeline", owner(true, true, legacy, 0) === RAIL_OWNER_RAIL && owner(true, true, legacy, 299) === RAIL_OWNER_RAIL);
+
+/* ------------------------------------------------- the ride's speed */
+{
+	const camera = { cameraRail: RAIL, railFollow: { mode: "range", startFrame: 10, endFrame: 109 } }, metres = 12, at = (patch) => railSpeed({ ...camera, railFollow: patch }, 200, metres, 24);
+	const now = railSpeed(camera, 200, metres, 24), twice = rideAtSpeed(camera, 200, metres, 24, now * 2);
+	expect("twice the speed takes half the time from the same start", twice.startFrame === 10 && Math.abs(at(twice) / now - 2) < 0.03, JSON.stringify(twice));
+	expect("slower takes at most the rest of the shot", rideAtSpeed(camera, 200, metres, 24, 0.01).endFrame === 199);
+	expect("a step smaller than a frame still moves the ride", rideAtSpeed(camera, 200, metres, 24, now * 1.001).endFrame === 108 && rideAtSpeed(camera, 200, metres, 24, now * 0.999).endFrame === 110);
+	expect("no rail, no speed", railSpeed({ mode: "keys" }, 200, null, 24) === null);
+}
 
 console.log(failures === 0 ? "all camera-rail-schedule checks PASS" : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

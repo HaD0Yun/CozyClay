@@ -4,11 +4,43 @@
 // state (`window.__cozyclay`) and Three.js rotation change notifications: it
 // never replaces camera controls, rendering, persistence or pointer lock.
 import assert from "node:assert/strict";
-import { SCENES_STORAGE_KEY } from "../src/scenes.js";
+
+import { SCENES_STORAGE_KEY, createCharacterEntry, NEW_CHARACTER_MODEL } from "../src/scenes.js";
+
+// What the editor saved: beside the scene's file where the server keeps it, else in this browser. Usable in a page.
+const store = `(() => {
+	const meta = document.querySelector('meta[name="cozyclay-scene"]')?.dataset, scope = meta?.scope;
+	const key = (scope ? 'cozyclay.' + scope + '.' : '') + '${SCENES_STORAGE_KEY}';
+	const edits = (method, body) => {
+		const request = new XMLHttpRequest();
+		request.open(method, '/scene/edits?scene=' + encodeURIComponent(meta.scene), false);
+		if (body) request.setRequestHeader('Content-Type', 'application/json');
+		request.send(body);
+		return JSON.parse(request.responseText);
+	};
+	return meta?.scene ? {
+		read: () => JSON.parse(edits('GET').entries['${SCENES_STORAGE_KEY}'] ?? null),
+		write: doc => edits('PUT', JSON.stringify({ version: 1, entries: { '${SCENES_STORAGE_KEY}': JSON.stringify(doc) } })),
+	} : { read: () => JSON.parse(localStorage.getItem(key)), write: doc => localStorage.setItem(key, JSON.stringify(doc)) };
+})()`;
+export const savedScene = `${store}.read()?.scenes[0]`;
+
+// Reopen a legacy cast in the isolated QA profile without a preset menu.
+export async function restoreCast(browser, count = 1) {
+	const cast = Array.from({ length: count }, (_, i) => createCharacterEntry({ model: NEW_CHARACTER_MODEL, x: i }, i));
+	const url = await browser.evaluate(`(() => {
+		const store = ${store}, doc = store.read();
+		doc.scenes[0].stage.characters = ${JSON.stringify(cast)};
+		store.write(doc);
+		return location.href;
+	})()`);
+	await browser.navigate(url);
+	await browser.waitFor(`document.querySelector('[data-node-id="character:char-1"]')`);
+}
 
 export async function cameraBrowser() {
 	const port = Number(process.env.CDP_PORT || 9222);
-	const base = new URL(process.env.QA_URL || "http://127.0.0.1:5180/app/");
+	const base = new URL(process.env.QA_URL || "http://127.0.0.1:5180/scene/");
 	const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
 	const page = targets.find((target) => target.type === "page" && target.webSocketDebuggerUrl);
 	assert.ok(page, "the QA browser has a page target");
@@ -99,15 +131,6 @@ export async function cameraBrowser() {
 		await action();
 		await settled();
 	};
-	const ready = async () => {
-		await arm("window.__cozyclay?.rigA && window.__cozyclay?.editorCam && document.querySelector('.stage canvas')");
-		await settled();
-		// A headless page can mount without document focus, and Chrome refuses
-		// pointer lock to an unfocused document, so every right-drag fly would
-		// time out. A user right-dragging the stage has the window focused.
-		await send("Page.bringToFront");
-		assert.equal(await evaluate("document.hasFocus()"), true, "QA page has document focus");
-	};
 	const centre = (selector) => evaluate(`(() => {
 		const element = document.querySelector(${JSON.stringify(selector)});
 		if (!element) throw new Error('missing element: ' + ${JSON.stringify(selector)});
@@ -121,6 +144,43 @@ export async function cameraBrowser() {
 		await mouse("mousePressed", { x, y, button: "left", buttons: 1, clickCount: 1 });
 		await mouse("mouseReleased", { x, y, button: "left", buttons: 0, clickCount: 1 });
 	};
+	const afterPaint = () => evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+	async function waitFor(condition, timeout) {
+		await arm(condition, timeout);
+		return settled();
+	}
+	async function drag({ x, y }, dx, dy) {
+		await mouse("mouseMoved", { x, y });
+		await mouse("mousePressed", { x, y, button: "left", buttons: 1, clickCount: 1 });
+		for (let i = 1; i <= 6; i++) {
+			await mouse("mouseMoved", { x: x + dx * i / 6, y: y + dy * i / 6, button: "left", buttons: 1 });
+		}
+		await mouse("mouseReleased", { x: x + dx, y: y + dy, button: "left", buttons: 0, clickCount: 1 });
+		await afterPaint();
+	}
+
+	async function key(letter, modifiers = 0) {
+		await evaluate("document.activeElement?.blur()");
+		for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", {
+			type, key: letter, code: (/\d/.test(letter) ? "Digit" : "Key") + letter.toUpperCase(), modifiers, windowsVirtualKeyCode: letter.toUpperCase().charCodeAt(0),
+		});
+		await afterPaint();
+	}
+
+	// Autosave in this tab emits no storage event, and Three.js handle geometry
+	// changes without a DOM mutation. Sample just these values on rendered frames.
+	const sample = (expression, predicate = "value", timeout = 15000) => evaluate(`new Promise((resolve, reject) => {
+		const start = performance.now();
+		function check() {
+			try {
+				const value = (${expression});
+				if (${predicate}) resolve(value);
+				else if (performance.now() - start > ${timeout}) reject(new Error("Timed out waiting for " + ${JSON.stringify(predicate)}));
+				else requestAnimationFrame(check);
+			} catch (error) { reject(error); }
+		}
+		check();
+	})`);
 	const escape = async () => {
 		await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
 		await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -129,39 +189,9 @@ export async function cameraBrowser() {
 		const cam = window.__cozyclay[${JSON.stringify(name)}];
 		return { pos: { x: cam.position.x, y: cam.position.y, z: cam.position.z }, yaw: cam.rotation.y, pitch: cam.rotation.x, fovDeg: cam.fov };
 	})()`);
-	const seed = async () => {
-		await navigate(`${base.origin}/favicon.ico`); // same origin, no app boot
-		await evaluate(`(() => {
-			localStorage.clear(); localStorage.setItem('cozyclay.shell.agent-pane.v1','folded');
-			localStorage.setItem('cozyclay.locale', 'en');
-			localStorage.setItem('cozyclay.project-session.v1', JSON.stringify({ name: 'Camera QA', updatedAt: Date.now() }));
-			localStorage.setItem('${SCENES_STORAGE_KEY}', JSON.stringify({ version: 4, activeSceneId: 'camera-qa', scenes: [{
-				id: 'camera-qa',
-				name: 'Camera QA',
-				objects: [],
-				shotDocument: { version: 4, frameCount: 144, waypoints: [], shots: [
-					{ id: 'shot-a', name: 'Shot A', startFrame: 0, endFrame: 47, camera: { mode: 'keys' }, cameraKeys: [] },
-					{ id: 'shot-b', name: 'Shot B', startFrame: 48, endFrame: 95, camera: { mode: 'keys' }, cameraKeys: [{ id: 'key-b', frame: 48, framing: { pos: { x: -2, y: 2, z: 4 }, yaw: -0.45, pitch: -0.12, fovDeg: 45 } }] },
-				] },
-				stage: { characters: [{ id: 'char-a', model: 'y-bot-tpose', x: 0, z: 0, rot: 0, hidden: false, pose: null, subject: 'a person' }], hasCharSheet: false, shotAspect: '16:9' },
-			}] }));
-			return true;
-		})()`);
-		await navigate(new URL("/app/", base));
-		await ready();
-	};
 	const close = () => {
 		for (const request of pending.values()) clearTimeout(request.timer);
 		ws.close();
 	};
-	return { base, send, evaluate, navigate, arm, settled, change, ready, centre, mouse, click, escape, pose, seed, close };
-}
-
-export function assertPose(actual, expected, message) {
-	for (const field of ["yaw", "pitch", "fovDeg"]) {
-		assert.ok(Math.abs(actual[field] - expected[field]) < 1e-5, `${message}: ${field} ${actual[field]} vs ${expected[field]}`);
-	}
-	for (const axis of ["x", "y", "z"]) {
-		assert.ok(Math.abs(actual.pos[axis] - expected.pos[axis]) < 1e-5, `${message}: position.${axis} ${actual.pos[axis]} vs ${expected.pos[axis]}`);
-	}
+	return { base, send, evaluate, navigate, arm, settled, change, centre, mouse, click, escape, pose, close, waitFor, key, afterPaint, drag, sample };
 }

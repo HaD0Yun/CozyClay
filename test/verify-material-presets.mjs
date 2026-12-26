@@ -6,14 +6,10 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { normalizeSculptRecipe, patchSculptRecipe, expandSculptParts } from "../src/sculpt-recipe.js";
 import { buildSculptGroup, disposeSculptGroup } from "../src/sculpt-geometry.js";
-import { FINISH_ROUGHNESS, MATERIAL_FINISHES, MATERIAL_LOOKS, MATERIAL_PRESETS, lookTint } from "../src/material-presets.js";
+import { FINISH_ROUGHNESS, MATERIAL_LOOKS, MATERIAL_PRESETS, lookTint } from "../src/material-presets.js";
 import { lookMaterial } from "../src/material-look.js";
 import { PATTERN_NAMES, PATTERN_SIZE, patternPixels } from "../src/material-textures.js";
 import { normalizeSceneObject, updateSceneObject, objectPatchFields, serializeScene, loadScene } from "../src/scene-objects.js";
-import { elementByPath } from "../src/studio-elements.js";
-import { elementReadback, elementSetSchema } from "../src/commands/elements.js";
-import { validateStudioSchema } from "../src/studio-agent-protocol.js";
-import "../src/commands/elements/object.js";
 
 let failures = 0;
 async function check(name, fn) {
@@ -100,17 +96,6 @@ await check("object.update sets, clears and ignores; its field list names the ke
 	assert.ok(objectPatchFields(made).includes("material") && objectPatchFields(made).includes("finish"));
 	assert.equal(objectPatchFields({ renderer: "light" }).includes("material"), false);
 });
-
-await check("object.set refuses an unknown preset with its path, reads a set one back; the declaration mirrors the table", () => {
-	assert.throws(() => validateStudioSchema(elementSetSchema("object"), { id: "box-1", set: { material: "marble" } }), /\$\.set\.material: "marble" is not one of: clay, wood/);
-	validateStudioSchema(elementSetSchema("object"), { id: "box-1", set: { material: "straw", finish: "satin" } });
-	assert.deepEqual(elementReadback("object", cube({ material: "wood" })).filter((row) => /material|finish/.test(row.path)), [{ path: "object.material", text: "wood" }]);
-	assert.equal(elementReadback("object", cube()).some((row) => /material|finish/.test(row.path)), false, "a plain object's receipt stays as short as before");
-	assert.deepEqual(elementByPath("object.material").enum, [...MATERIAL_PRESETS]);
-	assert.deepEqual(elementByPath("object.finish").enum, [...MATERIAL_FINISHES]);
-});
-
-/* ----------------------------------------------------------- factory ---- */
 
 await check("the factory returns the right material class per preset, in Node, with no texture", () => {
 	const clay = lookMaterial({ color: "#336699" });

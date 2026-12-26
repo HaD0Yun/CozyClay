@@ -1,0 +1,132 @@
+/* Scene uses the Studio layout. Its panels, controls and menus have
+   opaque fills so the scene never changes the contrast of the editor. */
+@layer shell {
+	:root[data-theme="dark"] {
+		/* One black for every bar, panel, list and menu: hairlines divide them, not fills. A box inside a panel is a
+		   shade up and a value you can change is the lightest. The scene is the only colourful thing on the screen. */
+		--surface-0: #0d0d0d;
+		--shell-frame: #262626;
+		--surface-panel: #0d0d0d;
+		--surface-list: #0d0d0d;
+		--surface-bar: #0d0d0d;
+		--surface-raised: #1c1c1c;
+		--surface-active: #2a2a2a;
+		--surface-box: #121212;
+		--field: #080808;
+		--field-deep: #080808;
+		--frame-well: var(--field);
+		--row-divider: #222;
+		--hairline: rgba(255, 255, 255, .07);
+		--divider-strong: #303030;
+		--grip: transparent;
+		--grip-hover: #6a6a6a;
+		--text-1: #ededed;
+		--text-2: #adadad;
+		--text-3: #8e8e8e;
+		--text-row: #d4d4d4;
+		--text-soft: #c8c8c8;
+		--text-off: #5e5e5e;
+		--label: var(--text-2);
+		--tile-label: var(--text-2);
+		--tile-stroke: var(--text-soft);
+		--row-sel-meta: #c8c8c8;
+
+		--float-radius: 0px;
+		--capsule-radius: 4px;
+		--r-1: 4px;
+		--r-2: 4px;
+		--glass-panel: var(--surface-panel);
+		--glass-text-panel: var(--surface-panel);
+		--glass-text-panel-flat: var(--surface-panel);
+		--glass-capsule: rgba(16, 16, 16, .92);
+		--glass-blur: none;
+		--capsule-blur: none;
+		--panel-shadow: none;
+		--panel-shadow-inset: none;
+		--panel-shadow-outer: none;
+		--capsule-shadow: none;
+		--popover-surface: var(--surface-bar);
+		--popover-border: #303030;
+		--popover-shadow: 0 8px 24px rgba(0, 0, 0, .55);
+		--card-fill: transparent;
+		--card-ring: none;
+		--field-fill: #1c1c1c;
+		--chip-fill: #222;
+		--tile-fill: var(--surface-raised);
+
+		/* Near-white is what is on or picked; a lifted grey is a choice among several. Only the axes have a hue. */
+		--select: #e6e6e6;
+		--select-tint: #292929;
+		--select-text: #fff;
+		--on-select: #111;
+		--pick: #fff;
+		--primary: #e6e6e6;
+		--primary-fill: var(--primary);
+		--project-swatch: #474747;
+		--camera: #b5b5b5;
+		--ok: #b5b5b5;
+		--seg-on: #383838;
+		--seg-on-text: #fff;
+		--seg-on-fill: var(--seg-on);
+		--seg-on-shadow: none;
+		--row-sel-bg: #292929;
+		--row-sel-text: #fff;
+		--row-sel-icon: #fff;
+		--tile-sel-fill: var(--seg-on);
+		--tile-sel-ring: inset 0 0 0 1px var(--select);
+		--snap-on-fill: var(--select);
+
+		--axis-x: #d08080;
+		--axis-y: #93b57c;
+		--axis-z: #82a3cc;
+		--chip-folder: var(--text-2);
+		--chip-mesh: var(--text-2);
+		--chip-cast: var(--text-2);
+		--chip-camera: var(--text-2);
+		--chip-light: var(--text-2);
+		--chip-motion: var(--text-3);
+		--clip-camera: #1c1c1c;
+		--clip-camera-alt: #3d3d3d;
+		--clip-body: var(--clip-camera);
+		--clip-body-selected: var(--clip-camera-alt);
+		--clip-prompt: var(--clip-camera);
+		--clip-prompt-text: var(--seg-on-text);
+	}
+}
+
+/* A control without a focus ring of its own gets this one instead of the browser's blue. */
+@layer tokens {
+	:focus-visible { outline: 1px solid var(--select); outline-offset: 1px; }
+}
+
+.vp-tool-key.active,
+.app[data-shell="glass"] .dock-shot-look[data-active="true"] {
+	background: var(--primary-fill);
+	color: var(--on-select);
+}
+
+.v2-outliner .hierarchy-row-wrap.selected {
+	--select-tint: var(--row-sel-bg);
+}
+
+.v2-sequencer {
+	--tl-focus: var(--select);
+}
+
+.v2-sequencer .tl-playhead { --primary-fill: var(--select); }
+
+.app[data-shell="glass"] .v2-sequencer .tl-frame-box {
+	background: var(--select);
+	color: var(--on-select);
+}
+.v2-sequencer .tl-camera-advanced,
+.v2-sequencer .tl-camera-advanced label { color: var(--text-2); }
+
+/* Give the title its own backing without tinting the camera image. */
+.vp-shot-preview-meta {
+	background: var(--glass-panel);
+	color: var(--text-1);
+	padding: 2px 5px;
+	border-radius: 2px;
+}
+.vp-rec-dot { background: var(--select); box-shadow: none; }

@@ -3,7 +3,7 @@
 // secret from that file, deletes the file and drops the variable (a file, not the environment: `ps eww` shows another
 // process's environment). From then on the Studio's HTTP server answers only a request that carries the secret: the
 // header x-cozyclay-host (the host's own requests) or the cookie cozyclay_host (the host sets it in its Studio view, so
-// the page and everything it loads carry it). Without the variable nothing changes. The live hub's port is not locked.
+// the page and everything it loads carry it). Without the variable nothing changes.
 import { readFileSync, rmSync } from "node:fs";
 import { timingSafeEqual } from "node:crypto";
 

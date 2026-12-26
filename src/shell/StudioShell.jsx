@@ -1,24 +1,22 @@
 import { useEffect, useState } from "react";
-import { installClickFriction } from "../click-friction.js";
+import { hintDisabledClick } from "../friction-hint.js";
 import { useHintFixes } from "../disabled-hint-fixes.js";
-import { installWheelNumber } from "../wheel-number.js";
 import { ko } from "../locale.js";
-import { noteNavSwitch } from "../thrash-friction.js";
 import { useStudioShell } from "./studio-shell-context.js";
-import TopBar, { ProjectHead } from "./TopBar.jsx";
+import TopBar from "./TopBar.jsx";
 import OutlinerSlot from "./OutlinerSlot.jsx";
 import DetailsSlot from "./DetailsSlot.jsx";
 import BottomDock from "./BottomDock.jsx";
 import StatusBar from "./StatusBar.jsx";
-import PreferencesSlot from "./PreferencesSlot.jsx";
+import PreferencesDialog from "./PreferencesDialog.jsx";
 import "./shell.css";
 import "./glass.css";
 import "./glass-regions.css";
-import "./agent-glass.css";
 import "./type-scale.css";
 import "./narrow.css";
+import "./areas.css";
+import "./area-panels.css";
 
-const DOCK_TAB_KEY = "cozyclay.dock.tab.v1";
 const LEFT_COLLAPSED_KEY = "cozyclay.shell.left-collapsed.v1";
 
 function readLeftCollapsed() {
@@ -29,34 +27,21 @@ function readLeftCollapsed() {
 	}
 }
 
-function readDockTab() {
-	try {
-		return globalThis.localStorage?.getItem(DOCK_TAB_KEY) === "assets" ? "assets" : "animation";
-	} catch {
-		return "animation";
-	}
-}
-
-// #570 floating-glass shell: the viewport fills the window and every region
-// floats over it. Left: the Outliner. Right: Details over Agent. Bottom, from
-// the left edge to the right column: the dock, switching between Animation
-// (the Sequencer with the shot preview at its right end) and Assets.
 export default function StudioShell({ viewport, children, ...props }) {
-	const { beginWorkspaceResize, agentOpen, toggleAgent } = useStudioShell();
-	const [dockTab, setDockTab] = useState(readDockTab);
-	// The Outliner column folds to a 44px rail (--shell-left in shell.css), and
-	// the viewport's overlays follow it because they all hang off that width.
+	const { beginWorkspaceResize, preferencesOpen, setPreferencesOpen } = useStudioShell();
+	// The Outliner stands over Details in the right column and folds to its own header (areas.css).
 	const [leftCollapsed, setLeftCollapsed] = useState(readLeftCollapsed);
 	const [narrowPanel, setNarrowPanel] = useState(null);
-	// Embeds (playview, playground) keep the Sequencer-only dock.
-	const embedded = Boolean(props["data-embed-mode"]);
-	const shownTab = embedded ? "animation" : dockTab;
-	const shownPanel = agentOpen ? "details" : narrowPanel;
-	// Rage and dead clicks on the primary controls (data-fid): one capture-phase listener for the whole shell.
-	useEffect(() => installClickFriction(), []);
-	// ...and the fix a disabled control's hint offers beside it (#1431).
 	useHintFixes();
-	useEffect(() => installWheelNumber(), []);
+	useEffect(() => {
+		function onPointerDown(event) {
+			if (event.button !== 0) return;
+			const target = event.target.closest?.("button:disabled, [aria-disabled='true']");
+			if (target) hintDisabledClick(target, target.dataset.fid);
+		}
+		document.addEventListener("pointerdown", onPointerDown, true);
+		return () => document.removeEventListener("pointerdown", onPointerDown, true);
+	}, []);
 	function toggleLeft() {
 		setLeftCollapsed((current) => {
 			try {
@@ -67,25 +52,16 @@ export default function StudioShell({ viewport, children, ...props }) {
 			return !current;
 		});
 	}
-	function changeDockTab(next) {
-		// A user's tab flip toward nav:thrash (thrash-friction.js).
-		if (next !== dockTab) noteNavSwitch("dock_tab");
-		setDockTab(next);
-		try {
-			globalThis.localStorage?.setItem(DOCK_TAB_KEY, next);
-		} catch (error) {
-			console.warn(`[cozyclay] could not store ${DOCK_TAB_KEY}`, error);
-		}
-	}
 	return (
-		<div {...props} data-shell="glass" data-dock-tab={shownTab} data-left-collapsed={!embedded && leftCollapsed ? "" : undefined} data-narrow-panel={!embedded ? shownPanel : undefined}>
-			<TopBar preferences={<PreferencesSlot />} />
-			{!embedded && <nav className="shell-panel-tabs" aria-label={ko("Studio panels", "스튜디오 패널")}>
+		<div {...props} data-shell="glass" data-left-collapsed={leftCollapsed ? "" : undefined} data-narrow-panel={narrowPanel}>
+			<TopBar />
+			{preferencesOpen && <PreferencesDialog onClose={() => setPreferencesOpen(false)} />}
+			<nav className="shell-panel-tabs" aria-label={ko("Studio panels", "스튜디오 패널")}>
 				{[["outliner", ko("Outliner", "아웃라이너")], ["details", ko("Details", "세부 정보")]].map(([panel, label]) => (
-					<button key={panel} type="button" aria-expanded={shownPanel === panel} aria-controls={`shell-${panel}`}
-						onClick={() => { if (agentOpen) toggleAgent(); setNarrowPanel(shownPanel === panel ? null : panel); }}>{label}</button>
+					<button key={panel} type="button" aria-expanded={narrowPanel === panel} aria-controls={`shell-${panel}`}
+						onClick={() => { setNarrowPanel(narrowPanel === panel ? null : panel); }}>{label}</button>
 				))}
-			</nav>}
+			</nav>
 			<div className="main">
 				<div className="workspace">
 					{viewport}
@@ -101,17 +77,16 @@ export default function StudioShell({ viewport, children, ...props }) {
 						>
 							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
 						</button>
-						<div className="shell-left-body" hidden={leftCollapsed}>
-							<ProjectHead />
+						<div className="shell-left-body">
 							<OutlinerSlot />
 						</div>
 					</div>
 					<div
-						className="workspace-splitter shell-splitter shell-left-splitter"
+						className="workspace-splitter shell-splitter shell-outliner-splitter"
 						role="separator"
-						aria-orientation="vertical"
-						aria-label={ko("Resize hierarchy panel", "계층 패널 크기 조절")}
-						onPointerDown={(event) => beginWorkspaceResize("left", event)}
+						aria-orientation="horizontal"
+						aria-label={ko("Resize Outliner", "아웃라이너 크기 조절", "调整大纲大小")}
+						onPointerDown={(event) => beginWorkspaceResize("hierarchy", event)}
 					/>
 					<div className="studio-right-column" id="shell-details">
 						<DetailsSlot />
@@ -131,7 +106,7 @@ export default function StudioShell({ viewport, children, ...props }) {
 						aria-label={ko("Resize frame monitor", "프레임 모니터 크기 조절")}
 						onPointerDown={(event) => beginWorkspaceResize("timeline", event)}
 					/>
-					<BottomDock tab={shownTab} onTabChange={changeDockTab} embedded={embedded} />
+					<BottomDock />
 					<div
 						className="workspace-splitter shell-splitter shell-camera-splitter"
 						role="separator"
@@ -141,7 +116,7 @@ export default function StudioShell({ viewport, children, ...props }) {
 					/>
 				</div>
 			</div>
-			<StatusBar embedded={embedded} />
+			<StatusBar />
 			{children}
 		</div>
 	);

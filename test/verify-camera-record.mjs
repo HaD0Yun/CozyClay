@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import * as THREE from "three";
 import { createCameraBlock, updateCameraBlock, removeCameraRail } from "../src/camera-block.js";
 import { buildShotCameraTracks } from "../src/camera-direction.js";
 import { sampleAt } from "../src/sample-at.js";
 import { createShotAuthoringDocument, serializeShotAuthoring, loadShotAuthoring } from "../src/shot-authoring.js";
-import { serializeUsdCamera } from "../src/usd-camera.js";
 import { createShot, cutAtFrame, duplicateShot, reorderShot, resizeShot } from "../src/cuts.js";
 
 const tolerance = 1e-9;
@@ -128,23 +126,3 @@ for (const offset of [0, 7]) {
 	assert.deepEqual(source.camera.aimTake, { startFrame: offset, samples: editSamples }, "edits never mutate the source take");
 }
 console.log("PASS split halves, nonzero offsets, trim boundaries, save/reload and edited take movement");
-
-for (const bad of [
-	{ startFrame: -1, samples }, { startFrame: 0.5, samples }, { startFrame: 0, samples: [] },
-	{ startFrame: 0, samples: [{ yaw: NaN, pitch: 0 }] }, { startFrame: 0, samples: [{ yaw: 0, pitch: Infinity }] },
-]) assert.equal("aimTake" in createCameraBlock({ ...shot.camera, aimTake: bad }), false, "malformed take is rejected");
-
-// Export the actual orientation and compare it with an independently built
-// camera quaternion, including the rail's authored roll.
-const usda = serializeUsdCamera(scene, saved);
-const orient = usda.split("quatf xformOp:orient.timeSamples = {")[1].split("}")[0];
-for (const i of [0, 12, 23]) {
-	const frame = 22 + i;
-	const match = orient.match(new RegExp(`\\n\\s*${frame}: \\(([^)]+)\\)`));
-	assert.ok(match, `export has frame ${frame}`);
-	const [w, x, y, z] = match[1].split(",").map(Number);
-	const expected = new THREE.Quaternion().setFromEuler(new THREE.Euler(samples[i].pitch, samples[i].yaw, 17 * Math.PI / 180, "YXZ"));
-	near(w, expected.w, "export quaternion w"); near(x, expected.x, "export quaternion x");
-	near(y, expected.y, "export quaternion y"); near(z, expected.z, "export quaternion z");
-}
-console.log("PASS exported start/middle/end orientations reproduce the saved take and authored roll");

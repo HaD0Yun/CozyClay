@@ -79,10 +79,14 @@ try {
 		const details = await evaluate(`(() => {
 			const element = document.querySelector('[data-testid="webgl-unavailable"]');
 			const style = getComputedStyle(element);
-			return { text: element.textContent, visible: style.display !== 'none' && style.visibility !== 'hidden' && element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0 };
+			return { locale: localStorage.getItem("cozyclay.locale") || "en", text: element.querySelector("strong").textContent, visible: style.display !== 'none' && style.visibility !== 'hidden' && element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0 };
 		})()`);
 		assert.equal(details.visible, true, "WebGL-unavailable overlay is visible");
-		assert.match(details.text, /3D graphics \(WebGL\) is turned off in this browser/);
+		assert.equal(details.text, {
+			ko: "이 브라우저에서 3D 그래픽(WebGL)이 꺼져 있어요",
+			en: "3D graphics (WebGL) is turned off in this browser",
+			zh: "此浏览器已关闭 3D 图形（WebGL）",
+		}[details.locale]);
 		console.log(`PASS GPU disabled: overlay visible with required text`);
 	} else {
 		await waitFor("!!document.querySelector('.stage canvas') || !!document.querySelector('.crash-screen')", "the WebGL stage");

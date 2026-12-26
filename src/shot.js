@@ -30,13 +30,7 @@ export const SHOT_ASPECT_RATIOS = Object.freeze({
 	"1:1": 1,
 	"4:3": 4 / 3,
 	"12:7": 12 / 7,
-	// Fal H3 480P renders 832x480 (1.733:1, 2.5 % narrower than 16:9). Composing
-	// the A/B reference through this ratio makes the viewport show exactly the
-	// canvas the generated clip will have.
-	"fal 480P": 832 / 480,
 });
-// What the prompt says for an output whose preset label is not a ratio.
-const SHOT_ASPECT_PIXELS = Object.freeze({ "fal 480P": "832x480" });
 
 export function shotAspectRatio(value) {
 	return Object.hasOwn(SHOT_ASPECT_RATIOS, value) ? SHOT_ASPECT_RATIOS[value] : DEFAULT_ASPECT_RATIO;
@@ -50,14 +44,36 @@ export function usedSensorHeightMm(sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio
 	return Math.min(sensor.heightMm, sensor.widthMm / aspect);
 }
 
+/** Focal length (mm) for vertical field of view `fovRad` on a vertical gate of `heightMm`. */
+export function fovToFocalMmOnGate(fovRad, heightMm) {
+	return heightMm / (2 * Math.tan(fovRad / 2));
+}
+
+/** Vertical field of view (radians) for a `mm` lens on a vertical gate of `heightMm`; the inverse of fovToFocalMmOnGate. */
+export function focalMmToFovOnGate(mm, heightMm) {
+	return 2 * Math.atan(heightMm / (2 * mm));
+}
+
 /** Focal length (mm) that gives vertical field of view `fovRad` on the used gate. */
 export function fovToFocalMm(fovRad, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
-	return usedSensorHeightMm(sensorId, aspectRatio) / (2 * Math.tan(fovRad / 2));
+	return fovToFocalMmOnGate(fovRad, usedSensorHeightMm(sensorId, aspectRatio));
 }
 
 /** Vertical field of view (radians) of a `mm` lens on the used gate; the inverse of fovToFocalMm. */
 export function focalMmToFov(mm, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
-	return 2 * Math.atan(usedSensorHeightMm(sensorId, aspectRatio) / (2 * mm));
+	return focalMmToFovOnGate(mm, usedSensorHeightMm(sensorId, aspectRatio));
+}
+
+/** Round a focal length to a tenth of a millimetre, dropping arithmetic tails around whole primes. */
+export function roundLensMm(mm) {
+	return Number.isFinite(mm) ? Math.round(mm * 10) / 10 : null;
+}
+
+/** Format a focal length for people: whole primes stay whole ("35mm"), others keep one decimal ("26.4mm"). */
+export function formatLens(mm) {
+	const value = roundLensMm(mm);
+	if (value === null) return "";
+	return `${Number.isInteger(value) ? value : value.toFixed(1)}mm`;
 }
 
 // A crew does not carry a 47 mm lens. Reporting the nearest prime from a real
@@ -65,7 +81,7 @@ export function focalMmToFov(mm, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio =
 // more captions saying "35mm" than "47mm".
 export const PRIME_SET = [14, 18, 24, 28, 35, 50, 85, 100, 135];
 
-export function nearestPrime(fovRad, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
+function nearestPrime(fovRad, sensorId = DEFAULT_SENSOR_FORMAT, aspectRatio = DEFAULT_ASPECT_RATIO) {
 	const exact = fovToFocalMm(fovRad, sensorId, aspectRatio);
 	return PRIME_SET.reduce((best, mm) => (Math.abs(mm - exact) < Math.abs(best - exact) ? mm : best));
 }
@@ -168,37 +184,14 @@ export function deriveShot(cameraPos, subject, fovRad, height = SUBJECT_HEIGHT_M
 }
 
 /** the burned-in slate line, e.g. "MEDIUM SHOT · FRONT · EYE LEVEL · 45MM" */
-export function slateLine(shot) {
-	return [shot.sizeLabel, shot.viewShort, shot.levelLabel, `${shot.focalMm}mm`]
-		.map((part) => part.toUpperCase())
-		.join(" · ");
-}
-
-// `numericLens` models respond to an explicit aperture; `audio` models accept a
-// sound instruction that would be dead weight in a silent image prompt.
-export const IMAGE_MODELS = [
-	{ id: "nano_banana_pro", label: "Nano Banana Pro" },
-	{ id: "nano_banana_2", label: "Nano Banana 2" },
-	{ id: "gpt_image_2", label: "GPT Image 2" },
-	{ id: "seedream_5", label: "Seedream 5.0" },
-	{ id: "flux_2", label: "Flux 2", numericLens: true, flavor: "fine film grain, high micro-detail" },
-];
 
 // Video model names are prompt vocabulary for MCP/render_prompt handoff only.
 // Provider credentials and in-app API generation were removed; keep this list
 // free of bridge/provider metadata so it cannot be mistaken for a live adapter.
-export const VIDEO_MODELS = [
-	{ id: "seedance_2", label: "Seedance 2.0", flavor: "one continuous shot" },
-	{ id: "kling_3", label: "Kling 3.0", flavor: "one continuous shot" },
-	{ id: "veo_3_1", label: "Veo 3.1", audio: true },
-	{ id: "wan_2_7", label: "Wan 2.7" },
-	{ id: "hailuo", label: "Minimax Hailuo", flavor: "natural physics and subtle facial emotion" },
-	{ id: "grok_1_5", label: "Grok Imagine 1.5" },
-];
 
 export const CUSTOM_MOVE = "Custom…";
 
-export const CAMERA_MOVES = [
+const CAMERA_MOVES = [
 	"Static / locked-off",
 	"Push-in (dolly in)",
 	"Pull-out (dolly out)",
@@ -247,7 +240,7 @@ export function composePrompt({
 	aspect,
 }) {
 	// a numeric-lens model wants glass it can reason about; the rest want the word
-	const lens = model?.numericLens ? `${shot.focalMm}mm lens at f/2.2` : `${shot.focalMm}mm lens`;
+	const lens = model?.numericLens ? `${formatLens(shot.focalMm)} lens at f/2.2` : `${formatLens(shot.focalMm)} lens`;
 
 	const opening =
 		mode === "video"
@@ -290,7 +283,7 @@ export function composePrompt({
 		guide,
 		model?.flavor ?? null,
 		mode === "video" && (model?.audio || model?.capabilities?.audio) ? "Include natural ambient sound." : null,
-		/^\d+(\.\d+)?:\d+$/.test(aspect ?? "") ? `${aspect}.` : SHOT_ASPECT_PIXELS[aspect] ? `${SHOT_ASPECT_PIXELS[aspect]}.` : null,
+		/^\d+(\.\d+)?:\d+$/.test(aspect ?? "") ? `${aspect}.` : null,
 	];
 
 	return parts.filter(Boolean).join(" ");

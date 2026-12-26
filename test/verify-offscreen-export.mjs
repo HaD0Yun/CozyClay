@@ -327,3 +327,33 @@ class AbortAndRejectProbeEncoder extends FakeVideoEncoder {
 }
 await assert.rejects(exportOffscreenVideo({ ...singleFrame, signal: probeRejectAbort.signal, VideoEncoderClass: AbortAndRejectProbeEncoder }), { name: "AbortError" });
 console.log("PASS real frame counts precede indeterminate flush/mux phases; cancellation also stops codec probes");
+
+// EXP-1: 4K / 2160p chooses H.264 level 5.1/5.2 when level 5.0 is refused;
+// a refusal above 720p names the refused size rather than claiming no encoder exists.
+class Chrome4kEncoder extends FakeVideoEncoder {
+	static async isConfigSupported(config) {
+		const mb = Math.ceil(config.width / 16) * Math.ceil(config.height / 16);
+		const level = parseInt(config.codec.slice(-2), 16);
+		const maxMb = level <= 0x32 ? 22080 : level <= 0x34 ? 36864 : 0;
+		return { supported: mb <= maxMb, config };
+	}
+}
+const uhd = await exportOffscreenVideo({
+	...singleFrame, width: 3840, height: 2160,
+	capture: () => new Uint8Array(3840 * 2160 * 4),
+	VideoEncoderClass: Chrome4kEncoder,
+});
+assert.equal(uhd.codec, "avc1.640033", "3840x2160 selects H.264 level 5.1");
+await assert.rejects(
+	exportOffscreenVideo({
+		...singleFrame, width: 5162, height: 2160,
+		capture: () => new Uint8Array(5162 * 2160 * 4),
+		VideoEncoderClass: Chrome4kEncoder,
+	}),
+	(error) => {
+		assert.equal(error.exportFailureCode, "unsupported_codec");
+		assert.match(error.message, /refused 5162x2160 at 24 fps/i);
+		return true;
+	},
+);
+console.log("PASS 2160p selects H.264 level 5.1/5.2 and oversized refusal names the resolution");

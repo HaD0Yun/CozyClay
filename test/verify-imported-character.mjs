@@ -1,19 +1,5 @@
 #!/usr/bin/env node
-// The studio side of a character imported with a skeleton of its own (character-import.js, character-rig.js,
-// character-playback.js, imported-rig-root.js), without a browser: the ue5 file built from the X Bot bind
-// (fixtures/ue5-character-glb.mjs) parsed by three's GLTFLoader, as the asset store's mesh cache parses it.
-//   (a) adaptCharacterScene reads and adapts it: detected ue5, cm, a per-file model id; files the player could not
-//       drive are refused (no bones, two bones of one name, a non-bone node between two bones, a scaled joint).
-//   (b) the project file keeps it: createCharacterEntry keeps the model, the rig and the report; an entry missing a
-//       part falls back to the default body; the file's asset stays reachable (referencedAssetIds).
-//   (c) playback: a standIdle + walkTo compiled on the adapted rig and baked at a placement, played with
-//       playTakeFrame onto the rig root, puts the file's pelvis, feet, hands and head on the compiled joints in world
-//       space; restoreImportedBind puts the bones back; a built-in take still goes to applyTakeFrame's Mixamo bones.
-//   (d) a malformed entry (a project file, load_scenes, an agent patch): a report without Hips, a bone without its
-//       localQuat, a rig without landmarks is dropped to the default body, registers nothing, and builds and plays
-//       nothing without throwing; the compile path registers the cast through registerCastRigs.
-//   (e) the Add menu's import reads the skeleton before it opens the asset store: a refused file is never stored.
-import "./lowvis/block-figure.mjs"; // the rig's own body: scale 1 of the block figure (figure.js: the launch names the look)
+// Imported bones follow authored playback samples without a motion compiler.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { buildUe5Glb } from "./fixtures/ue5-character-glb.mjs";
@@ -24,9 +10,8 @@ import { buildImportedRig } from "../src/imported-rig-root.js";
 import { createCharacterEntry } from "../src/scenes.js";
 import { referencedAssetIds } from "../src/scene-assets.js";
 import { skeletonFor } from "../src/motion3/rigs/index.js";
-import { compileSpec } from "../src/motion3/pipeline.js";
-import { bakeTake } from "../src/motion3/take.js";
-import { createStudioAppActions } from "../src/commands/index.js";
+import { resolveIkRig } from "../src/motion/ik.js";
+import { playbackSample } from "./fixtures/playback-sample.mjs";
 
 let failures = 0;
 function expect(name, condition, detail = "") {
@@ -72,22 +57,22 @@ expect("the file stays reachable", referencedAssetIds([{ stage: { characters: [e
 
 // --- (c) playback ---------------------------------------------------------------------------------------------------------
 registerCastRigs([entry]);
-const sk = skeletonFor(entry.model), placement = { position: [1, 0, 0.4], yaw: 30 };
-const spec = { schema: "cozyclay.motion-spec.v1", fps: 24, frames: 150, use: [{ skill: "standIdle", f0: 0, args: { at: [1, 0.4], heading: 0 } }, { skill: "walkTo", f0: 10, args: { to: [1.5, 1.9] } }] };
-const { out } = compileSpec(spec, { sk, scene: { objects: {} } });
-const take = bakeTake(sk, out, placement), rig = buildImportedRig(source, entry), stage = new THREE.Group();
-stage.position.fromArray(placement.position);
-stage.rotation.y = (placement.yaw * Math.PI) / 180;
+const sk = skeletonFor(entry.model);
+const { take, frames } = playbackSample(sk, entry.model);
+const rig = buildImportedRig(source, entry), stage = new THREE.Group();
 stage.add(rig);
 const JOINTS = ["Hips", "LeftFoot", "RightFoot", "LeftHand", "RightHand", "Head"], worldOf = name => rig.getObjectByName(name).getWorldPosition(new THREE.Vector3()).toArray();
 let worst = 0;
-for (const f of [0, 75, take.frameCount - 1]) {
+for (const f of [0, 1, take.frameCount - 1]) {
 	playTakeFrame(rig, take, f);
 	stage.updateMatrixWorld(true);
-	for (const n of JOINTS) worst = Math.max(worst, Math.hypot(...worldOf(report.retarget[n].source).map((v, i) => v - out.frames[f].s.P[sk.index[n]][i])));
+	for (const n of JOINTS) worst = Math.max(worst, Math.hypot(...worldOf(report.retarget[n].source).map((v, i) => v - frames[f].P[sk.index[n]][i])));
 }
-expect("the file's bones play the take on the compiled joints (< 0.1 mm)", worst < 1e-4, `${(worst * 1000).toFixed(4)} mm`);
+expect("the file's bones play the take at the authored joints (< 0.1 mm)", worst < 1e-4, `${(worst * 1000).toFixed(4)} mm`);
 console.log(`  worst joint ${(worst * 1000).toExponential(2)} mm over 3 frames x ${JOINTS.length} joints`);
+const posed = resolveIkRig(buildImportedRig(source, entry));
+expect("Pose mode finds the file's own arm whatever its bones are called", posed?.chains.get("leftHand")?.bones.map(bone => bone.name).join() === [names.LeftArm, names.LeftForeArm, names.LeftHand].join(),
+	posed ? [...posed.chains.keys()].join() : "no rig");
 const pelvis = rig.getObjectByName(names.Hips), bindAt = raw.bones[sources.indexOf(names.Hips)].localPos;
 expect("the pelvis moved off its bind", Math.hypot(...pelvis.position.toArray().map((v, i) => v - bindAt[i])) > 1);
 const playedFrame = take.frameCount - 1, beforeRestore = worldOf(names.LeftHand);
@@ -98,9 +83,9 @@ restoreImportedBind(rig, entry.model);
 expect("restoreImportedBind puts the bones back", Math.hypot(...pelvis.position.toArray().map((v, i) => v - bindAt[i])) < 1e-9);
 const xRig = new THREE.Group(), xHips = Object.assign(new THREE.Bone(), { name: "mixamorigHips" });
 xRig.add(xHips);
-const xSk = skeletonFor("x-bot-tpose"), xTake = bakeTake(xSk, compileSpec({ ...spec, frames: 30, use: [spec.use[0]] }, { sk: xSk, scene: { objects: {} } }).out, placement);
-playTakeFrame(xRig, xTake, 10);
-expect("a built-in take still plays on the Mixamo bones (applyTakeFrame)", Math.abs(xHips.position.y - xTake.hips[10 * 3 + 1] * 100) < 1e-3, xHips.position.y);
+const { take: xTake } = playbackSample(skeletonFor("x-bot-tpose"), "x-bot-tpose");
+playTakeFrame(xRig, xTake, 2);
+expect("a built-in take still plays on the Mixamo bones (applyTakeFrame)", Math.abs(xHips.position.y - xTake.hips[2 * 3 + 1] * 100) < 1e-3, xHips.position.y);
 
 // --- (d) malformed entries -------------------------------------------------------------------------------------------------
 const quiet = console.warn;
@@ -122,23 +107,6 @@ Object.entries(BREAKS).forEach(([label, damage], n) => {
 });
 console.warn = quiet;
 expect("a valid entry still registers and plays", isImportedCharacter(entry) && importedRigData(entry.model) && playTakeFrame(rig, take, 3) === undefined);
-// a malformed imported character in the scene state (not normalized): the X Bot beside it still compiles, it is refused
-const noLandmarks = structuredClone(fields), xBot = { id: "char-x", model: "x-bot-tpose", subject: "X", x: 0, y: 0, z: 0, rot: 0, scale: 1 };
-noLandmarks.model = `rig-${"7".repeat(16)}-auto`;
-delete noLandmarks.adaptedRig.landmarks;
-const castState = { characters: [xBot, { id: "char-bad", subject: "Bad", x: 2, y: 0, z: 0, rot: 0, scale: 1, ...noLandmarks }], objects: [], frameCount: 400 };
-const compiled = new Map(), motionOwner = { replace: (cid, t) => compiled.set(cid, t), motionFor: cid => compiled.get(cid) ?? null };
-const actions = createStudioAppActions({ state: () => castState, storeDomain: name => (name === "motion" ? motionOwner : null) });
-const idle = { ...spec, frames: 30, use: [{ skill: "standIdle", f0: 0, args: { at: [0, 0], heading: 0 } }] };
-console.warn = () => {};
-const xRun = refusal(() => actions.run("motion.compile", { characterId: "char-x", spec: idle, install: false }));
-expect("an X Bot compiles beside a malformed imported character", xRun === null, xRun);
-const badRun = refusal(() => actions.run("motion.compile", { characterId: "char-bad", spec: idle, install: false }));
-expect("the malformed imported character's compile is refused with a sentence", /imported skeleton is incomplete/.test(badRun ?? ""), badRun);
-console.warn = quiet;
-
-// --- (e) a refused file is not stored ---------------------------------------------------------------------------------------
-/** The .glb with its JSON chunk edited by `edit(json)`. */
 function editGlb(glb, edit) {
 	const view = Buffer.from(glb.buffer, glb.byteOffset, glb.length), size = view.readUInt32LE(12), json = JSON.parse(view.subarray(20, 20 + size).toString());
 	edit(json);

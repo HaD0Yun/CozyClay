@@ -5,22 +5,14 @@
 // elements or text: callers pass counts and durations, never content.
 import { SESSION_DURATION_BUCKETS } from "./analytics-values.js";
 
-// Counter sources: refusals_ui/refusals_agent and undos (command bus), errors
-// (app:error listener, ErrorBoundary), long_tasks (longtask observer), compiles
-// (every motion.compile draft, motion-draft-telemetry.js), rage_clicks/dead_clicks
-// (click-friction.js), shortcut_ignored (shortcut-friction.js), search_empty
-// (search-friction.js), nav_thrash/camera_thrash (thrash-friction.js).
-const COUNTERS = Object.freeze([
-	"refusals_ui", "refusals_agent", "undos", "errors", "rage_clicks", "dead_clicks",
-	"shortcut_ignored", "search_empty", "nav_thrash", "camera_thrash", "long_tasks", "compiles",
-]);
-export const FRICTION_SUMMARY_KEYS = Object.freeze(["active_time", ...COUNTERS, "long_task_max", "late_tick_ratio"]);
-const COUNT_BUCKETS = new Set(["0", "1", "2", "3", "4-5", "6-10", "gte11"]);
-const LONG_TASK_BUCKETS = new Set(["lt50", "50-150", "150-500", "500-2000", "gte2000"]);
-const LATE_TICK_BUCKETS = new Set(["0", "lt5", "5-20", "20-50", "gte50"]);
+const COUNTERS = /*#__PURE__*/ Object.freeze(["errors", "search_empty", "long_tasks"]);
+export const FRICTION_SUMMARY_KEYS = /*#__PURE__*/ Object.freeze(["active_time", ...COUNTERS, "long_task_max", "late_tick_ratio"]);
+const COUNT_BUCKETS = /*#__PURE__*/ new Set(["0", "1", "2", "3", "4-5", "6-10", "gte11"]);
+const LONG_TASK_BUCKETS = /*#__PURE__*/ new Set(["lt50", "50-150", "150-500", "500-2000", "gte2000"]);
+const LATE_TICK_BUCKETS = /*#__PURE__*/ new Set(["0", "lt5", "5-20", "20-50", "gte50"]);
 
-const counts = new Map(COUNTERS.map((name) => [name, 0]));
-const admitted = new Map();
+const counts = /*#__PURE__*/ (() => new Map(COUNTERS.map((name) => [name, 0])))();
+const admitted = /*#__PURE__*/ new Map();
 let longTaskMax = 0;
 let lateTicks = 0;
 let totalTicks = 0;
@@ -36,7 +28,7 @@ export function bucketFrictionCount(value) {
 }
 
 /** lt50, 50-150, 150-500, 500-2000, gte2000 ms: long tasks and compile times. */
-export function bucketShortMs(ms) {
+function bucketShortMs(ms) {
 	if (!(ms >= 50)) return "lt50";
 	if (ms < 150) return "50-150";
 	if (ms < 500) return "150-500";
@@ -56,6 +48,7 @@ export function bucketLateTicks(late, total) {
 
 /** Count n occurrences of a known counter. Unknown names are ignored. */
 export function bump(name, n = 1) {
+	if (import.meta.env?.VITE_THREE_NODE === "1") return false;
 	if (!counts.has(name) || !Number.isFinite(n) || n < 1) return false;
 	counts.set(name, counts.get(name) + Math.floor(n));
 	return true;
@@ -63,6 +56,7 @@ export function bump(name, n = 1) {
 
 /** True while `event` has been admitted fewer than `cap` times this session. */
 export function admit(event, cap) {
+	if (import.meta.env?.VITE_THREE_NODE === "1") return false;
 	const seen = admitted.get(event) ?? 0;
 	if (!(seen < cap)) return false;
 	admitted.set(event, seen + 1);
@@ -77,6 +71,7 @@ export function noteLongTask(ms) {
 
 /** One playback run's ticks: how many ran late out of how many. */
 export function noteTick(late, total) {
+	if (import.meta.env?.VITE_THREE_NODE === "1") return;
 	if (!Number.isInteger(late) || !Number.isInteger(total) || late < 0 || total < late) return;
 	lateTicks += late;
 	totalTicks += total;

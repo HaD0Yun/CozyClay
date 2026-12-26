@@ -7,8 +7,8 @@ import { normalizeStableItems } from "./stable-items.js"; import { noteLayerFiel
 
 import { elementByPath } from "./studio-elements.js";
 import { wrapAngle } from "./scene-objects.js"; import { retireObjectKind } from "./retired-kinds.js";
-import { normalizeTakeSource } from "./domains/motion/take-source.js"; import { importedRigOf, isImportedCharacter } from "./character-rig.js";
-import { createKeyLight, normalizeLighting } from "./stage-lighting.js";
+import { normalizeTakeSource } from "./domains/motion/take-data.js"; import { importedRigOf, isImportedCharacter } from "./character-rig.js";
+import { createKeyLight, normalizeLighting, studioLight } from "./stage-lighting.js"; import { cleanStrokes } from "./pencil-strokes.js";
 // The timeline clock lives in timeline-fps.js (three-free, so the agent
 // sidecar can import it); re-exported here for every scene-side caller.
 import { TIMELINE_FRAME_FPS, toTimelineFrame } from "./timeline-fps.js"; import { carriedOver, lookBody, scaleRoom } from "./lowvis/studio/figure.js";
@@ -200,10 +200,6 @@ function normalizeStageLayers(stage) {
 	};
 }
 
-export function createCharacterLayer() {
-	return { waypoints: [] };
-}
-
 /** Retime one animation layer from the 20 fps authoring clock onto the 24 fps
  * production clock. Frame numbers only: positions and headings are untouched.
  * The mapping is strictly increasing, so ascending order survives it. */
@@ -279,7 +275,7 @@ export function createSceneStage(stage = null) {
 		environment: typeof source.environment === "string" ? source.environment : DEFAULT_SCENE_STAGE.environment,
 		style: typeof source.style === "string" ? source.style : DEFAULT_SCENE_STAGE.style,
 		hasEnvSheet: source.hasEnvSheet === true,
-		shotAspect: ["16:9", "2.39:1", "9:16", "1:1", "4:3", "12:7", "fal 480P"].includes(source.shotAspect)
+		shotAspect: elementByPath("stage.camera").enum.includes(source.shotAspect)
 			? source.shotAspect
 			: DEFAULT_SCENE_STAGE.shotAspect,
 		// A label recording which named framing the shot camera was placed by.
@@ -293,7 +289,7 @@ export function createSceneStage(stage = null) {
 		sensorId: [source.sensorId ?? source.sensorFormat].find(id => typeof id === "string" && Object.hasOwn(SENSOR_FORMATS, id)) ?? DEFAULT_SCENE_STAGE.sensorId,
 		// The key light the user grabs (puck position, master brightness, warmth or
 		// colour) and the stage look; a stage saved before either renders as it did.
-		keyLight: createKeyLight(source.keyLight),
+		keyLight: createKeyLight(source.keyLight ?? {}),
 		lighting: normalizeLighting(source.lighting),
 	};
 }
@@ -327,7 +323,7 @@ function uniqueName(requested, existing) {
 }
 
 export function createScene(name = "SCENE 01", existing = []) {
-	return { id: uniqueId(existing), name: uniqueName(name, existing), objects: [], shotDocument: null, stage: createSceneStage() };
+	return { id: uniqueId(existing), name: uniqueName(name, existing), objects: [], shotDocument: null, stage: createSceneStage(studioLight()) };
 }
 
 export function addScene(scenes, name = "SCENE 01") {
@@ -341,7 +337,7 @@ export function duplicateScene(scenes, index) {
 	const duplicate = createScene(source.name, scenes);
 	duplicate.objects = cloneValue(source.objects);
 	duplicate.shotDocument = cloneValue(source.shotDocument);
-	duplicate.stage = createSceneStage(source.stage);
+	Object.assign(duplicate, { stage: createSceneStage(source.stage) }, source.pencil && { pencil: cloneValue(source.pencil) });
 	return [...scenes.slice(0, index + 1), duplicate, ...scenes.slice(index + 1)];
 }
 
@@ -391,7 +387,7 @@ function repairScene(record, existing, fallbackNumber, fallbackStage, legacyCloc
 		// The shot document is a sealed envelope with its OWN version, and it
 		// migrates its own frames when its reader opens it.
 		shotDocument: cloneValue(record.shotDocument ?? null),
-		stage: legacyClock ? migrateStageFrames(stage) : stage,
+		stage: legacyClock ? migrateStageFrames(stage) : stage, ...(Array.isArray(record.pencil) ? { pencil: cleanStrokes(record.pencil) } : {}),
 	};
 }
 

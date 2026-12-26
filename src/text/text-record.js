@@ -36,19 +36,6 @@ const DEFAULT_TEXT = Object.freeze({ value: "Text", size: 0.3, depth: 0, align: 
 
 export const TEXT_ENTRY = { kind: TEXT_KIND, label: "Text", group: "Text", footprint: { width: 1, depth: TEXT_FLAT_DEPTH }, height: 0.3, color: GREY_BOX };
 
-/** The value schema the agent's object.set and object.add carry. */
-export const TEXT_VALUE_SCHEMA = Object.freeze({
-	type: "object",
-	properties: {
-		value: { type: "string", minLength: 1, maxLength: MAX_CHARS },
-		size: { type: "number", minimum: LIMITS.size[0], maximum: LIMITS.size[1] },
-		depth: { type: "number", minimum: LIMITS.depth[0], maximum: LIMITS.depth[1] },
-		align: { type: "string", enum: ALIGNS },
-	},
-	required: [],
-	additionalProperties: false,
-});
-
 const clampTo = ([min, max], value, fallback) => {
 	const n = Number(value);
 	return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;

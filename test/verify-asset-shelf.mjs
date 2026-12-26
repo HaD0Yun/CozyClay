@@ -1,11 +1,8 @@
 #!/usr/bin/env node
 // The Assets shelf must show what the user IMPORTED and hide what the matte
 // pipeline DERIVED. This suite pins that split as pure data-in/data-out.
+import "./english.mjs";
 import { assetKind, derivedAssetIds, formatAssetBytes, sourceAssetIds } from "../src/asset-shelf.js";
-import { LOG_LIMIT, logStore } from "../src/shell/log-store.js";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
 
 let failures = 0;
 function expect(name, condition, detail = "") {
@@ -118,48 +115,6 @@ expect(
 	JSON.stringify(sourceAssetIds(["not-an-id", null, SOURCE], [null, {}, { objects: "x" }])) === JSON.stringify([SOURCE]),
 );
 expect("no stored ids means an empty shelf", sourceAssetIds([], scenes).length === 0 && sourceAssetIds(null, scenes).length === 0);
-
-// The Content pane's Log tab reads the session log store: an immutable array
-// plus subscribe, with keyed progress coalescing and a bounded tail.
-logStore.clear();
-let notified = 0;
-const unsubscribe = logStore.subscribe(() => { notified += 1; });
-const before = logStore.getEntries();
-logStore.push({ kind: "toast", text: "Cube added" });
-expect("a push publishes a new array to subscribers", notified === 1 && logStore.getEntries() !== before && logStore.getEntries().length === 1);
-expect("entries keep kind and text", logStore.getEntries()[0].kind === "toast" && logStore.getEntries()[0].text === "Cube added");
-expect("blank text is ignored", logStore.push({ text: "  " }) === null && logStore.getEntries().length === 1);
-logStore.push({ kind: "export", key: "export:mp4:encoding", text: "Encoding 1/10" });
-logStore.push({ kind: "export", key: "export:mp4:encoding", text: "Encoding 2/10" });
-expect("the same key as the newest entry updates it in place", logStore.getEntries().length === 2 && logStore.getEntries()[1].text === "Encoding 2/10");
-logStore.push({ kind: "export", key: "export:mp4:completed", text: "Completed" });
-expect("a new phase key adds a row", logStore.getEntries().length === 3);
-for (let i = 0; i < LOG_LIMIT + 5; i += 1) logStore.push({ text: `event ${i}` });
-expect("the log keeps a bounded tail", logStore.getEntries().length === LOG_LIMIT && logStore.getEntries().at(-1).text === `event ${LOG_LIMIT + 4}`);
-unsubscribe();
-const quiet = notified;
-logStore.push({ text: "after unsubscribe" });
-expect("unsubscribe stops notifications", notified === quiet);
-logStore.clear();
-
-// The Content pane's Characters folder casts both rigs and the capsule figure.
-// The pane is JSX, so vite transforms it for this one render.
-const server = await createServer({ configFile: false, logLevel: "silent", server: { middlewareMode: true, hmr: false },
-	optimizeDeps: { noDiscovery: true, include: [] }, appType: "custom" });
-let pane;
-try { pane = await server.ssrLoadModule("/src/asset-pane.jsx"); }
-finally { await server.close(); }
-const characterTiles = (query) => [...renderToStaticMarkup(createElement(pane.FolderGrid, { folder: "characters", query }))
-	.matchAll(/data-asset-key="character:([^"]+)"/g)].map((match) => match[1]);
-const listed = characterTiles("");
-expect("the Characters folder lists two tiles", listed.length === 2, listed.join(", "));
-expect("the Characters folder offers the block figure and the capsule figure", JSON.stringify(listed) === JSON.stringify(["x-bot-tpose", "proxy-figure"]), listed.join(", "));
-expect("the rig tile is labelled with the default look, Cube figure", pane.CHARACTER_ASSETS.find((asset) => asset.id === "x-bot-tpose")?.label === "Cube figure");
-expect("the capsule figure tile is labelled", pane.CHARACTER_ASSETS.find((asset) => asset.id === "proxy-figure")?.label === "Capsule figure");
-expect("the capsule tile draws an SVG silhouette, not an FBX thumbnail",
-	renderToStaticMarkup(createElement(pane.FolderGrid, { folder: "characters", query: "capsule" })).includes('data-preview="proxy-figure"'));
-expect("a name search finds the capsule figure", JSON.stringify(characterTiles("capsule")) === JSON.stringify(["proxy-figure"]), characterTiles("capsule").join(", "));
-expect("a search that matches nothing lists no tiles", characterTiles("xyz").length === 0, characterTiles("xyz").join(", "));
 
 if (failures) {
 	console.error(`\n${failures} failure(s)`);

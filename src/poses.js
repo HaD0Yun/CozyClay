@@ -38,6 +38,9 @@ export function normalizeBoneName(name) {
 	return String(name ?? "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
 }
 
+/** The joint a live bone stands for, normalised: an imported skeleton's bones carry the canonical name (imported-rig-root.js). */
+export const jointNameOf = (bone) => normalizeBoneName(bone.userData.joint ?? bone.name);
+
 /** A bone matches a joint when the normalised names are equal or one is a
  * suffix of the other (`mixamorigleftarm` vs bare `leftarm`). */
 function boneMatches(boneName, entry) {
@@ -106,24 +109,7 @@ function qMultiply(a, b) {
 	};
 }
 
-function qInverse(q) {
-	return { x: -q.x, y: -q.y, z: -q.z, w: q.w };
-}
 
-function qToEuler(q) {
-	const m11 = 1 - 2 * (q.y * q.y + q.z * q.z);
-	const m12 = 2 * (q.x * q.y - q.w * q.z);
-	const m13 = 2 * (q.x * q.z + q.w * q.y);
-	const m22 = 1 - 2 * (q.x * q.x + q.z * q.z);
-	const m23 = 2 * (q.y * q.z - q.w * q.x);
-	const m32 = 2 * (q.y * q.z + q.w * q.x);
-	const m33 = 1 - 2 * (q.x * q.x + q.y * q.y);
-	const y = Math.asin(Math.max(-1, Math.min(1, m13)));
-	if (Math.abs(m13) < 0.9999999) {
-		return [Math.atan2(-m23, m33), y, Math.atan2(-m12, m11)];
-	}
-	return [Math.atan2(m32, m22), y, 0];
-}
 
 /**
  * Snapshot the true bind pose, before anything has been applied to the rig.
@@ -233,32 +219,6 @@ export function applyPose(root, pose) {
 
 /** Read the current rotation of every POSE_BONES joint back into the same
  * `{ id: [x, y, z] }` delta shape `applyPose` consumes. */
-export function capturePose(root) {
-	const pose = {};
-	if (root) {
-		const binds = bindOf(root);
-		const captured = new Map();
-		root.traverse((object) => {
-			if (!object.isBone) return;
-			for (const entry of POSE_BONES) {
-				if (!captured.has(entry.id) && boneMatches(object.name, entry)) {
-					captured.set(entry.id, object);
-					break;
-				}
-			}
-		});
-		for (const entry of POSE_BONES) {
-			const bone = captured.get(entry.id);
-			if (bone) {
-				const q = bone.quaternion;
-				const bind = binds.get(bone);
-				const delta = bind ? qMultiply({ x: q.x, y: q.y, z: q.z, w: q.w }, qInverse(bind)) : { x: q.x, y: q.y, z: q.z, w: q.w };
-				pose[entry.id] = qToEuler(delta);
-			}
-		}
-	}
-	return pose;
-}
 
 function hipsBoneOf(root) {
 	const entry = POSE_BONES.find((item) => item.id === "hips");
@@ -276,14 +236,6 @@ function hipsBoneOf(root) {
  * (SAM, motion playback) writes the true hips position onto the bone, and
  * this reads it back so a pose can carry it as `rootY`.
  */
-export function captureHipsOffset(root) {
-	if (!root) return 0;
-	const bone = hipsBoneOf(root);
-	if (!bone) return 0;
-	const bind = bindOf(root).get(bone);
-	if (!bind?.position) return 0;
-	return bone.position.y - bind.position.y;
-}
 
 /** Return every bone's LOCAL TRANSLATION to its bind value. A positionally
  * skinned motion frame writes per-bone positions the FK pose math never

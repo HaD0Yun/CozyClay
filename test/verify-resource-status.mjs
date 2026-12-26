@@ -9,6 +9,7 @@
  * loader hook hands `.jsx` files through Vite's oxc transform (the same one
  * the dev server and build use). Everything else loads untouched.
  */
+import "./english.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";

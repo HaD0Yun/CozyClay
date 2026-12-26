@@ -13,7 +13,7 @@ export function norm(a) {
 	const l = len(a);
 	return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0];
 }
-export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const rad = d => d * Math.PI / 180;
 const deg = r => r * 180 / Math.PI;
 

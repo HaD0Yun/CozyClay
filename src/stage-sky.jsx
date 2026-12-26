@@ -71,8 +71,8 @@ function prefiltered(gl, texture) {
  * own (render-passes.js) is left alone.
  *
  * The environment light (scene.environment) and the ambient occlusion pass
- * (stage-occlusion.js) are set here too, for the same paths. Both are off in the
- * studio look, which therefore draws exactly what it drew before them. The map
+ * (stage-occlusion.js) are set here too, for the same paths. Both are off in a
+ * stage saved without them, which draws exactly what it drew before them. The map
  * is rebuilt only when its colours or the key's direction change.
  *
  * An HDR environment (stage.lighting.hdr, stage-hdr-map.js) replaces that map

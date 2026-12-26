@@ -10,16 +10,16 @@
 import * as THREE from "three";
 
 const SHADOW_MAP_SIZE = 2048;
-// The box the stage used to have: 28 m over 2048 texels, 1.37 cm a texel. It is the smallest box, so a set that fits
-// it is shadowed exactly as finely as before; stage.lighting.shadowSoftness gives the penumbra in texels at this
-// density (stage-lighting.js shadowRadius). A wider box is coarser; it scales the radius so the penumbra keeps its
-// width in metres.
+// The density stage.lighting.shadowSoftness gives the penumbra in (stage-lighting.js shadowRadius): 28 m over 2048
+// texels, 1.37 cm a texel. A smaller box is finer and a wider one coarser; each scales the radius so the penumbra keeps
+// its width in metres.
 const REFERENCE_TEXEL = 28 / SHADOW_MAP_SIZE;
-// Depth bias in metres (the old -0.0006 of the old 0.5..60 m depth range).
-const BIAS_METRES = 0.0006 * 59.5;
+// Depth bias in metres: enough against speckle beside the normal offset, and small enough that a shadow starts where
+// a body touches the floor. A larger one leaves a lit ring under a ball.
+const BIAS_METRES = 0.006;
 const SHADOW_REACH = 80;
-// Half sizes of the box, metres: about a fifth apart, so a walk across the set changes the size once or not at all.
-const HALF_SIZES = [14, 16, 20, 24, 28, 32, 40, 48, 60];
+// Half sizes of the box, metres: a fifth to two fifths apart, so a walk across the set changes the size once or not at all.
+const HALF_SIZES = [5, 7, 10, 14, 16, 20, 24, 28, 32, 40, 48, 60];
 const PAD = 0.5;
 // A posed figure reaches past its bones by about a limb's thickness.
 const BONE_PAD = 0.35;

@@ -14,7 +14,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { GIZMO_LAYER } from "../dualview.jsx";
 import { createEffectMeshes } from "./effect-meshes.js";
-import { effectSceneOf, publishEffectScene } from "./state.js";
+import { effectSceneOf } from "./state.js";
 import { sceneObjectMatrix } from "../stage-attach-frames.js";
 
 /** The props-registry key the effects pass is filed under (never an object id). */
@@ -101,10 +101,6 @@ export function EffectsLayer({ objects, frameRef = null, take = null, registryRe
 		meshes.update(scene, frame, opacity);
 	};
 	useFrame(place);
-	useEffect(() => {
-		publishEffectScene(() => scene);
-		return () => publishEffectScene(null);
-	}, [scene]);
 	// Re-filed every render, so the recorder's pass runs this render's
 	// placement and runs it after every prop (an attached emitter reads one).
 	useEffect(() => {

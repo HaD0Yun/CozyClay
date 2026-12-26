@@ -5,16 +5,10 @@
 // validate, build, and stay one recipe an agent can copy.
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { objectsFixture } from "./bus/objects-fixture.mjs";
 import { SCULPT_LIMITS, expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds } from "../src/sculpt-recipe.js";
 import { repeatCopies } from "../src/sculpt-repeat.js";
 import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
-import { sculptBuildReport } from "../src/sculpt-report.js";
-import { SCULPT_EXAMPLE_NAMES, sculptExamplePart, sculptRefusalExample } from "../src/sculpt-shape-examples.js";
-import { sculptRefusalPath } from "../src/sculpt-refusal-path.js";
-import { sculptViewPolygons } from "../src/sculpt-compare.js";
 import { createSculptObject, loadScene, serializeScene } from "../src/scene-objects.js";
-import { declarations } from "../src/commands/objects.js";
 
 let failures = 0;
 async function check(name, fn) {
@@ -110,13 +104,6 @@ await check("the copies merge into the part's ONE mesh, and the mesh stays insid
 	}
 });
 
-await check("the silhouette compare outlines every copy", () => {
-	const polygons = sculptViewPolygons(accepted([picket]));
-	assert.equal(polygons.length, 12);
-});
-
-/* ----------------------------------------------------------- refusals ---- */
-
 await check("bad repeat values are refused with the allowed values, never clamped", () => {
 	const at = (repeat) => refused([{ ...picket, repeat }], /./);
 	assert.match(at({ count: 1, step: [0.1, 0, 0] }).error, /repeat\.count: must be a whole number from 2 to 64/);
@@ -133,7 +120,6 @@ await check("bad repeat values are refused with the allowed values, never clampe
 	assert.match(at([4]).error, /repeat: must be an object/);
 	const result = at({ count: 99, step: [0.1, 0, 0] });
 	assert.equal(result.example, "repeat");
-	assert.equal(sculptRefusalPath(result.path), "$.args.recipe.parts[].repeat.count");
 });
 
 await check("repeat is refused on a scatter, on a cutter and on a part that carries parts", () => {
@@ -150,104 +136,12 @@ await check("the recipe's repeat copies are capped after mirrors", () => {
 	assert.equal(over.example, "repeat");
 });
 
-await check("every shape's refusal brings a valid example of that shape, and every example validates", () => {
-	for (const name of SCULPT_EXAMPLE_NAMES) {
-		const result = normalizeSculptRecipe({ parts: [sculptExamplePart(name)] });
-		assert.equal(result.ok, true, `${name} example: ${result.error}`);
-		assert.ok(sculptRefusalExample(name).includes(JSON.stringify(sculptExamplePart(name))));
-	}
-	assert.equal(sculptRefusalExample(undefined), "");
-	assert.equal(refused([{ id: "pot", shape: "lathe", size: [0.3, 0.3, 0.3], profile: [[0, 0]] }], /profile/).example, "lathe");
-	assert.equal(refused([{ id: "t", shape: "tube", size: [0.3, 0.3, 0.3], path: [[0, 0, 0]], thickness: 0.02 }], /path/).example, "tube");
-	assert.equal(refused([{ id: "l", shape: "loft", size: [0.3, 0.3, 0.3], sections: [{ y: 0.2, w: 1, d: 1 }, { y: 1, w: 1, d: 1 }] }], /sections/).example, "loft");
-	assert.equal(refused([{ id: "e", shape: "extrude", size: [0.3, 0.3, 0.03], outline: [[0, 0], [0.1, 0]] }], /outline/).example, "extrude");
-	assert.equal(refused([{ id: "b", shape: "blob", size: [0.3, 400, 0.3] }], /size/).example, undefined, "a size refusal is not a shape refusal");
-});
-
-/* -------------------------------------------------------- the command ---- */
-
-await check("object.sculpt answers a build report and refuses with the example; edits and duplicate keep the repeat", () => {
-	const f = objectsFixture();
-	try {
-		const made = f.run("object.sculpt", { recipe: { parts: [{ id: "post", shape: "cylinder", size: [0.08, 1, 0.08], position: [0, 0.5, 0] }, { ...picket, position: [-0.9, 0.45, 0.05] }] } });
-		assert.equal(made.ok, true, JSON.stringify(made));
-		assert.match(made.summary, /: 2 parts, .* m tall\. Box check: no floating, hidden or below-floor parts\. Spans x -0\.94\.\.0\.\d+, y 0\.\.1, z -0\.04\.\.0\.06 m\.$/);
-		assert.ok(made.summary.length <= 240, `${made.summary.length}`);
-		const id = made.affectedIds[0];
-		const patched = f.run("object.sculpt", { id, edits: [{ set: "picket", repeat: { count: 6, step: [0.3, 0, 0] } }, { add: { id: "stone", shape: "blob", size: [0.2, 0.2, 0.2], position: [3, -0.05, 0] } }] });
-		assert.equal(patched.ok, true, JSON.stringify(patched));
-		assert.match(patched.summary, /Box check: floating \(touch nothing\): stone; below the floor: stone\./);
-		assert.ok(patched.summary.length <= 240, `${patched.summary.length}`);
-		assert.ok(patched.summary.length < 600);
-		assert.deepEqual(f.objects.read().find((row) => row.id === id).recipe.parts[1].repeat, { count: 6, step: [0.3, 0, 0] });
-		const bad = f.run("object.sculpt", { id, edits: [{ set: "picket", repeat: { count: 100, step: [0.3, 0, 0] } }] });
-		assert.equal(bad.ok, false);
-		assert.match(bad.message, /^Recipe refused at parts\[picket\]\.repeat\.count: must be a whole number from 2 to 64, got 100 A valid repeat part: \{"id":"picket".*"repeat":\{"count":12,"step":\[0\.16,0,0\]\}\}\. A ring:/);
-		const cleared = f.run("object.sculpt", { id, edits: [{ set: "picket", repeat: null }] });
-		assert.equal(cleared.ok, true);
-		assert.equal(f.objects.read().find((row) => row.id === id).recipe.parts[1].repeat, undefined);
-		f.run("object.sculpt", { id, edits: [{ set: "picket", repeat: { count: 3, turn: [0, 90, 0] } }] });
-		const copy = f.run("object.duplicate", { objectId: id });
-		assert.equal(copy.ok, true, JSON.stringify(copy));
-		const rows = f.objects.read().filter((row) => row.renderer === "sculpt");
-		assert.equal(rows.length, 2);
-		assert.deepEqual(rows[1].recipe.parts[1].repeat, rows[0].recipe.parts[1].repeat);
-	} finally {
-		f.dispose();
-	}
-});
-
 await check("a repeated sculpt round-trips the scene document", () => {
 	const { object } = createSculptObject({ recipe: { parts: [{ ...picket, repeat: { count: 5, step: [0.2, 0, 0], jitter: { rotation: 4, seed: 9 } } }] } });
 	const loaded = loadScene(serializeScene([object]));
 	assert.equal(loaded.dropped, 0);
 	assert.deepEqual(loaded.objects[0].recipe, object.recipe);
 	assert.deepEqual(loaded.objects[0].footprint, object.footprint);
-});
-
-/* ------------------------------------------------------------ report ---- */
-
-await check("the report flags floating, hidden and below-floor parts, folds mirrors and caps the list", () => {
-	const recipe = accepted([
-		{ id: "body", shape: "box", size: [1, 1, 1], position: [0, 0.5, 0] },
-		{ id: "core", shape: "blob", size: [0.2, 0.2, 0.2], position: [0, 0.5, 0] },
-		{ id: "ear", shape: "blob", mirror: true, size: [0.1, 0.1, 0.1], position: [2, 0.5, 0] },
-		{ id: "root", shape: "cylinder", size: [0.1, 0.4, 0.1], position: [0, 0.1, 0] },
-	]);
-	const report = sculptBuildReport(recipe);
-	assert.equal(report, "Box check: floating (touch nothing): ear; hidden inside another part: core; below the floor: root. Spans x -2.05..2.05, y -0.1..1, z -0.5..0.5 m.");
-	const crowd = accepted(Array.from({ length: 30 }, (_, i) => ({ id: `stone-${i}-with-a-long-name-to-fill`, shape: "blob", size: [0.1, 0.1, 0.1], position: [i * 0.5, -0.2, 0] })));
-	const long = sculptBuildReport(crowd);
-	assert.ok(long.length <= 400, `${long.length} characters`);
-	assert.match(long, /\+25 more/);
-	assert.equal(sculptBuildReport(accepted([picket])), "Box check: no floating, hidden or below-floor parts. Spans x -0.94..0.9, y 0..0.9, z -0.01..0.01 m.");
-	// a receipt summary leaves little room: the flags stay, the spans go
-	assert.equal(sculptBuildReport(accepted([picket]), 60), "Box check: no floating, hidden or below-floor parts.");
-});
-
-/* ----------------------------------------------- the description example ---- */
-
-await check("the object.sculpt description's worked example validates, builds and passes its own report", () => {
-	const description = declarations.find((entry) => entry.id === "object.sculpt").description;
-	const text = description.slice(description.indexOf("{parts:"));
-	const recipe = JSON.parse(text.replace(/([{,])([a-z]+):/g, '$1"$2":'));
-	assert.ok(recipe.parts.length >= 12 && recipe.parts.length <= 20, `${recipe.parts.length} parts`);
-	const shapes = new Set(recipe.parts.map((part) => part.shape));
-	assert.ok(shapes.has("loft") || shapes.has("lathe"));
-	assert.ok(shapes.has("tube"));
-	assert.ok(recipe.parts.some((part) => part.mirror) && recipe.parts.some((part) => part.repeat));
-	assert.equal(new Set(recipe.parts.map((part) => part.color).filter(Boolean)).size, 3);
-	const normalized = normalizeSculptRecipe(recipe);
-	assert.equal(normalized.ok, true, normalized.error);
-	assert.match(sculptBuildReport(normalized.recipe), /no floating, hidden or below-floor parts/);
-	const group = buildSculptGroup(normalized.recipe);
-	disposeSculptGroup(group);
-	// +1,110 for the natural-things craft note (how a tree or a rock is built up from uneven masses, and what to look for in the close-up)
-	assert.ok(description.length < 5300, `${description.length} characters`);
-	assert.match(description, /blob 0 = ellipsoid, 1 = rounded box/);
-	assert.match(description, /Use for: lathe/);
-	// every bound a logged refusal hit is in the text the model reads before the call
-	for (const bound of [/size: \[x,y,z\] m 0\.001-240/, /position ±240 m/, /thickness m <= smallest size/, /border < half the smaller side/, /step \[x,y,z\] ±240 m/, /pivot ±240 m/, /jitter \{position one number 0\.\.0\.5 m, rotation 0\.\.180 deg, scale 0\.\.0\.5/, /count 2-64/, /at most 48 drawn parts/, /256 copies per recipe/]) assert.match(description, bound);
 });
 
 await check("patchSculptRecipe replaces a repeat whole", () => {

@@ -3,6 +3,7 @@
 // store round trip (put, list, overwrite, delete) through the real scene-assets
 // put/get/list/delete over an in-memory IndexedDB seam, Manage storage never
 // sweeping a card, the thumbnail camera fit, and the drop table's five kinds.
+import "../english.mjs";
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { webcrypto } from 'node:crypto';

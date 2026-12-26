@@ -15,7 +15,6 @@ import {
 	solveHipsTranslate,
 	solveHipsTranslateToFloor,
 	ikPlantFeet,
-	ikSolvePlantedFeet,
 	applyBodyContact,
 	clampIkTargetToFloor,
 	measureContactRadii,
@@ -26,9 +25,10 @@ import {
 	FK_TRACKS,
 	ikControlIsExposed,
 } from "../../src/motion/ik.js";
+import { ikSolvePlantedFeet } from "../../src/motion/planted-feet.js";
 import { primeBindPose, applyPose, POSE_BONES, DEFAULT_POSE } from "../../src/poses.js";
 
-/** app-stage.jsx's REST_BONES: every joint at zero, i.e. the bind pose. */
+/** stage-startup-defaults.js's REST_BONES: every joint at zero, i.e. the bind pose. */
 const REST_ZERO = Object.fromEntries(POSE_BONES.map((bone) => [bone.id, [0, 0, 0]]));
 
 let failures = 0;

@@ -2,7 +2,7 @@
   "mcpServers": {
     "cozyclay": {
       "command": "npx",
-      "args": ["-y", "cozyclay", "mcp"]
+      "args": ["-y", "cozyclay@4", "mcp"]
     }
   }
 }

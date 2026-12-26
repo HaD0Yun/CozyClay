@@ -11,7 +11,7 @@ const listeners = new Set();
 const emit = () => { for (const listener of listeners) listener(); };
 
 export function viewportTools() { return current; }
-export function setViewportTool(name, value) {
+function setViewportTool(name, value) {
 	if (!(name in DEFAULTS)) return;
 	current = { ...current, [name]: Boolean(value) };
 	try {

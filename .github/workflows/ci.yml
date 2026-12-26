@@ -47,9 +47,9 @@ jobs:
               pull_number: context.payload.pull_request.number,
               per_page: 100,
             });
-            // Other Markdown (e.g. mcp/LIVE-PROTOCOL.md and public/fonts/README.md)
+            // Other Markdown (including docs/privacy.md)
             // is asserted by tests. Renames must check the original path too.
-            const ignored = (path) => path.startsWith(".metrics/") || /^docs\/.*\.md$/.test(path) || /^[^/]+\.md$/.test(path);
+            const ignored = (path) => path.startsWith(".metrics/") || /^docs\/(?!privacy\.md$).*\.md$/.test(path) || /^[^/]+\.md$/.test(path);
             // The files API caps responses at 3000 files: incomplete/empty
             // input must run CI rather than silently skip unlisted changes.
             const source = files.length === 0 || files.length >= 3000 || files.some(
@@ -106,13 +106,9 @@ jobs:
         with:
           node-version: 22.19
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            mcp/package-lock.json
       - run: npm ci
       - run: npm run lint
-      # The packed tarball, not the checkout: every relative import of a shipped
-      # bin/ or mcp/ module must be in it (#940). The signature step is publish-only.
+      - run: npm run build:scene
       - name: Package tarball imports
         run: node tools/verify-package-tarball.mjs --imports-only
 
@@ -171,33 +167,7 @@ jobs:
         with:
           node-version: 22.19
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            mcp/package-lock.json
       - run: npm ci
-      - run: npm --prefix mcp ci
-      # H3 preservation tests decode real frames with ffmpeg/ffprobe, matching
-      # the fail-closed runtime check used by the Comfy adapter.
-      - name: Install media inspection tools
-        # The runner image ships a Google Chrome apt source whose index
-        # intermittently fails its hash check; ffmpeg comes from Ubuntu, so
-        # that source is dropped before the update instead of failing the job.
-        run: |
-          sudo rm -f /etc/apt/sources.list.d/google-chrome*.list /etc/apt/sources.list.d/google-chrome*.sources
-          sudo apt-get update
-          # The Azure mirror occasionally stalls between packages for minutes
-          # (8 min on one shard in run 37955319380). Bound the download; on a
-          # stall drop that mirror and fetch from the main archive, then
-          # install from the local package cache.
-          if ! sudo timeout 120 apt-get install -y --no-install-recommends --download-only ffmpeg; then
-            echo "::warning title=apt mirror stalled::ffmpeg download exceeded 120 s; retrying without the Azure mirror"
-            if [ -f /etc/apt/apt-mirrors.txt ]; then
-              sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
-            fi
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends --download-only ffmpeg
-          fi
-          sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run build
       # The `changes` job's selection. It always uploads one (mode full included), so a
       # failed download fails this shard rather than letting one runner run everything
@@ -218,103 +188,30 @@ jobs:
           path: test-durations.json
           retention-days: 14
 
-  # MCP <-> real-editor element management, end to end: each suite spawns its
-  # own Vite, Chrome and MCP server on reserved ports. These are the only
-  # checks that prove an element placed/updated/removed over MCP actually
-  # lands in the live editor — they existed but ran nowhere, which is exactly
-  # how a broken capture_frame shipped. The element-management suites assert
-  # at the protocol/JSON level and GATE; verify-live-capture actually renders
-  # an offscreen frame, which overruns the 5 s live-command bound under the
-  # runner's software GL (SwiftShader), so it is covered by the scheduled
-  # observation workflow instead of extending every pull request.
   mcp-live:
     if: needs.changes.outputs.source == 'true'
     needs: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      QA_CHROME_FLAGS: --use-angle=swiftshader --enable-unsafe-swiftshader --disable-dev-shm-usage --no-first-run --mute-audio
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22.19
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            mcp/package-lock.json
       - run: npm ci
-      - run: npm --prefix mcp ci
-      - name: MCP live suites (gating)
-        run: |
-          {
-            echo "## MCP live suites (gating)"
-            echo ""
-          } >> "$GITHUB_STEP_SUMMARY"
-          failed=0
-          for t in verify-live-batch verify-live-scene-parity verify-live-editor-model; do
-            if node "mcp/$t.mjs" > "/tmp/$t.log" 2>&1; then
-              echo "- :white_check_mark: $t" >> "$GITHUB_STEP_SUMMARY"
-              echo "$t: PASS"
-            else
-              failed=1
-              echo "::error title=MCP live suite failed::$t (see step summary)"
-              echo "::group::$t failure log (last 40 lines)"
-              echo "$t: FAIL"
-              tail -40 "/tmp/$t.log"
-              echo "::endgroup::"
-              {
-                echo "- :x: $t"
-                echo "  <details><summary>log tail</summary>"
-                echo ""
-                echo '  ```'
-                tail -40 "/tmp/$t.log" | sed 's/^/  /'
-                echo '  ```'
-                echo "  </details>"
-              } >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
-          exit "$failed"
+      - run: npm run build:scene
+      - run: npm run test:browser -- mcp/qa-scene.mjs
 
-  # Real-browser rendering regressions via the CDP QA wrapper. The suites
-  # proven green on the hosted runner gate pull requests. The observation
-  # suites here pass on the hosted runner too: a failure is a warning in the
-  # step summary, not a red check. A suite that fails on the hosted runner
-  # belongs in browser-observation.yml, not here: `gate` waits for every job
-  # in this matrix, and a failing suite waits out its timeouts on every pull
-  # request (qa-annotate-browser alone took 7-11 min, #1173).
   browser:
     if: needs.changes.outputs.source == 'true'
     needs: changes
-    name: browser / ${{ matrix.suite }} (${{ matrix.tier }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - suite: verify-install-browser
-            tier: gating
-          - suite: verify-camera-rail-browser
-            tier: gating
-          - suite: qa-camera-record-browser
-            tier: gating
-          - suite: qa-gizmo-click-through-browser
-            tier: gating
-          - suite: qa-speed-graph-browser
-            tier: gating
-          - suite: motion3/qa-motion3-playback-browser
-            tier: gating
-          - suite: motion3/qa-motion3-objects-browser
-            tier: gating
-          - suite: qa-recent-work-browser
-            tier: observation
-          - suite: qa-pose-keys-browser
-            tier: observation
-          - suite: qa-lie-down-browser
-            tier: observation
-          - suite: qa-sculpt-mode-browser
-            tier: observation
-          - suite: qa-sculpt-shelf-browser
-            tier: observation
+    timeout-minutes: 20
+    env:
+      QA_CHROME_FLAGS: --use-angle=swiftshader --enable-unsafe-swiftshader --disable-dev-shm-usage --no-first-run --mute-audio
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -322,58 +219,14 @@ jobs:
           node-version: 22.19
           cache: npm
       - run: npm ci
-      # Vite only: the suites drive the studio at /app/ and need neither the
-      # OAuth nor the agent sidecar that `npm run dev` adds.
-      - name: Start dev server (vite)
-        run: |
-          npm run dev:ui -- --host 127.0.0.1 --port 5180 --strictPort > /tmp/qa-vite.log 2>&1 &
-          for _ in $(seq 1 120); do
-            curl -sf -o /dev/null http://127.0.0.1:5180/app/ && exit 0
-            sleep 1
-          done
-          echo "dev server did not come up" >&2
-          exit 1
-      - name: Run ${{ matrix.suite }} (${{ matrix.tier }})
+      - run: npm run build
+      - run: command -v ffprobe && command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - run: npm run test:editor
         env:
-          QA_SERVER_LOG: /tmp/qa-vite.log
-        run: |
-          t="${{ matrix.suite }}"
-          tier="${{ matrix.tier }}"
-          # Suites under test/motion3/ log to /tmp/motion3/; the redirect needs the dir.
-          mkdir -p "$(dirname "/tmp/$t.log")"
-          {
-            echo "## $t ($tier)"
-            echo ""
-          } >> "$GITHUB_STEP_SUMMARY"
-          if node tools/qa-browser.mjs -- node "test/$t.mjs" > "/tmp/$t.log" 2>&1; then
-            echo "- :white_check_mark: $t ($(grep -c '^PASS' "/tmp/$t.log") checks)" >> "$GITHUB_STEP_SUMMARY"
-            echo "$t: PASS ($(grep -c '^PASS' "/tmp/$t.log") checks)"
-            exit 0
-          fi
-          # Also to stdout: the step summary is not reachable from the API,
-          # so a summary-only failure cannot be read back when triaging a
-          # run after the fact.
-          echo "::group::$t failure log (last 40 lines)"
-          echo "$t: FAIL ($(grep -c '^PASS' "/tmp/$t.log") checks passed, $(grep -c '^FAIL' "/tmp/$t.log") failed)"
-          tail -40 "/tmp/$t.log"
-          echo "::endgroup::"
-          {
-            echo "- :x: $t"
-            echo "  <details><summary>log tail</summary>"
-            echo ""
-            echo '  ```'
-            tail -40 "/tmp/$t.log" | sed 's/^/  /'
-            echo '  ```'
-            echo "  </details>"
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$tier" = "gating" ]; then
-            echo "::error title=browser suite failed::$t (see step summary)"
-            exit 1
-          fi
-          echo "::warning title=browser suite failed::$t (see step summary)"
+          QA_SCENE_FILE: test/fixtures/editor-scene.mjs
+      - run: npm run test:site
 
-  # One stable required check can be selected in branch protection while the
-  # expensive jobs remain conditionally skipped for docs/metrics-only PRs.
+  # Keep a stable required check across changes to the shards.
   gate:
     if: always()
     needs: [changes, lint, test, mcp-live, browser]

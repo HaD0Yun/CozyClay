@@ -3,7 +3,8 @@
 // to lie down, follows the hips down to the floor instead of folding the leg; a foot on the floor or on a table stays.
 // Lowered with Body contact, a body on its side rests on its shoulder (solveHipsTranslateToFloor's contactRadii).
 import * as THREE from "three";
-import { resolveIkRig, createIkState, solveSwingAngle, solveHipsTranslate, solveHipsTranslateToFloor, ikPlantFeet, ikSolvePlantedFeet } from "../../src/motion/ik.js";
+import { resolveIkRig, createIkState, solveSwingAngle, solveHipsTranslate, solveHipsTranslateToFloor, ikPlantFeet } from "../../src/motion/ik.js";
+import { ikSolvePlantedFeet } from "../../src/motion/planted-feet.js";
 
 let failures = 0;
 const check = (name, cond, detail = "") => { if (cond) console.log(`PASS ${name}`); else { failures += 1; console.log(`FAIL ${name}${detail ? " — " + detail : ""}`); } };
