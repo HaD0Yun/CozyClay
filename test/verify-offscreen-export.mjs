@@ -19,8 +19,10 @@ class FakeVideoFrame {
 	close() {}
 }
 
+let fakeProbeCalls = 0;
 class FakeVideoEncoder {
 	static async isConfigSupported(config) {
+		fakeProbeCalls += 1;
 		return { supported: config.codec.startsWith("avc1"), config };
 	}
 
@@ -125,6 +127,7 @@ assert.equal(first.asked[0], 10);
 assert.equal(first.asked.at(-1), 153);
 const second = await exportSixSeconds();
 assert.deepEqual(second.result.hashes, first.result.hashes);
+assert.equal(fakeProbeCalls, 1, "identical exports reuse the supported encoder config probe");
 assert.equal(first.result.blob.type, "video/mp4");
 assert.ok(first.result.blob.size > 144, "muxed MP4 should contain the encoded frames and headers");
 

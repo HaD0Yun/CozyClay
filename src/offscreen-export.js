@@ -1,10 +1,10 @@
 import { muxMP4 } from "./mp4-muxer.js";
+import { getEncoderConfig, setEncoderConfig, forgetEncoderConfig } from "./offscreen-encoder-cache.js";
 
 const H264_PROFILES = Object.freeze(["6400", "4d00", "4200"]);
 const AVC_FORMAT = Object.freeze({ format: "avc" });
 // Level 5.0 (0x32) caps a frame at 22,080 macroblocks (~1440p); 1800p-2160p need 5.1/5.2 (0x33/0x34).
 const LEVEL_50_MAX_MB = 22080;
-
 function codecCandidates(width, height) {
 	const macroblocks = Math.ceil(width / 16) * Math.ceil(height / 16);
 	const levels = macroblocks > LEVEL_50_MAX_MB ? ["33", "34", "3c"] : ["32", "33", "34"];
@@ -81,12 +81,17 @@ async function probeEncoder(candidate, width, height, fps, VideoEncoderClass, si
 }
 
 async function supportedEncoderConfig(width, height, fps, VideoEncoderClass, signal) {
+	if (signal?.aborted) throw abortError();
+	const cached = getEncoderConfig(VideoEncoderClass, width, height, fps); if (cached) return cached;
 	let lastError = null;
 	for (const candidate of codecCandidates(width, height)) {
 		if (signal?.aborted) throw abortError();
 		try {
 			const supported = await probeEncoder(candidate, width, height, fps, VideoEncoderClass, signal);
-			if (supported) return supported;
+			if (supported) {
+				setEncoderConfig(VideoEncoderClass, width, height, fps, supported);
+				return supported;
+			}
 		} catch (error) {
 			if (error?.name === "AbortError") throw error;
 			lastError = error;
@@ -139,11 +144,10 @@ export async function exportOffscreenVideo({
 	if (typeof capture !== "function") throw new TypeError("Offscreen export capture must be a function");
 	if (!VideoEncoderClass || !VideoFrameClass) throw withExportFailureCode(new Error("This browser does not support WebCodecs video export"), "unsupported_codec");
 
-	const config = await supportedEncoderConfig(width, height, fps, VideoEncoderClass, signal);
-	if (signal?.aborted) throw abortError();
+	const config = await supportedEncoderConfig(width, height, fps, VideoEncoderClass, signal); if (signal?.aborted) throw abortError();
 	const chunks = [];
 	let decoderConfig = null;
-	const hashes = [];
+	const forgetConfig = () => forgetEncoderConfig(VideoEncoderClass, width, height, fps); const hashes = [];
 	let encoderError = null;
 	let encoder = null;
 	let failureCode = "encode_failed";
@@ -182,7 +186,14 @@ export async function exportOffscreenVideo({
 		const topDown = new Uint8ClampedArray(width * height * 4);
 		const frameDurationUs = 1_000_000 / fps;
 		const keyInterval = Math.max(1, Math.round(fps * 2));
-		encoder.configure(config);
+		try {
+			encoder.configure(config);
+		} catch (error) {
+			// A context loss or a native capability change can invalidate a previously
+			// supported config. Probe once again on the next export.
+			forgetConfig();
+			throw error;
+		}
 		for (let index = 0; index < range.frameCount; index++) {
 			if (signal?.aborted) throw abortError();
 			const frame = range.startFrame + index;

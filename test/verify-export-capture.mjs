@@ -100,6 +100,17 @@ CaptureRig({ apiRef, camRef, width: 9, height: 16 });
 assert.equal(apiRef.current.render().byteLength, 9 * 16 * 4);
 assert.equal(exportApi.render().byteLength, 12 * 7 * 4, "retry settings remain independent of live dimensions");
 
+// A completed attempt returns same-size GPU and CPU resources to the rig-local pool.
+const pooledFirst = apiRef.current.createExportCapture({ width: 4, height: 4 });
+const pooledPixels = pooledFirst.render();
+const pooledTargetCount = targets.length;
+assert.deepEqual(Array.from(pooledPixels.slice(0, 4)), [127, 127, 127, 127]);
+pooledFirst.dispose();
+const pooledSecond = apiRef.current.createExportCapture({ width: 4, height: 4 });
+assert.equal(targets.length, pooledTargetCount);
+assert.equal(pooledSecond.render(), pooledPixels);
+pooledSecond.dispose();
+
 // With a look set, the frame goes through the finish into the attempt's own target, and is read back from it.
 scene.userData.finishLook = { name: "toon" };
 assert.equal(exportApi.render().byteLength, 12 * 7 * 4);
