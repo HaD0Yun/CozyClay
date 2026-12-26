@@ -35,36 +35,54 @@ export function createFigures(bindings) {
 	for (const entry of list) entry.names = namedJoints(entry);
 	// `raw` is the pose the code gave the frame, `posed` the same with what was merged into it: the ground the keys lie on.
 	const states = new Map(), raw = new Map(), posed = new Map();
-	const keep = store => {
-		for (const { nodes } of list) for (const node of nodes) {
-			let own = store.get(node);
-			if (!own) store.set(node, own = { position: new Vector3(), quaternion: new Quaternion(), rotation: new Euler() });
+	// Keep one slot per joint instead of looking it up in a Map for every seek.
+	// The maps remain the public-internal lookup used by codePose/tracks.
+	const slots = [...new Set(list.flatMap(({ nodes }) => nodes))];
+	const makeSlots = () => slots.map(node => ({ node, own: { position: new Vector3(), quaternion: new Quaternion(), rotation: new Euler() } }));
+	const rawSlots = makeSlots(), posedSlots = makeSlots();
+	const ready = new Set();
+	const keep = (store, ownSlots) => {
+		for (const { node, own } of ownSlots) {
 			own.position.copy(node.position);
 			own.quaternion.copy(node.quaternion);
 			own.rotation.copy(node.rotation);
 		}
+		if (!ready.has(store)) {
+			for (const { node, own } of ownSlots) store.set(node, own);
+			ready.add(store);
+		}
 	};
 	// By the angles (they set the quaternion too): code that sets only one of them must find the other two as it left them.
-	const back = store => { for (const [node, { position, rotation }] of store) { node.position.copy(position); node.rotation.copy(rotation); } };
-	const restore = () => back(posed);
+	const back = (store, ownSlots) => {
+		if (!ready.has(store)) return;
+		for (const { node, own } of ownSlots) { node.position.copy(own.position); node.rotation.copy(own.rotation); }
+	};
+	const restore = () => back(posed, posedSlots);
+	let layeredFrame = null, layerVersion = 0, appliedVersion = -1;
+	const invalidate = () => { layerVersion += 1; };
 	function layer(frame) {
 		for (const { id, names } of list) applyMerged(names, states.get(id)?.merged, frame);
-		keep(posed);
+		keep(posed, posedSlots);
 		for (const { id, figure } of list) {
 			const state = states.get(id);
 			if (state?.keys.size) ikEvaluate(state.chains, state, frame, state.fkJoints, HELD);
 			figure.updateMatrixWorld(true);
 		}
+		layeredFrame = frame;
+		appliedVersion = layerVersion;
 	}
 	return {
 		list,
 		// Contact batches only need a rebuild while keyed figure motion can move
 		// one of their parents. Empty states stay on the static fast path.
 		hasMotion: () => { for (const state of states.values()) if (state?.keys?.size || state?.merged) return true; return false; },
-		before: () => back(raw),
-		after(frame) { keep(raw); layer(frame); },
+		before: () => back(raw, rawSlots),
+		after(frame) { keep(raw, rawSlots); layer(frame); },
 		/** Put what the document says on, over the pose the code gave the frame on screen. */
-		show(frame) { back(raw); layer(frame); },
+		show(frame) {
+			if (layeredFrame === frame && appliedVersion === layerVersion) return;
+			back(raw, rawSlots); layer(frame);
+		},
 		/** Where the code alone has every part of each body on the frame on screen, and what carries the body. */
 		codePose: () => new Map(list.map(({ id, figure }) => {
 			const parts = [];
@@ -89,6 +107,7 @@ export function createFigures(bindings) {
 				tracked: new Set(rows.flatMap(row => Object.keys(row.tracks))) };
 			ikSeedTargets(chains, state);
 			states.set(id, state);
+			invalidate();
 			return state;
 		},
 		/** The parts `ids` as they stand now, as the tracks of a key at `frame`; every part of the body without ids. */
@@ -108,13 +127,14 @@ export function createFigures(bindings) {
 			const { names, nodes } = list.find(entry => entry.id === id), before = states.get(id), changes = {};
 			const { taken, left, start, end } = takeKeys(decodeMotionKeys(rows), part, last);
 			states.set(id, { ...before, keys: taken, tracked: new Set([...taken.values()].flatMap(entry => [...entry.keys()])) });
+			invalidate();
 			try {
 				for (let frame = start; frame <= end; frame++) {
 					look(frame);
 					this.show(frame);
 					for (const node of nodes) (changes[names.get(node)] ??= []).push(changeOf(node, raw.get(node)));
 				}
-			} finally { states.set(id, before); }
+			} finally { states.set(id, before); invalidate(); }
 			return { rows: encodeMotionKeys(left), merged: mergeChanges(before.merged, start, changes) };
 		},
 	};
