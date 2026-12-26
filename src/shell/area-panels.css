@@ -151,7 +151,7 @@
 	min-height: var(--area-head);
 	padding: 0 34px 0 8px;
 	& .tl-sequencer-actions { height: 21px; margin-left: 0; padding: 0; border-radius: var(--r-1); }
-	& :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action) { height: 21px; min-height: 0; border-radius: var(--r-1); }
+	& :is(.tl-camera-editor > button, .tl-seq-action) { height: 21px; min-height: 0; border-radius: var(--r-1); }
 }
 .app[data-shell="glass"] .v2-sequencer .tl-toggle { top: 3px; right: 6px; width: 24px; height: 21px; border-radius: var(--r-1); }
 .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head-group { height: 21px; padding: 0; border-radius: var(--r-1); }

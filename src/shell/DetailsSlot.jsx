@@ -13,6 +13,7 @@ import RigControlPanel from "../panels/RigControlPanel.jsx";
 import EnvironmentPanel from "../panels/EnvironmentPanel.jsx";
 import PropsPanel from "../panels/PropsPanel.jsx";
 import ObjectTransformPanel from "../panels/ObjectTransformPanel.jsx";
+import ObjectPathPanel from "../panels/ObjectPathPanel.jsx";
 import ObjectLookPanel from "../panels/ObjectLookPanel.jsx";
 import { posePanelControls } from "./pose-controls.js";
 import "../panels/details.css";
@@ -222,6 +223,7 @@ export default function DetailsSlot() {
 			objectColorDraft={objectColorDraft}
 			setObjectColorDraft={setObjectColorDraft}
 		/>
+		<ObjectPathPanel />
 		<ObjectLookPanel />
 			</div>
 			</section>

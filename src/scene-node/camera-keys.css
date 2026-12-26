@@ -126,10 +126,10 @@
 
 /* Reserve an equal inset above and below the graph. The lower one is
    also a target for inserting points at the exact time under the cursor. */
-.v2-sequencer .tl-shot-block.has-dolly {
+.v2-sequencer :is(.tl-shot-block.has-dolly, .tl-object-ride.tl-object-ride) {
 	--point-target: clamp(7px, (var(--cut-motion) - 30px) / 2, 12px);
 }
-.v2-sequencer .tl-shot-block.has-dolly .sg-shot {
+.v2-sequencer :is(.tl-shot-block.has-dolly, .tl-object-ride.tl-object-ride) .sg-shot {
 	top: calc(var(--cut-head) + var(--point-target));
 	bottom: var(--point-target);
 }
@@ -138,12 +138,12 @@
 	height: var(--point-target);
 }
 .v2-sequencer .tl-shot-block.has-dolly .tl-shot-key-surface::before { opacity: 0; }
-.v2-sequencer .tl-shot-block.has-dolly .sg-shot .sg-body { border-radius: 0; }
-.v2-sequencer .tl-shot-block.has-dolly .sg-shot :is(.sg-axis, .sg-playhead) { stroke: none; }
-.v2-sequencer .tl-shot-block.has-dolly .sg-shot .sg-fill { fill: none; }
+.v2-sequencer :is(.tl-shot-block.has-dolly, .tl-object-ride.tl-object-ride) .sg-shot .sg-body { border-radius: 0; }
+.v2-sequencer :is(.tl-shot-block.has-dolly, .tl-object-ride.tl-object-ride) .sg-shot :is(.sg-axis, .sg-playhead) { stroke: none; }
+.v2-sequencer :is(.tl-shot-block.has-dolly, .tl-object-ride.tl-object-ride) .sg-shot .sg-fill { fill: none; }
 
 /* Match the rings on the rail in the viewport. */
-.v2-sequencer .tl-shot-block .tl-crane-knob {
+.v2-sequencer :is(.tl-shot-block, .tl-object-ride) .tl-crane-knob {
 	width: 8px;
 	height: 8px;
 	border: 1.5px solid var(--camera);
@@ -153,10 +153,10 @@
 	transition: opacity .12s;
 }
 .v2-sequencer .tl-shot-block:not(.active, .selected, :hover) .tl-crane-knob { border-color: var(--grip-hover); }
-.v2-sequencer .tl-shot-block .tl-crane-knob:is(.selected, :hover, :focus-visible) {
+.v2-sequencer :is(.tl-shot-block, .tl-object-ride) .tl-crane-knob:is(.selected, :hover, :focus-visible) {
 	background: var(--seg-on-text);
 	border-color: var(--seg-on-text);
 }
-.v2-sequencer .tl-shot-block .tl-crane-fill { fill: none; }
-.v2-sequencer .tl-shot-block .tl-crane-grid { opacity: .2; }
+.v2-sequencer :is(.tl-shot-block, .tl-object-ride) .tl-crane-fill { fill: none; }
+.v2-sequencer :is(.tl-shot-block, .tl-object-ride) .tl-crane-grid { opacity: .2; }
 .v2-sequencer .tl-shot-block:not(.active, .selected, :hover) .tl-crane-line { opacity: .6; }

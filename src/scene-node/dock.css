@@ -74,7 +74,7 @@
 }
 /* The tools say their names wherever the dock has the room for them. */
 @container scene-dock (width >= 1000px) {
-	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) {
+	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action):has(.scene-tool-name) {
 		display: flex;
 		align-items: center;
 		gap: 5px;

@@ -7,14 +7,12 @@ import { ko } from "../locale.js";
 import { isProxyFigure } from "../scenes.js";
 import { characterName } from "../character-name.js";
 import { useCameraCuts } from "../scene-node/CameraCuts.jsx";
-import { useObjectPathTools } from "../scene-node/ObjectPathTools.jsx";
+import { useObjectRide } from "../scene-node/use-object-ride.js";
 import Timeline from "../motion/timeline.jsx";
-import { sceneObjectNameDisplayKo } from "../stage-labels-ko.js";
 
 import { trackFeature } from "../analytics.js";
 import { addCameraShot } from "./add-camera-shot.js";
 import { defaultRailRange } from "../camera-rail-schedule.js";
-import { insertPathMark, pathMarks } from "../object-path.js";
 
 const DOCK_MIN_HEIGHT = 164, DOCK_MAX_HEIGHT = 480;
 const VIEWPORT_MIN_HEIGHT = 480;
@@ -43,8 +41,7 @@ export default function BottomDock() {
 		tlPlaying, workflowMode,
 		ikMode, ikFrames,
 		shots, shotAspectKey, shotPreview, activeShotIdx, railDraw,
-		pathDraw, pathTarget, setPathDraw, setRailDraw, setWorkspaceLayout,
-		changeSceneObject, timingTokenRef, beginSceneTransaction, endSceneTransaction, railCurve,
+		setRailDraw, setWorkspaceLayout, railCurve,
 		posing, ikAddKeyframe, ikDeleteKeyframe, ikMoveKeyframe,
 		setToast, setTlFrame, advanceFrame,
 		stepFrame, cameraPreviewEndRef, manualCameraOverrideRef, setTlPlaying,
@@ -52,7 +49,7 @@ export default function BottomDock() {
 		selectWorkflowMode, addCameraKeyframe, moveCameraKeyframe, removeCameraKeyframe, syncActiveCameraFraming,
 		activeCamera, activeShotDuration, changeActiveCamera, cameraRail, previewCameraShot,
 		toggleCameraRailDraw, deleteCameraRail, selectTimelineShot, shotsDomain, runStudioAction,
-		pathPointIndex, setPathPointIndex, poseSubject, figures, bodyMotion, mergedMotion, poseParts, poseFigure, openStudio, closePose,
+		poseSubject, figures, bodyMotion, mergedMotion, poseParts, poseFigure, openStudio, closePose,
 	} = shell;
 	// Everything with joints can be posed: characters, and the bodies the scene's code is made of.
 	const bodies = [...characters.filter(entry => !isProxyFigure(entry)).map(entry => ({ id: entry.id, name: characterName(entry) })), ...figures.map(({ id, name }) => ({ id, name }))];
@@ -61,18 +58,12 @@ export default function BottomDock() {
 	const dockRef = useRef(null);
 	const [dockHeight, setDockHeight] = useState(readDockHeight);
 	const [dragHeight, setDragHeight] = useState(null);
-	function togglePathDraw() {
-		setPathDraw((current) => !current);
-		if (!pathDraw) setRailDraw(false);
-		setWorkspaceLayout((current) => ({ ...current, insetCollapsed: false }));
-	}
-	const object = pathTarget ? { id: pathTarget.id, name: sceneObjectNameDisplayKo(pathTarget.name), path: pathTarget.path } : null;
-	const { pathObject, pathControl } = useObjectPathTools(ikMode ? null : object, pathDraw, togglePathDraw);
-	// A saved compact size should still fit the pose toolbar and both body rows, or a route's rows and speed curve.
-	const minimum = pathObject ? 216 : bodyLane ? 190 : DOCK_MIN_HEIGHT;
-	const cuts = useCameraCuts(!pathObject, dragHeight > minimum);
+	const pathObject = useObjectRide(liveFrame);
+	// A saved compact size should still fit the pose toolbar and both body rows.
+	const minimum = bodyLane ? 190 : DOCK_MIN_HEIGHT;
+	const cuts = useCameraCuts(true, dragHeight > minimum);
 	const ownHeight = dragHeight ?? dockHeight;
-	const visibleHeight = cuts.collapsed ? minimum : ownHeight ?? (pathObject ? minimum : null);
+	const visibleHeight = cuts.collapsed ? minimum : ownHeight;
 
 	// The dock height is the shell row's --shell-dock-height. null keeps the
 	// shell's responsive default; a stored size is re-clamped on every window
@@ -165,57 +156,10 @@ export default function BottomDock() {
 			ikFrames={ikFrames}
 				shots={shots}
 				shotAspect={shotAspectKey} shotPreview={!cuts.collapsed ? shotPreview : null}
-				cutsControl={cuts.control} pathControl={pathControl}
+				cutsControl={cuts.control}
 				activeShotIdx={activeShotIdx}
 				railDraw={railDraw}
-				pathDraw={pathDraw}
 				pathObject={pathObject}
-				onObjectPathDrawToggle={togglePathDraw}
-				onObjectPathChange={(path) => {
-					if (pathTarget) changeSceneObject(pathTarget.id, { path }, timingTokenRef.current ?? undefined);
-				}}
-				objectPathPointIndex={pathPointIndex}
-				onObjectMarkAdd={(t) => {
-					const path = pathTarget?.path;
-					const added = path ? insertPathMark(path, t) : null;
-					if (!added) return;
-					const token = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
-					changeSceneObject(pathTarget.id, { path: { ...path, marks: added.marks } }, token);
-					endSceneTransaction(token, { commit: true });
-					setPathPointIndex(added.index);
-				}}
-				onObjectMarkLean={(key, value, token) => {
-					const path = pathTarget?.path;
-					if (!path || pathPointIndex == null || (key !== "bank" && key !== "pitch")) return;
-					const marks = pathMarks(path);
-					if (pathPointIndex < 1 || pathPointIndex > marks.length) return;
-					const next = { ...path, marks: marks.map((mark, i) => (i + 1 === pathPointIndex ? { ...mark, [key]: value } : mark)) };
-					// A scrub hands its own transaction; a typed value is one entry.
-					if (token != null) {
-						changeSceneObject(pathTarget.id, { path: next }, token);
-						return;
-					}
-					const own = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
-					changeSceneObject(pathTarget.id, { path: next }, own);
-					endSceneTransaction(own, { commit: true });
-				}}
-				onObjectMarkScrubStart={beginSceneTransaction}
-				onObjectMarkScrubEnd={endSceneTransaction}
-				onObjectPathClear={() => {
-					if (!pathTarget) return;
-					const token = beginSceneTransaction({ owner: "object-path", cancel: () => {} });
-					changeSceneObject(pathTarget.id, { path: null }, token);
-					endSceneTransaction(token, { commit: true });
-					setPathPointIndex(null);
-				}}
-				onObjectTimingGestureStart={() => { // held keys and the presses after them are one step, until the slider is left
-					if (timingTokenRef.current != null) return;
-					timingTokenRef.current = beginSceneTransaction({ owner: "object-timing", cancel: () => { timingTokenRef.current = null; } });
-				}}
-				onObjectTimingGestureEnd={() => {
-					if (timingTokenRef.current != null) endSceneTransaction(timingTokenRef.current, { commit: true });
-					timingTokenRef.current = null;
-				}}
 				cameraRailLength={railCurve?.length ?? null}
 			shotCutDisabled={!!posing || ikMode}
 			onIkKeyframeAdd={ikAddKeyframe}

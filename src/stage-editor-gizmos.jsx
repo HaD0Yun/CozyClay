@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { GIZMO_LAYER } from "./dualview.jsx";
 import { RailGuide, RailPoint, RailStroke } from "./scene-node/rail-guide.jsx";
 import { craneHeightAt, prepareRailBend, railPoint } from "./camera-follow.js";
-import { floorDragStart } from "./rail-dot-drag.js"; import { railTurnAt } from "./camera-rail-head.js";
+import { FLOOR, floorDragStart } from "./rail-dot-drag.js"; import { railTurnAt } from "./camera-rail-head.js";
 import { insertPathMark, MARK_GAP, MAX_PATH_LEAN, MAX_PATH_MARKS, MAX_PATH_POINTS, nearestPathFraction, pathCurve, pathMarkFractions, pathMarks, pathPointAtFraction } from "./object-path.js";
 
 /**
@@ -260,6 +260,7 @@ const PATH_RINGS = [
 	{ key: "bank", color: "#ffb454", rotation: [0, 0, 0] },
 	{ key: "pitch", color: "#7cc7ff", rotation: [0, Math.PI / 2, 0] },
 ];
+const PATH_INK = "#6fcf97", PATH_LIT = "#d4f7e2";
 const wrapDeg = (deg) => ((((deg + 180) % 360) + 360) % 360) - 180;
 
 /** A world point in the pane's client pixels, or null behind the camera. */
@@ -453,13 +454,14 @@ export function ObjectPathHandles({ path, selectedIndex, enabled, mode = "move",
 			const index = hit.object.userData.pathIndex;
 			const prepared = prepareBend(s, index);
 			if (!prepared?.bend) return;
-			// A press on the mark moves it freely on the camera plane — the sun
-			// puck's grammar, so the route can be nudged without aiming at an arrow.
-			const facing = new THREE.Vector3();
-			camRef.current.getWorldDirection(facing);
-			const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(facing, new THREE.Vector3(prepared.base.x, prepared.base.y, prepared.base.z));
+			// A press on the mark moves it over the floor, as a camera rail's dot does; its height stays on the Y arrow.
+			// Up in the sky, with no floor behind it, it moves across the view.
 			const hitStart = new THREE.Vector3();
-			if (!raycaster.ray.intersectPlane(plane, hitStart)) return;
+			let plane = FLOOR;
+			if (!raycaster.ray.intersectPlane(plane, hitStart)) {
+				plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camRef.current.getWorldDirection(new THREE.Vector3()), new THREE.Vector3(prepared.base.x, prepared.base.y, prepared.base.z));
+				if (!raycaster.ray.intersectPlane(plane, hitStart)) return;
+			}
 			event.stopImmediatePropagation();
 			event.preventDefault();
 			s.onSelect(index);
@@ -690,7 +692,7 @@ export function ObjectPathHandles({ path, selectedIndex, enabled, mode = "move",
 	return (
 		<group ref={groupRef}>
 			<primitive object={lineProxy} />
-			<Line points={linePoints} color={lineHover ? "#d4f7e2" : "#6fcf97"} lineWidth={lineHover ? 4 : 2.5} transparent opacity={lineHover ? 1 : 0.9} />
+			<RailStroke points={linePoints} color={lineHover ? PATH_LIT : PATH_INK} active={lineHover} />
 			{selected && (
 				<group ref={gizmoRef} position={[selected.x, selected.y, selected.z]} renderOrder={999}>
 					{mode === "rotate" && leanFrame && (
@@ -736,11 +738,7 @@ export function ObjectPathHandles({ path, selectedIndex, enabled, mode = "move",
 			)}
 			{marks.map((point, index) => point && (
 				<group key={`${index}:${marks.length}`} position={[point.x, point.y, point.z]}>
-					<mesh userData={{ pathIndex: index }} renderOrder={998} scale={hover === index ? 1.3 : 1}>
-						<sphereGeometry args={[0.085, 16, 12]} />
-						{/* the selected mark keeps its own colour; hover only brightens */}
-						<meshBasicMaterial color={index === selectedIndex ? (hover === index ? "#ffd08a" : "#ffb454") : hover === index ? "#d4f7e2" : "#6fcf97"} depthTest={false} transparent opacity={0.95} />
-					</mesh>
+					<RailPoint selected={index === selectedIndex} color={hover === index ? PATH_LIT : PATH_INK} />
 					{/* the real click target: a dot is a dozen pixels from a few
 					    metres back, so an invisible halo carries the press */}
 					{/* a dot that leans the body: a bar through it tilted the way the
@@ -782,7 +780,7 @@ export function ObjectPathHandles({ path, selectedIndex, enabled, mode = "move",
 						span.push([curve.points[i].x, curve.points[i].y + 0.03, curve.points[i].z]);
 					}
 				}
-				if (span.length < 2) return null;
+				return span.length > 1 && <RailStroke points={span} active />;
 			})()}
 		</group>
 	);

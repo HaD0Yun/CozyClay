@@ -722,36 +722,10 @@
 .app[data-shell="glass"] .foldout-body:has([data-testid="camera-performance-record"]) { gap: 6px; }
 .app[data-shell="glass"] .v2-details-grid-2 > .field.v2-details-field:not(#_) { --details-label-width: max-content; }
 .app[data-shell="glass"] .v2-details-grid-2 > .field.v2-details-field:not(#_) > input { width: 100%; min-width: 0; }
-/* Prop path rows (tools, dots, speed graph): buttons keep their one-line
-   label instead of being squeezed into two lines; the speed slider and the
-   hint give up width first. The graph's scale numbers are meta-sized and
-   tight, and the average label goes (the orange line already shows it), so
-   it no longer lands on the top label in a short graph. */
-.app[data-shell="glass"] .v2-sequencer :is(.objmo-tools, .objmo-dots > .tl-lane) { flex-wrap: nowrap; gap: 4px; overflow: hidden; }
-.app[data-shell="glass"] .v2-sequencer :is(.objmo-tools, .objmo-dots > .tl-lane) > :is(button, .objmo-lean) { flex: none; white-space: nowrap; }
-.app[data-shell="glass"] .v2-sequencer .objmo-tools > .objmo-speed { flex: 1 1 auto; min-width: 0; }
-.app[data-shell="glass"] .v2-sequencer .objmo-tools > .objmo-speed input[type="range"] { flex: 1 1 auto; min-width: 40px; }
-.app[data-shell="glass"] .v2-sequencer .objmo-dots .tl-path-hint { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+
 .app[data-shell="glass"] .v2-sequencer :is(.sg-scale-top, .sg-scale-avg, .sg-scale-zero):not(#_):not(#_) { font-size: var(--type-meta, 10px); line-height: 1; }
 .app[data-shell="glass"] .v2-sequencer .sg-scale-avg { display: none; }
-.app[data-shell="glass"] .v2-sequencer .objmo-tools > .objmo-speed { min-width: 60px; overflow: hidden; }
-.app[data-shell="glass"] .v2-sequencer .objmo-tools > .objmo-speed > :not(input) { flex: none; }
-/* A narrow dock keeps the speed slider and drops its two words. */
-@container (max-width: 760px) {
-	.app[data-shell="glass"] .v2-sequencer .objmo-tools > .objmo-speed > :not(input) { display: none; }
-}
-/* Prop path, simplified: one tool row reads [Redraw] [speed] [Faces travel |
-   Keep going | Loop] ... [Delete]; the three toggles share one segmented
-   capsule, Delete sits quiet at the far end. The dots row shows just "+ Dot"
-   until a dot is selected, then its Bank/Pitch; the status hint moves to the
-   tooltips. */
-.app[data-shell="glass"] .v2-sequencer .objmo-tools > .objmo-speed ~ .tl-camera-tool:not(.objmo-end) { margin-left: -4px; border-radius: 0; background: var(--chip-fill); }
-.app[data-shell="glass"] .v2-sequencer .objmo-tools > .objmo-speed + .tl-camera-tool { margin-left: 4px; border-radius: 12px 0 0 12px; padding-left: 10px; }
-.app[data-shell="glass"] .v2-sequencer .objmo-tools > .tl-camera-tool:has(+ .objmo-end) { border-radius: 0 12px 12px 0; padding-right: 10px; }
-.app[data-shell="glass"] .v2-sequencer .objmo-tools > .objmo-speed ~ .tl-camera-tool.active:not(.objmo-end) { background: var(--seg-on-fill, rgba(255, 255, 255, .14)); color: var(--text-1); }
-.app[data-shell="glass"] .v2-sequencer .objmo-tools > .objmo-end { margin-left: auto; color: var(--text-3); background: none; }
-.app[data-shell="glass"] .v2-sequencer .objmo-dots .tl-path-hint,
-.app[data-shell="glass"] .v2-sequencer .objmo-dots .objmo-lean:has(input:disabled) { display: none; }
+
 /* Thin Outliner: 22px rows, a 24px search, a two-line project head, 12px row
    glyphs, and no type column (the glyph already says camera/light/folder). */
 .app[data-shell="glass"] .studio-project-head:not(#_) { padding: 8px 40px 6px 10px; gap: 2px; }

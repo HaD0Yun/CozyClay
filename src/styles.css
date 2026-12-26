@@ -1879,142 +1879,9 @@ input[type=range]::-moz-range-thumb {
 	font-size: 10px;
 }
 
-/* A prop's travel loads into the strip in place of the performer's lanes, so
-   it uses the same track grid and wears the route's green to say whose row
-   this is. These rows carry controls rather than clips, so they set their own
-   sizing: the camera bar's input rules do not reach inside a lane. */
-.tl-track.objmo.sg-row .tl-track-label {
-	align-items: flex-start;
-	padding-top: 8px;
-}
-
-.tl-track.objmo .tl-track-label {
-	color: #9fe0bb;
-	gap: 6px;
-	/* A pasted-image prop is named after its file and runs long; clip it with
-	   an ellipsis instead of letting it collide with the lane edge. */
-	min-width: 0;
-}
-
-.tl-track.objmo .tl-track-label .objmo-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.tl-track.objmo .tl-lane {
-	background: #151d19;
-	border-bottom: 1px solid rgba(111, 207, 151, .16);
-}
-
-.objmo-tools {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex-wrap: wrap;
-	padding: 5px 8px;
-	color: #d3e7dc;
-	font-size: 10px;
-}
-
-/* Speed reads as one unit: the word, the slider, the value — no drifting. */
-.objmo-speed {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 0 8px 0 6px;
-	border: 1px solid rgba(111, 207, 151, .24);
-	border-radius: 4px;
-	background: #101714;
-	white-space: nowrap;
-}
-
-/* The track must be drawn, not inherited: a transparent range on a dark lane
-   renders as a lone floating thumb that reads as a broken control. */
-.objmo-speed input[type="range"] {
-	-webkit-appearance: none;
-	appearance: none;
-	width: 96px;
-	height: 16px;
-	margin: 0;
-	background: transparent;
-	cursor: pointer;
-}
-
-.objmo-speed input[type="range"]::-webkit-slider-runnable-track {
-	height: 4px;
-	border-radius: 2px;
-	background: rgba(111, 207, 151, .28);
-}
-
-.objmo-speed input[type="range"]::-moz-range-track {
-	height: 4px;
-	border-radius: 2px;
-	background: rgba(111, 207, 151, .28);
-}
-
-.objmo-speed input[type="range"]::-webkit-slider-thumb {
-	-webkit-appearance: none;
-	appearance: none;
-	width: 11px;
-	height: 11px;
-	margin-top: -3.5px;
-	border: 0;
-	border-radius: 50%;
-	background: #6fcf97;
-}
-
-.objmo-speed input[type="range"]::-moz-range-thumb {
-	width: 11px;
-	height: 11px;
-	border: 0;
-	border-radius: 50%;
-	background: #6fcf97;
-}
-
-.objmo-speed input[type="range"]:focus-visible { outline: 1px solid #6fcf97; outline-offset: 2px; }
-
-.objmo-speed .objmo-speed-value {
-	min-width: 46px;
-	color: #9fe0bb;
-	font-variant-numeric: tabular-nums;
-	text-align: right;
-}
-
-.objmo-tools .tl-camera-tool.active {
-	background: #2f6b4d;
-	border-color: #6fcf97;
-	color: #eafff3;
-}
-
-/* The selected dot's lean: two small scrub fields, the word as their badge. */
-.objmo-lean {
-	display: inline-flex;
-	align-items: stretch;
-	gap: 6px;
-}
-
-.objmo-lean .number-field {
-	flex: none;
-	width: 104px;
-}
-
-.objmo-lean .number-field .axis {
-	width: auto;
-	padding: 0 6px;
-	font-size: 10px;
-}
-
 .number-field.disabled { opacity: .45; }
 .number-field.disabled .axis,
 .number-field.disabled input { cursor: not-allowed; }
-
-.tl-path-hint {
-	margin-left: auto;
-	color: #7fae95;
-	font-size: 9px;
-	white-space: nowrap;
-}
 
 /* Filling the take is the default, so it whispers rather than shouts. */
 /* The speed editor: a real instrument — header with facts and actions above,
@@ -2039,11 +1906,6 @@ input[type=range]::-moz-range-thumb {
 }
 
 .sg-head .sg-facts { font-variant-numeric: tabular-nums; }
-
-.sg-head .tl-path-hint {
-	margin-left: 0;
-	opacity: .8;
-}
 
 .sg-head .tl-camera-tool {
 	margin-left: auto;
@@ -5100,7 +4962,6 @@ input[type=range] {
 	white-space: nowrap;
 }
 
-
 .viewport-toolbar-field select {
 	height: 21px;
 	min-width: 0;
@@ -5112,7 +4973,6 @@ input[type=range] {
 	font: inherit;
 	font-size: 10px;
 }
-
 
 .viewport-fov-control input {
 	width: 54px;

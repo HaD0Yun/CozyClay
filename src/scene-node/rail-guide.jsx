@@ -7,13 +7,13 @@ const EDGE = "#111";
 const ACTIVE = "#fff";
 
 // A fine edge keeps the guide legible over both sky and dark geometry.
-export function RailStroke({ points, plan = false, active = false }) {
+export function RailStroke({ points, plan = false, active = false, color = active ? ACTIVE : RAIL_INK }) {
 	const order = plan ? 8 : 994;
 	const props = { points, transparent: true, depthWrite: false, depthTest: !plan, toneMapped: false };
 	return (
 		<>
 			<Line {...props} color={EDGE} lineWidth={plan ? 3 : active ? 3.8 : 3} opacity={plan ? 0.3 : 0.64} renderOrder={order} />
-			<Line {...props} color={active ? ACTIVE : RAIL_INK} lineWidth={plan ? 1.25 : active ? 2 : 1.5} opacity={plan ? 0.85 : 0.96} renderOrder={order + 1} />
+			<Line {...props} color={color} lineWidth={plan ? 1.25 : active ? 2 : 1.5} opacity={plan ? 0.85 : 0.96} renderOrder={order + 1} />
 		</>
 	);
 }
@@ -28,7 +28,7 @@ export function RailGuide({ floor, lifted }) {
 	);
 }
 
-function pointTexture(selected) {
+function pointTexture(selected, color) {
 	const canvas = document.createElement("canvas");
 	canvas.width = canvas.height = 64;
 	const ctx = canvas.getContext("2d");
@@ -39,7 +39,7 @@ function pointTexture(selected) {
 		ctx.fill();
 	}
 	disk(32, EDGE);
-	disk(25, selected ? ACTIVE : RAIL_INK);
+	disk(25, selected ? ACTIVE : color);
 	if (!selected) disk(13, EDGE);
 	const map = new CanvasTexture(canvas);
 	map.colorSpace = SRGBColorSpace;
@@ -49,8 +49,8 @@ function pointTexture(selected) {
 const origin = new Float32Array([0, 0, 0]);
 
 // Paint in screen pixels. The separate invisible sphere still owns picking.
-export function RailPoint({ selected }) {
-	const map = useMemo(() => pointTexture(selected), [selected]);
+export function RailPoint({ selected, color = RAIL_INK }) {
+	const map = useMemo(() => pointTexture(selected, color), [selected, color]);
 	useEffect(() => () => map.dispose(), [map]);
 	return (
 		<points raycast={() => {}} renderOrder={998}>
