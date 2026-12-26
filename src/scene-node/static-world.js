@@ -25,7 +25,7 @@ function canFreezeStaticRoot(root) {
 export function createStaticWorldController(root) {
 	if (!root?.isObject3D || !canFreezeStaticRoot(root)) return null;
 	const saved = [];
-	let active = false, watchParent = true;
+	let active = false;
 	let parentWorld;
 	const originalUpdate = root.updateMatrixWorld;
 
@@ -44,13 +44,8 @@ export function createStaticWorldController(root) {
 		if (child?.userData) child.userData.staticWorldFrozen = true;
 		// The renderer still descends through every child when force=true. The
 		// cached subtree is immutable, so stop at its root until the parent moves.
-		root.updateMatrixWorld = () => { if (watchParent) sync(false); };
+		root.updateMatrixWorld = () => { sync(false); };
 		active = true;
-	}
-
-	function setParentMutable(mutable) {
-		watchParent = mutable !== false || root.parent?.matrixAutoUpdate !== false;
-		if (active) root.updateMatrixWorld = () => { if (watchParent) sync(false); };
 	}
 
 	function thaw() {
@@ -87,7 +82,6 @@ export function createStaticWorldController(root) {
 		freeze,
 		thaw,
 		refresh,
-		setParentMutable,
 		sync,
 		get active() { return active; },
 	};

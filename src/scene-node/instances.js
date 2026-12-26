@@ -94,7 +94,6 @@ export function createInstances(bindings, { staticSource = false } = {}) {
 		sync?.();
 		if (!holder) return;
 		onRoute(path, content.children[0], rest, holder.matrix);
-		entry.staticWorld?.setParentMutable(path != null);
 		holder.matrixWorldNeedsUpdate = true;
 		entry.staticWorld?.freeze();
 	}
