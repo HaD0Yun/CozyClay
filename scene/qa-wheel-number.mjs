@@ -71,8 +71,9 @@ try {
 	const title = await b.evaluate("document.querySelector('.tl-shot-block.active').title");
 	await b.evaluate(`window.seen = []; window.addEventListener('wheel', () => window.seen.push(Number(document.querySelector('${FIELD}').value)), { capture: true, passive: true }); true`);
 	await move(at, 60);
-	await b.escape();
+	const pressed = b.escape(); // the fingers do not wait for the key
 	await swipe(at, 60);
+	await pressed;
 	assert.ok(Math.max(...await b.evaluate("window.seen")) > start, "the swipe had changed it");
 	assert.equal(await value(), start, "Escape puts it back, and the rest of the swipe does nothing");
 	assert.equal(await b.evaluate("document.querySelector('.tl-shot-block.active').title"), title);

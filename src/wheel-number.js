@@ -117,6 +117,7 @@ export function installWheelNumber({ begin, end, cancel }, win = globalThis.wind
 		event.stopImmediatePropagation();
 		cancel();
 		Object.assign(gesture, { changed: false, over: true });
+		awaitPause(); // putting it back takes time too, and the rest of the swipe waits behind it
 	}
 	const onPress = () => finish();
 	const listeners = [["wheel", onWheel, { capture: true, passive: false }], ["keydown", onKey, true], ["pointerdown", onPress, true], ["blur", onPress, false]];
