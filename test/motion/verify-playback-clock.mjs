@@ -12,6 +12,11 @@ for (const fps of [24, 29.97, 30, 60]) for (const speed of [.5, 1, 2]) {
 		assert.equal(tick(NaN), 0);
 	}
 }
+// Asked at each screen refresh, playback shows every frame.
+for (const hz of [60, 75, 120, 144]) for (const fps of [24, 30]) {
+	const tick = createPlaybackClock(fps, 1, 0), steps = Array.from({ length: hz * 20 }, (_, i) => tick(((i + 1) * 1000) / hz));
+	assert.equal(Math.max(...steps), 1, `${fps} fps at ${hz} Hz skips no frame`);
+}
 const clock = createPlaybackClock(24, 1, 0);
 assert.equal(clock(20), 0);
 assert.equal(clock(42), 1);

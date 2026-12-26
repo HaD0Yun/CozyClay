@@ -1,14 +1,13 @@
 // Where a Content tile lands: one spawner per payload kind, the same table for
 // the drag onto the stage (App's floor raycast) and the double-click placement
-// at the origin (LibrarySlot). Characters keep their tighter stage clamp (the
-// rig walks, a prop does not); objects, cutouts, meshes and sculpts take the
-// ROOM_LIMIT clamp their creators already apply.
+// at the origin (LibrarySlot). Everything may stand anywhere on the stage, a
+// character too.
 import { elementByPath } from "./studio-elements.js";
 import { NEW_CHARACTER_MODEL } from "./scenes.js";
 import { placeMadeCard } from "./made-card-place.js";
 import { ko } from "./locale.js";
 
-const CHARACTER_BOUNDS = elementByPath("character.position").gizmo;
+const CHARACTER_BOUNDS = elementByPath("character.position");
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 const DROPS = {

@@ -11,11 +11,10 @@ import { CameraRailLine, MotionWays, ObjectPathLine, WaypointPath } from "./plan
 import { isProxyFigure } from "./scenes.js";
 import { prepareRailBend } from "./camera-follow.js";
 import { MARK_GAP, MAX_PATH_MARKS, MAX_PATH_POINTS, nearestPathFraction, pathMarkFractions, pathPointAtFraction } from "./object-path.js";
-import { WORLD } from "./world-scale.js"; import { usePlanNavigation } from "./plan-navigation.js"; import { planPixel, travelPoints } from "./plan-view.js"; import { castAimPoint } from "./camera-direction.js";
+import { WORLD } from "./world-scale.js"; import { usePlanNavigation } from "./plan-navigation.js"; import { planPixel, sameFootprint, travelPoints } from "./plan-view.js"; import { castAimPoint } from "./camera-direction.js";
 import { CameraMark, CastMark, GRAB_PX, HANDLE_GRAB_PX, HANDLE_PX, PlanText, PropKnob, StopMark, SunMark, WayMark } from "./plan-marks.jsx";
 
 const ROOM_LIMIT = WORLD.position; // keeps dragged things on the open stage
-const ACTOR_LIMIT = 4; // matches the Subject sliders' range
 // The picture is the set's own; the marks over it are the camera's white, a colour for each of the cast and amber for
 // what is picked, as in the 3D view.
 const CAMERA_COLOR = "#e6e6e6";
@@ -50,7 +49,9 @@ function pictureSides(fovDeg, aspect, shiftX) {
 
 /** What is picked on the board: its footprint, its name and the knob it is turned by. */
 function PickedFootprint({ object, boxOf, board, turning }) {
-	const at = footprintOf(object, boxOf), { width, depth } = at.footprint;
+	const [, follow] = useState(0), at = footprintOf(object, boxOf), { width, depth } = at.footprint;
+	// What the code draws moves to its place for a frame after this has rendered: looked up again as it is drawn.
+	useFrame(() => { if (!sameFootprint(at, footprintOf(object, boxOf))) follow((count) => count + 1); });
 	const rotation = at.lies, x = width / 2, z = depth / 2;
 	return (
 		<group position={[at.x, 0.04, at.z]} rotation={[0, rotation, 0]}>
@@ -387,7 +388,7 @@ export function PlanBoard({ hostRef, planCamRef, shotCamRef, look, fovDeg, shotA
 				latest.current.onCameraChange?.();
 				return;
 			}
-			const next = { x: snap(p.x, ACTOR_LIMIT), z: snap(p.z, ACTOR_LIMIT) };
+			const next = { x: snap(p.x, ROOM_LIMIT), z: snap(p.z, ROOM_LIMIT) };
 			if (grip.origin.objectId) latest.current.onMoveSceneObject?.(grip.origin.objectId, {
 				x: snap(p.x - grip.origin.away.x, ROOM_LIMIT),
 				z: snap(p.z - grip.origin.away.z, ROOM_LIMIT),
