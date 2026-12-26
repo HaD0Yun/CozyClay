@@ -130,8 +130,11 @@ function buildSource(factory, locale, resources, previous) {
 	const figures = createFigures(bindings);
 	staticSource = typeof source.frame !== "function" && !track && typeof source.cameraFrame !== "function" && figures.list.length === 0;
 	const instances = createInstances(bindings, { staticSource });
-	const middleOf = codeMotion({ bindings, seek, frameCount, shownFrame: () => lastFrame ?? poster,
+	let middleOf, bodyMotion, codeTravel;
+	const makeMiddleOf = () => middleOf ??= codeMotion({ bindings, seek, frameCount, shownFrame: () => lastFrame ?? poster,
 		anchorOf: id => figures.list.filter(figure => figure.owner === id).map(({ fkJoints }) => fkJoints.get("chest") ?? fkJoints.get("spine") ?? fkJoints.get("hips"))[0]?.bone });
+	const makeBodyMotion = () => bodyMotion ??= createBodyMotion({ figures, seek, frameCount, shownFrame });
+	const makeCodeTravel = () => codeTravel ??= createCodeTravel({ bindings, figures, seek, frameCount, shownFrame });
 	const shownFrame = () => lastFrame ?? poster;
 	// Where the editor's big view starts: the view the module names, the starter's while its camera is where the starter
 	// put it, else the shot camera's own place and direction.
@@ -210,15 +213,16 @@ function buildSource(factory, locale, resources, previous) {
 		Object.assign(document.scenes[0], {
 			id: sceneId, name: title, stage: createSceneStage({ floor: false, shotAspect: aspectOf(camera) }),
 			objects: [...bindings.values()].map(({ record }) => ({ ...record })),
-			shotDocument: createShotAuthoringDocument({ frameCount, shots }),
+			shotDocument: createShotAuthoringDocument({ frameCount, shots, trusted: true }),
 		});
 		seek(poster);
 		return document;
 	}
 	return {
-		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument, sampleShot, middleOf, figures,
-		bodyMotion: createBodyMotion({ figures, seek, frameCount, shownFrame }),
-		codeTravel: createCodeTravel({ bindings, figures, seek, frameCount, shownFrame }),
+		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument, sampleShot, figures,
+		get middleOf() { return makeMiddleOf(); },
+		get bodyMotion() { return makeBodyMotion(); },
+		get codeTravel() { return makeCodeTravel(); },
 		mergeKeys(id, rows, part) {
 			const back = shownFrame();
 			try { return figures.merge(id, rows, part, frameCount - 1, seek); } finally { seek(back); figures.show(back); }
