@@ -53,7 +53,10 @@ Editor
   rail's speed is one number, and a shot preset frames the picked thing.
   (#1501)
 - Dense camera keys are read as the move they make. (#1518)
-- Pencil strokes are drawn in 3D, and agents can read them as points.
+- Pencil strokes are drawn in 3D: they lie on a thing or go round it, are
+  carried along when it moves, and agents can read them as points.
+- An object's path is drawn and shaped like the camera's rail, with its height
+  and speed as curves in the timeline.
 - Video export goes up to 2160 lines, next to depth and blur and mosaic
   references.
 
