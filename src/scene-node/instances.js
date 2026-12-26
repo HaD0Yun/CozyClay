@@ -42,7 +42,7 @@ export function createInstances(bindings, { staticSource = false } = {}) {
 	}
 	function instance(binding, id) {
 		const entry = id === binding.record.id ? { content: binding.content } : copyTree(binding.content);
-		entry.staticWorld = staticSource ? createStaticWorldController(entry.content.children[0]) : null;
+		entry.staticWorld = staticSource ? createStaticWorldController(entry.content) : null;
 		return {
 			content: entry.content,
 			mount(holder) {
@@ -94,6 +94,7 @@ export function createInstances(bindings, { staticSource = false } = {}) {
 		sync?.();
 		if (!holder) return;
 		onRoute(path, content.children[0], rest, holder.matrix);
+		entry.staticWorld?.setParentMutable(path != null);
 		holder.matrixWorldNeedsUpdate = true;
 		entry.staticWorld?.freeze();
 	}

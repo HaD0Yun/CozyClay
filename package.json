@@ -62,6 +62,7 @@
     "test:editor": "node tools/run-qa.mjs --editor",
     "test:site": "node tools/run-qa.mjs --site",
     "bench:latency": "node tools/benchmark-latency.mjs",
+    "bench:static-world": "node tools/benchmark-static-world.mjs",
     "test:latency-bench": "node test/verify-latency-bench.mjs"
   },
   "license": "AGPL-3.0-or-later",

@@ -222,7 +222,7 @@ export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPre
 	});
 
 	// priority 1 takes over the render loop; R3F stops auto-rendering for us
-	useFrame(() => { source?.instances?.syncWorld(true);
+	useFrame(() => { source?.instances?.syncWorld();
 		const shotCam = shotCamRef.current;
 		const planCam = planCamRef.current;
 		const editorCam = editorCamRef?.current;

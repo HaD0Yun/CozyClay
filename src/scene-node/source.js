@@ -88,7 +88,9 @@ function buildSource(factory, locale, resources, previous) {
 		const cut = Math.max(0, cuts.findLastIndex(entry => track ? frame >= entry.from : f >= entry.start));
 		// An independent camera curve can be sampled without animating every
 		// mesh and particle. A camera-only sample never warms the frame cache.
-		const sampleOnly = cameraOnly && (track || source.cameraFrame);
+		// A camera-only sample never needs body, shadow, or instance work when the
+		// source has no camera-driving callback. The camera cannot change there.
+		const sampleOnly = cameraOnly && (track || source.cameraFrame || !source.frame);
 		// A source with no frame, camera curve, shot track or figures cannot change
 		// between timeline frames. Keep the first seek's setup, then only advance
 		// the cache. New instances initialize themselves when mounted.
@@ -165,6 +167,22 @@ function buildSource(factory, locale, resources, previous) {
 			for (let i = 1; i < 8; i++) inside.push(start + Math.round((end - start) * i / 8));
 		}
 		const angles = new THREE.Euler();
+		const staticCamera = !track && !source.frame && !source.cameraFrame;
+		if (staticCamera) {
+			const cached = cachedCameraKey(start);
+			const key = cached && cameraStateMatches() ? cached : (() => {
+				seek(start, true);
+				const value = cameraKey(camera, start, angles);
+				rememberCameraKey(value);
+				return value;
+			})();
+			const frames = [start, ...new Set(inside), end];
+			const keys = frames.map(frame => ({ frame, ease: "linear", framing: key.framing }));
+			const shot = createShot(name, start, end, keys);
+			const rail = railFromKeys(shot);
+			if (rail) shot.camera = updateCameraBlock(shot.camera, rail);
+			return shot;
+		}
 		let endWasSampled = false;
 		const keys = [start, ...new Set(inside), end].map(frame => {
 			const cached = cachedCameraKey(frame);
