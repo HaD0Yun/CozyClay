@@ -69,6 +69,7 @@ export async function exportOffscreenVideo({
 	if (signal?.aborted) throw abortError();
 	const chunks = [];
 	let decoderConfig = null;
+	const forgetConfig = () => forgetEncoderConfig(VideoEncoderClass, width, height, fps);
 	const hashes = [];
 	let encoderError = null;
 	let encoder = null;
