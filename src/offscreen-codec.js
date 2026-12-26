@@ -9,7 +9,7 @@ function codecCandidates(width, height) {
 	const levels = macroblocks > LEVEL_50_MAX_MB ? ["33", "34", "3c"] : ["32", "33", "34"];
 	return levels.flatMap((level) => H264_PROFILES.map((profile) => ({ codec: `avc1.${profile}${level}`, avc: AVC_FORMAT })));
 }
-function withExportFailureCode(error, code) {
+export function withExportFailureCode(error, code) {
 	try {
 		Object.defineProperty(error, "exportFailureCode", {
 			value: error?.name === "AbortError" ? "aborted" : code,
@@ -25,7 +25,7 @@ function withExportFailureCode(error, code) {
 // Native codec probes/flushes are not guaranteed to settle after cancellation.
 // Race them against the signal while observing late rejections and removing
 // the listener on every outcome. The encoder itself is closed by its owner.
-function abortable(promise, signal) {
+export function abortable(promise, signal) {
 	if (!signal) return promise;
 	return new Promise((resolve, reject) => {
 		const abort = () => { cleanup(); reject(abortError()); };
@@ -49,7 +49,7 @@ async function probeEncoder(candidate, width, height, fps, VideoEncoderClass, si
 	return support?.supported === true ? support.config : null;
 }
 
-async function supportedEncoderConfig(width, height, fps, VideoEncoderClass, signal) {
+export async function supportedEncoderConfig(width, height, fps, VideoEncoderClass, signal) {
 	if (signal?.aborted) throw abortError();
 	const cached = getEncoderConfig(VideoEncoderClass, width, height, fps);
 	if (cached) return cached;
@@ -83,6 +83,6 @@ async function supportedEncoderConfig(width, height, fps, VideoEncoderClass, sig
 	throw withExportFailureCode(new Error(message), "unsupported_codec");
 }
 
-function abortError() {
+export function abortError() {
 	return new DOMException("The offscreen export was cancelled", "AbortError");
 }
