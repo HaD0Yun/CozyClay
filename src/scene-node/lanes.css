@@ -8,7 +8,7 @@
 .app[data-shell="glass"]:has(.v2-dock[data-body-lane]) { --shell-dock-default: clamp(194px, 25dvh, 252px); }
 
 .app[data-shell="glass"] .v2-sequencer {
-	--tl-track-tree-width: 184px;
+	--tl-track-tree-width: 153px; /* the numbers end where the frame counter above them does */
 	--lane-row: 26px;
 	--part-row: 23px;
 }
@@ -244,6 +244,8 @@
 	&:hover { background: var(--field-fill); color: var(--text-1); }
 	& + .tl-lane-number { margin-left: 0; }
 }
+/* The name, a button and the number fit side by side. */
+.app[data-shell="glass"] .v2-sequencer .tl-track-subrow.tl-ride-row { gap: 2px; & .tl-lane-action { width: 16px; } }
 
 /* The curves lie in their own rows of the shot, on one quiet ground, with nothing drawn but the line and its points. */
 .v2-sequencer .tl-shot-block.has-dolly.has-dolly {
