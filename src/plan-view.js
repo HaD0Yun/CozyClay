@@ -111,3 +111,9 @@ export function zoomedPlanView(view, factor, u, v, aspect) {
 		zoom,
 	};
 }
+
+/** Whether two footprints (plan-footprint.js) are one place and size on the board, to a tenth of a millimetre. */
+export function sameFootprint(a, b) {
+	const near = (x, y) => Math.abs(x - y) < 1e-4;
+	return near(a.x, b.x) && near(a.z, b.z) && near(a.yaw, b.yaw) && near(a.lies, b.lies) && near(a.footprint.width, b.footprint.width) && near(a.footprint.depth, b.footprint.depth);
+}

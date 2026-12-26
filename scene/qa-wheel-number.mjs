@@ -5,7 +5,18 @@ import { cameraBrowser } from "../test/camera-browser-harness.mjs";
 const b = await cameraBrowser();
 const wheel = (at, deltaY, more = {}) => b.mouse("mouseWheel", { x: at.x, y: at.y, deltaX: 0, deltaY, ...more });
 const pause = (ms) => b.evaluate(`new Promise(resolve => setTimeout(resolve, ${ms}))`);
-const rest = async () => { await b.afterPaint(); await pause(480); await b.afterPaint(); }; // the gesture is over
+// The gesture is over: as in the page, a pause that ran late was the page standing still and is waited for again.
+const rest = () => b.evaluate(`(async () => {
+	const drawn = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+	for (let late = true; late;) {
+		await drawn();
+		const due = performance.now() + 480;
+		await new Promise(resolve => setTimeout(resolve, 480));
+		late = performance.now() - due > 60;
+	}
+	await drawn();
+	await drawn();
+})()`);
 async function move(at, pixels, more) {
 	for (let left = Math.abs(pixels); left > 0; left -= 10) await wheel(at, Math.sign(pixels) * Math.min(10, left), more);
 }

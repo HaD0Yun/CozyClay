@@ -181,8 +181,9 @@ try {
 	}
 
 	// 7. The shot card keeps its picture while the film plays: nothing moves here, so it is the picture of the still.
+	// The shot is long, so that a slow picture is still taken inside it.
 	const still = await open();
-	await still.tool("control", { steps: [{ action: "shot.create", args: {} }, { action: "playhead", args: { frame: 19 } }] });
+	await still.tool("control", { steps: [{ action: "shot.create", args: { range: { startFrame: 10, endFrameExclusive: 230 } } }, { action: "playhead", args: { frame: 19 } }] });
 	await b.afterPaint(); await b.afterPaint();
 	const card = await b.evaluate("(() => { const r = document.querySelector('.dock-shot-frame').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; })()");
 	const cardPicture = async () => (await b.send("Page.captureScreenshot", { format: "png", clip: card })).data;

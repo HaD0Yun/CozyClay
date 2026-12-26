@@ -815,22 +815,22 @@ export default function Timeline({
 		pendingScrollRef.current = null;
 	}, [zoom]);
 
-	// Rendering can delay timers. Advance by elapsed presentation time rather
-	// than one frame per callback, otherwise a 24fps take becomes slow motion.
+	// Asked at every screen refresh: a timer of a frame's length rounds to whole milliseconds, drifts over the frame's
+	// edge and then skips a frame. Advance by elapsed presentation time rather than one frame per call, or a 24fps take
+	// becomes slow motion when a render is late.
 	useEffect(() => {
 		if (!playing) return;
 		const elapsedFrames = createPlaybackClock(fps, playbackSpeed, performance.now());
 		// playback:summary: steps > 1 is a late tick (an estimate of dropped frames, not a measured one).
 		const run = startPlaybackRun(fps, playbackSpeed);
-		const id = window.setInterval(
-			() => {
-				const steps = elapsedFrames(performance.now());
-				run.tick(steps);
-				if (steps) handlers.current.onAdvance?.(steps);
-			},
-			1000 / Math.max(1, fps * playbackSpeed),
-		);
-		return () => { window.clearInterval(id); run.end(); };
+		let id = requestAnimationFrame(function step() {
+			id = requestAnimationFrame(step);
+			const steps = elapsedFrames(performance.now());
+			if (!steps) return;
+			run.tick(steps);
+			handlers.current.onAdvance?.(steps);
+		});
+		return () => { cancelAnimationFrame(id); run.end(); };
 	}, [playing, fps, playbackSpeed]);
 
 	useTimelineKeys(handlers);
