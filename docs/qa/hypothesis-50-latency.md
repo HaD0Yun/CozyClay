@@ -21,6 +21,8 @@ The request path now fetches one verified scene response instead of two, skips s
 
 The optimized path made 1 request and transferred 12,647 bytes per run. The legacy path made 2 requests and transferred 25,294 bytes.
 
+The H55 and H56 cold replay changes passed the full Node suite and lint, but their single-run engine delta stayed within host variance. They remain because they remove unconditional setup without changing the public source behavior.
+
 ## Static-world steady state
 
 ```sh
