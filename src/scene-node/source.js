@@ -78,7 +78,7 @@ function buildSource(factory, locale, resources, previous) {
 	const track = source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
 	const camera = track?.camera ?? source.camera;
 	const cuts = track?.cuts ?? (Array.isArray(source.cuts) ? source.cuts : [{ name: title, start: 0 }]);
-	let lastFrame, disposed = false, staticSource = false;
+	let lastFrame, disposed = false, staticSource = false, shadowsSynced = false;
 	function seek(frame, cameraOnly = false) {
 		if (lastFrame === frame) return;
 		const f = Math.max(0, Math.min(frames - 1, frame / scale));
@@ -104,7 +104,12 @@ function buildSource(factory, locale, resources, previous) {
 		if (track) track.sample(frame, f, cut);
 		else source.cameraFrame?.(f, cut);
 		if (sampleOnly) return;
-		syncShadows?.();
+		// A static source only needs its contact batches built once. Sources that
+		// animate a body or run a frame callback keep syncing on full seeks.
+		if (!shadowsSynced || source.frame || figures.hasMotion?.()) {
+			syncShadows?.();
+			shadowsSynced = true;
+		}
 		instances.sync();
 		lastFrame = frame;
 	}

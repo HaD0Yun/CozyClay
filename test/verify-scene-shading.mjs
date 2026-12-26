@@ -139,6 +139,24 @@ source.seek(0);
 assert.ok(mesh.visible && twin.visible && twin.count === 2);
 console.log("PASS contacts batch by parent, track frame seeks and duplicates, and stay out of picking and bounds");
 
+// A source with no scene frame callback cannot move contact handles after its
+// first seek, so static playback leaves the GPU instance buffer untouched.
+const staticScene = new T.Scene(), staticGroup = new T.Group();
+staticGroup.name = "Static";
+staticScene.add(staticGroup);
+const staticSource = createSource(({ contactShadow }) => {
+	contactShadow(staticGroup);
+	return { scene: staticScene, camera };
+});
+staticSource.seek(0);
+const staticMesh = staticGroup.children.find(child => child.isInstancedMesh);
+const staticVersion = staticMesh.instanceMatrix.version;
+staticSource.seek(1);
+assert.equal(staticMesh.instanceMatrix.version, staticVersion, "static contact batch is not re-uploaded");
+assert.equal(staticMesh.count, 1, "static contact remains visible");
+staticSource.dispose();
+console.log("PASS static contact batches sync once");
+
 const sketch = createSketchColors();
 sketch.draw({ render() { assert.equal(mesh.material.uniforms.cozySketch.value, true); } }, scene, camera);
 assert.equal(mesh.material.uniforms.cozySketch.value, false);
