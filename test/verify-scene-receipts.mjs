@@ -19,7 +19,7 @@ const server = createServer(async (req, res) => {
 	const request = JSON.parse(body), current = readScene(file);
 	assert.equal(request.revision, current.revision, "query keeps source revision checks");
 	res.writeHead(200, { "Content-Type": "application/json" });
-	res.end(JSON.stringify({ connected: true, revision: current.revision, stateRevision: 7,
+	res.end(JSON.stringify({ connected: true, revision: current.revision,
 		active: true, title: "Receipt test", sceneId: "source-main", frame: 0, frames: 240, fps: 24,
 		selected: "", shotAspect: "16:9", objects: [], characters: [], cuts: [] }));
 });

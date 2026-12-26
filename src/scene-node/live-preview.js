@@ -79,7 +79,6 @@ function captureReference(view, of) {
 }
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 50));
-const stateRevisionOf = session => session()?.editor?.store?.getSnapshot?.().revision;
 
 async function exportVideo(editor, { id, shotId, height = 720 }) {
 	const { view } = editor;
@@ -154,14 +153,9 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 			if (action === "capture") return { revision, ...(message.reference ? captureReference(view, message.reference) : await capture(session, message, isLatest)) };
 			if (action === "export") return { revision, ...await exportVideo(session(), message) };
 			if (action === "control") {
-				const currentStateRevision = stateRevisionOf(session);
-				if (message.stateRevision !== undefined && message.stateRevision !== currentStateRevision) {
-					return { revision, stateRevision: currentStateRevision, stale: true,
-						error: "Editor state changed since the last scene receipt. Read scene_status again before controlling it." };
-				}
 				const before = message.steps ? describe(view) : null;
 				const result = await control(session(), message.steps, pause);
-				return { revision, stateRevision: stateRevisionOf(session), ...result, ...(result.done ? describeDelta(before, describe(session().view), message.steps) : {}) };
+				return { revision, ...result, ...(result.done ? describeDelta(before, describe(session().view), message.steps) : {}) };
 			}
 			if (action === "measure") {
 				const measured = await capture(session, message, isLatest);
@@ -173,7 +167,7 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 					...(missing ? { objects: view.sceneObjects.map(row => ({ id: row.id, name: row.name })) } : {}),
 				};
 			}
-			const status = { revision, stateRevision: stateRevisionOf(session), ...describe(view) };
+			const status = { revision, ...describe(view) };
 			if (frames) {
 				try {
 					const { image, ...sheet } = await capture(session, message, isLatest);

@@ -119,7 +119,7 @@ function rememberReceipt(options, status) {
 	delete copy.image;
 	delete copy.receipt;
 	const token = randomUUID();
-	session.receipts.set(token, { scope: current.scope, revision: status.revision, stateRevision: status.stateRevision, status: copy });
+	session.receipts.set(token, { scope: current.scope, revision: status.revision, status: copy });
 	while (session.receipts.size > MAX_RECEIPTS) session.receipts.delete(session.receipts.keys().next().value);
 	session.latestReceipt = token;
 	return token;
@@ -150,9 +150,7 @@ export async function query(options, action, args) {
 			method: "POST", headers: { "Content-Type": "application/json", ...(hostSecret && { "x-cozyclay-host": hostSecret }) },
 			signal: AbortSignal.timeout(action === "export" ? EXPORT_TIMEOUT_MS : 12000), redirect: "error",
 			body: JSON.stringify(compactSceneQuery({ scope, revision, action, frame: args.frame, frames: args.frames, inspect: args.inspect,
-				steps: args.steps, shotId: args.shotId, height: args.height, reference: args.reference,
-				...(action === "control" && options.session?.stateRevision !== undefined
-					? { stateRevision: options.session.stateRevision } : {}) })),
+				steps: args.steps, shotId: args.shotId, height: args.height, reference: args.reference })),
 		});
 	} catch (error) {
 		if (error.cause?.code === "ECONNREFUSED" && (action === "status" || action === "measure")) {
@@ -179,7 +177,6 @@ export async function query(options, action, args) {
 	if (action === "measure" && result.connected && (!result.measurements || result.revision !== revision)) {
 		throw new Error(result.error || "Preview is still updating.");
 	}
-	if (options.session && result.stateRevision !== undefined) options.session.stateRevision = result.stateRevision;
 	return { ...result, serving: true, url: base };
 }
 
