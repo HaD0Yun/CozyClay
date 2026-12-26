@@ -31,6 +31,7 @@ import { useHiddenObjects } from "./use-hidden-objects.js";
 import { LIGHT_KIND, capPracticalLights } from "./object-look.js";
 import { SceneLight, useLookRefresh } from "./scene-lights.jsx";
 import { aimAtFor, placeObjectLook } from "./scene-light-place.js"; import DrawnBox from "./scene-node/DrawnBox.jsx";
+import { primitiveGeometry } from "./primitive-geometry.js";
 
 /**
  * The creatable primitives, Unity's 3D Object menu in clay. Each one is built
@@ -46,49 +47,11 @@ function Primitive({ kind, object, color, autoColor, depthRank = 0 }) {
 	) : (
 		<meshStandardMaterial color={color} roughness={0.82} side={side} shadowSide={side} {...depthRankProps(depthRank)} />
 	);
-	if (kind === "sphere") {
-		return (
-			<mesh position={[0, 0.5, 0]} castShadow={cast} receiveShadow>
-				<sphereGeometry args={[0.5, 72, 48]} />
-				{material}
-			</mesh>
-		);
-	}
-	if (kind === "capsule") {
-		return (
-			<mesh position={[0, 0.7, 0]} castShadow={cast} receiveShadow>
-				<capsuleGeometry args={[0.35, 0.7, 16, 56]} />
-				{material}
-			</mesh>
-		);
-	}
-	if (kind === "cylinder") {
-		return (
-			<mesh position={[0, 0.5, 0]} castShadow={cast} receiveShadow>
-				<cylinderGeometry args={[0.5, 0.5, 1, 72]} />
-				{material}
-			</mesh>
-		);
-	}
-	if (kind === "cone") {
-		return (
-			<mesh position={[0, 0.5, 0]} castShadow={cast} receiveShadow>
-				<coneGeometry args={[0.5, 1, 72]} />
-				{material}
-			</mesh>
-		);
-	}
-	if (kind === "plane") {
-		return (
-			<mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-				<planeGeometry args={[2, 2]} />
-				{material}
-			</mesh>
-		);
-	}
+	const plane = kind === "plane";
+	const position = plane ? [0, 0.004, 0] : [0, kind === "capsule" ? 0.7 : 0.5, 0];
 	return (
-		<mesh position={[0, 0.5, 0]} castShadow={cast} receiveShadow>
-			<boxGeometry args={[1, 1, 1]} />
+		<mesh geometry={primitiveGeometry(kind)} position={position} rotation={plane ? [-Math.PI / 2, 0, 0] : undefined}
+			castShadow={plane ? false : cast} receiveShadow>
 			{material}
 		</mesh>
 	);
