@@ -1,6 +1,7 @@
 // Shared Chrome DevTools driver for the camera acceptance suites. Observers are
-// installed before the action they wait on; there are no sleeps and no
-// timer-driven polling. The instrumentation only observes the production QA
+// installed before the action they wait on, and there are no sleeps. A camera
+// that only changes its place tells nobody, so the wait also looks at every
+// frame the page draws. The instrumentation only observes the production QA
 // state (`window.__cozyclay`) and Three.js rotation change notifications: it
 // never replaces camera controls, rendering, persistence or pointer lock.
 import assert from "node:assert/strict";
@@ -109,8 +110,10 @@ export async function cameraBrowser() {
 		const check = () => Boolean(${condition});
 		window.__qaCameraWait = new Promise((resolve, reject) => {
 			const observer = new MutationObserver(() => probe());
+			let frame;
 			const cleanup = () => {
 				clearTimeout(timer);
+				cancelAnimationFrame(frame);
 				observer.disconnect();
 				window.removeEventListener('qa:camera-state', probe);
 				document.removeEventListener('pointerlockchange', probe);
@@ -120,7 +123,8 @@ export async function cameraBrowser() {
 			observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 			window.addEventListener('qa:camera-state', probe);
 			document.addEventListener('pointerlockchange', probe);
-			probe();
+			const look = () => { frame = requestAnimationFrame(look); probe(); };
+			look();
 		});
 		window.__qaCameraWait.catch(() => {});
 		return true;
