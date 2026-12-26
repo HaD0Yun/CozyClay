@@ -1,4 +1,4 @@
-import { abortable, abortError, supportedEncoderConfig, withExportFailureCode } from ./offscreen-codec.js;
+import { abortable, abortError, supportedEncoderConfig, withExportFailureCode } from "./offscreen-codec.js";
 
 let muxerPromise;
 

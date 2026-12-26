@@ -1,4 +1,4 @@
-import { getEncoderConfig, setEncoderConfig, forgetEncoderConfig } from \./offscreen-encoder-cache.js\;
+import { getEncoderConfig, setEncoderConfig, forgetEncoderConfig } from "./offscreen-encoder-cache.js";
 const H264_PROFILES = Object.freeze(["6400", "4d00", "4200"]);
 const AVC_FORMAT = Object.freeze({ format: "avc" });
 // Level 5.0 (0x32) caps a frame at 22,080 macroblocks (~1440p); 1800p-2160p need 5.1/5.2 (0x33/0x34).
