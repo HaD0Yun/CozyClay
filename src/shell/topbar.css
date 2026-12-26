@@ -40,18 +40,6 @@
 		gap: 10px;
 		min-width: 0;
 	}
-	/* The project name is the project menu's trigger: plain name, dirty dot after.
-	   The trigger's 8px inline padding (details.css) is pulled back so the
-	   name sits 10px after the swatch, as in 2a. */
-	.v2-topbar .project-menu-wrap { margin: 0 0 0 -8px; }
-	.v2-topbar .project-menu-trigger {
-		gap: 10px;
-		max-width: 240px;
-		padding: 0 4px;
-		font-weight: 600;
-	}
-	.v2-topbar .project-menu-trigger .project-dirty-dot { order: 1; }
-	.v2-topbar .project-menu-trigger .caret { display: none; }
 	.v2-topbar .topbar-spacer { flex: 1 1 auto; min-width: 0; }
 
 	.menubar-dialog-close svg {
@@ -286,7 +274,7 @@
 		overflow: hidden;
 		border: 0;
 		color: var(--text-2, #9b9ba1);
-		font: 400 var(--secondary-size) / 1 var(--mono);
+		font: 400 var(--secondary-size) / 1.4 var(--mono);
 		overflow-wrap: normal;
 	}
 	.v2-statusbar .export-status strong {
@@ -305,8 +293,15 @@
 		width: var(--status-progress-width);
 		height: var(--status-progress-height);
 		margin: 0;
-		accent-color: var(--select, #e8a33d);
+		appearance: none;
+		overflow: hidden;
+		border: 0;
+		border-radius: 2px;
+		background: var(--seg-on);
 	}
+	.v2-statusbar .export-status progress::-webkit-progress-bar { background: var(--seg-on); }
+	.v2-statusbar .export-status progress::-webkit-progress-value { border-radius: 2px; background: var(--select); }
+	.v2-statusbar .export-status progress::-moz-progress-bar { border-radius: 2px; background: var(--select); }
 	.v2-statusbar .statusbar-export-count { flex: none; }
 	.v2-statusbar .statusbar-export-message {
 		flex: 0 1 auto;
@@ -326,17 +321,22 @@
 		cursor: pointer;
 	}
 	.v2-statusbar .statusbar-action:hover:not(:disabled) { background: var(--surface-active, #26262a); }
+	.v2-statusbar .statusbar-close {
+		display: grid;
+		place-items: center;
+		width: var(--status-button-height);
+		padding: 0;
+		background: none;
+	}
 	.v2-statusbar .statusbar-action:disabled { color: var(--text-off, #4f4f55); cursor: default; }
 
 	/* ------------------------------------------------ narrow windows (G11) */
 	@media (max-width: 720px) {
 		.app .v2-topbar { gap: var(--sp-1, 8px); }
-		.v2-topbar .project-menu-trigger { max-width: 96px; }
 		.v2-topbar { --menubar-trigger-pad: 5px 6px; }
 	}
 	@media (max-width: 520px) {
 		.app .v2-topbar { padding: 0 var(--sp-1, 8px); }
-		.v2-topbar .project-menu-wrap { display: none; }
 		.v2-statusbar .source-offer,
 		.v2-statusbar .export-status progress { display: none; }
 		.app .v2-statusbar { gap: var(--sp-1, 8px); padding: 0 var(--sp-1, 8px); }

@@ -19,7 +19,7 @@ export function sourceFailure(error, revision) {
 	return result;
 }
 
-function formatSourceError({ error, sourceAt }) {
+export function formatSourceError({ error, sourceAt }) {
 	return sourceAt ? `${error} (Scene ${sourceAt[0]}:${sourceAt[1]})` : error;
 }
 
@@ -63,3 +63,5 @@ export function useRuntimeError(source) {
 	const tracker = source?.runtimeErrors;
 	return useSyncExternalStore(tracker ? tracker.subscribe : emptySubscribe, tracker ? tracker.current : emptySnapshot, emptySnapshot);
 }
+
+export const seekStage = (source, frame) => source.runtimeErrors ? source.runtimeErrors.seek(source, frame) : source.seek(frame);

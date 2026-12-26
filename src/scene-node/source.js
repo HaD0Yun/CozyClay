@@ -1,5 +1,9 @@
 import * as THREE from "three";
 import { draftShots, draftTools } from "./draft.js";
+import { codeMotion } from "./code-motion.js";
+import { createFigures } from "./figures.js";
+import { createBodyMotion } from "./body-motion.js";
+import { createCodeTravel } from "./code-travel.js";
 import { createInstances } from "./instances.js";
 import { rootIdentities } from "./root-identity.js";
 import { sourceResources } from "./source-resources.js";
@@ -23,13 +27,13 @@ import { starterCamera, starterView } from "../../bin/scene/starter.mjs";
 // The source owns animation below each root. A Studio transform lives above
 // it, so path/key edits never feed last frame's world matrix into animation.
 function bindRoot(root, id) {
-	const pivot = root.position.clone();
+	const pivot = root.position.clone(), rest = { position: pivot, quaternion: root.quaternion.clone() };
 	const content = new THREE.Group();
 	content.position.copy(pivot).negate();
 	content.add(root);
 	const record = { ...createSceneObject(EMPTY_KIND), id, name: root.userData.label || root.name,
 		x: pivot.x, y: pivot.y, z: pivot.z };
-	return { record, content };
+	return { record, content, rest };
 }
 
 // The picture format a module's camera asks for. 1 is what Three.js gives a camera nobody set one for.
@@ -52,6 +56,7 @@ export function createSource(factory, locale = "en", pool = new Map(), previous)
 }
 
 function buildSource(factory, locale, resources, previous) {
+	if (typeof factory !== "function") throw new TypeError("The scene module must have a default export that is a function.");
 	const renderer = {};
 	const labels = sourceLabels(locale);
 	const contacts = contactShadows();
@@ -84,7 +89,11 @@ function buildSource(factory, locale, resources, previous) {
 		// An independent camera curve can be sampled without animating every
 		// mesh and particle. A camera-only sample never warms the frame cache.
 		const sampleOnly = cameraOnly && (track || source.cameraFrame);
-		if (!sampleOnly) source.frame?.(f, f, cut);
+		if (!sampleOnly) {
+			figures.before();
+			source.frame?.(f, f, cut);
+			figures.after(frame);
+		}
 		if (track) track.sample(frame, f, cut);
 		else source.cameraFrame?.(f, cut);
 		if (sampleOnly) return;
@@ -101,6 +110,10 @@ function buildSource(factory, locale, resources, previous) {
 	const identities = rootIdentities(sceneId, roots, previous);
 	const bindings = new Map(identities.roots.map(({ id }, i) => [id, bindRoot(roots[i], id)]));
 	const instances = createInstances(bindings);
+	const figures = createFigures(bindings);
+	const middleOf = codeMotion({ bindings, seek, frameCount, shownFrame: () => lastFrame ?? poster,
+		anchorOf: id => figures.list.filter(figure => figure.owner === id).map(({ fkJoints }) => fkJoints.get("chest") ?? fkJoints.get("spine") ?? fkJoints.get("hips"))[0]?.bone });
+	const shownFrame = () => lastFrame ?? poster;
 	// Where the editor's big view starts: the view the module names, the starter's while its camera is where the starter
 	// put it, else the shot camera's own place and direction.
 	const named = source.editor ?? (camera?.position.equals(new THREE.Vector3(...starterCamera)) ? starterView : null);
@@ -153,7 +166,14 @@ function buildSource(factory, locale, resources, previous) {
 		return document;
 	}
 	return {
-		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument, sampleShot,
+		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument, sampleShot, middleOf, figures,
+		bodyMotion: createBodyMotion({ figures, seek, frameCount, shownFrame }),
+		codeTravel: createCodeTravel({ bindings, figures, seek, frameCount, shownFrame }),
+		mergeKeys(id, rows, part) {
+			const back = shownFrame();
+			try { return figures.merge(id, rows, part, frameCount - 1, seek); } finally { seek(back); figures.show(back); }
+		},
+		showFigures: () => figures.show(shownFrame()),
 		grid: source.grid === true,
 		dispose() {
 			if (disposed) return;

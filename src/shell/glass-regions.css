@@ -100,7 +100,7 @@
 	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4 5 6.5 7.5 4'/%3E%3C/svg%3E") center / 10px no-repeat;
 	transition: transform .12s ease;
 }
-.app[data-shell="glass"] .v2-outliner .hierarchy-toggle[aria-expanded="false"]::before { transform: rotate(-90deg); }
+.app[data-shell="glass"] .v2-outliner .hierarchy-row-wrap[aria-expanded="false"] > .hierarchy-toggle::before { transform: rotate(-90deg); }
 /* The scene switch reads as the tree's root row. */
 .app[data-shell="glass"] .v2-outliner .hierarchy-row.icon-only .v2-outliner-chip { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 5.5 8 2.75l5.5 2.75L8 8.25z M2.5 8.25 8 11l5.5-2.75 M2.5 11 8 13.75 13.5 11'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 5.5 8 2.75l5.5 2.75L8 8.25z M2.5 8.25 8 11l5.5-2.75 M2.5 11 8 13.75 13.5 11'/%3E%3C/svg%3E"); }
 .app[data-shell="glass"] .v2-outliner .hierarchy-row.icon-only .v2-outliner-type { display: none; }
@@ -333,6 +333,7 @@
 }
 .app[data-shell="glass"] .v2-sequencer .tl-seq-action:hover:not(:disabled),
 .app[data-shell="glass"] .v2-sequencer .tl-head-group .tl-btn:hover:not(:disabled) { background: var(--chip-fill); color: var(--text-1); }
+.app[data-shell="glass"] .v2-sequencer .tl-head-group .tl-btn.on:not(#_) { border-radius: var(--r-1); background: var(--select); color: var(--on-select); }
 .app[data-shell="glass"] .v2-sequencer .tl-seq-action:disabled { opacity: .4; }
 .app[data-shell="glass"] .v2-sequencer .tl-toggle {
 	width: 28px;
@@ -403,17 +404,18 @@
 	bottom: 0;
 	box-sizing: border-box;
 	display: grid;
-	grid-template: 28px minmax(60px, 1fr) 28px / minmax(0, 1fr) 48px;
+	grid-template: var(--shot-above) minmax(60px, 1fr) / minmax(0, 1fr) 48px;
 	column-gap: 8px;
 	width: var(--shell-camera);
 	/* Include the one-pixel divider in the preview's 14px inset. */
-	padding: 0 14px 6px 13px;
+	padding: 0 14px 0 13px;
 	box-shadow: inset .5px 0 0 var(--divider-strong);
 	color: var(--text-1);
 	font-family: var(--sans);
 }
 .app[data-shell="glass"] .dock-shot-head {
 	grid-column: 1 / -1;
+	height: 28px;
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -428,16 +430,38 @@
 	stroke-linecap: round;
 	stroke-linejoin: round;
 }
-.app[data-shell="glass"] .dock-shot-title { flex: 1 1 auto; font: 600 12px var(--sans); }
+.app[data-shell="glass"] .dock-shot-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	font: 600 12px var(--sans);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* Room for the lens's step arrow, which comes out on its left. */
+.app[data-shell="glass"] .dock-shot-look + .dock-lens-scrub { margin-left: 6px; }
 .app[data-shell="glass"] .dock-shot-frame {
-	/* Only reserves the slot: the picture (.vp-shot-preview, glass.css) is
-	   the shot aspect fitted into it, and carries its own hairline. */
-	background: none;
+	/* The screen: the picture (.vp-shot-preview, glass.css) is the shot aspect
+	   fitted into it, black beside it. The picture is drawn under the dock,
+	   so the black leaves it open. */
+	justify-self: center;
+	display: grid;
+	place-items: center;
+	overflow: hidden;
+	width: var(--shot-screen-w);
+	height: var(--shot-screen-h);
+}
+.app[data-shell="glass"] .dock-shot-frame::before {
+	content: "";
+	width: var(--shot-pic-w);
+	height: var(--shot-pic-h);
+	box-shadow: 0 0 0 100vmax #000;
 }
 .app[data-shell="glass"] .dock-shot-ratios {
 	box-sizing: border-box;
 	display: grid;
 	grid-auto-rows: minmax(0, 1fr);
+	height: var(--shot-screen-h);
 	gap: 1px;
 	padding: 2px;
 	border-radius: 14px;
@@ -458,30 +482,12 @@
 	color: var(--text-1);
 	font-weight: 600;
 }
-.app[data-shell="glass"] .dock-shot-foot {
-	grid-column: 1 / -1;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 28px;
-	margin-top: 4px;
-}
-.app[data-shell="glass"] .dock-shot-name {
-	flex: 1 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	color: var(--text-2);
-	font-size: 12px;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.app[data-shell="glass"] .dock-shot-range { color: var(--text-3); }
 .app[data-shell="glass"] .dock-shot-look {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	height: 28px;
-	padding: 0 12px 0 10px;
+	height: 20px;
+	padding: 0 8px 0 6px;
 	border: 0;
 	border-radius: 14px;
 	background: var(--chip-fill);
@@ -493,11 +499,6 @@
 .app[data-shell="glass"] .dock-shot-look svg { width: 14px; height: 14px; stroke: currentColor; }
 
 /* ------------------------------------------------------------- fix-ups */
-.app[data-shell="glass"] .studio-project-head .project-menu-wrap {
-	align-self: flex-start;
-	width: 100%;
-	margin: 0;
-}
 .app[data-shell="glass"] .studio-right-column .details-selection { flex-direction: row; }
 .app[data-shell="glass"] .studio-right-column .inspector-sidebar { gap: var(--shell-gap); }
 /* "+ Add shot" in the narrow track column: a round plus at its right edge. */
@@ -598,8 +599,8 @@
 /* A narrow shot card keeps Look through as its icon. */
 .app[data-shell="glass"] .dock-shot-card { container-type: inline-size; }
 .app[data-shell="glass"] .dock-shot-look { flex: none; white-space: nowrap; }
-@container (max-width: 240px) {
-	.app[data-shell="glass"] .dock-shot-look { width: 28px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+@container (max-width: 290px) {
+	.app[data-shell="glass"] .dock-shot-look { width: 24px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
 }
 
 .app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head { padding-left: 16px; }
@@ -692,8 +693,7 @@
 .app[data-shell="glass"] .v2-outliner .hierarchy-toggle:not(.placeholder)::before { width: 10px; height: 10px; margin: 0; -webkit-mask-size: 10px; mask-size: 10px; }
 
 .app[data-shell="glass"] .dock-shot-look[data-active="true"] {
-	gap: 8px;
-	padding: 0 6px 0 12px;
+	padding: 0 3px 0 8px;
 	background: var(--select);
 	color: var(--on-select);
 }
@@ -705,7 +705,7 @@
 	font: 500 10px var(--sans);
 }
 /* A narrow card folds Look through to its icon; Exit folds to its Esc key. */
-@container (max-width: 240px) {
+@container (max-width: 290px) {
 	.app[data-shell="glass"] .dock-shot-look[data-active="true"] { width: auto; padding: 0 4px; gap: 0; }
 }
 
@@ -720,7 +720,7 @@
    the number box keeps the rest of the column instead of 16px. */
 .app[data-shell="glass"] .foldout-body:has([data-testid="camera-performance-record"]) :is(.inspector-hint, .camera-editor-pointer, h3:has(+ :is(.inspector-hint, .camera-editor-pointer))) { display: none; }
 .app[data-shell="glass"] .foldout-body:has([data-testid="camera-performance-record"]) { gap: 6px; }
-.app[data-shell="glass"] .v2-details-grid-2 > .field.v2-details-field:not(#_) { --details-label-width: max-content; column-gap: 6px; }
+.app[data-shell="glass"] .v2-details-grid-2 > .field.v2-details-field:not(#_) { --details-label-width: max-content; }
 .app[data-shell="glass"] .v2-details-grid-2 > .field.v2-details-field:not(#_) > input { width: 100%; min-width: 0; }
 /* Prop path rows (tools, dots, speed graph): buttons keep their one-line
    label instead of being squeezed into two lines; the speed slider and the
@@ -755,7 +755,6 @@
 /* Thin Outliner: 22px rows, a 24px search, a two-line project head, 12px row
    glyphs, and no type column (the glyph already says camera/light/folder). */
 .app[data-shell="glass"] .studio-project-head:not(#_) { padding: 8px 40px 6px 10px; gap: 2px; }
-.app[data-shell="glass"] .studio-project-head .project-menu-trigger:not(#_) { height: 22px; padding: 0 6px; }
 .app[data-shell="glass"] .v2-outliner .hierarchy-heading:not(#_) { height: 22px; min-height: 22px; padding: 0 10px; }
 .app[data-shell="glass"] .v2-outliner .v2-outliner-search-wrap:not(#_) { height: 24px; margin: 0 8px 4px; }
 .app[data-shell="glass"] .v2-outliner .v2-outliner-search:not(#_) { height: 24px; padding-left: 24px; }
@@ -768,28 +767,11 @@
 /* Thin Outliner text: one step down from the shell body (10px), the project
    name stays the one 11px line. */
 .app[data-shell="glass"] .shell-left-body :is(.hierarchy-label, .hierarchy-heading, .hierarchy-heading *, .v2-outliner-search, .hierarchy-scene-pill, .hierarchy-scene-pill *, .project-save-status):not(#_):not(#_) { font-size: var(--type-meta, 10px); }
-.app[data-shell="glass"] .shell-left-body .project-menu-trigger:not(#_):not(#_) { font-size: var(--type-body, 11px); }
 /* The scene row heads the tree: a little air before the first item. */
 .app[data-shell="glass"] .v2-outliner .hierarchy-row-wrap:has(.hierarchy-scene-pill) { margin-bottom: 6px; }
 .app[data-shell="glass"] .v2-outliner .v2-outliner-search-wrap:not(#_):not(#_) { margin-bottom: 10px; }
-/* Motion (posing) dock: the pose-key bar shares the tab row, so the
-   sequencer head below needs no tab offset; the head only reserves the
-   camera bar's height when a camera bar is actually shown. The pose-key bar
-   is compact and its Weight slider gives up width first. */
-.app[data-shell="glass"] .v2-dock .bottom-timeline:has(> .pose-key-bar.posing) .v2-sequencer .tl-head:not(#_) { padding-left: 16px; }
 .app[data-shell="glass"] .v2-sequencer:not(:has(.tl-camera-editor)) .tl-head:not(#_) { margin-bottom: 0; }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing { gap: 6px; padding-right: 12px; overflow: hidden; font-size: var(--type-body, 11px); }
-/* Every control keeps its own width (no overlap); the room comes from a
-   56px Weight slider, a 48px Frames box and a Fill button that ellipsizes. */
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing > :is(label, button) { flex: none; }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing input[type="range"] { width: 56px; min-width: 0; }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing input[type="number"] { width: 48px; }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing > button:is([title*="transition" i], :nth-of-type(4)) { flex: 0 1 auto; min-width: 48px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
-.app[data-shell="glass"] .v2-dock .pose-key-bar.posing > .pose-key-status { flex: 0 100 auto; }
 .app[data-shell="glass"] .v2-sequencer .tl-track.ik > .tl-lane { cursor: crosshair; }
-/* The Frames box sits in the ruler row's label cell; without a camera bar the
-   ruler starts right under the head (48px), so the box follows it. */
-.app .v2-dock .bottom-timeline:not(:has(.tl-camera-editor)) > .pose-key-bar:not(.posing) { top: 48px; }
 .app[data-shell="glass"] .v2-sequencer .tl-head .tl-sequencer-actions:empty { display: none; }
 
 /* The shot bar used to hang above the block, on the IK keys row, covering its key dots. A block wide enough for

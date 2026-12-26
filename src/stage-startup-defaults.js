@@ -87,8 +87,9 @@ export const DEFAULT_WORKSPACE_LAYOUT = Object.freeze({
 	hierarchyWidth: 300,
 	sidebarWidth: 380,
 	timelineHeight: 224,
-	insetWidth: 310,
-	insetHeight: 310,
+	// A reference, not the work surface: it leaves the middle of the stage free until its user makes it larger.
+	insetWidth: 280,
+	insetHeight: 240,
 	insetCollapsed: true,
 	planZoom: 1,
 });
@@ -96,6 +97,8 @@ export const DEFAULT_WORKSPACE_LAYOUT = Object.freeze({
 export function loadWorkspaceLayout() {
 	try {
 		const saved = JSON.parse(localStorage.getItem(WORKSPACE_LAYOUT_KEY) || "null");
+		// The size of before was never shown: the page drew it at the one of now.
+		if (saved?.insetWidth === 310 && saved.insetHeight === 310) Object.assign(saved, { insetWidth: 280, insetHeight: 240 });
 		return saved ? { ...DEFAULT_WORKSPACE_LAYOUT, ...saved } : { ...DEFAULT_WORKSPACE_LAYOUT };
 	} catch {
 		return { ...DEFAULT_WORKSPACE_LAYOUT };

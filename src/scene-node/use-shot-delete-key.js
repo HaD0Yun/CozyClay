@@ -7,7 +7,7 @@ export function useShotDeleteKey(shots, runStudioAction) {
 		const onKey = (event) => {
 			if (event.defaultPrevented || event.isComposing || (event.key !== "Backspace" && event.key !== "Delete")) return;
 			if (typing(event.target) || typing(document.activeElement)) return;
-			if (document.querySelector('[role="dialog"]')) return;
+			if (document.querySelector('[role="dialog"], [role="menu"]')) return;
 			const blocks = [...document.querySelectorAll(".tl-lane.shots .tl-shot-block")];
 			const idx = blocks.findIndex((el) => el.classList.contains("selected"));
 			if (idx < 0 || !shots?.[idx]) return;

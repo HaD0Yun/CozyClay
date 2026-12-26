@@ -78,6 +78,14 @@ export function useProject(live) {
 	const projectDirty = useMemo(() => baseline !== document && !sameJson(baseline, document), [baseline, document]);
 	// Edits keep themselves beside the scene. Only a file the user opened or saved, or a copy, waits for File > Save.
 	const unsaved = projectDirty && (!!handle || blocked);
+	// The page keeps no copy of a project apart, so the browser asks before it is closed or reloaded. A host asks for itself.
+	const atRisk = projectDirty && blocked && !hostProjects;
+	useEffect(() => {
+		if (!atRisk) return;
+		const ask = event => event.preventDefault();
+		window.addEventListener("beforeunload", ask);
+		return () => window.removeEventListener("beforeunload", ask);
+	}, [atRisk]);
 	function canReplace() {
 		return editor.read() === baseline || window.confirm(unsaved ? ko("Discard unsaved changes?", "저장하지 않은 변경 사항을 버릴까요?", "放弃未保存的更改？") : ko("Leave this scene?", "지금 장면을 닫을까요?", "离开当前场景？"));
 	}

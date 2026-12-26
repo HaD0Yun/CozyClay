@@ -12,7 +12,6 @@ export const ZH_SHELL = {
 	"Shot Camera": "镜头摄影机",
 	"Viewing in the main view": "正在主视图中查看",
 	"Shot aspect ratio": "镜头画面比例",
-	"No shot yet": "还没有镜头",
 	"Back to the editor view (Esc)": "返回编辑器视图 (Esc)",
 	"Exit": "退出",
 	"Look through the shot camera (Esc returns)": "切换到镜头摄影机视角（Esc 返回）",

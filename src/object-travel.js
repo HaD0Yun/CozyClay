@@ -201,6 +201,11 @@ export function sceneObjectTravelMatrixAt(objects, id, frame, take = {}, out = n
 	return out.multiplyMatrices(scratchMotion, own ?? authoredMatrix(object, scratchAuthored));
 }
 
+/** Where a point of the record's own frame stands in the world at `frame`. */
+export function objectPointAt(objects, object, [x, y, z], frame, take = {}) {
+	return new Vector3(x, y, z).applyMatrix4(sceneObjectTravelMatrixAt(objects, object.id, frame, take) ?? authoredMatrix(object, new Matrix4()));
+}
+
 const scratchCarry = new Matrix4();
 
 /**

@@ -1,50 +1,54 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ko } from "../locale.js";
 import ToolLabel from "./ToolLabel.jsx";
+import { craneHeightAt } from "../camera-follow.js";
 import { railSpeed, rideAtSpeed } from "../camera-rail-schedule.js";
 
-const shown = speed => String(Number(speed.toFixed(speed < 1 ? 2 : 1)));
-
-/** The whole ride's speed. The curve keeps its shape and the other shots their place: faster arrives earlier. */
-export function ShotSpeed({ shot, railLength, fps, onChange }) {
+/** A number beside its curve. The arrow keys and the wheel step it at once; a typed one waits until it is whole. */
+function LaneNumber({ value, digits, unit, min, max, title, testId, onChange }) {
 	const [typed, setTyped] = useState(null);
-	const frames = shot.endFrame - shot.startFrame + 1, speed = railSpeed(shot.camera, frames, railLength, fps);
-	if (speed == null) return null;
-	const apply = text => {
-		const railFollow = Number(text) > 0 && Number(text) !== Number(shown(speed)) ? rideAtSpeed(shot.camera, frames, railLength, fps, Number(text)) : null;
-		if (railFollow) onChange({ railFollow });
-	};
+	const shown = String(Number(value.toFixed(digits)));
+	const apply = text => { const next = Number(text); if (text !== "" && Number.isFinite(next) && String(next) !== shown) onChange(Math.max(min, Math.min(max, next))); };
 	const commit = () => { if (typed !== null) apply(typed); setTyped(null); };
-	return <label className="tl-shot-speed" title={ko("How fast the camera rides the whole rail. Faster arrives earlier and stays there; slower takes up to the whole shot.", "카메라가 레일 전체를 달리는 속도예요. 올리면 더 빨리 도착해서 멈춰 있고, 내리면 샷 끝까지 천천히 달려요.", "摄像机走完整条轨道的速度。调高会更早到达并停住，调低则最多用满整个镜头。")}>
-		<span>{ko("Speed", "속도", "速度")}</span>
-		<input type="number" min="0.1" max="50" step="0.1" data-testid="camera-rail-speed" value={typed ?? shown(speed)}
+	return <label className="tl-lane-number" title={title}>
+		<input type="number" min={min} max={max} step="0.1" data-testid={testId} aria-label={title} value={typed ?? shown}
 			onChange={event => {
-				// The wheel and the arrow keys step it at once; a typed number waits until it is whole.
 				if (event.nativeEvent.inputType) setTyped(event.currentTarget.value);
 				else { setTyped(null); apply(event.currentTarget.value); }
 			}}
 			onKeyDown={event => { if (event.key === "Enter") commit(); if (event.key === "Escape") setTyped(null); }}
 			onBlur={commit} />
-		<small>m/s</small>
+		<small>{unit}</small>
 	</label>;
 }
 
-// Changing the reading affects every rail in the lane, including those
-// outside the selected shot. It never selects a shot or moves the playhead.
-export function CurveSwitch({ mode, onModeChange, hasCrane }) {
-	const order = ["height", "speed"];
-	return (
-		<span className="cam-mode-switch" role="group" aria-label={ko("Shot curve", "샷 곡선")}>
-			{order.map(axis => (
-				<button type="button" key={axis} className={"tl-camera-tool" + (mode === axis ? " active" : "")}
-					aria-pressed={mode === axis} disabled={axis === "height" && !hasCrane}
-					title={axis === "height" ? ko("Edit rail height", "레일 높이 편집", "编辑轨道高度") : ko("Edit camera speed", "카메라 속도 편집", "编辑摄影机速度")}
-					onClick={() => onModeChange?.(axis)}>
-					{axis === "height" ? ko("Height", "높이", "高度") : ko("Speed", "속도", "速度")}
-				</button>
-			))}
-		</span>
-	);
+function LaneRow({ lane, name, children }) {
+	return <span className="tl-track-subrow indent tl-ride-row"><span className="tl-track-chip crane" data-lane-label={lane}>{name}</span>{children}</span>;
+}
+
+/** The two rows under the cuts, each beside its own curve: how high the camera rides, and how fast. The numbers are those
+ * of the shot under the playhead: a picked point's height, or the height here, which lifts the whole ride. */
+export function RideRows({ shot, railLength, fps, progress, pointIndex, onChange, onPointDelete, onSpeedReset }) {
+	const points = shot?.camera?.craneHeight?.points, picked = points?.[pointIndex];
+	const height = picked?.height ?? (points && craneHeightAt({ points }, Math.max(0, Math.min(1, progress ?? 0))));
+	const frames = shot ? shot.endFrame - shot.startFrame + 1 : 0, speed = shot && railLength ? railSpeed(shot.camera, frames, railLength, fps) : null;
+	return <>
+		<LaneRow lane="Height" name={ko("Height", "높이", "高度")}>
+			{points && picked && pointIndex > 0 && pointIndex < points.length - 1 && <button type="button" className="tl-lane-action" data-testid="camera-point-remove" onClick={onPointDelete}
+				title={ko("Remove this point", "이 점 삭제", "删除此点")}><ToolLabel icon="minus">{ko("Remove this point", "이 점 삭제", "删除此点")}</ToolLabel></button>}
+			{points && <LaneNumber value={height} digits={2} unit="m" min={0.1} max={12} testId="camera-rail-height"
+				title={picked ? ko("Height of this point", "이 점의 높이", "此点的高度") : ko("Camera height here; changing it lifts the whole ride", "지금 카메라 높이. 바꾸면 레일 전체가 함께 올라가요", "此处的摄像机高度；更改会抬升整段移动")}
+				onChange={next => onChange({ craneHeight: { points: points.map((point, index) => picked
+					? index === pointIndex ? { ...point, height: next } : point : { ...point, height: Math.max(0.1, Math.min(12, point.height + next - height)) }) } })} />}
+		</LaneRow>
+		<LaneRow lane="Speed" name={ko("Speed", "속도", "速度")}>
+			{onSpeedReset && <button type="button" className="tl-lane-action" data-testid="camera-speed-reset" onClick={onSpeedReset}
+				title={ko("Back to constant speed", "등속으로 되돌리기", "恢复匀速")}><ToolLabel icon="reset">{ko("Back to constant speed", "등속으로 되돌리기", "恢复匀速")}</ToolLabel></button>}
+			{speed != null && <LaneNumber value={speed} digits={speed < 1 ? 2 : 1} unit="m/s" min={0.1} max={50} testId="camera-rail-speed"
+				title={ko("How fast the camera rides the whole rail. Faster arrives earlier and stays there; slower takes up to the whole shot.", "카메라가 레일 전체를 달리는 속도예요. 올리면 더 빨리 도착해서 멈춰 있고, 내리면 샷 끝까지 천천히 달려요.", "摄像机走完整条轨道的速度。调高会更早到达并停住，调低则最多用满整个镜头。")}
+				onChange={next => { const railFollow = rideAtSpeed(shot.camera, frames, railLength, fps, next); if (railFollow) onChange({ railFollow }); }} />}
+		</LaneRow>
+	</>;
 }
 
 // The native popover sits above the dock's clipping and scroll containers.

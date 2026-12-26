@@ -239,11 +239,11 @@ await check("a GLB with a generic type imports by its name and keeps it", async 
 });
 
 await check("GLB import refusals", async () => {
-	await rejects(importMeshFile(fileOf(PNG, "photo.png", "image/png"), subtle), /3D 모델이 아니/);
-	await rejects(importMeshFile(fileOf(HELLO, "hello.glb", "model/gltf-binary"), subtle), /GLB 모델이 아니/);
-	await rejects(importMeshFile(null, subtle), /모델 파일이 없/);
+	await rejects(importMeshFile(fileOf(PNG, "photo.png", "image/png"), subtle), /not a 3D model/);
+	await rejects(importMeshFile(fileOf(HELLO, "hello.glb", "model/gltf-binary"), subtle), /not a GLB/);
+	await rejects(importMeshFile(null, subtle), /No model file/);
 	const huge = { name: "huge.glb", type: "model/gltf-binary", size: 64 * MIB, arrayBuffer: async () => GLB.unit };
-	await rejects(importMeshFile(huge, subtle), /32 MB보다/);
+	await rejects(importMeshFile(huge, subtle), /larger than 32 MB/);
 });
 
 await check("the source size limit is 32 MiB", () => {
@@ -400,10 +400,10 @@ await check("GLB bytes named .obj import as GLB", async () => {
 });
 
 await check("OBJ import refusals", async () => {
-	await rejects(importMeshFile(fileOf(PNG, "photo.obj"), subtle), /OBJ 모델이 아니/);
-	await rejects(importMeshFile(fileOf(HELLO, "hello.obj", "text/plain"), subtle), /OBJ 모델이 아니/);
-	await rejects(importMeshFile(fileOf(HELLO, "hello.glb"), subtle), /GLB 모델이 아니/);
-	await rejects(importMeshFile(fileOf(textBytes("????"), "blob.bin", "application/octet-stream"), subtle), /3D 모델이 아니/);
+	await rejects(importMeshFile(fileOf(PNG, "photo.obj"), subtle), /not an OBJ/);
+	await rejects(importMeshFile(fileOf(HELLO, "hello.obj", "text/plain"), subtle), /not an OBJ/);
+	await rejects(importMeshFile(fileOf(HELLO, "hello.glb"), subtle), /not a GLB/);
+	await rejects(importMeshFile(fileOf(textBytes("????"), "blob.bin", "application/octet-stream"), subtle), /not a 3D model/);
 });
 
 await check("OBJ files of every loose type are meshes, in order", () => {
@@ -525,13 +525,13 @@ await check("GLB bytes named .fbx import as GLB", async () => {
 });
 
 await check("FBX import refusals", async () => {
-	await rejects(importMeshFile(fileOf(PNG, "photo.fbx"), subtle), /FBX 모델이 아니/);
-	await rejects(importMeshFile(fileOf(HELLO, "hello.fbx", "text/plain"), subtle), /FBX 모델이 아니/);
-	await rejects(importMeshFile(fileOf(OBJ.unit, "stove.fbx"), subtle), /FBX 모델이 아니/);
+	await rejects(importMeshFile(fileOf(PNG, "photo.fbx"), subtle), /not an FBX/);
+	await rejects(importMeshFile(fileOf(HELLO, "hello.fbx", "text/plain"), subtle), /not an FBX/);
+	await rejects(importMeshFile(fileOf(OBJ.unit, "stove.fbx"), subtle), /not an FBX/);
 	const old = textBytes("; FBX 6.1.0 project file\nFBXHeaderExtension:  {\n\tFBXVersion: 6100\n}\nv 0 0 0\nv 1 1 1\n");
-	await rejects(importMeshFile(fileOf(old, "old.fbx"), subtle), /오래/);
-	await rejects(importMeshFile(fileOf(FLAT_FBX, "flat.fbx", "model/fbx"), subtle), /형상이 없/);
-	await rejects(importMeshFile(fileOf(HELLO, "hello.glb"), subtle), /GLB 모델이 아니/);
+	await rejects(importMeshFile(fileOf(old, "old.fbx"), subtle), /too old/);
+	await rejects(importMeshFile(fileOf(FLAT_FBX, "flat.fbx", "model/fbx"), subtle), /no measurable geometry/);
+	await rejects(importMeshFile(fileOf(HELLO, "hello.glb"), subtle), /not a GLB/);
 });
 
 await check("OBJ, FBX and binary FBX have no compression reason", () => {

@@ -11,6 +11,9 @@ import { createStableItemId } from "../stable-items.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { keyTakesEdit, shotWithLens } from "../shot-lens.js";
 import { fovToFocalMm } from "../shot.js";
+import { withOwnMove } from "../shot-split.js";
+import { sampleAt } from "../sample-at.js";
+import { captureFraming } from "../camera-move.js";
 import { ko } from "../locale.js";
 import { sameJson } from "../same-json.js";
 
@@ -28,12 +31,14 @@ function refit(document) {
 	return fitted;
 }
 
-function drawRail(row, points, aim) {
+function drawRail(row, points, aim, focalMm) {
 	const block = createCameraBlock(row.camera);
 	const railFollow = railFollowForNewGeometry(block.railFollow, row.endFrame - row.startFrame + 1);
 	const start = row.startFrame + (railFollow?.startFrame ?? 0);
 	const end = row.startFrame + (railFollow?.endFrame ?? row.endFrame - row.startFrame);
 	const camera = updateCameraBlock(block, { mode: "rail", railFollow, cameraRail: points, aim: block.aim ?? aim,
+		// The keys on its way go, and their lens with them: the rail takes it over.
+		...(block.keyedRail || block.focalMm ? {} : { focalMm }),
 		dollyTiming: JSON.stringify(block.cameraRail) === JSON.stringify(points) ? block.dollyTiming : null });
 	const cameraKeys = block.keyedRail ? row.cameraKeys : row.cameraKeys.filter(key => key.frame < start || key.frame > end);
 	return { ...row, camera, cameraKeys };
@@ -45,7 +50,7 @@ function keyAt(row, key) {
 }
 
 /** Nobody to follow: the rail holds what the shot had in the middle of its picture. */
-function heldAim(row, { cameraSubjects, cameraReadoutAt, shotCamRef }) {
+export function heldAim(row, { cameraSubjects, cameraReadoutAt, shotCamRef }) {
 	if (cameraSubjects.at(row, row.startFrame).length) return null;
 	const held = cameraReadoutAt(row.startFrame).camera;
 	let camera = shotCamRef.current, scene = camera;
@@ -61,6 +66,13 @@ function heldAim(row, { cameraSubjects, cameraReadoutAt, shotCamRef }) {
 }
 
 export function shotActions(editor, view) {
+	/** Cut in two, each half with its own part of the camera's move. A view flown by hand opens the second one as it is. */
+	const split = (rows, id) => {
+		const source = rows.find(row => row.id === id), held = manualCameraOverrideRef?.current;
+		const play = (cameraKeys, frame) => sampleAt(view.playbackScene, { ...source, cameraKeys }, frame).camera;
+		return cutAtFrame(rows, id, playbackFrame(), captureCurrentFraming()).map(half => rows.includes(half) || held && half.id !== id
+			? half : withOwnMove(half, source, { play, track: view.followTrack }));
+	};
 	const { captureCurrentFraming, filmback, setFovDeg, setTlFrame, manualCameraOverrideRef, source } = view;
 	const read = () => timelineOf(editor.scene());
 	const write = update => {
@@ -117,10 +129,14 @@ export function shotActions(editor, view) {
 			if (added.frameCount) setTlFrame(made.startFrame);
 			return { affectedIds: [made.id] };
 		},
-		"shot.split": ({ shotId }) => fitted("Move the playhead inside the shot, past its first frame", rows => cutAtFrame(rows, shotId, playbackFrame(), captureCurrentFraming()), true),
+		"shot.split": ({ shotId }) => fitted("Move the playhead inside the shot, past its first frame", rows => {
+			const { startFrame, endFrame } = rows.find(row => row.id === shotId) ?? {}, at = playbackFrame();
+			return at > startFrame && at <= endFrame ? split(rows, shotId) : rows;
+		}, true),
 		"shot.duplicate": ({ shotId }) => fitted("No free interval fits this shot", (rows, count) => duplicateShot(rows, shotId, count)),
 		"shot.remove": ({ shotId }) => change(rows => removeShot(rows, shotId)),
-		"shot.reorder": ({ shotId, startFrame }) => fitted(occupied, (rows, count) => reorderShot(rows, shotId, startFrame, count)),
+		// Dragged on the timeline a shot changes places with those it is taken past; an agent names free frames.
+		"shot.reorder": ({ shotId, startFrame, passing }) => fitted(occupied, (rows, count) => reorderShot(rows, shotId, startFrame, count, passing)),
 		"shot.rename": ({ shotId, name }) => change(rows => rows.find(row => row.id === shotId)?.name === name.trim() ? rows : renameShot(rows, shotId, name)),
 		"shot.setRange": ({ shotId, range }) => fitted(occupied, (rows, count) => {
 			const edges = [["start", range.startFrame], ["end", range.endFrameExclusive - 1]];
@@ -129,8 +145,16 @@ export function shotActions(editor, view) {
 		}, true),
 		"shot.set": ({ id, set }) => patch(id, row => ({ ...row, ...set })),
 		"shot.setCamera": ({ shotId, patch: fields }) => patch(shotId, row => ({ ...row, camera: updateCameraBlock(row.camera, fields) })),
-		"shot.setCameraRail": ({ shotId, points, aim = null }) => patch(shotId, row => drawRail(row, points, aim ?? heldAim(row, view))),
-		"shot.clearCameraRail": ({ shotId }) => patch(shotId, row => ({ ...row, camera: removeCameraRail(row.camera) })),
+		"shot.setCameraRail": ({ shotId, points, aim = null }) => patch(shotId, row => drawRail(row, points, aim ?? heldAim(row, view),
+			view.cameraReadoutAt(row.startFrame).camera?.focalMm ?? null)),
+		"shot.clearCameraRail": ({ shotId }) => patch(shotId, row => {
+			const camera = removeCameraRail(row.camera);
+			if (camera.mode !== "follow" || view.cameraSubjects.at(row, row.startFrame).length) return { ...row, camera };
+			// Nobody to follow: the camera stays where the rail had it.
+			const at = Math.max(row.startFrame, Math.min(row.endFrame, playbackFrame())), { camera: shown } = view.cameraReadoutAt(at);
+			const framing = shown ? captureFraming(shown) : captureCurrentFraming();
+			return { ...row, camera: updateCameraBlock(camera, { mode: "keys" }), cameraKeys: row.cameraKeys.length ? row.cameraKeys : [keyAt(row, { frame: row.startFrame, framing })] };
+		}),
 		"shot.setOptics": ({ shotId, optics }) => patch(shotId, row => ({ ...row, optics: repairOptics(optics) })),
 		"shot.setReview": ({ shotId, review }) => patch(shotId, row => ({ ...row, review: repairReview(review, row) })),
 		"shot.recordKeys": ({ shotId, keys }) => patch(shotId, row => ({ ...row, camera: updateCameraBlock(row.camera, { mode: "keys" }),
@@ -149,6 +173,7 @@ export function shotActions(editor, view) {
 			}
 			const at = keys.some(key => key.frame === frame) ? frame : keys.length > 1 ? null : keys[0]?.frame ?? row.startFrame;
 			const old = keys.find(key => key.frame === at);
+			if (at === null) editor.notify(ko("This frame is between two camera keys. Press + in the key strip to keep the view.", "카메라 키 사이의 프레임이에요. 이 구도를 남기려면 키 줄의 +를 누르세요.", "此帧位于两个摄影机关键帧之间。按关键帧行中的 + 保留此画面。"));
 			if (at === null || old && sameJson(old.framing, framing)) return row;
 			return { ...row, cameraKeys: [...keys.filter(key => key !== old), keyAt(row, { frame: at, framing })].sort((a, b) => a.frame - b.frame) };
 		}),

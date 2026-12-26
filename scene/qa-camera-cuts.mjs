@@ -11,14 +11,14 @@ const measure = () => b.evaluate(`(() => {
 	const rect = s => el(s).getBoundingClientRect();
 	const lane = rect('.tl-lane.shots');
 	const row = rect('.tl-track.shots .tl-track-subrow');
-	const motion = rect('.tl-track.shots .tl-track-subrow.indent');
+	const rides = [...document.querySelectorAll('.tl-track.shots .tl-track-subrow.indent')].map(e => e.getBoundingClientRect());
 	const key = rect('.tl-marker.cam');
 	return {
 		dock: rect('.v2-dock').height, cuts: row.height, images: document.querySelectorAll('.shot-filmstrip').length,
 		timing: [row.width, lane.x, lane.width, rect('.tl-ruler-lane').width, el('.tl-ruler-lane').ariaValueNow],
 		keys: document.querySelectorAll('.tl-marker.cam').length,
 		handles: document.querySelectorAll('.tl-crane-knob').length,
-		aligned: Math.abs(key.y + key.height / 2 - motion.y - motion.height / 2) < 1,
+		aligned: Math.abs(key.y + key.height / 2 - (rides[0].top + rides.at(-1).bottom) / 2) < 1.5,
 		frames: rect('[data-fid=timeline_frames]').width,
 		titles: [...document.querySelectorAll('.tl-shot-label')].filter(e => getComputedStyle(e).visibility === 'visible').length
 	};

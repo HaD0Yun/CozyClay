@@ -1,7 +1,3 @@
-.app[data-shell="glass"]:has(.v2-dock[data-camera-only]) {
-	--shell-dock-default: clamp(168px, 18.4dvh, 188px);
-}
-
 /* Shot selection never takes space from the filmstrip or shifts the graph
    under a drag. Keep the tools in the same row as playback and split. */
 .app[data-shell="glass"] .v2-sequencer .tl-head:has(.tl-camera-editor) {
@@ -10,12 +6,11 @@
 .app[data-shell="glass"] .v2-sequencer .tl-head .tl-camera-editor {
 	flex: none;
 	min-width: 0;
-	margin: 0 0 0 auto;
+	margin: 0;
 	padding: 0;
 	gap: 2px;
 	overflow: visible;
 	mask-image: none;
-	& + .tl-sequencer-actions { margin-left: 0; }
 	& > button {
 		display: grid;
 		place-items: center;
@@ -33,44 +28,6 @@
 		background: var(--seg-on);
 		color: var(--seg-on-text);
 	}
-	& > :is(.tl-point-height, .tl-shot-speed) {
-		order: -2;
-		color: var(--text-2);
-		background: var(--field-fill);
-		height: 26px;
-		border-radius: var(--r-1);
-		gap: 0;
-		padding: 0 6px 0 3px;
-		margin-right: 4px;
-	}
-	& > :is(.tl-point-height, .tl-shot-speed):focus-within { outline: 1px solid var(--select); }
-	& > :is(.tl-point-height, .tl-shot-speed) small { display: inline; color: inherit; font-size: 11px; }
-	& > :is(.tl-point-height, .tl-shot-speed) input {
-		appearance: textfield;
-		width: 48px;
-		padding: 0 3px;
-		background: none;
-		outline: none;
-		box-shadow: none;
-		font: 500 11px var(--sans);
-		text-align: right;
-		font-variant-numeric: tabular-nums;
-	}
-	& > :is(.tl-point-height, .tl-shot-speed) input::-webkit-inner-spin-button { appearance: none; margin: 0; }
-	& > .tl-remove-point { order: -1; }
-	& > .tl-shot-speed { order: -3; padding-left: 8px; }
-	& > .tl-shot-speed > span { display: inline; font-size: 11px; }
-}
-
-.app[data-shell="glass"] .v2-dock .pose-key-bar:not(.posing) {
-	top: 48px;
-	z-index: 12;
-}
-.v2-dock .pose-key-bar:not(.posing) .pose-key-status {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	clip-path: inset(50%);
 }
 
 /* Keep the ruler, cuts and keys on the same horizontal scale. */
@@ -81,16 +38,13 @@
 	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head {
 		padding-right: 42px;
 		& .tl-camera-editor > button { width: 24px; }
-		& .tl-point-height .scene-tool-icon { display: none; }
 		& .tl-transport > .tl-btn:not(.play) { width: 20px; }
-		&:has(.tl-point-height) .tl-readout { display: none; }
 	}
 }
 /* Leave room for a character's note pin without shrinking the hit areas. */
 @container (width < 420px) {
 	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head .tl-camera-editor {
 		gap: 0;
-		& > :is(.tl-point-height, .tl-shot-speed) { padding-inline: 0 2px; margin-right: 0; }
 	}
 }
 @media (width <= 600px) {
@@ -99,45 +53,34 @@
 		--shell-dock: min(43dvh, calc(var(--shell-dock-height) + 116px));
 	}
 }
-/* Every tool in the row says its name: under the icon, or beside it where the dock is wide. The narrowest docks have
-   room for the icons only; the ride's speed is in the shot settings there. */
-@container scene-dock (width < 740px) {
-	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-camera-editor > .tl-shot-speed { display: none; }
+/* Folded, the timeline is its header alone and the view takes the room. */
+.app[data-shell="glass"]:has(.v2-sequencer.collapsed) {
+	--shell-dock: var(--area-head);
+	& .v2-sequencer { --tl-collapsed-height: var(--area-head); }
+	& .v2-sequencer .tl-toggle svg { transform: rotate(-90deg); }
+	& :is(.timeline-length, .pose-tools, .v2-dock-resize) { display: none; }
 }
-@container scene-dock (width < 1080px) {
-	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-camera-editor:has(> .tl-point-height) > .tl-shot-speed { display: none; }
-}
-@container scene-dock (740px <= width < 1080px) {
-	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-camera-editor > .tl-shot-speed {
-		padding-inline: 6px 2px;
-		margin-right: 0;
-		& > small { display: none; }
-		& input { width: 34px; }
+@media (width > 600px) {
+	.app[data-shell="glass"]:has(.v2-sequencer.collapsed) {
+		--shot-pic-w: 0px;
+		--shot-pic-h: 0px;
+		& .vp-shot-preview, & .dock-shot-card > :not(.dock-shot-head) { display: none; }
+		& .dock-shot-card { grid-template-rows: var(--area-head); padding-bottom: 0; }
 	}
 }
-@container scene-dock (width >= 740px) {
-	.app[data-shell="glass"] .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 1px;
-		width: auto;
-		height: 32px;
-		padding: 0 5px;
-		& .scene-tool-icon { flex: none; width: 14px; height: 14px; }
-		& .scene-tool-name { position: static; width: auto; height: auto; clip-path: none; font: 500 9.5px/12px var(--sans); }
-	}
+@media (width <= 600px) {
+	/* The shot card keeps its 80px under the header. */
+	.app[data-shell="glass"]:has(.v2-sequencer.collapsed) { --shell-dock: calc(var(--area-head) + 80px); }
 }
-@container scene-dock (width >= 1080px) {
+/* The tools say their names wherever the dock has the room for them. */
+@container scene-dock (width >= 1000px) {
 	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) {
-		flex-direction: row;
+		display: flex;
+		align-items: center;
 		gap: 5px;
-		height: 28px;
+		width: auto;
 		padding: 0 8px;
-		& .scene-tool-name { font-size: 11px; }
+		& .scene-tool-icon { flex: none; }
+		& .scene-tool-name { position: static; width: auto; height: auto; clip-path: none; font: 400 11px var(--sans); }
 	}
-}
-@container scene-dock (740px <= width < 900px) {
-	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head :is(.tl-camera-editor > button, .tl-seq-action, .scene-path-action):has(.scene-tool-name) { padding: 0 2px; }
 }

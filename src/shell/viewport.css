@@ -271,7 +271,7 @@
 		background: var(--surface-raised);
 		color: var(--text-1);
 	}
-	.viewport-titlebar .view-menu .view-menu-item.active { background: none; }
+	.viewport-titlebar .view-menu .view-menu-item.active:not(:hover) { background: none; }
 	.viewport-titlebar .vp-menu-item:disabled { color: var(--text-off); cursor: not-allowed; }
 	.viewport-titlebar .vp-menu-mark,
 	.viewport-titlebar .view-menu-mark {
@@ -302,7 +302,7 @@
 	.viewport-titlebar .add-object-group { display: grid; gap: 0; padding: 0 0 4px; }
 	.viewport-titlebar .add-object-item small {
 		margin-left: auto;
-		color: var(--text-off);
+		color: var(--text-3);
 		font-family: var(--mono);
 		font-size: 10px;
 	}
@@ -314,8 +314,8 @@
 		border: 1px solid var(--row-divider);
 		border-radius: 3px;
 	}
-	.viewport-titlebar .vp-add-swatch-cast { background: var(--chip-cast); }
-	.viewport-titlebar .vp-add-swatch-camera { background: var(--chip-camera); }
+	.add-object-swatch.vp-add-swatch-cast { background: var(--chip-cast); }
+	.add-object-swatch.vp-add-swatch-camera { background: var(--chip-camera); }
 
 	/* Framing selects and the lens slider inside the menus: 24px rows. */
 	.viewport-titlebar .viewport-toolbar-field,
@@ -326,6 +326,7 @@
 		gap: var(--sp-1, 8px);
 		height: var(--h-row, 24px);
 		padding: 0 var(--sp-1, 8px);
+		border: 0;
 		color: var(--text-2);
 		font-size: var(--vp-font);
 	}
@@ -335,7 +336,7 @@
 		padding: 0 4px;
 		border: 0;
 		border-radius: var(--r-1, 4px);
-		background: var(--field);
+		background: var(--field-fill);
 		color: var(--text-1);
 		font: inherit;
 	}

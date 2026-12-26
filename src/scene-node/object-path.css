@@ -5,7 +5,6 @@
 	flex: none;
 	width: 30px;
 	height: 30px;
-	margin-left: auto;
 	padding: 0;
 	border: 0;
 	border-radius: var(--r-1);
@@ -17,7 +16,6 @@
 	background: var(--seg-on);
 	color: var(--seg-on-text);
 }
-.v2-sequencer .tl-head .scene-path-action + .tl-sequencer-actions { margin-left: 0; }
 
 /* Leave space for the speed curve at the smallest dock height. */
 .app[data-shell="glass"] .v2-sequencer .tl-body:has(> .prop-subject) {

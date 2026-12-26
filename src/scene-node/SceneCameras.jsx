@@ -8,17 +8,17 @@ import { RailRecordingRig } from "../use-rail-recording.jsx";
 import { FlyControls } from "../controls.jsx";
 import { SourceCamera } from "./SourceCamera.jsx";
 export function SceneCameras({ view }) {
-	const { shotCamRef, ikMode, lookThroughShot, fovDeg, WORLD, editorCamRef, poserCamRef, planCamRef, preset,
-		nonce, shotPresetAppliedRef, shotCameraPosRef, framingSubject, cameraSubjectsAt, shots, propFrameRef,
+	const { shotCamRef, ikMode, lookThroughShot, fovDeg, WORLD, editorCamRef, planCamRef, preset,
+		shotSeededRef, shotCameraPosRef, framingSubject, cameraSubjectsAt, shots, propFrameRef,
 		look, tlPlaying, setCameraPos, setSubjectVisible, subjectVisibleRef, movePlaying, followCamActive,
 		hasCameraKeys, preview, posing, tlFrame, tlFps, cameraKeys, playbackScene, flyingRef, manualCameraOverrideRef,
-		finishCameraMove, railRecording, activeShot, playMode, poserLook, editorLook, selectedSceneObject,
+		finishCameraMove, railRecording, activeShot, playMode, editorLook, selectedSceneObject,
 		commitManualCameraFraming, flySpeed, setFlySpeed, source, activeChar, mainPaneRef, camGlide, setCamGlide,
 		shotCameraSelected, setFovDeg } = view;
 	return <>
 		<PerspectiveCamera
 			ref={shotCamRef}
-			makeDefault={!ikMode && lookThroughShot}
+			makeDefault={lookThroughShot}
 			fov={fovDeg}
 			near={0.1}
 			far={WORLD.cameraFar}
@@ -26,24 +26,14 @@ export function SceneCameras({ view }) {
 		/>
 		{/* the EDITOR camera: the user's working eye. Fixed lens — the
 		    shot's focal length belongs to the recording, not to the
-		    operator's own view of the set. */}
+		    operator's own view of the set. Posing goes on in the same view. */}
 		<PerspectiveCamera
 			ref={editorCamRef}
-			makeDefault={!ikMode && !lookThroughShot}
+			makeDefault={!lookThroughShot}
 			fov={55}
 			near={0.1}
 			far={WORLD.cameraFar}
 			position={[3.6, 2.7, 5.4]}
-		/>
-		{/* the poser camera is the default (event/raycast) camera in
-		    IK mode so handle hit-testing matches what you see */}
-		<PerspectiveCamera
-			ref={poserCamRef}
-			makeDefault={ikMode}
-			fov={fovDeg}
-			near={0.1}
-			far={WORLD.cameraFar}
-			position={[0.97, 1.62, 2.39]}
 		/>
 		{/* a plan is a plan: orthographic, framed to the working area, so
 		    pucks stay the same size wherever they sit */}
@@ -56,20 +46,18 @@ export function SceneCameras({ view }) {
 		/>
 		<ShotRig
 			preset={preset}
-			nonce={nonce}
-			appliedPresetRef={shotPresetAppliedRef}
+			seededRef={shotSeededRef}
 			lastPosRef={shotCameraPosRef}
 			fovDeg={fovDeg}
 			subject={framingSubject}
 			subjectsAt={(frame) => cameraSubjectsAt(shotAtFrame(shots, frame), frame)} frameRef={propFrameRef}
 			camRef={shotCamRef}
 			look={look}
-			onFramed={commitManualCameraFraming}
 			onMetrics={(p, visible) => updateShotMetrics({ position: p, visible, playing: tlPlaying, setCameraPos, setSubjectVisible, cameraRef: shotCameraPosRef, visibleRef: subjectVisibleRef })}
 		/>
 		<MoveRig
 			playing={movePlaying}
-			following={!followCamActive && hasCameraKeys && (preview || (!ikMode && !posing))}
+			following={!followCamActive && hasCameraKeys && (preview || !posing)}
 			followFrame={tlFrame}
 			frameRef={propFrameRef}
 			fps={tlFps}
@@ -103,8 +91,8 @@ export function SceneCameras({ view }) {
 		<RailRecordingRig recording={railRecording} />
 		<FlyControls
 			enabled={!posing && !playMode && !railRecording.active}
-			camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef}
-			look={ikMode ? poserLook : lookThroughShot ? look : editorLook}
+			camRef={lookThroughShot ? shotCamRef : editorCamRef}
+			look={lookThroughShot ? look : editorLook}
 			getPivot={() => {
 				if (!selectedSceneObject) return null;
 				const size = objectSize(selectedSceneObject);
@@ -113,7 +101,7 @@ export function SceneCameras({ view }) {
 		onFlyStateChange={(flying) => {
 			flyingRef.current = flying;
 		}}
-			onCameraChange={lookThroughShot && !ikMode ? commitManualCameraFraming : undefined}
+			onCameraChange={lookThroughShot && !view.cameraPerformanceRecording ? commitManualCameraFraming : undefined}
 			speed={flySpeed}
 			onSpeedChange={setFlySpeed}
 		/>
@@ -123,6 +111,7 @@ export function SceneCameras({ view }) {
 		<ShotCameraGhost
 			camRef={shotCamRef}
 			aspect={view.shotOutput.aspect}
+			optics={activeShot?.optics ?? null}
 			visible={!preview && !lookThroughShot && !ikMode && !posing}
 			selected={shotCameraSelected}
 		/>

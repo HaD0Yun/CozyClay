@@ -13,8 +13,8 @@ host.ensureScene(file);
 const server = await serveScene({ port: 0, file });
 const b = await cameraBrowser();
 const objects = `${savedScene}?.objects`;
-// The cube fills the middle of the stage; its pixel is read from the drawn canvas.
-const middle = { x: 720, y: 390 };
+// The cube fills the middle of the part of the stage no panel covers; its pixel is read from the drawn canvas.
+let middle;
 const pixel = async () => {
 	await b.afterPaint();
 	return b.evaluate(`(() => {
@@ -40,6 +40,10 @@ try {
 	await b.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 	await b.navigate(`http://127.0.0.1:${server.address().port}/scene/`);
 	await b.waitFor("window.__cozyclay?.shotCam && document.querySelector('[data-testid=view-menu-trigger]')");
+	middle = await b.evaluate(`(() => {
+		const box = s => document.querySelector(s).getBoundingClientRect();
+		return { x: Math.round(box(".studio-right-column").left / 2), y: Math.round((box(".viewport-titlebar").bottom + box(".studio-dock-slot").top) / 2) };
+	})()`);
 	const plain = await pixel();
 
 	for (const item of ["[data-testid=view-xray]", ".auto-color-toggle"]) {

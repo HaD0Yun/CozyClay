@@ -13,11 +13,10 @@
 	animation: none;
 }
 .vp-inset.plan { border-color: var(--popover-border); }
-.vp-inset-resize {
-	background: var(--glass-capsule);
-	border-radius: var(--r-1) 0 0;
-}
-.vp-inset-resize::before, .vp-inset-resize::after { border-color: var(--text-2); }
+.vp-inset.plan .vp-inset-tag { text-transform: none; }
+.app .vp-inset-resize { background: none; }
+.app .vp-inset-resize::before { inset: auto 4px 4px auto; width: 7px; height: 7px; border-color: var(--text-1); }
+.app .vp-inset-resize::after { content: none; }
 .vp-shot-preview-tag { left: 5px; gap: 0; }
 .vp-shot-preview-tag .vp-rec-dot { display: none; }
 
@@ -50,15 +49,6 @@
 	--tool-inset: 8px;
 	--tool-top: calc(var(--shell-gap) + var(--tool-inset));
 
-	/* The camera measures the bottom of .topbar to centre the view.
-	   Inset its contents without moving that reference edge. */
-	& .v2-topbar .menubar {
-		position: relative;
-		top: var(--tool-top);
-		margin-left: var(--tool-inset);
-		height: 26px;
-		padding: 0 2px;
-	}
 	& .vp-overlay-rail {
 		top: var(--tool-top);
 		border-radius: var(--r-2);
@@ -70,8 +60,8 @@
 		border-radius: var(--r-1);
 	}
 	& .vp-overlay-rail .vp-snap-value.on {
-		color: var(--select);
-		background: var(--select-tint);
+		color: var(--on-select);
+		background: var(--select);
 	}
 
 	/* Flat rows and a rule between sections instead of nested cards. */
@@ -106,7 +96,8 @@
 		box-shadow: none;
 		border-left: 1px solid var(--hairline);
 	}
-	& .v2-dock .dock-shot-frame { border-radius: 0; box-shadow: none; }
+	/* A hint of the yellow that the camera has in the view, just outside the picture. */
+	& .v2-dock .dock-shot-frame { border-radius: 0; box-shadow: 0 0 0 1px rgb(231 181 87 / 38%); }
 	& .shell-panel-tabs { left: calc(var(--shell-gap) + var(--tool-inset)); }
 }
 

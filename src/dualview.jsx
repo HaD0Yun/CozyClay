@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from "react";
+import { withPoseFadeLifted } from "./pose-fade.js";
+import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { fitAspect } from "./shot-frame.js";
@@ -6,7 +7,10 @@ import { updateVisibleViewOffsets } from "./viewport-visible-rect.js";
 import { applyCameraOptics } from "./camera-optics.js";
 import { useViewportTools } from "./viewport-tools.js";
 import { createViewFinish } from "./stage-finish-view.jsx";
-import { applyPlanView } from "./plan-navigation.js";
+import { onPlanBackdrop } from "./scene-node/plan-backdrop.js";
+import { createHeldPane } from "./scene-node/held-pane.js";
+import { createMovingQuality } from "./scene-node/moving-quality.js";
+import { applyPlanView } from "./plan-view.js";
 
 /**
  * Two live viewports out of one scene.
@@ -108,11 +112,9 @@ const EDGE_FRAGMENT = `
 	}
 `;
 
-export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCamRef, planCamRef, poserCamRef, editorCamRef, ikMode = false, playMode = false, lookThrough = false, insetCollapsed = false, planZoom = 1, shotAspect = SHOT_ASPECT, shotOptics = null, editorLook = false, shotSurround }) {
+export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCamRef, planCamRef, editorCamRef, posing = false, syncProps = null, playMode = false, lookThrough = false, insetCollapsed = false, planZoom = 1, shotAspect = SHOT_ASPECT, shotOptics = null, editorLook = false, shotSurround }) {
 	const { xray } = useViewportTools();
 	const invalidate = useThree((state) => state.invalidate);
-	const lastPoserPose = useRef({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), valid: false });
-	const interactivePixelRatio = useRef({ base: null, reduced: false, needsFrozenRedraw: false });
 	// Demand mode draws nothing by itself: the first frame can land before the
 	// layout settles (the inset reads 0x0), and async scene content commits
 	// later. Force frames on mount and after the DOM has caught up.
@@ -189,6 +191,9 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 	useEffect(() => () => { edgePass.target.dispose(); edgePass.normalMaterial.dispose(); edgePass.material.dispose(); edgePass.passScene.children[0].geometry.dispose(); }, [edgePass]);
 	// The finish (stage-finish-view.jsx): with a look on, a perspective pane draws the set through it instead of the ink pass.
 	const viewFinish = useMemo(() => createViewFinish(), []);
+	const movingQuality = useMemo(() => createMovingQuality(gl), [gl]);
+	const heldInset = useMemo(() => createHeldPane(gl), [gl]);
+	useEffect(() => heldInset.dispose, [heldInset]);
 	useEffect(() => viewFinish.dispose, [viewFinish]);
 
 	// Layer masks are set once. The shot camera must never pick up the plan
@@ -196,7 +201,6 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 	useEffect(() => {
 		const shot = shotCamRef.current;
 		const plan = planCamRef.current;
-		const poser = poserCamRef?.current;
 		const editor = editorCamRef?.current;
 		if (shot) {
 			shot.layers.set(0);
@@ -209,16 +213,11 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 			editor.layers.set(0);
 			editor.layers.enable(SHOT_LAYER);
 			editor.layers.enable(GIZMO_LAYER);
+			if (posing) editor.layers.enable(POSER_LAYER);
 		}
 		if (plan) {
 			plan.layers.set(0);
 			plan.layers.enable(PLAN_LAYER);
-		}
-		if (poser) {
-			poser.layers.set(0);
-			poser.layers.enable(SHOT_LAYER);
-			poser.layers.enable(POSER_LAYER);
-			poser.layers.enable(GIZMO_LAYER);
 		}
 	});
 
@@ -226,7 +225,6 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 	useFrame(() => {
 		const shotCam = shotCamRef.current;
 		const planCam = planCamRef.current;
-		const poserCam = poserCamRef?.current;
 		const editorCam = editorCamRef?.current;
 		const stage = stageRef.current;
 		if (!shotCam || !planCam || !stage || !mainRef.current || !insetRef.current) return;
@@ -237,7 +235,7 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 			return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
 		};
 		const mainRect = rectOf(mainRef.current);
-		updateVisibleViewOffsets({ editorCam, poserCam, canvas: gl.domElement.getBoundingClientRect(), aspect: mainRect.w / mainRect.h });
+		updateVisibleViewOffsets({ editorCam, canvas: gl.domElement.getBoundingClientRect(), aspect: mainRect.w / mainRect.h });
 		// A collapsed inset is just its tag pill: skip the whole inset pass
 		// instead of drawing a squished viewport into it.
 		const insetRect = insetCollapsed ? { x: 0, y: 0, w: 0, h: 0 } : rectOf(insetRef.current);
@@ -249,55 +247,25 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 
 		const planPane = insetRect;
 		const shotPane = mainRect;
-		// During camera navigation the poser view is the only surface changing.
-		// Keep the frozen inset in the existing framebuffer and avoid its
-		// additional scene + outline passes until the gesture ends.
+		// When the machine falls behind during camera navigation, the inset is held as a picture
+		// (held-pane.js) instead of drawing the scene for it again.
 		const cameraGesture = typeof window !== "undefined" && window.__cozyclayCameraGesture === true;
-		const lastPose = lastPoserPose.current;
-		const cameraMoved = ikMode && poserCam && (
-			!lastPose.valid ||
-			lastPose.position.distanceToSquared(poserCam.position) > 1e-12 ||
-			1 - Math.abs(lastPose.quaternion.dot(poserCam.quaternion)) > 1e-10
-		);
-		if (ikMode && poserCam) {
-			lastPose.position.copy(poserCam.position);
-			lastPose.quaternion.copy(poserCam.quaternion);
-			lastPose.valid = true;
-		} else {
-			lastPose.valid = false;
-		}
-		const navigatingCamera = cameraGesture || cameraMoved;
-		// Camera navigation is transient editor chrome: render it at one device
-		// pixel per CSS pixel, then restore the configured DPR before the first
-		// settled frame. At DPR 2 this cuts the moving viewport's fragment work to
-		// roughly a quarter without changing the authored or exported frame.
-		const pixelState = interactivePixelRatio.current;
-		if (navigatingCamera && !pixelState.reduced) {
-			pixelState.base = gl.getPixelRatio();
-			if (pixelState.base > 1) gl.setPixelRatio(1);
-			pixelState.reduced = true;
-			pixelState.needsFrozenRedraw = true;
-		} else if (!navigatingCamera && pixelState.reduced) {
-			gl.setPixelRatio(pixelState.base ?? 1);
-			pixelState.base = null;
-			pixelState.reduced = false;
-			pixelState.needsFrozenRedraw = false;
-		}
-		// setPixelRatio resizes the shared canvas and clears its old pixels. Paint
-		// frozen panes once, without ink, after that resize; later gesture frames
-		// can leave them untouched again.
-		const redrawFrozenPanes = navigatingCamera && pixelState.needsFrozenRedraw;
+		const navigatingCamera = cameraGesture || [editorCam, shotCam].some((cam) => cam?.userData.gliding);
+		// Only the Top-View's own view moves: everything else on the canvas stands as it is.
+		const planOnly = !navigatingCamera && !playMode && !insetOff && !!planCam.userData.moving;
+		// `fine`: the whole picture with its ink, also while the camera moves. A machine that falls behind gets fewer
+		// pixels and no ink until the view stands still.
+		const fine = movingQuality(navigatingCamera);
+		if (fine) heldInset.drop();
 		// Shadow maps are unchanged while only the camera moves. Three otherwise
 		// rebuilds every shadow map on every navigation frame, even though the
 		// poser scene is static, which is the largest hidden cost of right-drag.
-		const shadowMap = gl.shadowMap;
-		const shadowAutoUpdateBefore = shadowMap?.autoUpdate;
-		if (shadowMap) {
-			if (navigatingCamera) shadowMap.autoUpdate = false;
-			else if (shadowAutoUpdateBefore === false) {
-				shadowMap.autoUpdate = true;
-				shadowMap.needsUpdate = true;
-			}
+		// The first moving frame still draws them, fitted to the view that moves,
+		// and so does the first frame that stands again.
+		const shadowMap = gl.shadowMap, still = !navigatingCamera && !planOnly;
+		if (shadowMap && shadowMap.autoUpdate !== still) {
+			shadowMap.autoUpdate = still;
+			shadowMap.needsUpdate = true;
 		}
 
 		// scissor bounds the clear, viewport bounds the image. The bars around a
@@ -392,7 +360,10 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 			finally { for (const [material, saved] of changed) Object.assign(material, saved, { needsUpdate: true }); }
 		};
 		const drawVisibleInset = (...args) => {
-			if (!insetOff) draw(...args);
+			if (insetOff) return;
+			if (!fine && heldInset.paint(insetRect, size.height)) return;
+			draw(...args);
+			if (!fine) heldInset.keep(insetRect, size.height);
 		};
 		// The shot card. Every main-pane draw above covers the whole canvas,
 		// including the pixels under the card, so the card is repainted every
@@ -410,7 +381,9 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 			if (previewRect.w < 2 || previewRect.h < 2) return;
 			const previewMask = shotCam.layers.mask;
 			shotCam.layers.disable(GIZMO_LAYER);
-			draw(shotCam, previewRect, fitAspect(previewRect, shotAspect), !navigatingCamera);
+			// What the shot shows is the film: the see-through set is only for the view one poses in.
+			const film = () => draw(shotCam, previewRect, fitAspect(previewRect, shotAspect), fine);
+			if (posing) withPoseFadeLifted(syncProps, film); else film();
 			shotCam.layers.mask = previewMask;
 		};
 		// The heads' facing marks are the exported frame's heading cue, not
@@ -442,6 +415,10 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 		// framed-player branch and never in the editing draw below, which keeps the
 		// gizmo layer, the plan inset and fly controls on the shot camera.
 		try {
+			if (planOnly) {
+				onPlanBackdrop(scene, () => draw(planCam, planPane, null, false));
+				return;
+			}
 			if (playMode) {
 				// PlayView (Unity Game view): the shot camera owns the whole pane —
 				// no plan inset, no editing chrome, just the framed output. Editor
@@ -451,22 +428,14 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 				shotCam.layers.disable(GIZMO_LAYER);
 				draw(shotCam, mainRect, fitAspect(mainRect, shotAspect));
 				shotCam.layers.mask = playMask;
-			} else if (ikMode && poserCam) {
-				// IK mode: the main pane is the poser working view (free navigation,
-				// handle layer visible); the inset is the FROZEN shot camera — the
-				// separate camera-placement screen the framing lives on.
-				drawEditorPane(poserCam, mainRect, null, !navigatingCamera);
-				if (!navigatingCamera || redrawFrozenPanes) drawVisibleInset(shotCam, insetRect, fitAspect(insetRect, shotAspect), !navigatingCamera);
 			} else if (editorCam && !lookThrough) {
 				// Split-camera editing: the main pane is the EDITOR camera — free
 				// navigation that never touches the recording. The shot camera only
 				// appears in its own preview pane, framed to the export aspect and
 				// stripped of editing chrome, exactly like an exported frame.
-				// A right-drag is a camera gesture even with IK off. Keep the main
-				// image readable while the camera is moving by deferring the expensive
-				// edge/ink pass until the gesture ends; the plan inset stays frozen.
-				drawEditorPane(editorCam, mainRect, null, !navigatingCamera);
-				if (!navigatingCamera || redrawFrozenPanes) drawVisibleInset(planCam, planPane, null, false);
+				// A right-drag is a camera gesture even with IK off.
+				drawEditorPane(editorCam, mainRect, null, fine);
+				onPlanBackdrop(scene, () => drawVisibleInset(planCam, planPane, null, false));
 			} else {
 				// Look-through lets the operator fly the recording lens with the editor controls.
 				// The standalone editor paints the surrounding set in the same pass.
@@ -477,12 +446,11 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 					gl.clear(true, true, false);
 				}
 				if (lookThrough && shotSurround?.ref.current) {
-					shotSurround.draw(shotSurround.ref.current, draw, shotCam, shotPane, rectOf, !navigatingCamera);
-				} else draw(shotCam, shotPane, fitAspect(shotPane, shotAspect), !navigatingCamera);
-				if (!navigatingCamera || redrawFrozenPanes) drawVisibleInset(planCam, planPane, null, false);
+					shotSurround.draw(shotSurround.ref.current, draw, shotCam, shotPane, rectOf, fine);
+				} else draw(shotCam, shotPane, fitAspect(shotPane, shotAspect), fine);
+				onPlanBackdrop(scene, () => drawVisibleInset(planCam, planPane, null, false));
 			}
 			if (!playMode) drawPreviewCard();
-			if (redrawFrozenPanes) pixelState.needsFrozenRedraw = false;
 		} finally {
 			for (const mark of marks) mark.visible = true;
 			gl.setScissorTest(false);

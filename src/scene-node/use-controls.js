@@ -5,19 +5,18 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { characterRowId, parseRigNodeId, characterRowExists } from "../hierarchy-model.js";
 import { readAutoColor, writeAutoColor } from "../auto-color.js";
 import { readSketch, saveSketch } from "./sketch.js";
-import { boundOfScene } from "./camera-framing.js";
-import { sceneObjectIdFromHierarchy, isEffectivelyHidden } from "../scene-objects.js";
+import { sceneObjectHierarchyId, sceneObjectIdFromHierarchy } from "../scene-objects.js";
 import { GUIDE_MODES, readStoredGuideMode, writeStoredGuideMode } from "../shot-guides.js";
 import { readStoredGridView, writeStoredGridView } from "../grid-view.js";
 import { isProxyFigure } from "../scenes.js";
-import { forwardFrom, aimAt } from "../controls.jsx";
 import { bodyScale } from "../lowvis/studio/figure.js";
 import { useWorkspace } from "../shell/use-workspace.js";
+import { useFigures } from "./use-figures.js";
+import { createViewFraming } from "./view-framing.js";
 import { characterIdFromHierarchyId } from "../hierarchy-model.js";
 import { applyLightingRecipe, createKeyLight, normalizeLighting } from "../stage-lighting.js";
-import { distanceToShow, openStageRect } from "./open-stage.js";
 import { sameJson } from "../same-json.js";
-import { objectSize } from "../object-size.js";
+import { ko } from "../locale.js";
 
 export function useControls(editor, scene, source, resume, storage) {
 	const { stage, objects: sceneObjects } = scene, { shotAspect: shotAspectKey, sensorId, characters, keyLight } = stage;
@@ -28,7 +27,8 @@ export function useControls(editor, scene, source, resume, storage) {
 	const [selectedHierarchyId, setSelectedRow] = useState(() => resume?.lookThroughShot ? "camera"
 		: characterRowId(characters[0]?.id) ?? source?.selectionFor(scene) ?? "shot");
 	const [mode, setWorkflowMode] = useState(selectedHierarchyId === "camera" ? "camera" : "scene");
-	const workflowMode = !characters.length && mode === "pose" ? "scene" : mode;
+	const { figures, activeFigure, setFigureId } = useFigures(source, sceneObjects, characters);
+	const workflowMode = !characters.length && !figures.length && mode === "pose" ? "scene" : mode;
 	if (mode !== workflowMode) setWorkflowMode(workflowMode);
 	const [lookThroughShot, setLookThroughShot] = useState(resume?.lookThroughShot ?? false);
 	const [gizmoMode, setGizmoMode] = useState("move"), [snapEnabled, setSnapEnabled] = useState(true);
@@ -46,9 +46,9 @@ export function useControls(editor, scene, source, resume, storage) {
 	const activeChar = characters[activeCharIndex] ?? origin;
 	const rowIdForCharIndex = index => characterRowId(characters[index]?.id);
 	const charKeyToHierarchyId = key => characterRowId(key.startsWith("char:") ? key.slice(5) : key);
-	const ikMode = workflowMode === "pose" && !!characters.length;
-	const shotCamRef = useRef(null), editorCamRef = useRef(null), poserCamRef = useRef(null);
-	const look = useRef({ yaw: 0, pitch: 0, roll: 0 }), editorLook = useRef({ yaw: 0, pitch: 0 }), poserLook = useRef({ yaw: 0, pitch: 0 });
+	const ikMode = workflowMode === "pose";
+	const shotCamRef = useRef(null), editorCamRef = useRef(null);
+	const look = useRef({ yaw: 0, pitch: 0, roll: 0 }), editorLook = useRef({ yaw: 0, pitch: 0 });
 	const [guideMode, setGuideMode] = useState(() => readStoredGuideMode(preferences));
 	useEffect(() => {
 		writeStoredGuideMode(preferences, guideMode);
@@ -121,13 +121,27 @@ export function useControls(editor, scene, source, resume, storage) {
 	function exitPreview() { setLookThroughShot(false); }
 	function selectWorkflowMode(next) {
 		if (next === "pose") {
+			const figure = figures.find(entry => entry.owner === selectedSceneObjectId && (!activeFigure || activeFigure.owner !== entry.owner)) ?? activeFigure;
+			const copied = selectedSceneObject?.sourceRoot && figures.find(entry => entry.owner === selectedSceneObject.sourceRoot);
+			if (copied) editor.notify(ko(`“${selectedSceneObject.name}” is a copy. It takes the pose of “${copied.name}”.`, `"${selectedSceneObject.name}"은(는) 복사본이라 "${copied.name}"의 포즈를 그대로 따라요.`, `“${selectedSceneObject.name}”是副本，会跟随“${copied.name}”的姿势。`));
+			if (copied || figure) return poseFigure((copied || figure).id);
 			const rig = activeChar.id && !isProxyFigure(activeChar) ? activeChar : characters.find(entry => !isProxyFigure(entry));
-			if (!rig) return;
+			if (!rig) return figures.length ? poseFigure(figures[0].id) : undefined;
 			setSelectedHierarchyId(characterRowId(rig.id) + ".rig");
 			setWorkflowMode("pose");
 		} else setSelectedHierarchyId(next === "camera" ? "camera" : "shot");
 		if (next !== "camera") exitPreview();
 	}
+	function poseFigure(id) {
+		const figure = figures.find(entry => entry.id === id);
+		if (!figure) return;
+		setSelectedRow(sceneObjectHierarchyId(figure.owner));
+		setFigureId(id);
+		setWorkflowMode("pose");
+		exitPreview();
+	}
+	/** Out of the pose with the body still picked. */
+	const closePose = () => setWorkflowMode("scene");
 	function enterShotLook() {
 		editor.view.setTlPlaying(false);
 		setLookThroughShot(true);
@@ -136,10 +150,12 @@ export function useControls(editor, scene, source, resume, storage) {
 	function setSelectedHierarchyId(id) {
 		setSelectedRow(id);
 		const selected = characterIdFromHierarchyId(id);
-		if (selected) setActiveId(selected);
+		if (selected) { setActiveId(selected); setFigureId(null); }
+		const figure = figures.find(entry => sceneObjectHierarchyId(entry.owner) === id);
+		if (figure && activeFigure?.owner !== figure.owner) setFigureId(figure.id);
 		// Switch tools with the selection, without moving the viewer's camera.
 		if (id === "camera") setWorkflowMode("camera");
-		else if (!selected || !ikMode) setWorkflowMode("scene");
+		else if (!(selected || figure) || !ikMode) setWorkflowMode("scene");
 	}
 	function selectHierarchy(id) {
 		editor.finish();
@@ -148,65 +164,10 @@ export function useControls(editor, scene, source, resume, storage) {
 		const focus = RIG_HIERARCHY_FOCUS[parseRigNodeId(id)?.token];
 		if (focus && ikMode) editor.view.setIkFocus(focus);
 	}
-	function frameWorldTarget(target, reach) {
-		if (ikMode) {
-			editor.view.framePoseCamera?.(target, reach);
-			return;
-		}
-		const camera = (lookThroughShot ? shotCamRef : editorCamRef).current;
-		const paneLook = lookThroughShot ? look : editorLook;
-		if (!camera) return;
-		// The picture is drawn around the middle of the open part (viewport-visible-rect.js): only the distance has to fit it.
-		const distance = distanceToShow(camera, reach, reach, openStageRect());
-		const back = forwardFrom(paneLook.current.yaw, paneLook.current.pitch).multiplyScalar(-distance);
-		const position = {
-			x: target.x + back.x,
-			y: Math.max(target.y + back.y, 0.3),
-			z: target.z + back.z,
-		};
-		if (!lookThroughShot) {
-			setCamGlide({ position, target });
-			return;
-		}
-		camera.position.set(position.x, position.y, position.z);
-		const angles = aimAt(camera.position, target);
-		paneLook.current.yaw = angles.yaw;
-		paneLook.current.pitch = angles.pitch;
-		camera.rotation.order = "YXZ";
-		camera.rotation.set(angles.pitch, angles.yaw, 0);
-		editor.view.commitManualCameraFraming();
-	}
-
-	function objectBound(entry) {
-		const bound = entry && source?.instances.bounds(entry.id);
-		if (bound) return bound;
-		if (!entry) return null;
-		const { width, height, depth } = objectSize(entry);
-		return { center: { x: entry.x, y: (entry.y ?? 0) + height / 2, z: entry.z }, reach: Math.max(width, height, depth) / 2 };
-	}
-	function sceneBounds() {
-		const rows = [
-			...characters.map(entry => ({ x: entry.x, y: (entry.y ?? 0) + 0.9 * bodyScale(entry), z: entry.z, radius: bodyScale(entry) })),
-			...sceneObjects.filter(entry => !isEffectivelyHidden(entry, sceneObjects, characters)).map(entry => {
-				const { center, reach } = objectBound(entry);
-				return { x: center.x, y: center.y, z: center.z, radius: reach };
-			}),
-		];
-		const eye = editorCamRef.current;
-		return boundOfScene(rows, radius => !eye || distanceToShow(eye, radius, radius, openStageRect()) + radius <= eye.far);
-	}
-	function wholeSceneFrame() { return sceneBounds() ?? { target: { x: 0, y: 1, z: 0 }, radius: 2 }; }
-	function frameAll() { const { target, radius } = wholeSceneFrame(); frameWorldTarget(target, radius); }
-	function setAxisView(axis) {
-		const { target, radius } = wholeSceneFrame(), camera = editorCamRef.current;
-		if (!camera) return;
-		const distance = distanceToShow(camera, radius, radius, openStageRect());
-		const offsets = { front: { x: 0, y: radius * 0.2, z: distance }, side: { x: distance, y: radius * 0.2, z: 0 }, top: { x: 0, y: distance, z: 0.001 } };
-		const offset = offsets[axis];
-		if (!offset || lookThroughShot || ikMode) return;
-		setCamGlide({ position: { x: target.x + offset.x, y: Math.max(0.3, target.y + offset.y), z: target.z + offset.z }, target });
-	}
+	const { frameWorldTarget, objectBound, sceneBounds, frameAll, setAxisView } = createViewFraming({ editor, source, lookThroughShot, characters, sceneObjects,
+		shotCamRef, editorCamRef, look, editorLook, setCamGlide });
 	function frameSelection(id) {
+		if (!id && ikMode) return editor.view.frameBody();
 		const object = id ? sceneObjects.find(item => item.id === id) : selectedSceneObject;
 		const bound = object && source?.instances.bounds(object.id);
 		if (bound) frameWorldTarget(bound.center, bound.reach);
@@ -228,11 +189,11 @@ export function useControls(editor, scene, source, resume, storage) {
 		workflowMode, setWorkflowMode, selectWorkflowMode, lookThroughShot, setLookThroughShot, enterShotLook, exitShotLook: exitPreview, exitPreview,
 		preview: false, playMode: false, uiTheme: "dark",
 		inspectorActionsOpen, setInspectorActionsOpen, inspectorHasContent, isCameraSelection, isCharacterSelection, isRigSelection,
-		activeCharIndex, activeChar, rowIdForCharIndex, charKeyToHierarchyId, rigSelection, ikMode,
-		shotCamRef, editorCamRef, poserCamRef, look, editorLook, poserLook, camGlide, setCamGlide,
+		activeCharIndex, activeChar, rowIdForCharIndex, charKeyToHierarchyId, rigSelection, ikMode, figures, activeFigure, poseFigure, closePose,
+		shotCamRef, editorCamRef, look, editorLook, camGlide, setCamGlide,
 		editorSeed: source?.editor, editorResume: resume?.auto ? null : resume,
 		aimEditor: (position, target) => { exitPreview(); setCamGlide({ position, target }); },
-		frameAll, frameSelection, setAxisView, objectBound, sceneBounds, selectedHierarchyId, setSelectedHierarchyId, selectHierarchy,
+		frameAll, frameWorldTarget, frameSelection, setAxisView, objectBound, sceneBounds, selectedHierarchyId, setSelectedHierarchyId, selectHierarchy,
 		selectedSceneObjectId, selectedSceneObject, sceneObjects, gizmoMode, setGizmoMode, snapEnabled, setSnapEnabled,
 		keyLightSelected, lightGizmoObject, aimEditorAtKeyLight, changeKeyLight, changeKeyLightFromGizmo, endGestureUndo: () => editor.finishPointer(),
 		guideMode, gridView, setGridView, sketch, setSketch, autoColor, setAutoColor, partColoursChoice, partColoursEnabled, partColoursMode, viewLooksActive,

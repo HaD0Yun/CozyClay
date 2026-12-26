@@ -4,15 +4,46 @@ import { Vector3Row } from "../ui.jsx";
 import { createCameraBlock } from "../camera-block.js";
 import { characterName } from "../character-name.js";
 import { isEffectivelyHidden } from "../object-hidden.js";
+import { sceneObjectNameDisplayKo } from "../stage-labels-ko.js";
 import { railShownPitchDeg, toggleRailHeadFollow } from "../camera-rail-head.js";
 import { RAIL_AIM_FEEL, readRailAimFeel, writeRailAimFeel } from "../rail-aim-feel.js";
 
-const AIM_IDS_MAX = 4;
+const FOLLOWED_MAX = 4;
 
 /** Who a follow or rail shot follows: a rail with an aim names it there (a point aim names no one), any other shot in subjectIds. */
 function followedIds(shot, camera) {
 	if (camera.mode === "rail" && camera.aim) return camera.aim.ids ?? [];
 	return shot.subjectIds ?? [];
+}
+
+/** One row for each thing the camera follows. The first one alone is the usual case; more share the picture's middle. */
+function FollowPicker({ picked, title, characters, sceneObjects, disabled, onPick }) {
+	const [adding, setAdding] = useState(false);
+	const people = characters.map((entry, index) => ({ id: entry.id, name: ko(`Character ${index + 1}`, `인물 ${index + 1}`, `角色 ${index + 1}`), title: characterName(entry) }));
+	const things = sceneObjects.filter((entry) => !entry.hidden || picked.includes(entry.id)).map((entry) => ({ id: entry.id,
+		name: (sceneObjectNameDisplayKo(entry.name) ?? entry.id) + (entry.hidden ? ko(" (hidden)", " (숨김)", "（已隐藏）") : "") }));
+	const known = new Set([...people, ...things].map((entry) => entry.id));
+	const rows = adding || !picked.length ? [...picked, ""] : picked;
+	const change = (index, id) => {
+		setAdding(false);
+		onPick([...new Set(id ? [...picked.slice(0, index), id, ...picked.slice(index + 1)] : picked.filter((_, at) => at !== index))]);
+	};
+	const options = (list, own) => list.filter((entry) => entry.id === own || !picked.includes(entry.id))
+		.map((entry) => <option key={entry.id} value={entry.id} title={entry.title}>{entry.name}</option>);
+	return rows.map((id, index) => (
+		<div className="field v2-details-field camera-follow-row" key={index} title={title}>
+			<label>{index ? "" : ko("Follow", "따라가기", "跟随")}</label>
+			<select value={id} disabled={disabled} data-testid="camera-follow-target" aria-label={ko("What the camera follows", "카메라가 따라갈 대상", "摄影机跟随的对象")}
+				onChange={(event) => change(index, event.target.value)}>
+				<option value="">{ko("None", "없음", "无")}</option>
+				{id && !known.has(id) && <option value={id}>{ko("(removed)", "(삭제됨)", "（已删除）")}</option>}
+				{people.length > 0 && <optgroup label={ko("Characters", "인물", "角色")}>{options(people, id)}</optgroup>}
+				{things.length > 0 && <optgroup label={ko("Objects", "오브젝트", "对象")}>{options(things, id)}</optgroup>}
+			</select>
+			{index === rows.length - 1 && id && rows.length < Math.min(FOLLOWED_MAX, known.size) && <button type="button" className="btn camera-follow-add" data-testid="camera-follow-add"
+				disabled={disabled} title={ko("Follow one more; the camera holds the middle of them", "하나 더 따라가요. 카메라는 그 가운데를 봐요", "再跟随一个；摄影机对准它们的中心")} onClick={() => setAdding(true)}>+</button>}
+		</div>
+	));
 }
 
 /** What the camera does with the picks, said in one line. `gone` are picks that are removed (or, as a subject, hidden). */
@@ -31,30 +62,23 @@ function followHint({ picked, gone, aim }) {
  * Which characters the shot follows, and on a rail whether its head turns to
  * them and the angle the user gave it. `shown` is the camera at the playhead.
  */
-export function CameraFollowControls({ shot, characters, sceneObjects, shown, runStudioAction }) {
+export function CameraFollowControls({ shot, characters, sceneObjects, shown, runStudioAction, followTargets }) {
 	const camera = createCameraBlock(shot.camera);
-	if (camera.mode === "keys") return null;
 	const rail = camera.mode === "rail" && !!camera.cameraRail, head = camera.head ?? null, follows = head?.follow !== false;
 	const picked = followedIds(shot, camera), names = new Map([...characters, ...sceneObjects].map((entry) => [entry.id, entry.name ?? entry.id]));
 	const setCamera = (patch) => runStudioAction("shot.setCamera", { shotId: shot.id, patch });
 	const aim = rail ? camera.aim ?? null : null;
-	const pick = (id) => {
-		const next = picked.includes(id) ? picked.filter((entry) => entry !== id) : [...picked, id];
-		// On a rail with an aim the pick is what the aim names, marked as the user's own (camera-block.js cloneRailAim).
-		if (aim) setCamera({ aim: next.length ? { ...(aim.ids ? aim : {}), ids: next.slice(0, AIM_IDS_MAX), picked: true } : null });
-		else runStudioAction("shot.set", { id: shot.id, set: { subjectIds: next } });
-	};
 	// An aimless rail still tilts by the follow pitch it had before the head existed; the field shows the sum.
 	const legacyPitch = rail && !camera.aim && follows ? camera.followCam.pitchOffsetDeg : 0;
 	const setHead = (patch) => setCamera({ head: { ...(follows ? {} : { follow: false }), yawDeg: head?.yawDeg ?? 0, pitchDeg: head?.pitchDeg ?? 0, ...patch } });
-	const missing = picked.filter((id) => !characters.some((entry) => entry.id === id));
 	// a subject that is hidden is not followed either (shot-subjects.js); a rail's aim still turns to a hidden cast
 	const gone = picked.filter((id) => !names.has(id) || (!aim && characters.some((entry) => entry.id === id && isEffectivelyHidden(entry, sceneObjects, characters))));
 	// The Studio's camera inspector shows controls only (its hint lines are hidden by the shell's style), so each
 	// line is also the tooltip of the control it explains.
 	const originalAim = camera.keyedRail && !aim && !picked.length;
 	const toggleHead = () => setCamera({ head: toggleRailHeadFollow(head, shown ?? { yaw: 0, pitch: 0 }) });
-	const followText = originalAim ? ko("Use the shot's original aim", "샷의 원래 시선 사용", "使用镜头的原始朝向")
+	const followText = camera.mode === "keys" ? ko("Pick what the camera goes along with, from where it is now.", "카메라가 지금 자리에서부터 함께 움직일 대상을 고르세요.", "选择摄影机从当前位置开始跟随的对象。")
+		: originalAim ? ko("Use the shot's original aim", "샷의 원래 시선 사용", "使用镜头的原始朝向")
 		: !rail || follows ? followHint({ picked, gone, aim }) : undefined;
 	const headText = (follows
 		? ko("Turn the camera by hand (right-drag in Look through, the rotate gizmo, or these fields): the rail keeps that turn from the subject over the whole shot.", "카메라를 손으로 돌리면(샷 시점에서 오른쪽 드래그, 회전 기즈모, 이 칸) 레일이 대상에서 그만큼 돌린 각도를 샷 내내 유지합니다.", "手动转动摄影机（镜头视角中右键拖动、旋转控件或这些字段）：轨道在整个镜头中保持相对对象的这一偏转。")
@@ -62,23 +86,8 @@ export function CameraFollowControls({ shot, characters, sceneObjects, shown, ru
 		+ " " + ko("A recorded aim take replaces this angle on its frames; Discard take to use it again.", "녹화한 시선은 그 프레임에서 이 각도를 대신합니다. 다시 쓰려면 촬영본을 삭제하세요.", "已录制的朝向在其帧上替代此角度；放弃此条即可恢复。");
 	return (
 		<div data-testid="camera-follow-controls">
-			{(!originalAim || characters.length > 0) && <div className="v2-details-field" role="group" aria-label={ko("Follows", "따라갈 대상", "跟随对象")} title={followText} data-testid="camera-follow-pick">
-				<label>{ko("Follows", "따라갈 대상", "跟随对象")}</label>
-				<div className="camera-follow-pick">
-					{characters.map((entry, index) => (
-						<button key={entry.id} type="button" className="btn" aria-pressed={picked.includes(entry.id)}
-							data-testid={`camera-follow-subject-${entry.id}`} disabled={rail && !follows} title={characterName(entry)} onClick={() => pick(entry.id)}>
-							{/* the Outliner's name for the row */}
-							{ko(`Character ${index + 1}`, `인물 ${index + 1}`, `角色 ${index + 1}`)}
-						</button>
-					))}
-					{missing.map((id) => (
-						<button key={id} type="button" className="btn active" aria-pressed="true" data-testid={`camera-follow-subject-${id}`} onClick={() => pick(id)}>
-							{names.has(id) ? names.get(id) : ko(`${id} (removed)`, `${id} (삭제됨)`, `${id}（已删除）`)}
-						</button>
-					))}
-				</div>
-			</div>}
+			<FollowPicker picked={picked} title={followText} characters={characters} sceneObjects={sceneObjects}
+				disabled={rail && !follows} onPick={(ids) => followTargets(shot.id, ids)} />
 			{/* with the head turned to no one, the line under the switch below says what the camera does */}
 			{followText && <p className="inspector-hint v2-details-hint" data-testid="camera-follow-hint">{followText}</p>}
 			{rail && <>

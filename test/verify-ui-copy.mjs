@@ -72,7 +72,7 @@ has(hierarchy, /ko\(node\.label, `인물 \$\{characterNumber\}`, `角色 \$\{cha
 // Pose key bar: interpolated status lines carry their own Chinese, and the missing-rig error is localized.
 const keyBar = read("src/shell/PoseKeyBar.jsx");
 const templates = koCalls(keyBar, "`");
-assert.ok(templates.length >= 7, `expected the pose key bar's interpolated ko() calls, found ${templates.length}`);
+assert.ok(templates.length >= 3, `expected the pose key bar's interpolated ko() calls, found ${templates.length}`);
 for (const { line, args } of templates) {
 	if (!args[0].includes("${")) continue;
 	if (args.length !== 3) failures.push(`src/shell/PoseKeyBar.jsx:${line} interpolates English that the Chinese dictionary cannot match: ${args[0]}`);

@@ -8,7 +8,7 @@ import { MESH_KIND, CUTOUT_KIND, CUTOUT_DEFAULT_HEIGHT, OBJECT_COLORS, normalize
 import { hasObjectColorSwatch, useObjectNameField } from "./object-transform-helpers.js";
 import { MESH_HEIGHT_MIN } from "../scene-mesh.js";
 import { autoColorHex } from "../auto-color.js";
-import { isImeComposing } from "../ime.js"; import MovedObjectHint from "./MovedObjectHint.jsx";
+import { isImeComposing } from "../ime.js"; import MovedObjectHint from "./MovedObjectHint.jsx"; import ToolLabel from "../scene-node/ToolLabel.jsx";
 
 export default function ObjectTransformPanel({
 	selectedSceneObject, snapEnabled, setSnapEnabled, attachTargetLabel,
@@ -254,7 +254,7 @@ export default function ObjectTransformPanel({
 														aria-label={ko("Clear the selection", "선택 지우기")}
 														onClick={() => matteEditorRef.current?.clear()}
 													>
-														<span aria-hidden="true">🗑</span>
+														<ToolLabel icon="remove" />
 													</button>
 												</div>
 											</div>

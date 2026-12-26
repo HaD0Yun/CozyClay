@@ -163,7 +163,7 @@
 
 .v2-preferences .v2-preferences__nav-group-title {
 	margin: var(--sp-1, 8px) var(--prefs-nav-inline, 10px) var(--prefs-border-width, 1px);
-	color: var(--text-off, #4f4f55);
+	color: var(--text-3, #636369);
 	font-size: var(--prefs-nav-size, 11px);
 	font-weight: 500;
 	line-height: 1.2;
@@ -193,16 +193,21 @@
 
 .v2-preferences .v2-preferences__nav-item.is-active,
 .v2-preferences .v2-preferences__nav-item[aria-current="page"] {
-	background: var(--surface-raised, #1e1e21);
-	color: var(--text-1, #e4e4e7);
+	background: var(--row-sel-bg, #1e1e21);
+	color: var(--row-sel-text, #e4e4e7);
 	font-weight: 500;
 }
 
-.v2-preferences .v2-preferences__nav-item:focus-visible,
-.v2-preferences .v2-preferences__language:focus-visible,
-.v2-preferences .v2-preferences__toggle:focus-visible {
+.v2-preferences .v2-preferences__nav-item:focus-visible {
 	outline: none;
 	box-shadow: var(--prefs-focus-ring, 0 0 0 1px var(--select, #e8a33d));
+}
+
+/* These can be as light as the ring, so it stands off them. */
+.v2-preferences .v2-preferences__language:focus-visible,
+.v2-preferences .v2-preferences__toggle:focus-visible {
+	outline: 1px solid var(--select, #e8a33d);
+	outline-offset: 2px;
 }
 
 .v2-preferences .v2-preferences__content {
@@ -326,6 +331,8 @@
 	background: var(--text-1, #e4e4e7);
 }
 
+.v2-preferences .v2-preferences__toggle[aria-pressed="true"] .v2-preferences__toggle-thumb { background: var(--on-select, #1a1204); }
+
 .v2-preferences .v2-preferences__language-controls {
 	display: flex;
 	justify-content: flex-end;
@@ -355,8 +362,8 @@
 }
 
 .v2-preferences .v2-preferences__language.is-selected {
-	background: var(--select, #e8a33d);
-	color: var(--on-select, #1a1204);
+	background: var(--seg-on, #e8a33d);
+	color: var(--seg-on-text, #1a1204);
 	font-weight: 500;
 }
 

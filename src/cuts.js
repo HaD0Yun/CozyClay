@@ -202,19 +202,32 @@ export function renameShot(shots, shotId, name) {
 }
 
 /** Move a named card in absolute time. Duration and local camera instruction travel together. */
-export function reorderShot(shots, shotId, rawStartFrame, frameCount) {
+export function reorderShot(shots, shotId, rawStartFrame, frameCount, passing = false) {
 	const shot = shotById(shots, shotId);
 	const count = Math.max(1, frameNumber(frameCount, 1));
 	const duration = shot.endFrame - shot.startFrame + 1;
 	const startFrame = Math.max(0, Math.min(count - duration, frameNumber(rawStartFrame, shot.startFrame)));
 	const endFrame = startFrame + duration - 1;
-	if (startFrame === shot.startFrame || overlaps(shots, startFrame, endFrame, shotId)) return shots;
-	return updateStableItem(shots, shotId, (entry) => ({
-		...entry,
-		startFrame,
-		endFrame,
-		cameraKeys: uniqueKeys(entry.cameraKeys.map((key) => ({ ...key, frame: key.frame + startFrame - entry.startFrame })), startFrame, endFrame),
-	}), "shots").sort((a, b) => a.startFrame - b.startFrame);
+	if (startFrame === shot.startFrame) return shots;
+	const starts = new Map([[shotId, startFrame]]);
+	if (overlaps(shots, startFrame, endFrame, shotId)) {
+		if (!passing) return shots;
+		// The shots whose middle it is taken past close up behind it, and it stands where the last of them stood.
+		const later = startFrame > shot.startFrame, middle = (entry) => (entry.startFrame + entry.endFrame) / 2;
+		const passed = shots.filter((entry) => entry.id !== shotId && (later
+			? entry.startFrame > shot.startFrame && middle(entry) < endFrame
+			: entry.startFrame < shot.startFrame && middle(entry) > startFrame));
+		if (!passed.length) return shots;
+		for (const entry of passed) starts.set(entry.id, entry.startFrame + (later ? -duration : duration));
+		starts.set(shotId, later ? passed.at(-1).endFrame - duration + 1 : passed[0].startFrame);
+	}
+	return shots.map((entry) => starts.has(entry.id) ? movedTo(entry, starts.get(entry.id)) : entry).sort((a, b) => a.startFrame - b.startFrame);
+}
+
+function movedTo(shot, startFrame) {
+	const delta = startFrame - shot.startFrame, endFrame = shot.endFrame + delta;
+	return { ...shot, startFrame, endFrame,
+		cameraKeys: uniqueKeys(shot.cameraKeys.map((key) => ({ ...key, frame: key.frame + delta })), startFrame, endFrame) };
 }
 
 function freeStart(shots, duration, frameCount, preferred) {

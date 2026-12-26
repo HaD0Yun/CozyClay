@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react"; import PoseKeyBar from "./PoseKeyBar.jsx";
+import { useLayoutEffect, useRef, useState } from "react"; import TimelineLength, { PoseTools } from "./PoseKeyBar.jsx";
 import { useStudioPlaybackFrame, useStudioShell } from "./studio-shell-context.js";
 import { readStored, writeStored } from "./dock-storage.js";
 import "./dock.css";
 import LensScrub from "./lens-scrub.jsx";
 import { ko } from "../locale.js";
+import { isProxyFigure } from "../scenes.js";
+import { characterName } from "../character-name.js";
 import { useCameraCuts } from "../scene-node/CameraCuts.jsx";
 import { useObjectPathTools } from "../scene-node/ObjectPathTools.jsx";
 import Timeline from "../motion/timeline.jsx";
@@ -14,7 +16,7 @@ import { addCameraShot } from "./add-camera-shot.js";
 import { defaultRailRange } from "../camera-rail-schedule.js";
 import { insertPathMark, pathMarks } from "../object-path.js";
 
-const DOCK_MAX_HEIGHT = 480;
+const DOCK_MIN_HEIGHT = 164, DOCK_MAX_HEIGHT = 480;
 const VIEWPORT_MIN_HEIGHT = 480;
 const SHELL_FIXED_ROWS = 44 + 24 + 3;
 // v2: v1 heights were clamped to a 324px floor that left an empty band under
@@ -37,25 +39,25 @@ export default function BottomDock() {
 	const {
 		craneSelectedIndex,
 		isCameraSelection, addActiveCranePoint, deleteSelectedCranePoint, setCraneSelectedIndex, tlFrameCount,
-		tlFps, characters, activeCharIndex,
+		tlFps, characters,
 		tlPlaying, workflowMode,
-		ikMode, ikChains, ikFrames,
-		footSnap,
-		bodyContact, shots, shotAspectKey, shotPreview, activeShotIdx, railDraw,
+		ikMode, ikFrames,
+		shots, shotAspectKey, shotPreview, activeShotIdx, railDraw,
 		pathDraw, pathTarget, setPathDraw, setRailDraw, setWorkspaceLayout,
 		changeSceneObject, timingTokenRef, beginSceneTransaction, endSceneTransaction, railCurve,
 		posing, ikAddKeyframe, ikDeleteKeyframe, ikMoveKeyframe,
-		setBodyContact, setToast, setFootSnap, setTlFrame, advanceFrame,
+		setToast, setTlFrame, advanceFrame,
 		stepFrame, cameraPreviewEndRef, manualCameraOverrideRef, setTlPlaying,
 		setSelectedHierarchyId,
 		selectWorkflowMode, addCameraKeyframe, moveCameraKeyframe, removeCameraKeyframe, syncActiveCameraFraming,
 		activeCamera, activeShotDuration, changeActiveCamera, cameraRail, previewCameraShot,
 		toggleCameraRailDraw, deleteCameraRail, selectTimelineShot, shotsDomain, runStudioAction,
-		pathPointIndex, setPathPointIndex,
+		pathPointIndex, setPathPointIndex, poseSubject, figures, bodyMotion, mergedMotion, poseParts, poseFigure, openStudio, closePose,
 	} = shell;
-	// Only show the body lanes when editing a pose, or when there's content to edit.
-	const cameraOnly = (!characters.length ||
-		!(ikMode || ikFrames?.length || characters[activeCharIndex]?.layer?.notes?.length));
+	// Everything with joints can be posed: characters, and the bodies the scene's code is made of.
+	const bodies = [...characters.filter(entry => !isProxyFigure(entry)).map(entry => ({ id: entry.id, name: characterName(entry) })), ...figures.map(({ id, name }) => ({ id, name }))];
+	const bodyLane = bodies.length ? { open: ikMode, bodies, id: poseSubject.id, motion: bodyMotion, merged: mergedMotion, parts: ikMode ? poseParts : null, onPick: id => figures.some(figure => figure.id === id) ? poseFigure(id) : openStudio(id),
+		onToggle: () => ikMode ? closePose() : selectWorkflowMode("pose") } : null;
 	const dockRef = useRef(null);
 	const [dockHeight, setDockHeight] = useState(readDockHeight);
 	const [dragHeight, setDragHeight] = useState(null);
@@ -65,11 +67,12 @@ export default function BottomDock() {
 		setWorkspaceLayout((current) => ({ ...current, insetCollapsed: false }));
 	}
 	const object = pathTarget ? { id: pathTarget.id, name: sceneObjectNameDisplayKo(pathTarget.name), path: pathTarget.path } : null;
-	const { pathObject, pathControl } = useObjectPathTools(object, pathDraw, togglePathDraw);
+	const { pathObject, pathControl } = useObjectPathTools(ikMode ? null : object, pathDraw, togglePathDraw);
 	// A saved compact size should still fit the pose toolbar and both body rows, or a route's rows and speed curve.
-	const minimum = (cameraOnly && !pathObject ? 176 : 216);
+	const minimum = pathObject ? 216 : bodyLane ? 190 : DOCK_MIN_HEIGHT;
 	const cuts = useCameraCuts(!pathObject, dragHeight > minimum);
-	const visibleHeight = cuts.collapsed ? minimum : dragHeight ?? dockHeight ?? (pathObject ? minimum : null);
+	const ownHeight = dragHeight ?? dockHeight;
+	const visibleHeight = cuts.collapsed ? minimum : ownHeight ?? (pathObject ? minimum : null);
 
 	// The dock height is the shell row's --shell-dock-height. null keeps the
 	// shell's responsive default; a stored size is re-clamped on every window
@@ -78,13 +81,15 @@ export default function BottomDock() {
 		const app = dockRef.current?.closest(".app");
 		if (!app) return undefined;
 		const apply = () => {
-			if (visibleHeight === null) app.style.removeProperty("--shell-dock-height");
-			else app.style.setProperty("--shell-dock-height", `${clampDockHeight(visibleHeight, minimum)}px`);
+			const set = (name, height, least) => height === null ? app.style.removeProperty(name) : app.style.setProperty(name, `${clampDockHeight(height, least)}px`);
+			set("--shell-dock-height", visibleHeight, minimum);
+			// The shot card is as wide as this height asks for, also while the cuts are folded: the ruler beside it keeps its scale.
+			set("--shell-dock-open", ownHeight, DOCK_MIN_HEIGHT);
 		};
 		apply();
 		window.addEventListener("resize", apply);
 		return () => window.removeEventListener("resize", apply);
-	}, [visibleHeight, minimum]);
+	}, [visibleHeight, ownHeight, minimum]);
 
 	function commitDockHeight(next) {
 		const height = clampDockHeight(next, minimum);
@@ -131,7 +136,7 @@ export default function BottomDock() {
 	}
 
 	return (
-		<div className="bottom-window v2-dock" data-camera-only={cameraOnly || undefined} data-cuts-collapsed={cuts.collapsed || undefined} ref={dockRef}>
+		<div className="bottom-window v2-dock" data-body-lane={bodyLane ? ikMode ? "open" : "folded" : undefined} data-cuts-collapsed={cuts.collapsed || undefined} ref={dockRef}>
 			<div
 				className="v2-dock-resize"
 				data-testid="dock-resize-handle"
@@ -143,9 +148,9 @@ export default function BottomDock() {
 				aria-valuenow={visibleHeight == null ? undefined : clampDockHeight(visibleHeight, minimum)}
 				onPointerDown={beginDockResize} onKeyDown={onDockResizeKey}
 			/>
-			<div className="bottom-timeline"><PoseKeyBar frame={liveFrame} frameCount={tlFrameCount} poseMode={Boolean(ikMode)} keyedFrames={ikFrames ?? []} characterId={characters[activeCharIndex]?.id ?? null} />
+			<div className="bottom-timeline"><TimelineLength frameCount={tlFrameCount} />
 			<Timeline
-				frame={liveFrame} cameraOnly={cameraOnly} allowNotes={(characters.length > 0)}
+				frame={liveFrame} bodyLane={bodyLane} allowNotes={(characters.length > 0)}
 				craneSelectedIndex={craneSelectedIndex}
 				cameraSelected={isCameraSelection}
 				onCranePointAdd={addActiveCranePoint}
@@ -156,10 +161,8 @@ export default function BottomDock() {
 			playing={tlPlaying}
 			workflowMode={workflowMode === "pose" ? "motion" : workflowMode}
 			ikMode={ikMode}
-			ikDisabled={!ikChains}
+			poseTools={ikMode && <PoseTools frame={liveFrame} keyedFrames={ikFrames ?? []} characterId={poseSubject.id} />}
 			ikFrames={ikFrames}
-			footSnap={footSnap}
-			bodyContact={bodyContact}
 				shots={shots}
 				shotAspect={shotAspectKey} shotPreview={!cuts.collapsed ? shotPreview : null}
 				cutsControl={cuts.control} pathControl={pathControl}
@@ -218,18 +221,6 @@ export default function BottomDock() {
 			onIkKeyframeAdd={ikAddKeyframe}
 			onIkKeyframeRemove={ikDeleteKeyframe}
 			onIkKeyframeMove={ikMoveKeyframe}
-			onBodyContactToggle={() => {
-				setBodyContact((v) => {
-					setToast(v ? ko("Body contact off — floor constraints are disabled", "바닥 접촉 꺼짐 — 바닥 제약이 비활성화됩니다") : ko("Body contact on — body markers stay above the floor", "바닥 접촉 켜짐 — 신체 접촉점이 바닥 아래로 내려가지 않습니다"));
-					return !v;
-				});
-			}}
-			onFootSnapToggle={() => {
-				setFootSnap((v) => {
-			setToast(v ? ko("Foot snap off — the feet follow the body", "발 스냅 꺼짐 — 발이 몸을 따라갑니다") : ko("Foot snap on — the feet stay planted while the body moves", "발 스냅 켜짐 — 몸이 움직여도 발은 바닥에 고정됩니다"));
-					return !v;
-				});
-			}}
 			onScrub={(frame) => { trackFeature("timeline_scrub"); setTlFrame(frame); }}
 			onAdvance={advanceFrame}
 			onStep={stepFrame}
@@ -246,7 +237,9 @@ export default function BottomDock() {
 			onCameraKeyframeMove={moveCameraKeyframe}
 				onCameraKeyframeRemove={removeCameraKeyframe}
 				onCameraBlockSelect={selectTimelineShot}
-				onCameraBlockChange={(patch, shotId) => {
+				onCameraDragGiveUp={() => shotsDomain.finishGesture(true)}
+				onCameraBlockChange={(patch, shotId, { dragging = false } = {}) => {
+					if (dragging) shotsDomain.beginGesture(); // one undo step for the whole drag
 					const nextPatch = patch.mode === "rail" && activeCamera.railFollow?.mode === "off"
 						? { ...patch, railFollow: defaultRailRange(activeShotDuration) }
 						: patch;
@@ -271,7 +264,7 @@ export default function BottomDock() {
 			onShotDuplicate={(shotId) => runStudioAction("shot.duplicate", { shotId })}
 			onShotCut={() => addCameraShot(shell)}
 			onShotSplit={(shotId) => runStudioAction("shot.split", { shotId })}
-			onShotMove={(shotId, targetFrame) => runStudioAction("shot.reorder", { shotId, startFrame: Math.max(0, Math.round(targetFrame)) })}
+			onShotMove={(shotId, targetFrame) => runStudioAction("shot.reorder", { shotId, startFrame: Math.max(0, Math.round(targetFrame)), passing: true })}
 		/>
 			</div>
 			{/* Embeds keep their own shot monitor in the viewport (.vp-shot-preview);
@@ -292,17 +285,26 @@ const CARD_RATIOS = [
 
 /** The shot camera's card at the dock's right end. The camera itself is drawn
  * into the stage canvas under `.vp-shot-preview`, which sits over the card's
- * frame slot (see glass.css); the card holds its title, lens, ratio and look-through. */
+ * frame slot (see glass.css); the card's head holds its title,
+ * look-through and lens, its right side the ratio. Nothing stands under the picture. */
 function ShotCard() {
-	const { activeShot, shot: sceneShot, fovDeg, shotsDomain, shotAspectKey, runStudioAction, enterShotLook, exitShotLook, lookThroughShot, tlFps, cameraReadoutAt } = useStudioShell(), readout = cameraReadoutAt(useStudioPlaybackFrame()), shot = readout.shot ?? sceneShot;
-	const frames = activeShot && Number.isFinite(activeShot.startFrame) && Number.isFinite(activeShot.endFrame)
-		? `${activeShot.startFrame}–${activeShot.endFrame} · ${((activeShot.endFrame - activeShot.startFrame + 1) / (tlFps || 24)).toFixed(1)}s`
-		: null;
+	const { activeShot, shot: sceneShot, fovDeg, shotsDomain, shotAspectKey, runStudioAction, enterShotLook, exitShotLook, lookThroughShot, cameraReadoutAt } = useStudioShell(), readout = cameraReadoutAt(useStudioPlaybackFrame()), shot = readout.shot ?? sceneShot;
 	return (
 		<section className="dock-shot-card" aria-label={ko("Shot Camera", "샷 카메라")}>
 			<header className="dock-shot-head">
 				<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.75A1.5 1.5 0 0 1 3.5 4.25h6A1.5 1.5 0 0 1 11 5.75v4.5a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 2 10.25z M11 7l3-1.5v5L11 9" /></svg>
 				<span className="dock-shot-title">{ko("Shot Camera", "샷 카메라")}</span>
+				{lookThroughShot ? (
+					<button type="button" className="dock-shot-look" data-active="true" aria-pressed="true" onClick={exitShotLook} title={ko("Back to the editor view (Esc)", "편집 시점으로 돌아가기 (Esc)")}>
+						{ko("Exit", "나가기")}
+						<kbd>Esc</kbd>
+					</button>
+				) : activeShot ? (
+					<button type="button" className="dock-shot-look" aria-pressed="false" onClick={enterShotLook} title={ko("Look through the shot camera (Esc returns)", "샷 카메라 시점으로 보기 (Esc로 복귀)")}>
+						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 8S4 3.75 8 3.75 14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8z M8 6.25a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 1 1 0-3.5z" /></svg>
+						{ko("Look through", "샷 시점")}
+					</button>
+				) : null}
 				<LensScrub fovDeg={readout.camera?.fovDeg ?? fovDeg} sensorHeightMm={shot?.usedSensorHeightMm} shotsDomain={shotsDomain} disabled={!shot} />
 			</header>
 			<div className="dock-shot-frame" aria-hidden="true" />
@@ -320,23 +322,6 @@ function ShotCard() {
 					</button>
 				))}
 			</div>
-			<footer className="dock-shot-foot">
-				<span className="dock-shot-name">
-					{activeShot?.name ?? ko("No shot yet", "샷 없음")}
-					{frames && <span className="dock-shot-range"> · {frames}</span>}
-				</span>
-				{lookThroughShot ? (
-					<button type="button" className="dock-shot-look" data-active="true" aria-pressed="true" onClick={exitShotLook} title={ko("Back to the editor view (Esc)", "편집 시점으로 돌아가기 (Esc)")}>
-						{ko("Exit", "나가기")}
-						<kbd>Esc</kbd>
-					</button>
-				) : activeShot ? (
-					<button type="button" className="dock-shot-look" aria-pressed="false" onClick={enterShotLook} title={ko("Look through the shot camera (Esc returns)", "샷 카메라 시점으로 보기 (Esc로 복귀)")}>
-						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 8S4 3.75 8 3.75 14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8z M8 6.25a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 1 1 0-3.5z" /></svg>
-						{ko("Look through", "샷 시점")}
-					</button>
-				) : null}
-			</footer>
 		</section>
 	);
 }

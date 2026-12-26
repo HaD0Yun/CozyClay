@@ -2,7 +2,7 @@ import { guideGeometry } from "../shot-guides.js";
 import { slateLineKo } from "../stage-labels-ko.js";
 import { ko } from "../locale.js";
 import ToolLabel from "../scene-node/ToolLabel.jsx";
-import { planZoomLabel } from "../plan-navigation.js";
+import { planZoomLabel } from "../plan-view.js";
 
 /**
  * Composition guides stretched over whichever DOM rect currently shows the
@@ -46,7 +46,7 @@ export function ViewportPanes(props) {
 		<div
 			ref={insetPaneRef}
 			hidden={playMode}
-			className={"vp-pane vp-inset" + (ikMode ? " shot" : " plan") + (workspaceLayout.insetCollapsed ? " collapsed" : "")}
+			className={"vp-pane vp-inset" + " plan" + (workspaceLayout.insetCollapsed ? " collapsed" : "")}
 			style={{
 				"--shot-aspect": shotOutput.aspect,
 				...(insetPos ? { left: insetPos.x, top: insetPos.y, right: "auto" } : {}),
@@ -54,7 +54,7 @@ export function ViewportPanes(props) {
 		>
 			<span
 				className="vp-inset-tag"
-				title={workspaceLayout.insetCollapsed ? ko("Click or ▸ to expand · drag to move", "클릭 또는 ▸로 펼치기 · 드래그로 이동") : ikMode ? ko("Click or ▾ to fold · drag to move", "클릭 또는 ▾로 접기 · 드래그로 이동") : ko("Click or ▾ to fold · drag to move · in the view: middle-, right- or Alt-drag pans, wheel zooms, Home shows everything", "클릭 또는 ▾로 접기 · 드래그로 이동 · 뷰 안에서: 가운데·오른쪽·Alt 드래그로 이동, 휠로 확대·축소, Home으로 전체 보기")}
+				title={workspaceLayout.insetCollapsed ? ko("Click or ▸ to expand · drag to move", "클릭 또는 ▸로 펼치기 · 드래그로 이동") : ko("Click or ▾ to fold · drag to move · in the view: middle-, right- or Alt-drag pans, wheel zooms, Home shows everything", "클릭 또는 ▾로 접기 · 드래그로 이동 · 뷰 안에서: 가운데·오른쪽·Alt 드래그로 이동, 휠로 확대·축소, Home으로 전체 보기")}
 				onPointerDown={beginInsetDrag}
 			>
 				<span
@@ -75,8 +75,8 @@ export function ViewportPanes(props) {
 				>
 					<ToolLabel icon={workspaceLayout.insetCollapsed ? "chevron" : "fold"} />
 				</span>
-				{ikMode ? ko("Shot view", "샷 뷰") : ko("Top-View", "탑뷰")}
-				{!ikMode && planZoomShown !== 1 && !workspaceLayout.insetCollapsed && (
+				{ko("Top-View", "탑뷰")}
+				{planZoomShown !== 1 && !workspaceLayout.insetCollapsed && (
 					<em className="vp-inset-zoom">{planZoomLabel(planZoomShown)}×</em>
 				)}
 			</span>

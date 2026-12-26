@@ -25,6 +25,16 @@ assert.equal(visibleViewOffset({
 	rightColumn: rect(40, 0, 60, 100),
 }, 1), null);
 
+// Wide layout: both panels stand in one column at the right, and the top line is the bar and the view header side by side.
+assert.deepEqual(visibleViewOffset({
+	canvas: rect(0, 0, 1000, 800),
+	leftColumn: rect(764, 0, 236, 270),
+	rightColumn: rect(764, 271, 236, 529),
+	topbar: rect(0, 0, 340, 30),
+	header: rect(340, 0, 423, 30),
+	dock: rect(0, 610, 763, 190),
+}, 16 / 9), { fullWidth: 1000, fullHeight: 800, x: 118, y: 80, width: 1000, height: 800 });
+
 // Narrow layout (<= 1000px): Details or Outliner docks as a full-width bottom sheet
 // above the dock, so the camera centres in the visible upper band rather than clearing its offset.
 const narrowDetails = visibleViewOffset({

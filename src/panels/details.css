@@ -213,7 +213,7 @@
 
 .v2-details-section.v2-details-section .field > input::placeholder,
 .v2-details-section.v2-details-section .field > textarea::placeholder {
-	color: var(--text-off, #4f4f55);
+	color: var(--text-3, #4f4f55);
 }
 
 .v2-details-section.v2-details-section .field > input:focus,
@@ -528,6 +528,7 @@
 }
 
 .v2-details-section.v2-details-section .details-toggle-row > input[type="checkbox"]:checked::after {
+	background: var(--on-select, #fff);
 	transform: translateX(var(--details-toggle-travel, 12px));
 }
 
@@ -666,12 +667,12 @@
 
 .v2-details-section.v2-details-section .cam-toggle.active {
 	background: var(--primary, #7258a0);
-	color: var(--text-1, #e4e4e7);
+	color: var(--on-select, #e4e4e7);
 }
 
 .v2-details-section.v2-details-section .sb-remove:hover,
 .v2-details-section.v2-details-section .sb-remove:focus-visible {
-	background: var(--danger, #e5484d);
+	background: var(--surface-active, #26262a);
 	color: var(--text-1, #e4e4e7);
 }
 
@@ -814,37 +815,6 @@
 	min-width: 0;
 }
 
-/* The project menu is the one in-scope non-foldout panel surface. */
-.v2-project-menu.v2-project-menu {
-	font-family: var(--sans, 'IBM Plex Sans');
-}
-
-.v2-project-menu.v2-project-menu .project-menu-trigger {
-	box-sizing: border-box;
-	height: var(--h-control, 28px);
-	min-height: var(--h-control, 28px);
-	padding: 0 var(--sp-1, 8px);
-	border: 0;
-	border-radius: var(--r-1, 4px);
-	background: transparent;
-	color: var(--text-1, #e4e4e7);
-	font-size: var(--details-ui-size, 12px);
-	font-weight: 500;
-}
-
-.v2-project-menu.v2-project-menu .project-menu-trigger:hover,
-.v2-project-menu.v2-project-menu .project-menu-trigger:focus-visible {
-	background: var(--surface-raised, #1e1e21);
-	border: 0;
-	outline: none;
-}
-
-.v2-project-menu.v2-project-menu .project-dirty-dot {
-	width: var(--details-dirty-dot, 5px);
-	height: var(--details-dirty-dot, 5px);
-	background: var(--select, #e8a33d);
-}
-
 .project-title,
 .project-recent-row .menubar-item span {
 	overflow: hidden;
@@ -854,8 +824,6 @@
 }
 
 .project-title { max-width: 100%; }
-.project-menu-trigger svg { flex: none; color: var(--text-2); }
-.project-menu-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .studio-project-head .project-name-input {
 	width: 100%;
 	min-width: 0;
@@ -866,11 +834,6 @@
 	border: 1px solid var(--text-3);
 	border-radius: var(--r-1);
 	font: inherit;
-}
-
-.menubar-menu.project-menu {
-	width: min(224px, 100vw - 16px);
-	min-width: 0;
 }
 
 .project-recent {

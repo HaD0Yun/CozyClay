@@ -57,8 +57,8 @@ export function playbackSceneWithTrack(base, subjectTrack, followTrack, cameraAn
 	return { ...base, subjectTrack, cameraTrack: followTrack, ...(cameraAnchorTrack ? { cameraAnchorTrack } : {}) };
 }
 
-export function followCameraActive(mode, track, frame, preview, ikMode, posing) {
-	return mode !== "keys" && Boolean(track?.[frame]) && (preview || (!ikMode && !posing));
+export function followCameraActive(mode, track, frame, preview, posing) {
+	return mode !== "keys" && Boolean(track?.[frame]) && (preview || !posing);
 }
 
 export function updateShotMetrics({ position, visible, playing, setCameraPos, setSubjectVisible, cameraRef, visibleRef }) {

@@ -4,7 +4,7 @@ import { createShotSurround } from "./shot-surround.js";
 import ViewportToolbar from "../shell/ViewportToolbar.jsx";
 import ReviewOverlay from "../review-overlay.jsx";
 import ObjectGizmo from "../object-gizmo.jsx";
-import { GIZMO_LAYER, DualRender } from "../dualview.jsx";
+import { GIZMO_LAYER, PLAN_LAYER, DualRender } from "../dualview.jsx";
 import { isEffectivelyHidden } from "../scene-objects.js";
 import { ko } from "../locale.js";
 import { Canvas, useThree } from "@react-three/fiber";
@@ -14,7 +14,7 @@ import { ViewportLayoutInvalidator } from "../viewport-layout-invalidator.jsx";
 import { KeyLightPuck, ObjectPathHandles } from "../stage-editor-gizmos.jsx";
 import { CaptureRig } from "../stage-capture.jsx";
 import { StageAtmosphere, StageLights, Room } from "../room.jsx";
-import { GridFloor } from "../grid-floor.jsx";
+import { GridFloor, PlanGrid } from "../grid-floor.jsx";
 import { SetProps } from "../props.jsx";
 import { ViewportPanes } from "../shell/ViewportPanes.jsx";
 import { StagePlan } from "../shell/StagePlan.jsx";
@@ -40,7 +40,7 @@ function SketchFinish({ settings, source }) {
 }
 
 export default function SceneViewport({ view }) {
-	const surroundRef = useRef(null);
+	const surroundRef = useRef(null), studio = !view.lighting.sky && !(view.lighting.hdr && view.lighting.hdrBackground);
 	const shotSurround = useMemo(() => ({ ref: surroundRef, draw: createShotSurround() }), []);
 	const { viewportDrop, stageRef, renderActive, glRecovery, insetPos, workspaceLayout, source, propFrameRef,
 		lighting, keyLight, uiTheme, gridView, keyLightSelected, preview, lookThroughShot, mainPaneRef, editorCamRef,
@@ -50,7 +50,7 @@ export default function SceneViewport({ view }) {
 		gizmoMode, snapEnabled, posing, ikMode, playMode, shotCamRef, shotOutput, changeShotCameraFromGizmo,
 		changeKeyLightFromGizmo, changeSceneObject, beginSceneTransaction, endSceneTransaction, charKeyToHierarchyId,
 		routeOwner, pathPointIndex, setPathPointIndex, pathDragTokenRef, captureRef, insetPaneRef, shotPreviewRef,
-		planCamRef, poserCamRef, activeShot, webGlAvailable } = view;
+		planCamRef, activeShot, webGlAvailable } = view;
 	// A page out of sight gets no ResizeObserver call, and the canvas starts only once it has a size: have it measured.
 	useEffect(() => { if (document.hidden) window.dispatchEvent(new Event("resize")); }, [glRecovery.epoch]);
 	return (
@@ -93,11 +93,12 @@ export default function SceneViewport({ view }) {
 						onChange={(patch) => changeKeyLight("puck", patch)}
 						onDragEnd={endGestureUndo}
 					/>
-					{gridView ? <GridFloor layer={GIZMO_LAYER} light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} /> : floor && <Room light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} />}
+					{gridView && <PlanGrid layer={PLAN_LAYER} />}
+					{gridView ? <GridFloor layer={GIZMO_LAYER} light={uiTheme === "light" && studio} /> : floor && <Room studio={studio} light={uiTheme === "light" && studio} />}
 					<SetProps
 						source={source} objects={stageSceneObjects}
 						authoredObjects={sceneObjects}
-						selectedId={selectedSceneObjectId}
+						selectedId={ikMode ? null : selectedSceneObjectId}
 						frameRef={propFrameRef}
 						take={{ frameCount: tlFrameCount, fps: tlFps, objectTracks }}
 						attachFrameRef={attachFrameRef}
@@ -169,13 +170,13 @@ export default function SceneViewport({ view }) {
 						shotPreviewRef={shotPreviewRef}
 						shotCamRef={shotCamRef}
 						planCamRef={planCamRef}
-						poserCamRef={poserCamRef}
 						editorCamRef={editorCamRef}
 						editorLook
-						ikMode={ikMode}
+						posing={ikMode}
+						syncProps={() => view.propSyncRef.current?.()}
 						playMode={preview}
 						lookThrough={lookThroughShot}
-						insetCollapsed={workspaceLayout.insetCollapsed || workflowMode === "pose"}
+						insetCollapsed={workspaceLayout.insetCollapsed}
 						planZoom={workspaceLayout.planZoom}
 						shotAspect={shotOutput.aspect}
 						shotOptics={activeShot?.optics ?? null}

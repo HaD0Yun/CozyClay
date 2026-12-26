@@ -7,7 +7,7 @@ import { HANDLE_PROXY_FLAG, claimsPress } from "./gizmo-claim.js";
 import { CUTOUT_KIND, rotatePatch, scalePatch, screenRotatePatch, translatePatch, wrapAngle } from "./scene-objects.js";
 import { viewportTools } from "./viewport-tools.js";
 import { ACTIVE_COLOR, ARROW_LEN, AXES, AXIS_VECTORS, BOX_SIZE, CARD_CORNERS, CENTRE_BOX, CORNER_BOX, FAR_HALF_ALPHA, GROUND, PICK_CENTRE_R, PICK_CORNER_R, PICK_SHAFT_R, PICK_TUBE_R,
-	PLANES, PLANE_OFFSET, PLANE_SIZE, RING_R, RING_TUBE, SCREEN_RING_R, SCREEN_SCALE, SHAFT_R, TIP_LEN, TIP_R, gizmoOrigin, handleKey, meantHandle, spinBasis, bodyShown } from "./object-gizmo-parts.js";
+	PLANES, PLANE_OFFSET, PLANE_SIZE, RING_R, RING_TUBE, SCREEN_RING_R, SCREEN_SCALE, SHAFT_R, TIP_LEN, TIP_R, gizmoOrigin, surfacePatch, handleKey, meantHandle, spinBasis, bodyShown } from "./object-gizmo-parts.js";
 
 /**
  * The transform gizmo for the selected scene object — the thing every 3D tool
@@ -308,7 +308,7 @@ export default function ObjectGizmo({ object, objects = [], mode = "move", snap 
 						for (let node = hit.object; node; node = node.parent) if (node.userData?.sceneObjectId === drag.id) return false;
 						return true;
 					});
-					if (surface) patch.y = surface.point.y;
+					if (surface) Object.assign(patch, surfacePatch(drag.start, surface.point, snapping));
 				}
 				change?.(drag.id, patch, drag.token);
 				return;

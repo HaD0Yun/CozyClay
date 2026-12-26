@@ -100,10 +100,10 @@ export function cameraRoll(value) {
 }
 
 /** The aim, head, lens and roll fields a block with a rail carries (none without one). */
-export function railShotFields(value, cameraRail) {
+export function railShotFields(value, cameraRail, follows = value.mode === "follow") {
 	const aim = cameraRail ? cloneRailAim(value.aim) : null;
 	const head = cameraRail ? cloneRailHead(value.head) : null;
-	const focalMm = cameraRail && Number.isFinite(value.focalMm) && value.focalMm > 0 ? value.focalMm : null;
+	const focalMm = (cameraRail || follows) && Number.isFinite(value.focalMm) && value.focalMm > 0 ? value.focalMm : null;
 	const rollDeg = cameraRail ? cameraRoll(value.rollDeg) : 0;
 	const aimTake = cameraRail ? cloneAimTake(value.aimTake) : null;
 	return { ...(cameraRail && value.keyedRail === true ? { keyedRail: true } : {}),

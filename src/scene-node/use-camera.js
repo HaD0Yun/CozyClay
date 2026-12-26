@@ -5,12 +5,15 @@ import { moveSequenceSlateKo } from "../stage-labels-ko.js";
 import { useShotSubjects, useShotCameraTracks } from "../use-shot-camera-tracks.js";
 import { subjectsCenter } from "../shot-subjects.js";
 import { shotAtFrame } from "../cuts.js";
+import { useFollowedObjects } from "./followed-objects.js";
+import { createFollowTargets } from "./follow-targets.js";
+import { heldAim } from "./edit-shots.js";
 import { deriveShot, SUBJECT_HEIGHT_M } from "../shot.js";
 import { moveSequenceSlate, moveSequencePhrase, captureFraming } from "../camera-move.js";
 import { classifyMoveSequence } from "../camera-key-moves.js";
 import { carriedPointAt } from "../object-travel.js";
 import { sampleAt } from "../sample-at.js";
-import { buildRail, followFramingFromCamera } from "../camera-follow.js";
+import { buildRail } from "../camera-follow.js";
 import { railViewAt, railHandTurn } from "../camera-rail-head.js";
 import { playbackSceneWithTrack, followCameraActive } from "../stage-gizmo.js";
 import { useCameraPerformance } from "../use-rail-recording.jsx";
@@ -34,7 +37,7 @@ export function useCamera(view) {
 		selectedSceneObject, objectBound, sceneBounds } = view;
 	const [cameraPos, setCameraPos] = useState(DEFAULT_CAMERA_POSITION);
 	const [subjectVisible, setSubjectVisible] = useState(true);
-	const [preset, setPreset] = useState("medium"), [nonce, setNonce] = useState(0);
+	const [preset, setPreset] = useState("medium");
 	const [fovDeg, setFovState] = useState(PRESETS.medium.fov);
 	const uncutLensRef = useRef(false), lensOwnerRef = useRef(null);
 	lensOwnerRef.current = { source, shots, setToast };
@@ -51,7 +54,7 @@ export function useCamera(view) {
 			notify(ko("No shot at this frame — add a shot to keep this lens.", "이 프레임에 샷이 없어요 — 이 렌즈를 유지하려면 샷을 추가하세요.", "此帧没有镜头 — 添加镜头以保留此焦距。"));
 		} else uncutLensRef.current = false;
 	}, []);
-	const subjectVisibleRef = useRef(true), shotPresetAppliedRef = useRef(null), shotCameraPosRef = useRef(null);
+	const subjectVisibleRef = useRef(true), shotSeededRef = useRef(false), shotCameraPosRef = useRef(null);
 	const flyingRef = useRef(false);
 	const motion = null;
 	const shotCameraSelected = selectedHierarchyId === "camera";
@@ -86,7 +89,8 @@ export function useCamera(view) {
 		cam.rotation.set(look.current.pitch, look.current.yaw, look.current.roll ?? 0);
 		commitManualCameraFraming();
 	}
-	const cameraSubjects = useShotSubjects({ characters, objects: sceneObjects, shots, frameCount: tlFrameCount, fps: tlFps, activeId: activeChar.id, motion });
+	const castObjects = useFollowedObjects(sceneObjects, shots, source);
+	const cameraSubjects = useShotSubjects({ characters, objects: castObjects, shots, frameCount: tlFrameCount, fps: tlFps, activeId: activeChar.id, motion });
 	const cameraSubjectsAt = cameraSubjects.at;
 	const framingSubject = useMemo(() => subjectsCenter(cameraSubjectsAt(shotAtFrame(shots, tlFrame), tlFrame)) ?? { x: 0, y: 0, z: 0, rot: 0 }, [cameraSubjectsAt, shots, tlFrame]);
 	const shot = useMemo(
@@ -143,7 +147,7 @@ export function useCamera(view) {
 	const showRail = !!railCurve && (!activeCamera.keyedRail || (shotCameraSelected && workflowMode === "camera" && !lookThroughShot));
 	// A rail shot with an aim holds its cast (or a world point) instead of the subject.
 	const cameraAnchorTrack = cameraSubjects.track;
-	const followTrack = useShotCameraTracks({ shots, fps: tlFps, filmback, fovDeg, characters, objects: sceneObjects, frameCount: tlFrameCount, activeId: activeChar.id, motion, subjects: cameraSubjects });
+	const followTrack = useShotCameraTracks({ shots, fps: tlFps, filmback, fovDeg, characters, objects: castObjects, frameCount: tlFrameCount, activeId: activeChar.id, motion, subjects: cameraSubjects });
 	function selectRailMark(index, shotId = activeShot?.id) {
 		setCraneSelectedIndex(index, shotId);
 		const shot = shots.find(row => row.id === shotId);
@@ -169,7 +173,7 @@ export function useCamera(view) {
 		onLockError: () => setToast(ko("Camera recording needs mouse capture. Allow it and try again.", "카메라 녹화에는 마우스 캡처가 필요합니다. 허용한 뒤 다시 시도하세요.", "摄影机录制需要捕获鼠标。请允许后重试。")),
 	});
 	const railRecording = cameraPerformance.rail;
-	const followCamActive = followCameraActive(activeCamera.mode, followTrack, tlPlaying ? playbackFrame() : tlFrame, preview, ikMode, posing);
+	const followCamActive = followCameraActive(activeCamera.mode, followTrack, tlPlaying ? playbackFrame() : tlFrame, preview, posing);
 	const cameraReadoutAt = createCameraReadout({ scene: playbackScene, shots, filmback,
 		subjectAt: (row, frame) => subjectsCenter(cameraSubjectsAt(row, frame)), fallback: { shot, transform: null, camera: null } });
 	// One undoable path for Shot presets, Cam presets and Recenter: moves the camera and writes the shot
@@ -205,8 +209,7 @@ export function useCamera(view) {
 		const framed = presetFraming(key, framingTarget(), filmback);
 		if (!framed) return;
 		if (framed.presetKey) {
-			// This framing is the preset applied, on the picked thing: ShotRig must not lay the preset over it on the scene's subject.
-			shotPresetAppliedRef.current = `${framed.presetKey}:${nonce}`;
+			// A remount of the canvas puts the camera back here.
 			shotCameraPosRef.current = framed.pos;
 			setPreset(framed.presetKey);
 		}
@@ -221,6 +224,8 @@ export function useCamera(view) {
 		if (bounds) commitFraming(boundFraming(bounds.target, bounds.radius, lens, preset));
 		else setToast(ko("Nothing in the scene to frame.", "프레임할 대상이 장면에 없어요.", "场景中没有可构图的对象。"));
 	}
+	const { framingOf, followTargets } = createFollowTargets({ shots, sceneObjects, source, look, shotCamRef, cast: cameraSubjects.cast, runStudioAction,
+		holdPoint: row => heldAim(row, { cameraSubjects, cameraReadoutAt, shotCamRef }) });
 	function captureCamera({ shotId }) {
 		const at = playbackFrame(), row = shots.find(item => item.id === shotId), cam = shotCamRef.current;
 		if (!cam) return;
@@ -248,21 +253,23 @@ export function useCamera(view) {
 		} else if (row.camera.mode === "follow") {
 			const target = subjectsCenter(cameraSubjectsAt(row, at));
 			if (!target) return;
-			const angle = target.rot * Math.PI / 180;
-			const followCam = followFramingFromCamera(cam.position, pitch, target, row.camera.followCam.aimHeight, { x: Math.sin(angle), z: Math.cos(angle) });
-			changeActiveCamera({ followCam }, shotId);
+			// It keeps a distance, a height, a side and a tilt; whatever else the hand did, the camera shows what the shot holds.
+			manualCameraOverrideRef.current = false;
+			changeActiveCamera({ followCam: framingOf(target, row) }, shotId);
 		} else if (row.camera.mode === "keys") runStudioAction("shot.setFraming", { shotId });
 	}
 	return {
 		WORLD: source?.world ?? DEFAULT_WORLD, cameraPos, setCameraPos, subjectVisible, setSubjectVisible, subjectVisibleRef,
-		preset, applyPreset, recenterShot, nonce, setNonce, fovDeg, setFovDeg, shotPresetAppliedRef, shotCameraPosRef, flyingRef,
+		preset, applyPreset, recenterShot, fovDeg, setFovDeg, shotSeededRef, shotCameraPosRef, flyingRef,
 		shotCameraSelected, cameraGizmoObject, changeShotCameraFromGizmo, setShotCameraTransform, cameraSubjects, cameraSubjectsAt,
-		framingSubject, shot, moveSequence, captureCurrentFraming, captureCamera, subjectTrack, railCurve, showRail,
+		framingSubject, shot, moveSequence, captureCurrentFraming, captureCamera, followTargets, subjectTrack, railCurve, showRail,
 		followTrack, selectRailMark, setCraneSelectedIndex: selectRailMark, playbackScene, cameraReadoutAt,
 		followCamActive, railRecording, startCameraPerformance: () => cameraPerformance.start(),
 		stopCameraPerformance: () => cameraPerformance.stop(), cameraPerformanceRecording: cameraPerformance.active,
 		finishCameraMove: end => { setMovePlaying(false); setFovState(end); },
 
+		/** The view is one flown by hand that no key holds (yet). */
+		cameraHeld: () => manualCameraOverrideRef.current,
 		shotCameraTransform: { ...cameraPos, pitch: THREE.MathUtils.radToDeg(look.current.pitch), yaw: THREE.MathUtils.radToDeg(look.current.yaw), roll: THREE.MathUtils.radToDeg(look.current.roll ?? 0), tick: cameraLookTick },
 	};
 }

@@ -22,7 +22,7 @@ function landing(view, { footprint = BODY, height = BODY_HEIGHT, y = 0 }) {
 	const taken = view.sceneObjects.filter(row => !row.hidden && !row.attach).map(row => view.source?.instances.boxOf(row.id) ?? standing(row))
 		.concat(view.characters.filter(row => !row.hidden).map(row => standing({ ...row, footprint: BODY, height: BODY_HEIGHT })))
 		.filter(({ min, max }) => max.x - min.x < SCENERY && max.z - min.z < SCENERY);
-	const top = eye.y + Math.hypot(spot.x - eye.x, spot.z - eye.z) * Math.tan(Math.min(1.4, pitch + camera.fov * Math.PI / 180 * 0.35));
+	const top = eye.y + Math.hypot(spot.x - eye.x, spot.z - eye.z) * Math.tan(Math.min(1.4, pitch + camera.fov * Math.PI / 180 * 0.25)); // with room for its handles above it
 	const hung = y && Math.round(Math.min(y, Math.max(0.5, top)) * 20) / 20;
 	// To the right and the left in turn, as far as the picture shows and 5 m at most, then in rows behind.
 	const stage = openStageRect(), seen = Math.hypot(spot.x - eye.x, spot.z - eye.z) * Math.tan(camera.fov * Math.PI / 360) * (stage ? stage.width / stage.height : 1) * 0.75;

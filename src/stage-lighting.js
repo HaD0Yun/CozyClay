@@ -16,29 +16,35 @@ const color = (value, fallback) => (typeof value === "string" && HEX.test(value)
 const limits = (path) => elementByPath(path);
 const finite = (value, fallback, { min, max }) => (typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback);
 
-// The key a new project opens with, and what Reset light and the studio look
-// return to: a sun at brightness 0.9 and warmth 0, the cool end of the slider
-// (#e8f0ff, room.jsx keyLightColor; the owner's pick for the toon look,
-// 2026-11-16: 4 was too bright under it). Saved stages keep
-// their own key; only a record with no key at all picks this up. The 1.12
-// still used as a ratio elsewhere (dim, practical lights) is the old key's
+// What a field missing from a stored stage reads as: the light such a stage was
+// drawn with when it was saved, so a saved project never changes. The 1.12
+// used as a ratio elsewhere (dim, practical lights) is an older key's
 // brightness, kept as the scale those were tuned against.
 const DEFAULT_KEY_LIGHT = Object.freeze({ x: 6, y: 9, z: 4, intensity: 0.9, warmth: 0, color: null });
-// envLight and ao are 0 in the studio look: no environment map, no occlusion pass.
+// envLight and ao are 0 here: no environment map, no occlusion pass.
 // No look names an HDR environment (stage-hdr.js); the user or the agent picks one.
 const DEFAULT_LIGHTING = Object.freeze({ preset: "studio", sky: null, skyTop: null, ambient: 1, hemiSky: "#ffffff", hemiGround: "#5a5d64", fill: 1, fog: 0, exposure: 1, shadowSoftness: 0, envLight: 0, ao: 0, ...normalizeHdrFields() });
+// The studio look: what a new project opens with, and what Reset light and the studio recipe return to. One bright
+// neutral key high in front and to a side, so the top, the front and the side of a form are three different greys, with
+// little flat fill over them, some light from the sky's own map and soft contact shading where things touch.
+const STUDIO_KEY_LIGHT = Object.freeze({ x: 3, y: 9, z: 7, intensity: 2.4, warmth: 0.5, color: null });
+const STUDIO_LIGHTING = Object.freeze({ ...DEFAULT_LIGHTING, ambient: 0.8, fill: 0.4, shadowSoftness: 0.12, envLight: 0.6, ao: 0.6 });
 const LIGHTING_NUMBERS = ["fill", "fog", "exposure", "shadowSoftness", "envLight", "ao"];
 
-/** Clamp a stored key light back into the stage's usable envelope. `color`
- * (a #rrggbb or null) overrides the warmth slider when set. */
+/** The light of a stage that is made new. */
+export const studioLight = () => ({ keyLight: { ...STUDIO_KEY_LIGHT }, lighting: { ...STUDIO_LIGHTING } });
+
+/** Clamp a stored key light back into the stage's usable envelope; null is the
+ * studio's. `color` (a #rrggbb or null) overrides the warmth slider when set. */
 export function createKeyLight(value) {
+	if (value === null) return { ...STUDIO_KEY_LIGHT };
 	const source = plain(value) ? value : {};
 	const key = Object.fromEntries(["x", "y", "z", "intensity", "warmth"].map((axis) => [axis, finite(source[axis], DEFAULT_KEY_LIGHT[axis], limits(`stage.keyLight.${axis}`))]));
 	return { ...key, color: color(source.color, null) };
 }
 
 /** stage.lighting with every field present and in range; anything missing or
- * malformed falls back to the studio look. */
+ * malformed falls back to DEFAULT_LIGHTING. */
 export function normalizeLighting(value) {
 	const source = plain(value) ? value : {};
 	const number = (key) => finite(source[key], DEFAULT_LIGHTING[key], limits(`stage.lighting.${key}`));
@@ -60,7 +66,7 @@ export function normalizeLighting(value) {
 // figure through the shot camera, so treat them as starting points to tweak.
 const recipe = (lighting, keyLight) => Object.freeze({ lighting: Object.freeze({ ...DEFAULT_LIGHTING, ...lighting }), keyLight: Object.freeze(keyLight) });
 const LIGHTING_RECIPES = Object.freeze({
-	studio: recipe({}, { ...DEFAULT_KEY_LIGHT }),
+	studio: recipe(STUDIO_LIGHTING, { ...STUDIO_KEY_LIGHT }),
 	day: recipe({ sky: "#bcd2e8", skyTop: "#4f86c6", ambient: 1.15, hemiSky: "#c4dcff", hemiGround: "#6b6253", fill: 0.7, fog: 0.12, shadowSoftness: 0.15, envLight: 1, ao: 0.8 },
 		{ x: 5, y: 14, z: 7, intensity: 2.1, color: "#fff3df" }),
 	overcast: recipe({ sky: "#c2c7ce", skyTop: "#8f97a3", ambient: 1.9, hemiSky: "#e3e8ef", hemiGround: "#5c5f64", fill: 1.2, fog: 0.3, exposure: 1.05, shadowSoftness: 1, envLight: 1, ao: 1 },

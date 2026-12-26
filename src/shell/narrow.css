@@ -33,10 +33,7 @@
 		display: flex;
 		gap: 4px;
 	}
-	/* The whole pose key bar fits beside the shot card: the slider and the ruler already show what is left out. */
-	.app[data-shell="glass"] .v2-dock .pose-key-bar.posing { gap: 4px; padding-left: 12px; }
-	.app[data-shell="glass"] .v2-dock .pose-key-bar.posing :is(output, .pose-key-count, .pose-key-status) { display: none; }
-	.app[data-shell="glass"] .v2-dock .pose-key-bar.posing button { padding-inline: 6px; }
+	.app[data-shell="glass"]:has(.vp-overlay-rail [aria-expanded="true"]) .shell-panel-tabs { z-index: 1; } /* a menu of the rail lies over them */
 	/* The Top-View opens under the panel tabs, not beneath them. */
 	.app[data-shell="glass"] .vp-inset { top: var(--shell-stage-top); }
 	.shell-panel-tabs button {
@@ -45,11 +42,11 @@
 		border: 0;
 		border-radius: var(--capsule-radius);
 		background: var(--glass-capsule);
-		color: var(--text-1);
+		color: var(--text-2);
 		font: 500 12px var(--sans);
 		cursor: pointer;
 	}
-	.shell-panel-tabs button[aria-expanded="true"] { background: var(--surface-active); }
+	.shell-panel-tabs button[aria-expanded="true"] { background: var(--seg-on); color: var(--seg-on-text); }
 	.shell-panel-tabs button:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
 	.app[data-shell="glass"] :is(.studio-left-column, .studio-right-column) {
 		display: none;
@@ -116,6 +113,9 @@
 		flex-shrink: 0;
 		max-width: 50%;
 	}
+	/* What came of an export is said here alone, so it wraps instead of ending in dots. */
+	.app[data-shell="glass"] .v2-statusbar:has(.statusbar-export-message) { height: auto; padding-block: 7px; }
+	.app[data-shell="glass"] .v2-statusbar .statusbar-export-message { overflow: visible; white-space: normal; }
 	.app[data-shell="glass"] .vp-look-through-exit { top: calc(var(--shell-stage-top) + 8px); }
 	/* A scrolling rail clips the menus that open beside it, so it scrolls only while none is open.
 	   Keep a visible thin scrollbar whenever the rail overflows so scrollability is never hidden. */
@@ -156,6 +156,10 @@
 		width: 23px;
 		gap: 1px;
 	}
+	/* The lens and the ratio are words: they stand under both columns. */
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-values { align-self: flex-start; width: 48px; margin-top: 4px; }
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-values > .vp-menu-wrap,
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-values > .vp-menu-wrap > .vp-value { width: 100%; }
 	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-toolbar-divider {
 		margin: 1px 0;
 	}
@@ -172,6 +176,9 @@
 		--shot-pic-h: 0px;
 	}
 	.app[data-shell="glass"] .vp-shot-preview { display: none; }
+	/* A phone's Top-View leaves the middle of the view free, except while a line is drawn on it. */
+	.app[data-shell="glass"]:not([data-plan-draw]) .vp-inset:not(.collapsed) { width: 130px; min-width: 0; height: 130px; min-height: 0; }
+	.app[data-shell="glass"]:not([data-plan-draw]) .vp-inset:not(.collapsed) .vp-inset-tag { left: 0; top: 0; padding-inline: 4px; white-space: nowrap; letter-spacing: 0; }
 	.app[data-shell="glass"] .bottom-window.v2-dock {
 		box-sizing: border-box;
 		padding-top: 0;
@@ -194,7 +201,8 @@
 		box-shadow: inset 0 .5px 0 var(--divider-strong);
 	}
 	.app[data-shell="glass"] .dock-shot-frame { display: none; }
-	.app[data-shell="glass"] .dock-shot-head { grid-column: 1; grid-row: 1; height: 32px; min-width: 0; }
-	.app[data-shell="glass"] .dock-shot-foot { grid-column: 2; grid-row: 1; height: 32px; margin: 0; min-width: 0; }
-	.app[data-shell="glass"] .dock-shot-ratios { grid: 1fr / repeat(5, minmax(0, 1fr)); grid-area: 2 / 1 / auto / -1; }
+	.app[data-shell="glass"] .dock-shot-look:not([data-active="true"]) { justify-content: center; gap: 0; width: 28px; padding: 0; }
+	.app[data-shell="glass"] .dock-shot-look:not([data-active="true"]):not(#_):not(#_) { font-size: 0; }
+	.app[data-shell="glass"] .dock-shot-head { height: 32px; min-width: 0; }
+	.app[data-shell="glass"] .dock-shot-ratios { height: auto; grid: 1fr / repeat(5, minmax(0, 1fr)); grid-area: 2 / 1 / auto / -1; }
 }

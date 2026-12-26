@@ -176,35 +176,6 @@ select {
 	color: #79c0ff;
 }
 
-/* Project menu (game-engine file workflow) */
-.project-menu-wrap {
-	position: relative;
-	margin-left: 14px;
-	align-self: center;
-}
-
-.project-menu-trigger {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 4px 10px;
-	border-radius: 8px;
-	border: 1px solid var(--line2);
-	background: var(--card2);
-	color: var(--fg);
-	font-size: 12px;
-	font-weight: 600;
-	cursor: pointer;
-	max-width: 300px;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.project-menu-trigger:hover {
-	border-color: var(--accent);
-}
-
 .project-dirty-dot {
 	width: 8px;
 	height: 8px;
@@ -791,7 +762,7 @@ select {
 	border-radius: 6px;
 }
 
-.object-colors-pop[open] > summary { outline: 2px solid #7e9aff; outline-offset: 1px; }
+.object-colors-pop[open] > summary { outline: 1px solid var(--select); outline-offset: 1px; }
 
 .object-colors-pop .object-colors {
 	position: absolute;
@@ -808,10 +779,10 @@ select {
 	max-width: 176px;
 	gap: 4px;
 	padding: 5px;
-	border: 1px solid rgba(126, 154, 255, .28);
+	border: 1px solid var(--popover-border);
 	border-radius: 8px;
-	background: #161c2b;
-	box-shadow: 0 8px 18px rgba(0, 0, 0, .45);
+	background: var(--popover-surface);
+	box-shadow: var(--popover-shadow);
 }
 
 /* The author's own colours are a different kind of thing from the palette, so
@@ -820,7 +791,7 @@ select {
 	flex: 1 0 100%;
 	height: 1px;
 	margin: 1px 0;
-	background: rgba(126, 154, 255, .28);
+	background: var(--divider-strong);
 }
 
 /* The native picker, dressed as one more swatch: same box as .object-color so
@@ -2232,12 +2203,6 @@ input[type=range]::-moz-range-thumb {
 	pointer-events: auto;
 }
 
-.cam-mode-switch {
-	flex: none;
-	display: flex;
-	gap: 2px;
-}
-
 .tl-crane-editor-svg {
 	position: absolute;
 	inset: 0;
@@ -3116,38 +3081,6 @@ input[type=range]::-moz-range-thumb {
 	border-color: #4a382a;
 }
 
-.tl-btn.ik:disabled {
-	opacity: .4;
-	cursor: not-allowed;
-}
-
-/* IK and foot snap are text controls, not 26px transport icons. Keep their
-   labels on one line and size the button around the text. */
-.tl-btn.ik {
-	width: auto;
-	min-width: 48px;
-	padding: 0 7px;
-	white-space: nowrap;
-}
-
-/* foot snap toggle sits next to the IK button and shares its accent */
-.tl-btn.ik.snap {
-	border-color: #4a382a;
-}
-.tl-btn.ik.snap.on {
-	color: #ffc79a;
-	border-color: #ff8a3d;
-	box-shadow: 0 0 8px rgba(255, 138, 61, .35);
-}
-
-/* A tool group with nothing to offer yet says why, in the same quiet voice
-   the timeline head uses for its other hints. */
-.tl-pose-hint {
-	font-size: 10.5px;
-	color: var(--muted);
-	white-space: nowrap;
-}
-
 .tl-playhead {
 	position: absolute;
 	top: 0;
@@ -3997,17 +3930,9 @@ input[type=range]::-moz-range-thumb {
 	box-shadow: 0 0 0 3px rgba(154, 123, 212, .25);
 }
 
-.tl-track-add.ik,
-.tl-btn.ik.snap {
+.tl-track-add.ik {
 	color: #e58a80;
 	border-color: rgba(214, 95, 85, .34);
-}
-
-.tl-btn.ik.snap.on {
-	color: #e58a80;
-	background: rgba(214, 95, 85, .09);
-	border-color: var(--danger);
-	box-shadow: none;
 }
 
 .tl-playhead {
@@ -4670,8 +4595,6 @@ input[type=range]::-moz-range-thumb {
 }
 /* The shot preview stays in Motion: it fills the dock's Shot Camera frame. */
 .app[data-workflow-mode="motion"] .vp-inset { display: none !important; }
-.app[data-workflow-mode="scene"] .tl-pose-tools,
-.app[data-workflow-mode="camera"] .tl-pose-tools { display: none !important; }
 
 /* ------------------------------------------- Unity widget material -------- */
 /* Flat editor widgets: 1px borders, 2px radius, no gradients, no glow. This
@@ -5297,16 +5220,18 @@ input[type=range] {
 .export-aspect {
 	margin: 4px 2px 0;
 	padding: 7px 8px 4px;
-	border-top: 1px solid var(--line);
+	border-top: 1px solid var(--row-divider);
 }
 
 .export-aspect-head {
 	display: flex;
+	align-items: baseline;
 	justify-content: space-between;
 	gap: 12px;
 	color: var(--muted2);
-	font-size: 10px;
+	font-size: 11px;
 }
+.export-aspect-head small { font-size: inherit; }
 
 .export-reference-size,
 .export-reference:is(:hover, :focus-visible) + .export-aspect small:first-of-type {
@@ -5341,10 +5266,14 @@ input[type=range] {
 	cursor: pointer;
 }
 
+.export-menu .export-aspect-options button:hover:enabled {
+	background: var(--surface-raised);
+	color: var(--text-1);
+}
+
 .export-menu .export-aspect-options button[aria-checked="true"] {
-	border-color: var(--line);
-	background: var(--panel);
-	color: var(--fg);
+	background: var(--seg-on);
+	color: var(--seg-on-text);
 	font-weight: 700;
 }
 
@@ -5948,7 +5877,7 @@ input[type=range] {
 .props-drop[data-drop="over"],
 .hierarchy-row-wrap[data-drop="over"] {
 	border-color: var(--accent, var(--select));
-	background: rgba(231, 181, 87, .1);
+	background: rgb(255 255 255 / 7%);
 }
 
 .hierarchy-row-wrap[data-drop="over"] {
@@ -5971,14 +5900,16 @@ input[type=range] {
    so each gets a real row: its name, a full-width track and a box to type an
    exact number. Tolerance values such as 0.18 and 0.22 must be readable. */
 
-/* Who a shot follows: several may be picked, so each pick shows its own state. */
-.camera-follow-pick {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 4px;
+/* What a shot follows: a list for each, and the way to one more after the last. */
+.camera-follow-row { position: relative; }
+.camera-follow-row .camera-follow-add {
+	position: absolute;
+	right: 0;
+	width: 24px;
+	padding: 0;
 }
+.camera-follow-row:has(.camera-follow-add) select { margin-right: 28px; }
 
-.camera-follow-pick .btn[aria-pressed="true"],
 .btn.camera-head-follow[aria-pressed="true"] {
 	border-color: var(--accent);
 	box-shadow: inset 0 0 0 1px var(--accent);
@@ -6199,13 +6130,6 @@ input[type=range] {
    The editor is normally used full-screen on a 16:9 monitor. Keep the scene
    pane dominant while preserving every existing control and resize gesture. */
 @media (min-width: 1041px) {
-	/* The two auxiliary renders are references, not the work surface. Capping
-	   their footprint leaves the subject and gizmo unobscured at 1920x1080;
-	   the inline layout variables still allow a user to shrink them further. */
-	.vp-inset:not(.collapsed) {
-		width: min(var(--inset-width), 280px) !important;
-		height: min(var(--inset-height), 240px) !important;
-	}
 	.vp-shot-preview {
 		width: clamp(180px, 17vw, 270px);
 		max-width: 270px;

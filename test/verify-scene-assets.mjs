@@ -305,9 +305,9 @@ async function refuses(name, file, options, pattern) {
 		expect(name, pattern.test(error?.message), error?.message);
 	}
 }
-await refuses("a PDF is refused", fakeFile("notes.pdf", "application/pdf", png), stubs(10, 10), /사진 형식/);
-await refuses("an SVG is refused", fakeFile("logo.svg", "image/svg+xml", png), stubs(10, 10), /사진 형식/);
-await refuses("an oversized source is refused before decoding", fakeFile("huge.png", "image/png", png, 64 * MiB), stubs(10, 10), /64? ?MB보다|MB보다/);
+await refuses("a PDF is refused", fakeFile("notes.pdf", "application/pdf", png), stubs(10, 10), /not an image/);
+await refuses("an SVG is refused", fakeFile("logo.svg", "image/svg+xml", png), stubs(10, 10), /not an image/);
+await refuses("an oversized source is refused before decoding", fakeFile("huge.png", "image/png", png, 64 * MiB), stubs(10, 10), /larger than 32 MB/);
 await refuses("a missing file is refused", null, stubs(10, 10), /File or Blob/);
 await refuses(
 	"a picture with no size is refused",

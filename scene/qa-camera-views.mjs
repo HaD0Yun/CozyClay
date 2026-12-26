@@ -127,14 +127,14 @@ try {
 	const uncut = await open();
 	const capBefore = (await uncut.tool("capture", { frame: 0 })).image;
 	await b.click("[data-testid=view-camera-trigger]");
-	await pickSelect("샷 프리셋", "closeup");
+	await pickSelect("Shot preset", "closeup");
 	await b.afterPaint(); await b.afterPaint();
 	assert.equal((await uncut.tool("status")).cuts.length, 1, "Shot preset on uncut frame creates a shot");
 	const capClose = (await uncut.tool("capture", { frame: 0 })).image;
 	assert.notEqual(capClose, capBefore, "Shot preset updates scene_capture");
-	await pickSelect("카메라 프리셋", "mocapLocomotion");
+	await pickSelect("Camera preset", "mocapLocomotion");
 	await b.afterPaint(); await b.afterPaint();
-	assert.equal(await b.evaluate("document.querySelector('[role=menu] select[aria-label=\"카메라 프리셋\"]')?.value"), "mocapLocomotion", "Cam preset keeps its selection");
+	assert.equal(await b.evaluate("document.querySelector('[role=menu] select[aria-label=\"Camera preset\"]')?.value"), "mocapLocomotion", "Cam preset keeps its selection");
 	const capMocap = (await uncut.tool("capture", { frame: 0 })).image;
 	assert.notEqual(capMocap, capClose, "Cam preset frames the shot and updates scene_capture");
 	await uncut.tool("control", { steps: [{ action: "undo", args: {} }] });
@@ -143,13 +143,13 @@ try {
 	assert.equal(capUndo, capClose, "one undo restores the framing before the Cam preset");
 
 	// 6. A rail an agent draws in a scene without people is ridden, looking at what the shot had in its middle; its speed
-	// is one field: twice as fast arrives in half the time and stays there, and a wheel notch is one undo step.
+	// is one field: twice as fast arrives in half the time and stays there, and two fingers up over it are one undo step.
 	const ride = await open();
 	const shotId = (await ride.tool("control", { steps: [{ action: "shot.create", args: {} }] })).cuts[0].id;
 	await ride.tool("control", { steps: [{ action: "shot.setCameraRail", args: { shotId, points: [{ x: -1.9, z: -0.6 }, { x: -1.7, z: 0.8 }, { x: -1, z: 2 }] } }] });
 	const ridden = async frame => { await b.evaluate(`window.__cozyclay.setFrame(${frame})`); await b.afterPaint(); await b.afterPaint(); const { x, z } = await shotPose(); return [x, z]; };
 	assert.deepEqual([await ridden(0), await ridden(39)], [[-1.9, -0.6], [-1, 2]], "the camera rides the rail from end to end");
-	const field = ".tl-camera-editor > .tl-shot-speed input", speed = () => b.evaluate(`Number(document.querySelector("${field}").value)`);
+	const field = "[data-testid=camera-rail-speed]", speed = () => b.evaluate(`Number(document.querySelector("${field}").value)`);
 	await b.click('[data-node-id="camera"] .hierarchy-row');
 	await b.waitFor(`document.querySelector("${field}")`);
 	const pace = await speed();
@@ -161,9 +161,9 @@ try {
 	assert.deepEqual([await ridden(21), await ridden(39)], [[-1, 2], [-1, 2]], "twice as fast: there at half time, and it stays");
 	assert.equal(await b.evaluate(`document.querySelectorAll("${field}").length`), 1, "one speed field");
 	const fast = await speed(), spot = await b.evaluate(`(() => { const r = document.querySelector("${field}").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-	await b.mouse("mouseWheel", { ...spot, deltaX: 0, deltaY: -40 });
+	await b.mouse("mouseWheel", { ...spot, deltaX: 0, deltaY: 40 });
 	await b.afterPaint(); await b.afterPaint();
-	assert.ok(await speed() > fast, "a wheel notch makes it faster");
+	assert.ok(await speed() > fast, "two fingers up make it faster");
 	await ride.tool("control", { steps: [{ action: "undo", args: {} }] });
 	await b.afterPaint(); await b.afterPaint();
 	assert.equal(await speed(), fast);
@@ -172,10 +172,13 @@ try {
 	const picked = (await ride.tool("control", { steps: [{ action: "object.add", args: { kind: "sphere", placement: { x: 6, y: 2, z: -4 } } }] })).objects.at(-1);
 	assert.deepEqual(picked.position, [6, 2, -4], "it stands where it was put, height included");
 	await b.waitFor(`document.querySelector('.inspector-sidebar').dataset.inspector === 'object:${picked.id}'`);
-	for (const preset of ["wide", "closeup"]) await ride.tool("control", { steps: [{ action: "shot.frame", args: { preset } }] });
-	await b.afterPaint(); await b.afterPaint();
-	const near = await shotPose();
-	assert.ok(Math.abs(Math.hypot(near.x - 6, near.y - 2.5, near.z + 4) - 1.3) < 0.05, "a close-up of the sphere: " + JSON.stringify(near));
+	// Many times over, one right after the other: a preset still on its way to the stage may not overrule the next.
+	for (let round = 0; round < 12; round++) {
+		for (const preset of ["wide", "closeup"]) await ride.tool("control", { steps: [{ action: "shot.frame", args: { preset } }] });
+		await b.afterPaint(); await b.afterPaint();
+		const near = await shotPose();
+		assert.ok(Math.abs(Math.hypot(near.x - 6, near.y - 2.5, near.z + 4) - 1.3) < 0.05, `a close-up of the sphere, round ${round}: ${JSON.stringify(near)}`);
+	}
 
 	// 7. The shot card keeps its picture while the film plays: nothing moves here, so it is the picture of the still.
 	const still = await open();

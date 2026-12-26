@@ -14,31 +14,27 @@ import { isAuto, markAuto } from "./scene-node/pane-view.js";
 /** Selection marker for the picked cast member: a Unity-style XYZ tripod
  * plus a ground ring at the feet. X/Z arrows also drag the character on the
  * floor (Y is display-only — characters stand on the deck). */
-export function ShotRig({ preset, nonce, fovDeg, subject, subjectsAt, frameRef, camRef, look, onMetrics, onFramed, appliedPresetRef, lastPosRef }) {
-	const picked = useRef(false);
+export function ShotRig({ preset, fovDeg, subject, subjectsAt, frameRef, camRef, look, onMetrics, seededRef, lastPosRef }) {
 	useEffect(() => {
 		const cam = camRef.current;
 		if (!cam) return;
-		// A preset is applied once per (preset, nonce), not once per mount. The
-		// Canvas has no Suspense boundary of its own, so a cast member whose FBX
-		// is still downloading suspends the whole scene graph; when it resolves,
-		// React remounts the siblings — this rig included, on a fresh camera
-		// object — and a per-mount seed would snap the shot back to the preset,
-		// discarding a frame_shot or a manual move that landed in the meantime
-		// (#86 on slow CI runners). Both refs live in App so they survive the
-		// remount: the stamp says whether this preset was already applied, the
-		// position ref (with look.current) says where the camera last was.
-		const stamp = `${preset}:${nonce}`;
-		if (appliedPresetRef && appliedPresetRef.current === stamp && lastPosRef?.current) {
+		// The preset seeds a fresh scene, once, not once per mount. The Canvas has
+		// no Suspense boundary of its own, so a cast member whose FBX is still
+		// downloading suspends the whole scene graph; when it resolves, React
+		// remounts the siblings — this rig included, on a fresh camera object — and
+		// a per-mount seed would discard a frame_shot or a manual move that landed
+		// in the meantime (#86 on slow CI runners). Both refs live in App so they
+		// survive the remount. A preset picked later places the camera itself
+		// (applyPreset): the canvas commits late, so doing it here too would lay an
+		// earlier pick over the newest one.
+		if (seededRef?.current && lastPosRef?.current) {
 			const last = lastPosRef.current;
 			cam.position.set(last.x, last.y, last.z);
 			cam.rotation.order = "YXZ";
 			cam.rotation.set(look.current.pitch, look.current.yaw, 0);
 			return;
 		}
-		// the seed of a fresh scene is not the user's framing; a preset or recenter picked later is
-		picked.current = !!appliedPresetRef?.current;
-		if (appliedPresetRef) appliedPresetRef.current = stamp;
+		if (seededRef) seededRef.current = true;
 		const p = PRESETS[preset];
 		const az = (p.azimuth * Math.PI) / 180;
 		const el = (p.elevation * Math.PI) / 180;
@@ -54,8 +50,7 @@ export function ShotRig({ preset, nonce, fovDeg, subject, subjectsAt, frameRef, 
 		look.current.pitch = angles.pitch;
 		look.current.roll = 0; // a preset framing is level
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [preset, nonce]);
-
+	}, []);
 
 	useEffect(() => {
 		const cam = camRef.current;
@@ -63,12 +58,6 @@ export function ShotRig({ preset, nonce, fovDeg, subject, subjectsAt, frameRef, 
 		cam.fov = fovDeg;
 		cam.updateProjectionMatrix();
 	}, [fovDeg, camRef]);
-	// after the lens above, so the framing it stores carries the preset's own
-	useEffect(() => {
-		if (picked.current) onFramed();
-		picked.current = false;
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [preset, nonce]);
 
 	// A blocking tool must not claim a framing it is not holding, so the subject's
 	// feet and eyes are projected into the frame every tick.
@@ -223,7 +212,7 @@ export function FollowCamRig({ enabled, frame, frameRef, scene, shot, camRef, lo
 	useEffect(() => { if (enabled) invalidate(); }, [frame, enabled, invalidate]);
 	useFrame(() => {
 		if (!enabled) return;
-		if (isInterrupted?.()) return; // the user is flying; yield until released
+		if (isInterrupted?.()) { applied.current = null; return; } // the user is flying; yield until released, then show what the shot holds
 		const cam = camRef.current;
 		if (!cam) return;
 		const playhead = frameRef?.current ?? frame;

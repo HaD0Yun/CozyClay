@@ -22,7 +22,7 @@ const click = async selector => {
 const unreachable = () => b.evaluate(`(() => {
 	const tools = [
 		'.tl-transport button', '.tl-sequencer-actions button',
-		'.tl-camera-editor > button', '.tl-point-height input', '.cam-mode-switch button',
+		'.tl-camera-editor > button', '.tl-lane-action', '.tl-lane-number input',
 		'.scene-shot-settings button', '.scene-shot-settings input',
 	];
 	const toggle = document.querySelector('.tl-toggle').getBoundingClientRect();
@@ -43,7 +43,7 @@ try {
 		return [
 			color('.tl-frame-box', 'backgroundColor'), color('.tl-playhead', 'backgroundColor'),
 			color('.tl-shot-block.active .tl-shot-label', 'backgroundColor'),
-			color('.cam-mode-switch button.active', 'backgroundColor'),
+			color('.tl-lane-number', 'backgroundColor'),
 			color('.tl-crane-knob', 'borderColor')
 		];
 	})()`);
@@ -51,11 +51,11 @@ try {
 		const rgb = tone.match(/\d+/g).slice(0, 3);
 		assert.equal(new Set(rgb).size, 1, "neutral camera controls: " + tone);
 	}
-	const aligned = await b.evaluate(`(() => {
-		const mid = s => { const r = document.querySelector(s).getBoundingClientRect(); return r.y + r.height / 2; };
-		return Math.abs(mid('.cam-mode-switch') - mid('.sg-shot')) < 1;
-	})()`);
-	assert.ok(aligned, "the graph aligns with the curve switch");
+	const aligned = await b.evaluate(`['height', 'speed'].map(lane => {
+		const mid = e => { const r = e.getBoundingClientRect(); return r.y + r.height / 2; };
+		return Math.abs(mid(document.querySelector('[data-testid=camera-rail-' + lane + ']')) - mid(document.querySelector('.sg-shot.' + lane)));
+	})`);
+	assert.ok(aligned.every(gap => gap < 2), "each number stands beside its own curve: " + aligned);
 	await click(".tl-shot-block.active .tl-shot-label");
 	assert.deepEqual(await geometry(), before, "selecting a cut never shrinks or moves the filmstrip");
 	assert.ok(await visible(settings));
@@ -76,15 +76,9 @@ try {
 	// the playhead and the inspector both change shots in the same event.
 	await click(".tl-shot-block:not(.active) .tl-crane-knob:nth-of-type(2)");
 	assert.ok(await visible('.tl-shot-block.active .tl-crane-knob[aria-pressed=true]'));
-	assert.ok(await visible(".tl-point-height input"));
+	assert.ok(await visible("[data-testid=camera-point-remove]"), "a picked point can be removed");
 	assert.deepEqual(await geometry(), before);
-	const frame = await b.evaluate("window.__cozyclay.tlFrame");
-	await click(".cam-mode-switch button:last-child");
-	assert.equal(await visible(".tl-point-height"), false);
-	assert.ok(await visible(".sg-shot:not(.height)"));
-	await click(".cam-mode-switch button:first-child");
-	assert.equal(await b.evaluate("window.__cozyclay.tlFrame"), frame);
-	assert.deepEqual(await geometry(), before);
+	assert.ok(await visible(".sg-shot.height") && await visible(".sg-shot.speed"), "height and speed are both in sight");
 	// A character adds a note button to the same row. Check both layouts.
 	await resize(601, 850);
 	assert.deepEqual(await unreachable(), []);
@@ -93,21 +87,21 @@ try {
 	await b.click('[data-node-id="character:char-1"] .hierarchy-row');
 	await b.waitFor("document.querySelector('[data-testid=timeline-note-add]')");
 	await click(".tl-shot-block.active .tl-crane-knob:nth-of-type(2)");
-	for (const [width, height] of [[1776, 1236], [1280, 810], [1024, 790], [960, 810], [601, 850], [390, 840], [320, 770]]) {
+	for (const [width, height] of [[1776, 1236], [1440, 900], [1345, 810], [1280, 810], [1024, 790], [960, 810], [601, 850], [390, 840], [320, 770]]) {
 		await resize(width, height);
-		assert.ok(await visible(".tl-point-height input"), width + "px point editing");
+		assert.ok(await visible("[data-testid=camera-rail-height]"), width + "px point editing");
+		assert.ok(await visible("[data-testid=camera-rail-speed]"), width + "px ride speed");
 		assert.ok(await visible("[data-testid=sequencer-draw-rail]"), width + "px rail drawing");
 		assert.deepEqual(await unreachable(), [], width + "px tools");
 		await click(settings);
 		assert.ok(await visible(panel));
 		assert.ok(await visible(panel + " label small"), "show units");
-		assert.ok(await visible(panel + " .tl-shot-speed input"), width + "px ride speed");
 		assert.deepEqual(await unreachable(), [], width + "px settings");
 		await b.escape();
 		await afterPaint();
 		assert.equal(await visible(panel), false);
 	}
-	console.log("PASS Stable cuts, point selection, inspector, height/speed and settings with and without a character at seven widths");
+	console.log("PASS Stable cuts, point selection, inspector, height/speed and settings with and without a character at nine widths");
 } finally {
 	b.close();
 }

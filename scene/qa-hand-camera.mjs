@@ -85,6 +85,17 @@ try {
 	assert.equal(set.x, 85, "a camera may stand 85 m out");
 	await at(100);
 	assert.ok(far(await at(0), set) < 1e-3 && far(set, before) > .1, "the typed camera position holds");
+	// Undone with the playhead where it is, the camera itself goes back, not only its numbers.
+	await b.evaluate("document.activeElement.blur()");
+	await b.key("z", 2);
+	await b.sample("window.__cozyclay.shotCam.position.x", `Math.abs(value - ${before.x}) < .01`);
+	// A rail takes over the lens of the shot, and a lens picked in another shot leaves it alone.
+	const lens = () => b.evaluate("window.__cozyclay.shotCam.fov"), own = await lens();
+	await b.click(tool);
+	await b.drag({ x: 430, y: 520 }, 400, 70);
+	await b.sample(first, "value?.camera.cameraRail");
+	await at(3);
+	assert.ok(Math.abs(await lens() - own) < .01, "the rail keeps the shot's lens");
 	// Looking through the shot, the pencil draws under the pointer: the picture is a letterboxed frame there.
 	await open(788, 598);
 	await b.key("3");

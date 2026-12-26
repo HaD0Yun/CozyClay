@@ -1,18 +1,45 @@
-/** Return the centred aspect rectangle in the canvas not covered by chrome. */
-export function visibleViewOffset({ canvas, leftColumn, rightColumn, topbar, dock }, aspect) {
+const shown = (rect) => Boolean(rect && rect.width > 0 && rect.height > 0);
+
+/** The part of the canvas that no bar, column, sheet or timeline lies over. */
+function openArea({ canvas, leftColumn, rightColumn, topbar, header, dock }) {
+	if (!canvas) return null;
+	const wide = (rect) => rect.width > canvas.width * 0.5;
+	let { left, right, top, bottom } = canvas;
+	// In the narrow layout the header is a rail down one edge: it does not lower the top.
+	for (const bar of [topbar, header]) if (shown(bar) && bar.width > bar.height) top = Math.max(top, bar.bottom);
+	if (shown(dock)) bottom = Math.min(bottom, dock.top);
+	// Each panel takes the side it stands on: a column at an edge, or a full-width sheet above the timeline.
+	for (const panel of [leftColumn, rightColumn].filter(shown)) {
+		if (wide(panel) && panel.top > top) bottom = Math.min(bottom, panel.top);
+		else if (panel.left + panel.right > canvas.left + canvas.right) right = Math.min(right, panel.left);
+		else left = Math.max(left, panel.right);
+	}
+	return right - left < 50 || bottom - top < 50 ? null : { left, top, right, bottom, width: right - left, height: bottom - top, canvas };
+}
+
+/** The same area, measured on the page. */
+export function openAreaOnPage(canvas) {
+	const rectOf = (selector) => document.querySelector(selector)?.getBoundingClientRect();
+	return openArea({
+		canvas,
+		leftColumn: rectOf(".studio-left-column"),
+		rightColumn: rectOf(".studio-right-column"),
+		topbar: rectOf(".topbar"),
+		header: rectOf(".viewport-titlebar"),
+		dock: rectOf(".studio-dock-slot"),
+	});
+}
+
+/** The camera offset that puts the picture in the middle of the open area. */
+export function visibleViewOffset(rects, aspect) {
+	const { canvas } = rects;
 	if (!canvas || !Number.isFinite(aspect) || aspect <= 0) return null;
-	const visible = (rect) => Boolean(rect && rect.width > 0 && rect.height > 0);
-	const edge = (rect, side, fallback) => visible(rect) ? rect[side] : fallback;
-	const top = Math.max(canvas.top, edge(topbar, "bottom", canvas.top));
-	// In the narrow layout, Outliner and Details dock as full-width bottom sheets
-	// above the dock rather than side columns; count them against `bottom`, not left/right.
-	const isBottomSheet = (rect) => visible(rect) && rect.width > canvas.width * 0.5 && rect.top > top;
-	const left = Math.max(canvas.left, !isBottomSheet(leftColumn) ? edge(leftColumn, "right", canvas.left) : canvas.left);
-	const right = Math.min(canvas.right, !isBottomSheet(rightColumn) ? edge(rightColumn, "left", canvas.right) : canvas.right);
-	let bottom = Math.min(canvas.bottom, edge(dock, "top", canvas.bottom));
-	if (isBottomSheet(leftColumn)) bottom = Math.min(bottom, leftColumn.top);
-	if (isBottomSheet(rightColumn)) bottom = Math.min(bottom, rightColumn.top);
-	if (right - left < 50 || bottom - top < 50) return null;
+	return offsetOf(openArea(rects));
+}
+
+function offsetOf(area) {
+	if (!area) return null;
+	const { canvas, left, right, top, bottom } = area;
 	const centerX = (left + right) / 2;
 	const centerY = (top + bottom) / 2;
 	return {
@@ -25,19 +52,11 @@ export function visibleViewOffset({ canvas, leftColumn, rightColumn, topbar, doc
 	};
 }
 
-export function updateVisibleViewOffsets({ editorCam, poserCam, canvas, aspect }) {
-	const offset = visibleViewOffset({
-		canvas,
-		leftColumn: document.querySelector(".studio-left-column")?.getBoundingClientRect(),
-		rightColumn: document.querySelector(".studio-right-column")?.getBoundingClientRect(),
-		topbar: document.querySelector(".topbar")?.getBoundingClientRect(),
-		dock: document.querySelector(".studio-dock-slot")?.getBoundingClientRect(),
-	}, aspect);
-	for (const camera of [editorCam, poserCam]) if (camera) {
-		camera.aspect = offset?.fullWidth / offset?.fullHeight || aspect;
-		offset
-			? camera.setViewOffset(offset.fullWidth, offset.fullHeight, offset.x, offset.y, offset.width, offset.height)
-			: camera.clearViewOffset();
-		camera.updateProjectionMatrix();
-	}
+export function updateVisibleViewOffsets({ editorCam, canvas, aspect }) {
+	const offset = aspect > 0 ? offsetOf(openAreaOnPage(canvas)) : null;
+	if (!editorCam) return;
+	editorCam.aspect = offset?.fullWidth / offset?.fullHeight || aspect;
+	if (offset) editorCam.setViewOffset(offset.fullWidth, offset.fullHeight, offset.x, offset.y, offset.width, offset.height);
+	else editorCam.clearViewOffset();
+	editorCam.updateProjectionMatrix();
 }

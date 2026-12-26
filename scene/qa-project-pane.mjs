@@ -85,14 +85,13 @@ try {
 	await visit(assigned);
 	assert.equal(await b.evaluate(title), "Crescent Sea");
 	assert.equal(await b.evaluate(savedScene + ".objects.length"), 2);
-	assert.equal(await b.evaluate(exists(".project-menu-trigger")), false);
 	const bundled = await serve("dist/scene-node/scene/content.js", true);
 	await visit(bundled);
 	assert.equal(await b.evaluate(title), "Untitled Project");
 	assert.equal(await b.evaluate(savedScene + ".stage.characters.length"), 0);
 	assert.equal(await b.evaluate(savedScene + ".objects.length"), 0);
 	assert.equal(await b.evaluate("window.__cozyclay.tlFrame"), 0);
-	assert.equal(await b.evaluate(exists(".project-menu-trigger, .project-browser, .tl-shot-block")), false);
+	assert.equal(await b.evaluate(exists(".project-browser, .tl-shot-block")), false);
 	const blankId = await b.evaluate(savedScene + ".id");
 	await b.key("3");
 	await b.waitFor(shotLook);

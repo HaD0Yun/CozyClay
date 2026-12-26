@@ -10,7 +10,7 @@
 //
 // Brightness: the sky half is scaled to carry the hemisphere's sky light (hemiSky)
 // in total, and stageLook() hands the hemisphere's
-// share to the map as envLight rises (0 = hemisphere only, the studio look;
+// share to the map as envLight rises (0 = hemisphere only;
 // 1 = the map alone at the same level; 2 = twice as bright).
 
 export const ENV_WIDTH = 128;

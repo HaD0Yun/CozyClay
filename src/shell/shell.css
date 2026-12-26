@@ -12,9 +12,14 @@
 		--shell-dock: var(--shell-dock-height, var(--shell-dock-default));
 		/* Timeline lanes share the available body height (timeline-notes.css). */
 		--shell-dock-default: 184px;
-		/* The shot card never takes more than 36 % of the dock, so the
+		/* The shot card never takes more than 45 % of the dock, so the
 		   Sequencer keeps room on narrow windows. */
-		--shell-camera: min(var(--shell-camera-width, 340px), calc((100vw - var(--shell-gap) - var(--shell-center-right)) * .36));
+		--shot-above: 56px;
+		--shot-below: 26px;
+		--shot-slot-h: max(60px, calc(var(--shell-dock) - var(--shot-above) - var(--shot-below)));
+		/* As wide as a 16:9 picture of the open dock's height (82px of it are above
+		   and under the picture) with the ratios beside it. */
+		--shell-camera: min(var(--shell-camera-width, max(250px, calc((var(--shell-dock-open, var(--shell-dock-default)) - 82px) * 1.7778 + 84px))), calc((100vw - var(--shell-gap) - var(--shell-center-right)) * .45));
 		/* No standing status row (StatusBar.jsx): live status floats instead. */
 		--shell-status-h: 0px;
 		--shell-dock-bottom: var(--shell-gap);
@@ -28,18 +33,19 @@
 		--shell-stage-top: calc(var(--shell-gap) * 2 + var(--shell-bar-h));
 		/* The top row sits 8px inside the stage frame, not on its edge. */
 		--shell-row-top: calc(var(--shell-gap) + 8px);
-		/* The shot card's picture. The slot is the room the card leaves between
-		   its 28px head, the 38px of footer under it and the 56px of ratios beside it; the picture is
-		   the shot aspect fitted into that slot and centred in it, so the stage
-		   shows exactly the frame, with no letterbox bars above or below.
-		   Offsets are from the dock's right edge and from its bottom edge
-		   (above the status row). --shot-aspect comes from App. */
+		/* The shot card's picture. It stands on the lines of the cut beside it:
+		   under the ruler, above the keys. The shot aspect is fitted into a 16:9
+		   screen there, which the ratios beside it match, whichever is picked.
+		   In a card too narrow for that height the screen is lower and the cut
+		   follows it (lanes.css). Offsets are from the dock's right edge and
+		   from its bottom edge (above the status row). --shot-aspect comes from App. */
 		--shot-slot-w: calc(var(--shell-camera) - 84px);
-		--shot-slot-h: max(60px, calc(var(--shell-dock) - 66px));
-		--shot-pic-w: min(var(--shot-slot-w), calc(var(--shot-slot-h) * var(--shot-aspect, 1.7778)));
+		--shot-screen-h: min(var(--shot-slot-h), calc(var(--shot-slot-w) / 1.7778));
+		--shot-screen-w: calc(var(--shot-screen-h) * 1.7778);
+		--shot-pic-w: min(var(--shot-screen-w), calc(var(--shot-screen-h) * var(--shot-aspect, 1.7778)));
 		--shot-pic-h: calc(var(--shot-pic-w) / var(--shot-aspect, 1.7778));
 		--shot-pic-right: calc(70px + (var(--shot-slot-w) - var(--shot-pic-w)) / 2);
-		--shot-pic-bottom: calc(38px + (var(--shot-slot-h) - var(--shot-pic-h)) / 2);
+		--shot-pic-bottom: calc(var(--shot-below) + var(--shot-slot-h) - (var(--shot-screen-h) + var(--shot-pic-h)) / 2);
 		position: relative;
 		display: block;
 		width: 100%;

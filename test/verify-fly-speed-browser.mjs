@@ -106,10 +106,10 @@ try {
 	assert.equal(await shown(), "5.4×", "Enter after a step keeps the stepped speed");
 	console.log("PASS the − arrow steps 6× down by 10 % to 5.4×, and a typed 3 steps to 3.3×");
 
-	// The wheel over the pill (closed) steps too.
+	// Two fingers down over the pill (closed) step it down: 20 px of travel a step.
 	const pill = await b.centre(PILL);
 	await b.mouse("mouseMoved", pill);
-	await b.change(`document.querySelector('${PILL} .vp-speed-value').textContent === '4.9×'`, () => wheelAt(pill, 100));
+	await b.change(`document.querySelector('${PILL} .vp-speed-value').textContent === '4.9×'`, () => wheelAt(pill, -21));
 	assert.equal(await fieldOpen(), false);
 	console.log("PASS the wheel over the pill steps 5.4× down to 4.86× (shown 4.9×)");
 

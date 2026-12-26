@@ -58,17 +58,18 @@ assert.ok(floor.includes("useEffect(() => () => material.dispose(), [material])"
 // --- App wiring pins -------------------------------------------------------
 const app = ["../src/scene-node/SceneViewport.jsx", "../src/scene-node/use-controls.js", "../src/shell/ViewportToolbar.jsx"].map(path => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
 assert.ok(
-	app.includes('{gridView ? <GridFloor layer={GIZMO_LAYER} light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} /> : floor && <Room light={uiTheme === "light" && !lighting.sky && !(lighting.hdr && lighting.hdrBackground)} />}'),
+	app.includes('{gridView ? <GridFloor layer={GIZMO_LAYER} light={uiTheme === "light" && studio} /> : floor && <Room studio={studio} light={uiTheme === "light" && studio} />}'),
 	"the grid replaces the deck on the export-stripped gizmo layer and shares its theme, sky and HDR overrides included",
 );
 // Run the same floor expression: which element the shot camera gets for each switch.
 const floorStart = app.indexOf("{gridView ? <GridFloor");
 const floorLine = app.slice(floorStart, app.indexOf("\n", floorStart)).trim().slice(1, -1);
 const compiled = await transformWithOxc(`function render() { return (${floorLine}); }`, "floor.jsx", { lang: "jsx", jsx: { runtime: "classic" } });
-const renderFloor = new Function("React", "Room", "GridFloor", "GIZMO_LAYER", "gridView", "floor", "uiTheme", "lighting", `${compiled.code}\nreturn render();`);
+const renderFloor = new Function("React", "Room", "GridFloor", "GIZMO_LAYER", "gridView", "floor", "uiTheme", "studio", `${compiled.code}\nreturn render();`);
 const Room = () => null, GridFloor = () => null;
-const floorOf = (gridView, floorOn) => renderFloor(React, Room, GridFloor, 1, gridView, floorOn, "dark", {});
+const floorOf = (gridView, floorOn) => renderFloor(React, Room, GridFloor, 1, gridView, floorOn, "dark", true);
 assert.equal(floorOf(false, true).type, Room, "the shot camera sees the deck when it is on");
+assert.equal(floorOf(false, true).props.studio, true, "a stage with no sky of its own stands on the studio deck");
 assert.equal(floorOf(false, false), false, "no deck when the floor is off");
 const gridFloor = floorOf(true, false);
 assert.equal(gridFloor.type, GridFloor, "the grid view draws the reference grid");

@@ -12,7 +12,7 @@
 .app[data-plan-draw] .viewport canvas { cursor: crosshair; }
 .review-pencil-bar {
 	position: absolute;
-	top: 12px;
+	top: 37px; /* under the 25 px top bar */
 	left: 50%;
 	transform: translateX(-50%);
 	z-index: 10;

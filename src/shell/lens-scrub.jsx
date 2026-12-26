@@ -3,6 +3,7 @@ import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { ko } from "../locale.js";
 import { PRESETS } from "../stage-startup-defaults.js";
 import { clampMm, dragMm, fovDegToMm, formatMm, lensRange, mmToFovDeg, nextPrime, previousPrime } from "./lens-scrub-math.js";
+import { useWheelSteps } from "../use-wheel-steps.js";
 import "./lens-scrub.css";
 
 // A drag starts after this many px; less is a click (the next prime).
@@ -63,8 +64,12 @@ export default function LensScrub({ fovDeg, sensorHeightMm, shotsDomain, disable
 		setMm(Math.round(mm + step));
 	};
 
+	const wheel = useWheelSteps(mm, (from, steps) => { const next = clampMm(Math.round(from) + steps, range); setMm(next); return next; });
+
 	return (
 		<span
+			ref={wheel}
+			data-wheel-steps={80}
 			className={"dock-lens-scrub" + (dragging ? " dragging" : "")}
 			role="slider"
 			tabIndex={off ? -1 : 0}

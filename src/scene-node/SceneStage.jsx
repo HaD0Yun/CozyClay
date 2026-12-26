@@ -1,7 +1,8 @@
-import { useLayoutEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { MeshStandardMaterial } from "three";
 import { autoFlat } from "../auto-flat.js";
+import { seekStage } from "./source-error.js";
 import { watchSurfaceDepth } from "./surface-depth.js";
 
 /** Auto Color on the module's own meshes: a flat material in place of each, handed back when it goes off. */
@@ -24,11 +25,13 @@ function paintFlat(content, color) {
 	};
 }
 
-export function SceneRoot({ instances, binding, id, autoColor = null }) {
+export function SceneRoot({ instances, binding, id, path = null, autoColor = null }) {
+	const holder = useRef(null);
 	const entry = useMemo(() => instances.instance(binding, id), [instances, binding, id]);
-	useLayoutEffect(() => entry.mount(), [entry]);
+	useLayoutEffect(() => entry.mount(holder.current), [entry]);
+	useLayoutEffect(() => entry.follow(path), [entry, path]);
 	useLayoutEffect(() => (autoColor ? paintFlat(entry.content, autoColor) : undefined), [entry, autoColor]);
-	return <primitive object={entry.content} dispose={null} />;
+	return <group ref={holder} matrixAutoUpdate={false}><primitive object={entry.content} dispose={null} /></group>;
 }
 
 const stageFields = ["background", "backgroundIntensity", "backgroundRotation", "backgroundBlurriness",
@@ -37,8 +40,6 @@ const stageFields = ["background", "backgroundIntensity", "backgroundRotation", 
 export function syncStage(scene, source) {
 	for (const key of stageFields) scene[key] = source[key];
 }
-
-const seekStage = (source, frame) => source.runtimeErrors ? source.runtimeErrors.seek(source, frame) : source.seek(frame);
 
 // The Studio renders both cameras (and the recorder) against one scene.
 // Keep the renderer on that path, including during a context restoration.

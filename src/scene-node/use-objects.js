@@ -121,7 +121,7 @@ export function useObjects(editor, view) {
 	}
 	const group = (children, parent) => change(rows => children.reduce((list, id) => setSceneObjectParent(list, id, parent), rows));
 	return {
-		stageSceneObjects, gizmoSceneObject, routeOwner, pathDraw, setPathDraw, pathTarget, pathPointIndex, setPathPointIndex,
+		stageSceneObjects, drawnSceneObjects: animated, gizmoSceneObject, routeOwner, pathDraw, setPathDraw, pathTarget, pathPointIndex, setPathPointIndex,
 		pathDragTokenRef, planPathTokenRef, timingTokenRef, propWorldRef, propSyncRef, store: { objects: sceneObjects },
 		recentObjectColors, objectColorDraft, setObjectColorDraft, rememberSceneObjectColor: hex => setRecent(list => [hex, ...list.filter(x => x !== hex)].slice(0, 8)),
 		objectDomain: { read, write: change }, insertObject, addSceneObject, changeSceneObject, deleteSceneObject, deleteSelectedSceneObject: () => deleteSceneObject(),

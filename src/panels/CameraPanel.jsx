@@ -2,7 +2,7 @@ import RailFocus from "../scene-node/RailFocus.jsx";
 import { RecordingTools } from "../scene-node/CameraTools.jsx";
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
-import { Field } from "../ui.jsx";
+import { Field, Vector3Row } from "../ui.jsx";
 import { sceneObjectNameDisplayKo } from "../stage-labels-ko.js";
 import { useStudioPlaybackFrame, useStudioShell } from "../shell/studio-shell-context.js";
 import { focusDistance } from "../camera-optics.js";
@@ -12,7 +12,7 @@ import CameraTransformPanel from "./CameraTransformPanel.jsx";
 import { CameraFollowControls, RailAimFeelControls } from "./CameraRailControls.jsx";
 
 export default function CameraPanel({ isCameraSelection, shot: sceneShot, moveSequence, cameraKeys, activeShot }) {
-	const { startCameraPerformance, stopCameraPerformance, cameraPerformanceRecording, characters, sceneObjects, shotsDomain, runStudioAction, cameraReadoutAt } = useStudioShell();
+	const { startCameraPerformance, stopCameraPerformance, cameraPerformanceRecording, characters, sceneObjects, shotsDomain, runStudioAction, followTargets, cameraReadoutAt } = useStudioShell();
 	const frame = useStudioPlaybackFrame();
 	const readout = cameraReadoutAt(frame);
 	const shot = readout.shot ?? sceneShot;
@@ -48,7 +48,7 @@ export default function CameraPanel({ isCameraSelection, shot: sceneShot, moveSe
 									? ko(`Editing ${activeShot.name} in the timeline's camera bar below.`, `아래 타임라인의 카메라 막대에서 ${activeShot.name}을(를) 편집 중입니다.`, `正在下方时间轴的摄像机条中编辑 ${activeShot.name}。`)
 								: ko("Select a Shot block below to edit its camera.", "아래에서 샷 블록을 선택하면 카메라를 편집할 수 있습니다.")}
 						</p>
-						{activeShot && <CameraFollowControls shot={activeShot} characters={characters} sceneObjects={sceneObjects} shown={readout.camera} runStudioAction={runStudioAction} />}
+						{activeShot && <CameraFollowControls shot={activeShot} characters={characters} sceneObjects={sceneObjects} shown={readout.camera} runStudioAction={runStudioAction} followTargets={followTargets} />}
 
 						<RecordingTools settings={rail && <RailAimFeelControls disabled={cameraPerformanceRecording} />}>
 							<button type="button" className="btn full" data-testid="camera-performance-record" disabled={!activeShot}
@@ -68,12 +68,8 @@ export default function CameraPanel({ isCameraSelection, shot: sceneShot, moveSe
 							: ko("Enters Look through. Right-drag and WASD record the shot; Stop writes one undo step.", "샷 시점으로 전환됩니다. 오른쪽 드래그·WASD로 촬영하고 정지하면 한 번의 실행 취소로 저장됩니다.")}</p>
 
 						<h3 className="move-head v2-details-subsection-title">{ko("Optics", "렌즈 이동과 초점")}</h3>
-						<div className="v2-details-grid-2">
-							<Field label={ko("Shift X", "좌우 이동")}><input type="number" min="-0.5" max="0.5" step="0.01" value={optics.shiftX ?? 0} disabled={!activeShot}
-								onChange={event => setOptics({ shiftX: Number(event.target.value) })} /></Field>
-							<Field label={ko("Shift Y", "상하 이동")}><input type="number" min="-0.5" max="0.5" step="0.01" value={optics.shiftY ?? 0} disabled={!activeShot}
-								onChange={event => setOptics({ shiftY: Number(event.target.value) })} /></Field>
-						</div>
+						<Vector3Row label={ko("Shift", "이동", "移位")} fields={["X", "Y"].map(axis => ({ axis, value: optics["shift" + axis] ?? 0, step: 0.01, precision: 3, scrubRange: 0.5, disabled: !activeShot,
+							title: axis === "X" ? ko("Shift X", "좌우 이동") : ko("Shift Y", "상하 이동"), onChange: value => setOptics({ ["shift" + axis]: Math.max(-0.5, Math.min(0.5, value)) }) }))} />
 						<Field label={ko("Focus target", "초점 대상")}>
 							<select value={focusId ?? ""} disabled={!activeShot} onChange={event => setOptics({ focusTargetId: event.target.value || null })}>
 								<option value="">{ko("None", "없음")}</option>

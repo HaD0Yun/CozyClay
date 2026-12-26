@@ -9,78 +9,19 @@ import { useFingerEdit } from "../finger-handles.jsx";
 import { readPoseFadeOpacity, writePoseFadeOpacity } from "../pose-fade.js";
 import { hierarchyIdForIkFocus } from "../stage-labels-ko.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
-import { Vector3 } from "three";
-import { bodyScale } from "../lowvis/studio/figure.js";
-import { chooseIkEntryPose } from "../ik-camera.js";
-import { forwardFrom, aimAt } from "../controls.jsx";
 import { proxyRefusal } from "../character-kind.js";
 import { sameJson } from "../same-json.js";
+import { partRows, poseFrames } from "../motion/fix-key-edits.js";
+import { bodyRecord, createFigureKeys } from "./figure-keys.js";
+import { mergedStretch } from "./merged-motion.js";
 import { ko } from "../locale.js";
-import { distanceToShow, openStageRect } from "./open-stage.js";
+import { usePoseView } from "./pose-view.js";
+import { useBodyMotion, withStretch } from "./body-motion.js";
+import { seekStage } from "./source-error.js";
 
 const noKeys = [];
 const emptyRig = createIkState();
 const autoKeySetting = "cozyclay.pose-auto-key";
-const UP = new Vector3(0, 1, 0);
-
-function figureWellInView(camera, at, baseY, size, open) {
-	if (!open) return false;
-	camera.updateMatrixWorld(true);
-	const tanHalf = Math.tan(camera.fov * Math.PI / 360), { width: canvasW, height: canvasH } = open.canvas, aspect = canvasW / canvasH;
-	const cx = (open.left + open.right) / 2, cy = (open.top + open.bottom) / 2;
-	const project = world => {
-		const local = world.clone().applyMatrix4(camera.matrixWorldInverse);
-		if (local.z >= -0.3 * size) return null;
-		return { x: cx + (local.x / (-local.z * tanHalf * aspect)) * (canvasW / 2), y: cy - (local.y / (-local.z * tanHalf)) * (canvasH / 2) };
-	};
-	const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(0.45 * size);
-	const mid = new Vector3(at.x, baseY + 0.95 * size, at.z);
-	const pts = [new Vector3(at.x, baseY, at.z), new Vector3(at.x, baseY + 1.85 * size, at.z), mid.clone().add(right), mid.clone().sub(right)].map(project);
-	const padX = open.width * 0.08, padRight = Math.max(padX, 52), padY = open.height * 0.06;
-	if (pts.some(p => !p || p.x < open.left + padX || p.x > open.right - padRight || p.y < open.top + padY || p.y > open.bottom - padY)) return false;
-	const heightPx = pts[0].y - pts[1].y;
-	return heightPx >= open.height * 0.22 && heightPx <= open.height * 0.85;
-}
-
-function aimPoseCamera(camera, lookRef, target) {
-	const { yaw, pitch } = aimAt(camera.position, target);
-	Object.assign(lookRef.current, { yaw, pitch });
-	camera.rotation.order = "YXZ";
-	camera.rotation.set(pitch, yaw, 0);
-	camera.updateMatrixWorld(true);
-}
-
-function usePoseCamera(view) {
-	const { activeChar, ikMode, poserCamRef, poserLook, editorCamRef, shotCamRef, lookThroughShot, setTlPlaying } = view;
-	const memory = useRef(new Map());
-	const enterPose = useEffectEvent(() => {
-		setTlPlaying(false);
-		const camera = poserCamRef.current;
-		if (!camera) return;
-		const rememberedPose = memory.current.get(activeChar.id);
-		const pose = chooseIkEntryPose({ rememberedPose,
-			editorPose: editorCamRef.current, shotPose: shotCamRef.current, lookThroughShot });
-		if (pose) {
-			camera.position.copy(pose.position);
-			camera.quaternion.copy(pose.quaternion);
-			camera.rotation.order = "YXZ";
-			// Frame the whole figure in the open pose viewport whenever it sits off-edge, clipped, too small or behind the camera.
-			const size = bodyScale(activeChar), baseY = activeChar.y ?? 0;
-			const at = placementOf(activeChar, activeChar.ikEdits?.keys, playbackFrame());
-			const center = new Vector3(at.x, baseY + 0.95 * size, at.z);
-			const open = openStageRect();
-			if (!figureWellInView(camera, at, baseY, size, open)) {
-				const reach = distanceToShow(camera, 0.95 * size, 0.55 * size, open);
-				const dir = new Vector3(0.26, 0.15, 1).normalize().applyAxisAngle(UP, ((at.rot ?? 0) * Math.PI) / 180);
-				camera.position.copy(center).addScaledVector(dir, reach);
-				aimPoseCamera(camera, poserLook, center);
-			} else Object.assign(poserLook.current, { yaw: camera.rotation.y, pitch: camera.rotation.x });
-		}
-		const cache = memory.current;
-		return () => { cache.set(activeChar.id, { position: camera.position.clone(), quaternion: camera.quaternion.clone(), ...poserLook.current }); };
-	});
-	useLayoutEffect(() => ikMode ? enterPose() : undefined, [ikMode, activeChar.id]);
-}
 
 function poseState(rig, rows, cache) {
 	if (!cache.has(rig)) cache.set(rig, resolveIkRig(rig));
@@ -94,9 +35,11 @@ function poseState(rig, rows, cache) {
 // state against the mounted skeleton without duplicating or serializing bones.
 export function usePose(editor, view) {
 	const { activeChar, characters, rigs, ikMode, tlFrame, tlFrameCount, setSelectedHierarchyId,
-		rowIdForCharIndex, activeCharIndex, castDomain } = view;
-	const activeId = activeChar.id;
-	const [cache] = useState(() => new WeakMap());
+		rowIdForCharIndex, activeCharIndex, castDomain, activeFigure, source, sceneObjects } = view;
+	const posed = useMemo(() => activeFigure ? bodyRecord(sceneObjects, activeFigure) : null, [activeFigure, sceneObjects]);
+	const subject = useMemo(() => activeFigure ? { id: activeFigure.id, figure: activeFigure, ikEdits: { keys: posed.rows } } : activeChar, [activeFigure, posed, activeChar]);
+	const activeId = subject.id;
+	const [cache] = useState(() => new WeakMap()), [figureStates] = useState(() => new WeakMap());
 	const states = useMemo(() => {
 		const result = new Map();
 		for (const entry of characters) {
@@ -105,8 +48,14 @@ export function usePose(editor, view) {
 			const state = poseState(rig, entry.ikEdits?.keys ?? noKeys, cache);
 			if (state) result.set(entry.id, { ...state, take: entry.take });
 		}
+		for (const figure of source?.figures.list ?? []) {
+			const { rows, merged } = bodyRecord(sceneObjects, figure), before = figureStates.get(figure);
+			const own = before?.rows === rows && before.merged === merged ? before.state : source.figures.state(figure.id, rows, merged);
+			figureStates.set(figure, { rows, merged, state: own });
+			result.set(figure.id, own);
+		}
 		return result;
-	}, [characters, rigs, cache]);
+	}, [characters, rigs, cache, figureStates, source, sceneObjects]);
 	const state = states.get(activeId) ?? emptyRig;
 	const { chains: ikChains, fkJoints: ikFkJoints } = state;
 	const [ikFocus, setIkFocus] = useState(null);
@@ -115,42 +64,68 @@ export function usePose(editor, view) {
 	const [ikTick, setTick] = useState(0), [poseObjectOpacity, setPoseObjectOpacity] = useState(readPoseFadeOpacity);
 	const { handFingers, fingerEditing, setFingerEdit, exposureProbeRef: fingerExposureRef } = useFingerEdit(ikFocus, ikFkJoints);
 	const stroke = useRef(null), pending = useRef(null), bodyDrag = useRef(false);
-	const layer = id => ({ ikKeys: castDomain.read().find(entry => entry.id === id)?.ikEdits?.keys ?? noKeys });
-	const frames = activeChar.ikEdits?.keys ?? noKeys;
-	const ikFrames = useMemo(() => frames.map(row => row.frame), [frames]);
-	const write = (id, keys) => castDomain.update(id, entry => ({
-		ikEdits: { ...entry.ikEdits, keys: keys.slice().sort((a, b) => a.frame - b.frame) },
-	}));
+	const figureKeysOf = createFigureKeys({ editor, source, frameCount: tlFrameCount }), figureOf = figureKeysOf.find;
+	const layer = id => figureOf(id) ? { ikKeys: figureKeysOf.record(id).rows }
+		: ({ ikKeys: castDomain.read().find(entry => entry.id === id)?.ikEdits?.keys ?? noKeys });
+	const frames = subject.ikEdits?.keys ?? noKeys;
+	const ikFrames = useMemo(() => poseFrames(frames), [frames]);
+	function write(id, rows) {
+		const keys = rows.slice().sort((a, b) => a.frame - b.frame);
+		return castDomain.update(id, entry => ({ ikEdits: { ...entry.ikEdits, keys } }));
+	}
 	function setKey({ characterId, frame, tracks }) {
+		pending.current = null;
+		if (figureOf(characterId)) return figureKeysOf.key(characterId, frame, tracks);
 		const keys = layer(characterId).ikKeys;
 		const prev = keys.find(row => row.frame === frame);
-		pending.current = null;
 		write(characterId, [...keys.filter(row => row !== prev), { frame, tracks: { ...prev?.tracks, ...tracks } }]);
 	}
 	function removeKey({ characterId, frame }) {
+		if (figureOf(characterId)) return figureKeysOf.remove(characterId, null, frame);
 		write(characterId, layer(characterId).ikKeys.filter(row => row.frame !== frame));
 	}
 	function moveKey({ characterId, from, to }) {
+		if (figureOf(characterId)) return figureKeysOf.move(characterId, null, from, to);
 		const keys = layer(characterId).ikKeys;
 		if (from === to || to < 0 || to >= tlFrameCount || !keys.some(row => row.frame === from) || keys.some(row => row.frame === to)) return false;
 		write(characterId, keys.map(row => row.frame === from ? { ...row, frame: to } : row));
 		return true;
 	}
-	const pose = createPoseKeys({ appContext: editor.app, rigFor: id => states.get(id)?.rig, visibleMotion: id => states.get(id)?.take ?? null,
+	const cast = createPoseKeys({ appContext: editor.app, rigFor: id => states.get(id)?.rig, visibleMotion: id => states.get(id)?.take ?? null,
 		editKeys: (id, mutate) => {
 			const draft = { keys: decodeMotionKeys(layer(id).ikKeys) };
 			mutate(draft);
 			write(id, encodeMotionKeys(draft.keys));
 		}, run: editor.perform });
+	const pose = { ...cast,
+		poseRigAt(id, frame) {
+			if (!figureOf(id)) return cast.poseRigAt(id, frame);
+			seekStage(source, frame);
+			return figureOf(id).figure;
+		},
+		keyAll(id, frame, placement) {
+			if (!figureOf(id)) return cast.keyAll(id, frame, placement);
+			const tracks = source.figures.tracks(id, frame);
+			return tracks && editor.perform("ik.setKey", { characterId: id, frame, tracks });
+		} };
 	function poseAt(frame, seed = true) {
+		if (source) {
+			seekStage(source, frame);
+			source.showFigures();
+		}
 		for (const [id, current] of states) {
+			if (figureOf(id)) {
+				if (seed && ikMode && id === activeId) ikSeedTargets(current.chains, current);
+				continue;
+			}
 			pose.poseRig(id, current.rig, current, current, current.take, frame);
 			current.rig.updateMatrixWorld(true);
 			if (seed && ikMode && id === activeId) ikSeedTargets(current.chains, current);
 		}
 	}
 	const project = () => poseAt(playbackFrame());
-	usePoseCamera(view);
+	const frameBody = usePoseView(view, subject);
+	useLayoutEffect(() => ikMode && activeFigure ? source.figures.solo(activeFigure.id, source.instances.contents()) : undefined, [ikMode, activeFigure, source]);
 	useEffect(() => { writePoseFadeOpacity(poseObjectOpacity); }, [poseObjectOpacity]);
 	useEffect(() => { localStorage.setItem(autoKeySetting, String(autoKey)); }, [autoKey]);
 	const [focusedId, setFocusedId] = useState(null);
@@ -171,12 +146,18 @@ export function usePose(editor, view) {
 		if (!ikMode || !ikChains || (input?.rig && input.rig !== state.rig)) return;
 		const record = stroke.current = ikDragRecord(stroke.current ?? pending.current, tlFrame);
 		solveHandle({ state, record, kind, trackId, targetWorld, input, footSnap, bodyContact, bodyDrag,
-			open: () => ({ rigs, activeId, cast: characters, notify: editor.notify }) });
+			open: () => ({ rigs: activeFigure ? {} : rigs, activeId, cast: characters, notify: editor.notify }) });
 		setTick(value => value + 1);
 	}
 	function applyPendingIkEdit() {
 		const record = pending.current;
 		if (!record?.ids.size || !ikChains) return false;
+		if (activeFigure) {
+			const tracks = source.figures.tracks(activeId, record.frame, record.ids);
+			if (!tracks) return false;
+			setKey({ characterId: activeId, frame: record.frame, tracks });
+			return true;
+		}
 		const scratch = createIkState();
 		ikBakeKeyframe(ikChains, scratch, record.frame, ikFkJoints, record.ids);
 		const [row] = encodeMotionKeys(scratch.keys);
@@ -201,29 +182,23 @@ export function usePose(editor, view) {
 	}
 	function focusIkHandle(focus) {
 		setIkFocus(focus);
+		if (activeFigure) return;
 		const row = hierarchyIdForIkFocus(focus, rowIdForCharIndex(activeCharIndex));
 		if (row) setSelectedHierarchyId(row);
 	}
 	function keyCurrent() {
-		if (ikChains) pose.keyAll(activeId, tlFrame, placementOf(activeChar, frames, tlFrame));
+		if (ikChains) pose.keyAll(activeId, tlFrame, activeFigure ? null : placementOf(activeChar, frames, tlFrame));
 		else editor.notify(proxyRefusal(activeChar, "pose") ?? ko("The character rig is not loaded.", "인물 리그를 불러오는 중입니다.", "角色的骨骼尚未加载。"));
 	}
-	function framePoseCamera(target, reach) {
-		const camera = view.poserCamRef.current;
-		if (!camera) return;
-		const open = openStageRect(), size = bodyScale(activeChar), baseY = activeChar.y ?? 0;
-		const at = placementOf(activeChar, activeChar.ikEdits?.keys, playbackFrame());
-		const aim = activeChar.id ? new Vector3(at.x, baseY + 0.95 * size, at.z) : new Vector3(target.x, target.y, target.z);
-		const distance = activeChar.id ? distanceToShow(camera, 0.95 * size, 0.55 * size, open) : distanceToShow(camera, reach * 0.55, reach * 0.55, open);
-		const back = forwardFrom(view.poserLook.current.yaw, view.poserLook.current.pitch).multiplyScalar(-distance);
-		camera.position.set(aim.x + back.x, Math.max(aim.y + back.y, 0.3), aim.z + back.z);
-		aimPoseCamera(camera, view.poserLook, aim);
-		setTick(value => value + 1);
-		window.dispatchEvent(new Event("cozyclay:editor-framed"));
-	}
 	const [ikEditTool, setIkEditTool] = useState("ik");
+	const poseParts = useMemo(() => partRows(frames), [frames]), mergedMotion = mergedStretch(posed?.merged);
+	const bodyMotion = withStretch(useBodyMotion(source, view.tlPlaying).get(activeId) ?? noKeys, mergedMotion);
 	return {
-		poseAt, framePoseCamera, ikState: state, ikStatesRef: { current: states }, ikStateRef: { current: state }, ikChains, ikFkJoints, ikFrames, ikTick,
+		bodyMotion, mergedMotion,
+		poseParts: activeFigure && { rows: poseParts, remove: (part, frame) => figureKeysOf.remove(activeId, part, frame), rest: (part, frame) => figureKeysOf.rest(activeId, part, frame),
+			move: (part, from, to, copy) => figureKeysOf.move(activeId, part, from, to, copy), merge: part => figureKeysOf.merge(activeId, part) },
+		poseSize: activeFigure ? activeFigure.size : 1, poseSubject: subject, poseRig: activeFigure ? activeFigure.figure : view.activeRig,
+		poseAt, frameBody, ikState: state, ikStatesRef: { current: states }, ikStateRef: { current: state }, ikChains, ikFkJoints, ikFrames, ikTick,
 		poseDomain: { ...pose, project, layer, documentStore: editor.store,
 			read: () => castDomain.read().map(entry => ({ id: entry.id, ikKeys: entry.ikEdits?.keys ?? noKeys })), run: editor.perform, edit: editor.perform }, ikFocus, setIkFocus, focusIkHandle,
 		footSnap, setFootSnap, bodyContact, setBodyContact, autoKey, setAutoKey, poseObjectOpacity, setPoseObjectOpacity,
@@ -248,10 +223,11 @@ export function usePose(editor, view) {
 				const keys = layer(characterId).ikKeys;
 				if (from === to) return { refusedEn: "Source and target frames are the same." };
 				if (!keys.some(row => row.frame === from)) return { refusedEn: `No pose key at frame ${from}.` };
-				if (keys.some(row => row.frame === to)) return { refusedEn: `A pose key already exists at frame ${to}.` };
+				if (!figureOf(characterId) && keys.some(row => row.frame === to)) return { refusedEn: `A pose key already exists at frame ${to}.` };
 				return moveKey({ characterId, from, to });
 			},
 			"character.clearIkKeys": ({ characterId }) => {
+				if (figureOf(characterId)) return figureKeysOf.clear(characterId);
 				if (!layer(characterId).ikKeys.length) return { refusedEn: "Character has no pose keys to clear." };
 				write(characterId, []);
 			},

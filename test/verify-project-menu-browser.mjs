@@ -83,36 +83,36 @@ const pressEscape = () => press("Escape", 27);
 // The observer resolves "closed"/"open" on the mutation, "timeout" otherwise.
 const armMenuGone = () =>
 	evaluate(`window.__menuGone = new Promise((resolve) => {
-		if (!document.querySelector('.project-menu')) { resolve('already-closed'); return; }
+		if (!document.querySelector('[data-menu=main]')) { resolve('already-closed'); return; }
 		const obs = new MutationObserver(() => {
-			if (!document.querySelector('.project-menu')) { obs.disconnect(); clearTimeout(t); resolve('closed'); }
+			if (!document.querySelector('[data-menu=main]')) { obs.disconnect(); clearTimeout(t); resolve('closed'); }
 		});
 		obs.observe(document.body, { childList: true, subtree: true });
 		const t = setTimeout(() => { obs.disconnect(); resolve('timeout'); }, 4000);
 	}), true`);
 const armMenuShown = () =>
 	evaluate(`window.__menuShown = new Promise((resolve) => {
-		if (document.querySelector('.project-menu')) { resolve('already-open'); return; }
+		if (document.querySelector('[data-menu=main]')) { resolve('already-open'); return; }
 		const obs = new MutationObserver(() => {
-			if (document.querySelector('.project-menu')) { obs.disconnect(); clearTimeout(t); resolve('open'); }
+			if (document.querySelector('[data-menu=main]')) { obs.disconnect(); clearTimeout(t); resolve('open'); }
 		});
 		obs.observe(document.body, { childList: true, subtree: true });
 		const t = setTimeout(() => { obs.disconnect(); resolve('timeout'); }, 4000);
 	}), true`);
 const menuGone = () => evaluate("window.__menuGone");
 const menuShown = () => evaluate("window.__menuShown");
-const menuOpen = () => evaluate("!!document.querySelector('.project-menu')");
+const menuOpen = () => evaluate("!!document.querySelector('[data-menu=main]')");
 const openMenu = async () => {
 	await armMenuShown();
-	await clickAt(await rectCentre(".project-menu-trigger"));
+	await clickAt(await rectCentre("[data-testid=menu-main]"));
 	return menuShown();
 };
 
 await send("Page.enable");
 await send("Page.addScriptToEvaluateOnNewDocument", { source: 'localStorage.setItem("cozyclay.locale", "en");' });
 await send("Page.reload");
-if (!await waitFor("document.documentElement.lang === 'en' && !!document.querySelector('.project-menu-trigger')", 30000)) throw new Error("English studio did not load");
-expect("the topbar renders the project menu trigger", await waitFor("!!document.querySelector('.project-menu-trigger')", 30000));
+if (!await waitFor("document.documentElement.lang === 'en' && !!document.querySelector('[data-testid=menu-main]')", 30000)) throw new Error("English studio did not load");
+expect("the project's name is text, and one button opens the menu", await evaluate("!document.querySelector('.topbar .project-name button') && document.querySelectorAll('[data-testid=menu-main]').length === 1"));
 // #523 (G7): Save and Export moved into the top bar's File menu.
 await clickAt(await rectCentre("[data-testid=menu-main]"));
 expect("File › Save is the direct Save action", await waitFor("!!document.querySelector('.menubar-menu [data-testid=topbar-save]')"));
@@ -143,12 +143,12 @@ expect("the menu reopens after Escape", (await openMenu()) === "open");
 await armMenuGone();
 const outside = await rectCentre("#stage canvas");
 await mouse("mousePressed", outside.x, outside.y);
-expect("a pointerdown outside .project-menu-wrap closes the menu", (await menuGone()) === "closed");
+expect("a pointerdown outside the menu closes the menu", (await menuGone()) === "closed");
 await mouse("mouseReleased", outside.x, outside.y);
 
 /* ------------------------- presses inside the wrap keep working ------ */
 expect("the menu reopens after the outside press", (await openMenu()) === "open");
-const trigger = await rectCentre(".project-menu-trigger");
+const trigger = await rectCentre("[data-testid=menu-main]");
 await mouse("mousePressed", trigger.x, trigger.y);
 expect("a pointerdown inside the wrap does NOT close the menu", await menuOpen());
 await armMenuGone();
@@ -156,7 +156,7 @@ await mouse("mouseReleased", trigger.x, trigger.y);
 expect("completing the trigger click still toggles the menu closed", (await menuGone()) === "closed");
 expect(
 	"the trigger reports the collapsed state",
-	(await evaluate("document.querySelector('.project-menu-trigger').getAttribute('aria-expanded')")) === "false",
+	(await evaluate("document.querySelector('[data-testid=menu-main]').getAttribute('aria-expanded')")) === "false",
 );
 
 /* The picker must open in the trusted click, without a full-screen intermediary. */
@@ -220,11 +220,11 @@ await evaluate(`(async () => {
 })()`);
 await openMenu();
 await clickAt(await rectCentre(openItem));
-expect("the copy carries the new name", await waitFor("(document.querySelector('.project-menu-trigger')?.textContent || '').includes('Storyboard QA - Animation')"));
+expect("the copy carries the new name", await waitFor("(document.querySelector('.project-title')?.textContent || '').includes('Storyboard QA - Animation')"));
 expect("one toast says it is a copy", await waitFor("[...document.querySelectorAll('.toast, [role=status]')].some((node) => node.textContent.includes('This is a copy: the original file is unchanged.'))"));
 await clickAt(await rectCentre("[data-testid=menu-main]"));
 await clickAt(await rectCentre("[data-testid=topbar-save]"));
-expect("the animation copy saves under its own name", await waitFor("document.querySelector('.project-menu-trigger')?.textContent.includes('copy')"));
+expect("the animation copy saves under its own name", await waitFor("document.querySelector('.project-title')?.textContent.includes('copy')"));
 expect(
 	"the storyboard file opens as an animation copy with three plain shots",
 	await evaluate(`(async () => {
@@ -250,7 +250,7 @@ const recent = ".project-recent-row button:first-child";
 expect("the saved file appears once in the compact menu", await waitFor("document.querySelector('.project-recent-row')?.textContent.includes('copy') && document.querySelectorAll('.project-recent-row').length === 1"));
 console.log("QA_SCREENSHOT", await screenshot("compact-recent-menu"));
 await clickAt(await rectCentre(recent));
-expect("the recent file opens directly under its name", await waitFor("document.querySelector('.project-title')?.textContent === 'copy' && !document.querySelector('.project-menu')"));
+expect("the recent file opens directly under its name", await waitFor("document.querySelector('.project-title')?.textContent === 'copy' && !document.querySelector('[data-menu=main]')"));
 await evaluate("window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('second.cclayproject', {create: true}); true");
 await openMenu();
 await clickAt(await rectCentre("[data-testid=menubar-save-as]"));
@@ -260,7 +260,7 @@ await waitFor("document.querySelectorAll('.project-forget').length === 2");
 await clickAt(await rectCentre(".project-forget"));
 expect("removing a row focuses its neighbor", await waitFor("document.querySelectorAll('.project-forget').length === 1 && document.activeElement === document.querySelector('.project-recent-row button')"));
 await clickAt(await rectCentre(".project-forget"));
-expect("forgetting a recent entry keeps the menu and file", await waitFor("!!document.querySelector('.project-menu') && !document.querySelector('.project-recent')") &&
+expect("forgetting a recent entry keeps the menu and file", await waitFor("!!document.querySelector('[data-menu=main]') && !document.querySelector('.project-recent')") &&
 	await evaluate("(async () => !!await (await navigator.storage.getDirectory()).getFileHandle('copy.cclayproject'))()"));
 expect("removing the last row focuses the preceding command", await evaluate("document.activeElement.matches('[data-testid=menubar-save-as]')"));
 await pressEscape();

@@ -27,11 +27,11 @@ expect("inset view collapses to its tag pill", app.includes("insetCollapsed") &&
 expect("collapse toggle lives inside the tag strip", !app.includes("vp-inset-collapse\"") && css.includes(".vp-inset-caret"));
 expect("the tag drags the inset in both states", app.includes("onPointerDown={beginInsetDrag}"));
 expect("inset collapse state persists with the workspace layout", app.includes("insetCollapsed: false") && app.includes("WORKSPACE_LAYOUT_KEY"));
-expect("collapsed inset skips its render pass", dualview.includes("insetCollapsed = false") && dualview.includes("const insetOff = insetCollapsed ||") && dualview.includes("if (!insetOff) draw("));
+expect("collapsed inset skips its render pass", dualview.includes("insetCollapsed = false") && dualview.includes("const insetOff = insetCollapsed ||") && dualview.includes("if (insetOff) return;"));
 expect("resize handle hides while collapsed", app.includes("{!workspaceLayout.insetCollapsed && ("));
 expect("resize grip is visible on the clay viewport", css.includes(".vp-inset-resize:before,") && css.includes("rgba(255, 252, 247, .85)"));
-const planNavigation = readFileSync(new URL("../src/plan-navigation.js", import.meta.url), "utf8");
-expect("Top-View plan zooms with the wheel over the inset", planNavigation.includes('host.addEventListener("wheel", onWheel, { passive: false })') && planNavigation.includes("Math.pow(WHEEL_RATE, -event.deltaY)") && app.includes("onPlanZoom={setPlanZoom}"));
+const planNavigation = ["plan-navigation.js", "plan-view.js"].map(file => readFileSync(new URL("../src/" + file, import.meta.url), "utf8")).join("\n");
+expect("Top-View plan zooms with the wheel over the inset", planNavigation.includes('host.addEventListener("wheel", onWheel, { passive: false })') && planNavigation.includes("glide.push(Math.log(WHEEL_RATE) * -event.deltaY)") && app.includes("onPlanZoom={setPlanZoom}"));
 expect("plan zoom persists with the workspace layout", app.includes("planZoom: 1,") && app.includes("WORKSPACE_LAYOUT_KEY"));
 expect("zoom shrinks the ortho extent, not the pane", dualview.includes("planZoom = 1") && dualview.includes("applyPlanView(planCam,") && planNavigation.includes("const extent = PLAN_EXTENT / clampZoom(view.zoom)"));
 expect("demand loop wakes on mount and model commit", dualview.includes("requestAnimationFrame(() => requestAnimationFrame(invalidate))") && app.includes("const frame = requestAnimationFrame(invalidate);"));
@@ -51,36 +51,23 @@ expect("timeline cadence and v2 readout expose native preview speed", timeline.i
 expect("desktop stage fills the remaining viewport", css.includes("aspect-ratio: auto") && css.includes("height: 100%"));
 expect("sidebar width is bounded", css.includes("min-width: 280px") && css.includes("max-width: 50vw"));
 expect("timeline height is bounded", css.includes("min-height: 110px") && css.includes("max-height: 58vh"));
-expect("timeline IK text controls size to their labels", css.includes(".tl-btn.ik {") && css.includes("min-width: 48px") && css.includes("white-space: nowrap"));
-expect(
-	"Top-View characters use their real meshes without covering hex pucks",
-	planview.includes("<Puck color={color} showBody={false} {...state(puckId)} />") &&
-	planview.includes("listIndex === 0 ? SUBJECT_ONE_COLOR : SUBJECT_TWO_COLOR") &&
-	planview.includes("stem: makes the handle read as attached"),
-);
-expect(
-	"Top-View uses saturated role colors and readable path widths",
-	planview.includes('const CAMERA_COLOR = "#007f9e"') &&
-	planview.includes('const SUBJECT_ONE_COLOR = "#2457d6"') &&
-	planview.includes('const RAIL_COLOR = "#7137c8"') &&
-	planview.includes("lineWidth={3}") && planview.includes("lineWidth={live ? 2.5 : 3.5}"),
-);
-expect(
-	"Top-View props recede so the camera, cast and rail read first",
-	planview.includes('const OBJECT_COLOR = "#f3f0ea"') &&
-	planview.includes("const capY = (object.y ?? 0) + height + 0.02") &&
-	planview.includes("muted={!selected}") &&
-	planview.includes("<CastRing color={color} planCamRef={planCamRef} hostRef={hostRef} mark={listIndex === 0} />"),
-);
+expect("posing tools stand in the timeline's one head row and never wrap", timeline.includes("{cameraEditor}\n\t\t\t\t\t\t{poseTools}") && /\.pose-tools \{[^}]*overflow: auto hidden;[\s\S]*?white-space: nowrap/.test(readFileSync(new URL("../src/scene-node/lanes.css", import.meta.url), "utf8")));
 {
-	// the cast is a dot of a fixed screen size over everything, so a person is found over a big set's floor at any zoom
-	const castRing = readFileSync(new URL("../src/plan-cast-ring.jsx", import.meta.url), "utf8");
-	expect("Top-View draws each cast member as a fixed-size dot over the board", castRing.includes("(cam.top - cam.bottom) / cam.zoom / host.clientHeight") && castRing.includes("depthTest={false}"));
+	// The set is drawn by the scene itself, in its own colours; over it every mark keeps its size on the screen, and is
+	// picked by that size, so the board reads the same at any zoom.
+	const marks = readFileSync(new URL("../src/plan-marks.jsx", import.meta.url), "utf8");
+	expect("Top-View marks keep their size on the screen and draw over the set", marks.includes("ref.current.scale.setScalar(unit)") && marks.includes("depthTest: false"));
+	expect("a press takes a mark by its size on the screen", planview.includes("(GRAB_PX * unit) ** 2") && planview.includes("(HANDLE_GRAB_PX * unit) ** 2") && planview.includes("handleDist: HANDLE_PX * unit"));
+	expect("Top-View marks each cast member over their real mesh, numbered when there are several", planview.includes("number={characters.length > 1 ? listIndex + 1 : null}") && planview.includes("listIndex === 0 ? SUBJECT_ONE_COLOR : SUBJECT_TWO_COLOR"));
+	expect("a turning knob shows only while the pointer is near its mark, or turns it", marks.split("{(near || turning) && <TurnKnob").length === 3 && planview.includes("setNearId(p ? nearestMark(p) : null)") && planview.includes('addEventListener("pointerleave", onLeave)'));
+	expect("a thing on a route is marked and picked where it is drawn", planview.includes("drawnObjects.find((object) => object.id === selectedSceneObjectId)") && planview.includes("p.x - grip.origin.away.x"));
+	expect("Top-View lays no wash over the props", !planview.includes("OBJECT_COLOR = ") && planview.includes("{picked && <PickedFootprint"));
+	expect("Top-View stands on a plain ground, without the set's sky and haze", (dualview.match(/onPlanBackdrop\(scene, \(\) => drawVisibleInset\(planCam/g) ?? []).length === 2);
 }
 expect(
 	"Top-View shows path endpoints and direction while composing a rail",
 	planview.includes("function SubjectMovementGuide") &&
-	planview.includes("directionTriangle") &&
+	planview.includes("<WayMark board={board} from={start} to={end}") &&
 	planview.includes('ko("PATH START", "경로 시작")') &&
 	planview.includes('ko("PATH END", "경로 끝")') &&
 	planview.includes("point.x.toFixed(1)") &&
@@ -138,31 +125,24 @@ const shellSource = (path) => readFileSync(new URL(path, import.meta.url), "utf8
 const appSource = shellSource("../src/scene-node/SceneEditor.jsx");
 const viewportToolbar = shellSource("../src/shell/ViewportToolbar.jsx");
 const topBar = shellSource("../src/shell/TopBar.jsx");
-const modeCss = shellSource("../src/shell/mode.css");
 expect("the studio root carries no data-previs-mode", !appSource.includes("data-previs-mode"));
 expect("the viewport omits the legacy mode strip", !viewportToolbar.includes("vp-mode-toolbar"));
 expect("the project head has no mode badge", !topBar.includes("topbar-previs-mode") && !topBar.includes("PrevisModeBadge"));
-expect("no storyboard CSS gate is left", !modeCss.includes("data-previs-mode"));
 
 // Add > Camera toasts the shot it made (its name and start frame); a refusal leaves the toast to runStudioAction.
 const addCameraShot = readFileSync(new URL("../src/shell/add-camera-shot.js", import.meta.url), "utf8");
 expect("Add > Camera toasts the new shot from its receipt", addCameraShot.includes("affectedIds") && addCameraShot.includes("setToast(") && addCameraShot.includes("startFrame") && readFileSync(new URL("../src/shell/AddSceneEntries.jsx", import.meta.url), "utf8").includes("onClick={() => { addCameraShot(shell); onDone?.(); }}") && viewportToolbar.includes("<AddSceneEntries onDone={menu.close} />"));
 
-// Dragging both side panels inward preserves MIN_STAGE_WIDTH between them.
+// Dragging the one side column wide keeps MIN_STAGE_WIDTH beside it.
 for (const windowWidth of [1100, 1440]) {
-	const leftFirst = clampSidePanelWidth({ kind: "left", proposed: 999, sidebarWidth: 230, windowWidth, gap: 3 });
-	const rightAfterLeft = clampSidePanelWidth({ kind: "sidebar", proposed: 999, leftWidth: leftFirst, windowWidth, gap: 3 });
-	expect(`side clamps at ${windowWidth}px keep at least ${MIN_STAGE_WIDTH}px stage (left first)`, windowWidth - leftFirst - rightAfterLeft - 12 >= MIN_STAGE_WIDTH);
-	const rightFirst = clampSidePanelWidth({ kind: "sidebar", proposed: 999, leftWidth: 174, windowWidth, gap: 3 });
-	const leftAfterRight = clampSidePanelWidth({ kind: "left", proposed: 999, sidebarWidth: rightFirst, windowWidth, gap: 3 });
-	expect(`side clamps at ${windowWidth}px keep at least ${MIN_STAGE_WIDTH}px stage (right first)`, windowWidth - leftAfterRight - rightFirst - 12 >= MIN_STAGE_WIDTH);
+	const side = clampSidePanelWidth({ proposed: 999, windowWidth, gap: 3 });
+	expect(`the side column at ${windowWidth}px keeps at least ${MIN_STAGE_WIDTH}px stage`, windowWidth - side - 12 >= MIN_STAGE_WIDTH);
 }
-const collapsedRight = clampSidePanelWidth({ kind: "sidebar", proposed: 999, leftWidth: 385, windowWidth: 1100, leftCollapsed: true, gap: 3 });
-expect("collapsed left column frees its width for the right sidebar clamp", collapsedRight === 550);
+expect("the side column never gets narrower than 180px", clampSidePanelWidth({ proposed: 10, windowWidth: 1440, gap: 3 }) === 180);
 
 const shellCss = shellSource("../src/shell/shell.css");
 const narrowCss = shellSource("../src/shell/narrow.css");
-expect("shell.css reserves minimum stage width and sizes shot card off the dock width", shellCss.includes("--shell-stage-min:") && shellCss.includes("calc((100vw - var(--shell-gap) - var(--shell-center-right)) * .36)"));
+expect("shell.css reserves minimum stage width and sizes shot card off the dock width", shellCss.includes("--shell-stage-min:") && shellCss.includes("calc((100vw - var(--shell-gap) - var(--shell-center-right)) * .45)"));
 expect("narrow.css keeps the tool rail reachable without hiding its scrollbar", narrowCss.includes("[data-narrow-panel] .vp-overlay-rail") && narrowCss.includes("scrollbar-width: thin") && !narrowCss.includes("scrollbar-width: none"));
 
 if (failures) process.exit(1);

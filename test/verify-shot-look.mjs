@@ -28,13 +28,13 @@ expect(
 	"FlyControls stay enabled outside preview and aim recording and bind to the shot camera while looking through",
 	// A rail recording owns position and mouse aim.
 	app.includes("enabled={!posing && !playMode && !railRecording.active}") &&
-	app.includes("camRef={ikMode ? poserCamRef : lookThroughShot ? shotCamRef : editorCamRef}") &&
+	app.includes("camRef={lookThroughShot ? shotCamRef : editorCamRef}") &&
 	controls.includes("right-drag") &&
 	controls.includes("WASD"),
 );
 expect(
 	"flying the shot camera commits its framing",
-	app.includes("onCameraChange={lookThroughShot && !ikMode ? commitManualCameraFraming : undefined}"),
+	app.includes("onCameraChange={lookThroughShot && !view.cameraPerformanceRecording ? commitManualCameraFraming : undefined}"),
 );
 expect(
 	"DualRender's editing branch is the look-through draw",

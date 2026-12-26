@@ -25,7 +25,6 @@ import { useRuntimeError } from "./source-error.js";
 import { ko } from "../locale.js";
 import SceneViewport from "./SceneViewport.jsx";
 import "../previs.css";
-import "../shell/mode.css";
 
 const empty = [];
 export default function SceneEditor({ source: live, ref }) {
@@ -34,16 +33,20 @@ export default function SceneEditor({ source: live, ref }) {
 	const { editor, document: project, source } = files;
 	const scene = activeScene(project.scenes, project.activeSceneId);
 	const [toast, setToast] = useState(live.startup.toast);
-	useEffect(() => editor.subscribeToasts(event => setToast(event.uiMessage)), [editor]);
+	const [broken, setBroken] = useState(null);
+	useEffect(() => editor.subscribeToasts(event => { if (event.stays) setBroken(event.uiMessage); else setToast(event.uiMessage); }), [editor]);
 	const activeSource = source.applies(scene.id, scene.objects) ? source : null;
 	const runtimeError = useRuntimeError(activeSource);
 	const [dismissedError, setDismissedError] = useState(null);
+	// A file that does not load says so until it does: what is on screen is the scene from before.
+	const shownError = broken ? { text: broken, close: () => setBroken(null), id: "scene-load-error" }
+		: runtimeError && dismissedError !== runtimeError ? { text: runtimeError.text, close: () => setDismissedError(runtimeError), id: "scene-runtime-error" } : null;
 	return <Workspace key={files.key + scene.id} editor={editor} project={project} scene={scene} source={activeSource} files={files}>
 		<Toast message={toast} onDone={() => setToast(prev => prev === toast ? "" : prev)} />
-		{runtimeError && dismissedError !== runtimeError && (
-			<div className="toast scene-runtime-error" role="alert" data-testid="scene-runtime-error">
-				<span>{runtimeError.text}</span>
-				<button type="button" className="scene-runtime-error-close" aria-label={ko("Dismiss", "닫기", "关闭")} onClick={() => setDismissedError(runtimeError)}>×</button>
+		{shownError && (
+			<div className="toast scene-runtime-error" role="alert" data-testid={shownError.id}>
+				<span>{shownError.text}</span>
+				<button type="button" className="scene-runtime-error-close" aria-label={ko("Dismiss", "닫기", "关闭")} onClick={shownError.close}>×</button>
 			</div>
 		)}
 	</Workspace>;

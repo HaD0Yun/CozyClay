@@ -9,6 +9,11 @@ export function posePanelControls(shell) {
 	// Without one, back to the default pose; clearMotion also drops the IK keys (one undo step).
 	const resetPose = (characterId) => {
 		cancelPendingIkEdit?.();
+		if (shell.figures.some(figure => figure.id === characterId)) {
+			runStudioAction("character.clearIkKeys", { characterId });
+			setToast(ko("Pose edits cleared", "포즈 수정을 지웠어요", "已清除姿势修改"));
+			return;
+		}
 		const current = characters.find((entry) => entry.id === characterId)?.pose;
 		// Already on the default pose: only the IK edits go. A pose write would re-apply the
 		// bare pose on Undo over the restored IK keys.

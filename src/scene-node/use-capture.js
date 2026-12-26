@@ -13,9 +13,9 @@ import { withPoseFadeLifted } from "../pose-fade.js";
 // before returning a plate so the playhead and unsaved IK previews stay put.
 export function useCapture(view) {
 	const { propFrameRef, syncCarriers, propSyncRef, source, shotCamRef, shots, playbackScene, poseAt, rigs, characters,
-		tlPlaying, shotOutput, sketch, activeSceneId, sceneObjects, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps } = view;
+		tlPlaying, shotOutput, sketch, autoColor, activeSceneId, sceneObjects, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps } = view;
 	const captureRef = useRef(null);
-	const revision = useMemo(() => ({ source, sketch, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps }), [source, sketch, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor,
+	const revision = useMemo(() => ({ source, sketch, autoColor, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor, filmback, fovDeg, tlFrameCount, tlFps }), [source, sketch, autoColor, activeSceneId, sceneObjects, characters, rigs, keyLight, lighting, floor,
 		filmback, fovDeg, tlFrameCount, tlFps]);
 	function sync(frame, capture) {
 		propFrameRef.current = frame;
@@ -30,7 +30,7 @@ export function useCapture(view) {
 		if (!cam || !capture) throw new Error("The shot renderer is not ready");
 		const prev = propFrameRef.current;
 		const camera = cam.clone(false);
-		const snapshots = Object.values(rigs).map(snapshotExportRig);
+		const snapshots = Object.values(rigs).map(snapshotExportRig), figuresBack = source?.figures.hold();
 		const proxies = [];
 		if (characters.some(isProxyFigure)) capture.scene?.traverse(node => {
 			const id = node.userData.characterPick;
@@ -87,7 +87,7 @@ export function useCapture(view) {
 			});
 		} finally {
 			restore();
-			try { sync(prev, capture); }
+			try { sync(prev, capture); figuresBack?.(); }
 			catch (error) { source?.runtimeErrors?.record(error, prev); }
 		}
 	}

@@ -20,7 +20,7 @@ import { holdBody } from "./camera-hold-body.js";
 import { shotSubjects, subjectsCenter } from "./shot-subjects.js";
 import { applyRailHead, railTurnAt } from "./camera-rail-head.js";
 import { sameData } from "./same-json.js";
-import { carriedPointAt, sceneObjectCarryMatrixAt } from "./object-travel.js";
+import { carriedPointAt, objectPointAt, sceneObjectCarryMatrixAt } from "./object-travel.js";
 
 const DEG = Math.PI / 180;
 /** where a character's aim sits on its body: chest height, as a share of its stature, or above a take's hips */
@@ -70,12 +70,14 @@ function shotTrack(shot, camera, { subjectTrack, fps, yawDegOf, aimAt, filmback,
 	const yaw = yawDegOf(shot) * DEG, initialDir = { x: Math.sin(yaw), z: Math.cos(yaw) };
 	const rail = camera.mode === "rail" ? buildRail(camera.cameraRail) : null;
 	// a rail renders with its own lens when it names one; the aim's lead stays inside that lens's picture
-	const lensDeg = rail && camera.focalMm ? focalMmToFov(camera.focalMm, filmback.sensorId, filmback.aspectRatio) / DEG : null;
+	// One that follows without a rail keeps the lens of the keys it had before.
+	const lensDeg = !rail && shot.cameraKeys?.[0]?.framing.fovDeg || (camera.focalMm ? focalMmToFov(camera.focalMm, filmback.sensorId, filmback.aspectRatio) / DEG : null);
 	const lensHalfTan = Math.tan(((lensDeg ?? fovDeg) * DEG) / 2) * (filmback.aspectRatio > 0 ? filmback.aspectRatio : DEFAULT_ASPECT_RATIO);
 	const params = { ...camera.followCam, craneHeight: camera.craneHeight, dollyTiming: camera.dollyTiming, initialDir, ...(lensHalfTan > 0 ? { lensHalfTan } : {}) };
 	if (!rail) {
 		if (!subjectSlice.length || subjectSlice.some(point => !point)) return {};
-		return { from: start, samples: held(buildFollowTrack(subjectSlice, fps, params), start, true), rail: false };
+		const track = buildFollowTrack(subjectSlice, fps, { ...params, keepSide: subjectSlice[0].aimY !== undefined });
+		return { from: start, samples: held(lensDeg ? track.map(sample => ({ ...sample, fovDeg: lensDeg })) : track, start, true), rail: false };
 	}
 	let schedule = resolveRailSchedule({ railFollow: camera.railFollow, cameraRail: camera.cameraRail, frameCount: subjectSlice.length });
 	if (schedule.kind === RAIL_SCHEDULE_TOO_SHORT && camera.aimTake && camera.railFollow?.mode !== "off") {
@@ -113,6 +115,8 @@ export function createShotSubjectSampler(cast) {
 	const objects = new Map(cast.objects.map(object => [object.id, object]));
 	return (shot, frame) => shotSubjects(shot, cast.characters, cast.activeId, cast.objects).map(entry => {
 		const point = castAimPoint(entry.id, frame, cast);
+		// An object has no feet, chest or way of walking: the camera holds its middle, from the side it was set up on.
+		if (entry.renderer) return { ...entry, x: point.x, y: point.y - CHEST * SUBJECT_HEIGHT_M, z: point.z, rot: 0, aimY: point.y };
 		const placed = placementAt(entry, frame, { shotAt: at => shotAtFrame(cast.shots, at) });
 		const carried = carriedPointAt(objects, entry.parent, { x: point.x, y: entry.y ?? 0, z: point.z }, frame, { frameCount: cast.frameCount, fps: cast.fps });
 		return { ...entry, ...placed, ...carried };
@@ -150,7 +154,8 @@ function railAimPoint(aim, frame, aimAt) {
 /**
  * One cast member's aim point at a frame: a character's chest where its take
  * (or placement) puts it, an object's middle where its route (or placement)
- * puts it. clipOf(character) is the take the character plays.
+ * puts it. clipOf(character) is the take the character plays. An object the
+ * scene's code draws brings its middle at each frame as `middleAt`.
  */
 export function castAimPoint(id, frame, { characters = [], objects = [], shots = [], clipOf = () => null, frameCount, fps }) {
 	const character = characters.find((entry) => entry.id === id);
@@ -167,7 +172,12 @@ export function castAimPoint(id, frame, { characters = [], objects = [], shots =
 	}
 	const object = objects.find((entry) => entry.id === id);
 	if (!object) return null;
-	const at = objectTransformAt(object, frame, { frameCount, fps }) ?? object;
+	const middle = object.middleAt?.(frame);
+	if (middle) {
+		const { x, y, z } = objectPointAt(objects, object, middle, frame, { frameCount, fps });
+		return { x, y, z };
+	}
+	const at = object.parent ? carriedPointAt(objects, object.parent, object, frame, { frameCount, fps }) : objectTransformAt(object, frame, { frameCount, fps }) ?? object;
 	return { x: at.x, y: at.y + ((object.height ?? 0) * (object.scaleY ?? 1)) / 2, z: at.z };
 }
 
