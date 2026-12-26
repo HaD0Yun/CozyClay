@@ -21,12 +21,8 @@ const errorCodes = {
 // can share one deferred store publication. View-dependent actions stay on the
 // old path because their handlers capture the current React view.
 const BATCHABLE_ACTIONS = new Set([
-	"shot.reset", "shot.remove", "shot.rename", "shot.setRange", "shot.reorder", "shot.setCamera", "shot.removeKey", "shot.moveKey", "shot.setOptics", "shot.setReview", "shot.recordKeys",
-	"object.reset", "object.update", "object.duplicate", "object.remove", "object.group", "object.ungroup", "object.detach",
-	"character.add", "character.update", "character.remove", "character.setPose", "character.addWaypoint", "character.moveWaypoint", "character.removeWaypoint", "character.clearIkKeys", "character.clearWaypoints",
-	"ik.setKey", "ik.moveKey", "ik.removeKey",
-	"stage.setFilmback", "stage.setStyle", "stage.setEnvironment", "stage.applyLighting", "stage.setKeyLight", "stage.set",
-	"pencil.add", "pencil.undo", "pencil.clear",
+	"object.update",
+	"character.update", "character.remove", "character.addWaypoint", "character.moveWaypoint", "character.removeWaypoint", "character.clearWaypoints",
 ]);
 
 function viewSnapshot(view) {
