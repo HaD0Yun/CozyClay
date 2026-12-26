@@ -18,10 +18,13 @@ export const isRestKey = (key) => Boolean(key?.fix?.kf && key.fix.rest);
  * mixes in other keys: those keep the older paths). `delta` is the pose key to ease in as a correction over the take
  * (between a rest key and a pose key); otherwise `sampled` is the keyed pose in ikEvaluate's absolute shape (null when w is 0).
  * An ikState showing the original take (`fixView: "original"`) weighs 0. */
-export function fixKeySample(keys, trackId, frame, ikState = null) {
+export function fixKeySample(keys, trackId, frame, ikState = null, trackEntries = null) {
 	let prev = null, next = null;
-	for (const [at, entry] of keys) {
-		const key = entry.get(trackId);
+	const entries = trackEntries ?? [...keys].flatMap(([at, row]) => {
+		const key = row.get(trackId);
+		return key ? [[at, key]] : [];
+	});
+	for (const [at, key] of entries) {
 		if (!key) continue;
 		if (!isFixKey(key)) return null;
 		if (at <= frame && (!prev || at > prev.at)) prev = { at, key };

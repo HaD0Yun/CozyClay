@@ -17,10 +17,14 @@ const islandWeight = (fix, back, gap, reach) => {
 };
 
 /** Whether the fix that weighs most on `trackId` at `frame` is a held one (ik.js: apply the keyed pose, not the delta). */
-export function fixHeld(keys, trackId, frame) {
+export function fixHeld(keys, trackId, frame, trackEntries = null) {
 	let best = 0, held = false;
-	for (const [at, entry] of keys) {
-		const fix = entry.get(trackId)?.fix;
+	const entries = trackEntries ?? [...keys].flatMap(([at, row]) => {
+		const key = row.get(trackId);
+		return key ? [[at, key]] : [];
+	});
+	for (const [at, key] of entries) {
+		const fix = key.fix;
 		if (!fix) continue;
 		const gap = Math.abs(frame - at), reach = frame < at ? fix.before : fix.after;
 		if (gap > reach) continue;
@@ -32,10 +36,13 @@ export function fixHeld(keys, trackId, frame) {
 
 /** The island weight of `trackId` at `frame`, or null when the track has no fix key (or mixes in plain keys: those
  * keep the regular correction weight). An ikState showing the original take (`fixView: "original"`) weighs 0. */
-export function fixWeight(keys, trackId, frame, ikState = null) {
+export function fixWeight(keys, trackId, frame, ikState = null, trackEntries = null) {
 	let found = false, best = 0;
-	for (const [at, entry] of keys) {
-		const key = entry.get(trackId);
+	const entries = trackEntries ?? [...keys].flatMap(([at, row]) => {
+		const key = row.get(trackId);
+		return key ? [[at, key]] : [];
+	});
+	for (const [at, key] of entries) {
 		if (!key) continue;
 		if (!key.fix) return null;
 		found = true;
