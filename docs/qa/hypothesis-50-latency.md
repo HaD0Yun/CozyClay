@@ -17,7 +17,7 @@ The final integrated commit was measured three times on `ubuntu-baremetal`, with
 
 Pure Three.js remained faster in this fixed cold replay. The median optimized CozyClay engine p50 was `0.848141 ms` versus `0.613699 ms` for Pure Three.js, so the 40% faster target is not claimed for this workload.
 
-The request path now fetches one verified scene response instead of two, skips static-camera interior probes, reuses static camera framing keys, and returns exact pixel parity with `pixelMismatches: 0`.
+The request path now fetches one verified scene response instead of two, skips static-camera interior probes, reuses static camera framing keys, defers unused motion and travel services, and builds generated shot documents without a second repair pass. It returns exact pixel parity with `pixelMismatches: 0`.
 
 The optimized path made 1 request and transferred 12,647 bytes per run. The legacy path made 2 requests and transferred 25,294 bytes.
 
