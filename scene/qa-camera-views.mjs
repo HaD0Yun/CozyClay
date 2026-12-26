@@ -193,7 +193,17 @@ try {
 	const playing = await cardPicture();
 	const frame = await b.evaluate("window.__cozyclay.tlFrame");
 	await b.waitFor(`window.__cozyclay.tlFrame > ${frame}`);
-	assert.equal(playing, paused, "the shot card shows the shot while it plays");
+	// The browser may draw the letters over the picture one shade off; a missing or another picture is far more than that.
+	const apart = await b.evaluate(`(async () => {
+		const [one, other] = await Promise.all(${JSON.stringify([paused, playing])}.map(async (data) => {
+			const image = await createImageBitmap(await (await fetch("data:image/png;base64," + data)).blob());
+			const pen = new OffscreenCanvas(image.width, image.height).getContext("2d");
+			pen.drawImage(image, 0, 0);
+			return pen.getImageData(0, 0, image.width, image.height).data;
+		}));
+		return one.length === other.length ? one.reduce((most, value, i) => Math.max(most, Math.abs(value - other[i])), 0) : 255;
+	})()`);
+	assert.ok(apart <= 4, "the shot card shows the shot while it plays: " + apart + " of 255 apart");
 
 	console.log("PASS rail position edit, keyed/locked roll, module Frame all bounds, Recenter, uncut lens notice, Top inset, Shot/Cam presets with undo, an agent's rail and its speed, and the shot card in playback");
 } finally {
