@@ -4,7 +4,7 @@ import { BoxGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshBasicMaterial,
 import { guideShapes } from "../src/scene-node/stroke/guide-shapes.js";
 import { calmed } from "../src/scene-node/stroke/live-stroke.js";
 import { strokeField } from "../src/scene-node/stroke/stroke-field.js";
-import { curved } from "../src/scene-node/stroke/stroke-shape.js";
+import { ropeOf } from "../src/scene-node/stroke/stroke-shape.js";
 import { evenLine, strokeCurve } from "../src/scene-node/stroke/stroke-curve.js";
 import { anchorOf, carried, standing } from "../src/scene-node/stroke/stroke-anchor.js";
 import { cleanStrokes } from "../src/pencil-strokes.js";
@@ -141,7 +141,7 @@ const ground = [new PlaneGeometry(100, 100).rotateX(-Math.PI / 2), 0, 0, 0];
 	for (const [name, places] of Object.entries(strokes)) {
 		const { path, points } = strokeCurve(field, through(...places.map((at) => pixel(...at))), rayAt).line(), stored = evenLine(path, false);
 		assert.ok(path.length >= points.length);
-		const drawn = through(...places.map((at) => pixel(...at))), shown = curved(stored.map((p) => p.toArray())).map((p) => pixel(...(p.toArray?.() ?? p)));
+		const drawn = through(...places.map((at) => pixel(...at))), shown = ropeOf(stored.map((p) => p.toArray())).points.map((p) => pixel(...p.toArray()));
 		const aside = Math.max(...shown.map((p) => Math.min(...drawn.map((q) => Math.hypot(p.x - q.x, p.y - q.y)))));
 		assert.ok(aside < 5, name + " stays where it was drawn: " + aside); // 8 px from one to the next
 		for (const line of [path, stored]) assert.ok(line.slice(1).every((p, i) => field.clear(line[i], p)), name + " goes round the edges");
@@ -149,7 +149,11 @@ const ground = [new PlaneGeometry(100, 100).rotateX(-Math.PI / 2), 0, 0, 0];
 	const hand = Array.from({ length: 60 }, (_, i) => ({ x: i * 8, y: 100 * Math.sin(i / 12) + (i % 2 ? 2 : -2) })), calm = calmed(hand);
 	assert.deepEqual([calm[0], calm.at(-1)], [hand[0], hand.at(-1)]);
 	assert.ok(calm.slice(4, -4).every(({ x, y }) => Math.abs(y - 100 * Math.sin(x / 96)) < 1.5), "the trembling is gone, the bend is there");
-	console.log("PASS round the edges of a box, and a calm hand");
+	const { points: tapered, widths } = ropeOf([[0, 0, 0], [4, 0, 0]]), half = widths.length >> 1;
+	assert.ok(tapered.length === widths.length && widths[0] < 0.3 && widths.at(-1) < 0.3 && widths[half] === 1, "thin at both ends, full between them, also with two points");
+	assert.ok(widths.slice(1, half).every((width, i) => width >= widths[i]), "it only widens towards the middle");
+	assert.ok(ropeOf([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 0]]).widths.every((width) => width === 1), "a ring has no ends");
+	console.log("PASS round the edges of a box, a calm hand, and a tip at each end");
 }
 // A thing with steps in it, as a car has from its roof to its bonnet: what is drawn on it lies on what is seen of it, from
 // every side, and goes where the thing goes.
