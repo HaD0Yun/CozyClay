@@ -2,6 +2,6 @@
 	"no-unused-vars": 2,
 	"no-useless-assignment": 2,
 	"react-hooks/immutability": 26,
-	"react-hooks/refs": 55,
-	"react-hooks/set-state-in-effect": 14
+	"react-hooks/refs": 48,
+	"react-hooks/set-state-in-effect": 13
 }

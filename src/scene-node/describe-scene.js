@@ -19,7 +19,7 @@ function samplePencilPoints(points, limit = 32) {
 }
 
 export const pencilOf = ({ pencil }) => pencil.length
-	? { pencil: pencil.map(({ id, color, points }) => ({ id, color, points: samplePencilPoints(points) })) }
+	? { pencil: pencil.map(({ id, color, points, on }) => ({ id, color, ...(on ? { on: on.at[0] } : {}), points: samplePencilPoints(points) })) }
 	: {};
 
 const jointsOf = body => [...body.chains.keys(), ...body.fkJoints.keys()];

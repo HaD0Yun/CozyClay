@@ -8,14 +8,13 @@ import { ko } from "../locale.js";
 import ShotTitle from "./ShotTitle.jsx";
 import { buildRail, craneHeightAt } from "../camera-follow.js"; import { useLiveDrag } from "./live-drag.js";
 import { RAIL_FOLLOW_MIN_FRAMES, railSpeed } from "../camera-rail-schedule.js";
-import { insertPathMark, pathMarks, pathMetrics, pathProgressAt, MAX_PATH_LEAN } from "../object-path.js";
-import { NumberField } from "../ui.jsx";
 import { flatTiming, timingIsFlat, envelopeDrag, insertCut, removeCut, segmentAt, CUT_MIN_GAP } from "../speed-envelope.js";
 import { NotePinButton, NotePins } from "./TimelineNotePins.jsx"; import { ikLanePress } from "./pose-key-door.js"; import { railShownPitchDeg } from "../camera-rail-head.js"; import { craneClickRefusal, hintBeside } from "../control-hints.js";
 import { ShotFilmstrip, useFilmstrip } from "../scene-node/ShotFilmstrip.jsx";
 import { frameReadout, shotStripStyle, useCameraMarkers } from "../scene-node/camera-keys.js";
 import ToolLabel from "../scene-node/ToolLabel.jsx";
 import { RideRows, ShotOptions } from "../scene-node/CameraTools.jsx";
+import { ObjectPathTools, ObjectRideRows } from "../scene-node/ObjectPathTools.jsx";
 import { BodyLane, BodyTrack } from "../scene-node/BodyLane.jsx";
 import ShotActions from "./ShotActions.jsx";
 import "./timeline.css";
@@ -97,13 +96,13 @@ function signedValue(value) {
  * has none either. Sampling keeps the picture honest without a second
  * implementation of the easing.
  */
-function craneCurvePath(points, xFor, yFor) {
+function craneCurvePath(points, xFor, yFor, heightAt) {
 	const crane = { points };
 	const steps = Math.max(24, points.length * 12);
 	let d = `M ${xFor(points[0].t)} ${yFor(points[0].height)}`;
 	for (let step = 1; step <= steps; step += 1) {
 		const t = points[0].t + (points[points.length - 1].t - points[0].t) * (step / steps);
-		d += ` L ${xFor(t)} ${yFor(craneHeightAt(crane, t))}`;
+		d += ` L ${xFor(t)} ${yFor(heightAt ? heightAt(t) : craneHeightAt(crane, t))}`;
 	}
 	return d;
 }
@@ -121,7 +120,7 @@ function craneCurvePath(points, xFor, yFor) {
  * wrist rather than with the fingertip.
  */
 function CraneHeightEditor(props) { return props.crane?.points?.length && props.railRange ? <CraneHeightGraph {...props} /> : null; }
-function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onSelect, onAddPoint, onChangePoints, onDragGiveUp }) {
+function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onSelect, onAddPoint, onChangePoints, onDragGiveUp, least = 0.1, heightAt = null }) {
 	const svgRef = useRef(null);
 	const dragRef = useRef(null);
 	const [draftPoints, setDraftPoints] = useState(null);
@@ -134,15 +133,15 @@ function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onS
 	const span = Math.max(0.001, (railRange.end - railRange.start) / Math.max(1, durationFrames - 1));
 	const maxHeight = held?.scale ?? Math.max(4, Math.ceil(Math.max(...crane.points.map((point) => point.height), 1) * 1.25));
 	const xFor = (t) => origin + t * span;
-	const yFor = (height) => 0.9 - (Math.max(0.1, Math.min(maxHeight, height)) - 0.1) / Math.max(0.1, maxHeight - 0.1) * 0.78;
+	const yFor = (height) => 0.9 - (Math.max(least, Math.min(maxHeight, height)) - least) / Math.max(0.1, maxHeight - least) * 0.78;
 	const locate = (event) => {
 		const rect = svgRef.current?.getBoundingClientRect();
 		if (!rect || rect.width < 2 || rect.height < 2) return null;
 		const takeX = (event.clientX - rect.left) / rect.width;
 		const graphY = (event.clientY - rect.top) / rect.height;
 		const t = Math.max(0, Math.min(1, (takeX - origin) / span));
-		const height = 0.1 + (0.9 - graphY) / 0.78 * (maxHeight - 0.1);
-		return { takeX, graphY, t, height: Math.max(0.1, Math.min(maxHeight, height)) };
+		const height = least + (0.9 - graphY) / 0.78 * (maxHeight - least);
+		return { takeX, graphY, t, height: Math.max(least, Math.min(maxHeight, height)) };
 	};
 	const dropDrag = () => { dragRef.current = null; setDraftPoints(null); setHeld(null); };
 	const live = useLiveDrag(held !== null, { send: (next) => onChangePoints?.(next), giveUp: () => onDragGiveUp?.(), drop: dropDrag });
@@ -199,7 +198,7 @@ function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onS
 		}
 		// Metres per pixel, not "wherever the cursor is": the box is 39 px tall,
 		// so following the pointer made every twitch a metre.
-		const height = Math.max(0.1, Math.min(maxHeight, dragValue(drag.start, event, maxHeight / DRAG_TRAVEL_PX)));
+		const height = Math.max(least, Math.min(maxHeight, dragValue(drag.start, event, maxHeight / DRAG_TRAVEL_PX)));
 		const moved = drag.moved || Math.abs(height - drag.start.value) > 0.005;
 		const next = points.map((point, index) => index === drag.index ? { ...point, height } : point);
 		dragRef.current = { ...drag, points: next, moved };
@@ -239,9 +238,9 @@ function CraneHeightGraph({ crane, railRange, durationFrames, selectedIndex, onS
 				<line className="sg-axis" x1="0" y1=".9" x2="1" y2=".9" />
 				<path
 					className="tl-crane-fill"
-					d={`${craneCurvePath(points, xFor, yFor)} L ${xFor(1)} 0.9 L ${xFor(0)} 0.9 Z`}
+					d={`${craneCurvePath(points, xFor, yFor, draftPoints ? null : heightAt)} L ${xFor(1)} 0.9 L ${xFor(0)} 0.9 Z`}
 				/>
-				<path className="tl-crane-line" d={craneCurvePath(points, xFor, yFor)} />
+				<path className="tl-crane-line" d={craneCurvePath(points, xFor, yFor, draftPoints ? null : heightAt)} />
 				{points.map((point, index) => (
 					<line
 						key={index}
@@ -328,11 +327,6 @@ const sgY = (value, yMax) => 1 - Math.min(value, yMax) / yMax;
  * size of a handle — click to select, Delete to remove.
  */
 function SpeedGraph({
-	facts = null,
-	// Inside a Shot box the curve is all there is: the box already carries the
-	// name, the frames and the actions live in the camera bar, so a header here
-	// would only steal the height the line needs.
-	bare = false,
 	timing,
 	windowStart = 0,
 	windowFrac = 1,
@@ -353,7 +347,6 @@ function SpeedGraph({
 	const shown = draft ?? timing ?? flatTiming();
 	const span = Math.max(1e-6, Math.min(1, windowFrac));
 	const origin = Math.max(0, Math.min(1, windowStart));
-	const hasCurve = !timingIsFlat(shown);
 	// While dragging, the axis may need to grow past the envelope's own peak;
 	// it never shrinks mid-gesture (that would move the curve out from under
 	// the pointer), and settles back to the data on release.
@@ -466,12 +459,7 @@ function SpeedGraph({
 		addCutAt(at.u);
 	};
 
-	// The playhead's position on the envelope's own clock — null when the
-	// playhead stands outside the window the envelope shapes.
 	const playheadTakeX = frameCount > 1 ? frame / (frameCount - 1) : 0;
-	const playheadU = (playheadTakeX - origin) / span;
-	const canCutAtPlayhead = playheadU > CUT_MIN_GAP && playheadU < 1 - CUT_MIN_GAP &&
-		!shown.cuts.some((cut) => Math.abs(cut.t - playheadU) < CUT_MIN_GAP);
 
 	useEffect(() => {
 		if (selectedCut == null) return undefined;
@@ -490,32 +478,7 @@ function SpeedGraph({
 
 	const avgY = sgY(1, yMax);
 	return (
-		<div className={"sg" + (bare ? " sg-bare" : "")}>
-			{!bare && <header className="sg-head">
-				<span className="sg-facts">{facts ?? `${averageSpeed.toFixed(1)} ${speedUnit} ${ko("average", "평균")}`}</span>
-				<button
-					type="button"
-					className="tl-camera-tool"
-					disabled={!canCutAtPlayhead}
-					title={ko("Pin the instant at the playhead: the spot being walked then never moves again", "재생 위치의 순간을 고정합니다 — 그때 지나는 자리는 다시 움직이지 않습니다")}
-					onClick={() => addCutAt(playheadU)}
-				>
-					{ko("Cut at playhead", "재생 위치에 컷")}
-				</button>
-				{hasCurve && (
-					<button
-						type="button"
-						className="tl-camera-tool danger"
-						title={ko("Back to constant speed — clears the curve and every cut", "등속으로 되돌립니다 — 곡선과 컷을 모두 지웁니다")}
-						onClick={() => {
-							setSelectedCut(null);
-							commit(flatTiming(), { gesture: true });
-						}}
-					>
-						{ko("Reset curve", "곡선 초기화")}
-					</button>
-				)}
-			</header>}
+		<div className="sg sg-bare">
 			<div className="sg-body" title={ko("Drag the curve · double-click or the button cuts · Delete removes a cut", "곡선을 끌어 조절 · 더블클릭이나 버튼으로 컷 · 컷 선택 후 Delete로 삭제")}>
 				<svg
 					ref={svgRef}
@@ -598,189 +561,6 @@ function SpeedGraph({
 				)}
 			</div>
 		</div>
-	);
-}
-
-function travelSpan(path, metrics, frameCount, fps) {
-	if (!path || !metrics || metrics.length <= 0) return null;
-	const last = Math.max(1, frameCount - 1);
-	// Speed 0 means "fill the take", which is the path's default timing.
-	if (!path.speed) return { start: 0, end: last, fills: true };
-	return { start: 0, end: Math.min(last, Math.round((metrics.length / path.speed) * fps)), fills: false };
-}
-
-/**
- * The selected prop's travel, drawn in the timeline's own grid.
- *
- * This REPLACES the performer's lanes rather than joining them: a prop is a
- * different subject on the same clock, and a strip that shows both makes every
- * row ask "whose?". The frame ruler and the transport above stay put, because
- * those belong to the take, not to any one subject.
- */
-function ObjectTravelTrack({ object, frame, frameCount, fps, pathDraw, onPathDrawToggle, onPathChange, onPathClear, onTimingGestureStart, onTimingGestureEnd, markIndex = null, onMarkAdd, onMarkLean, onMarkScrubStart, onMarkScrubEnd }) {
-	const path = object?.path ?? null;
-	const metrics = useMemo(() => (path ? pathMetrics(path) : null), [path]);
-	const span = useMemo(() => travelSpan(path, metrics, frameCount, fps), [path, metrics, frameCount, fps]);
-	const patch = (change) => onPathChange?.({ ...path, ...change });
-	const seconds = span ? (span.end - span.start) / Math.max(1, fps) : 0;
-	// The dot under the playhead: where on the route the prop is this frame.
-	// Null when the route is full or the prop is standing on a dot or an end.
-	const playheadMark = useMemo(() => {
-		if (!path) return null;
-		const progress = pathProgressAt(path, frame, { frameCount, fps });
-		return progress == null ? null : insertPathMark(path, progress);
-	}, [path, frame, frameCount, fps]);
-	const marks = useMemo(() => (path ? pathMarks(path) : []), [path]);
-	const selectedMark = markIndex != null && markIndex > 0 && markIndex <= marks.length ? marks[markIndex - 1] : null;
-	return (
-		<>
-			<div className="tl-track objmo">
-				<span className="tl-track-label">
-					<span className="tl-subject-kind">{ko("PROP", "소품")}</span>
-					<span className="objmo-name">{object.name}</span>
-				</span>
-				<div className="tl-lane objmo-tools">
-					<button
-						type="button"
-						className={"tl-camera-tool" + (pathDraw ? " active" : "")}
-						onClick={() => onPathDrawToggle?.()}
-					>
-						{pathDraw ? ko("Drawing…", "그리는 중…") : path ? ko("Redraw path", "경로 다시 그리기") : ko("Draw path", "경로 그리기")}
-					</button>
-					{path ? (
-						<>
-							<span className="objmo-speed" title={ko("Metres per second; 0 spreads the route across the whole take", "초당 미터; 0이면 전체 길이에 맞춰 이동합니다")}>
-								<span>{ko("Speed", "속도")}</span>
-								<input
-									type="range"
-									min={0}
-									max={20}
-									step={0.1}
-									aria-label={ko("Travel speed", "이동 속도")}
-									value={path.speed ?? 0}
-									onPointerDown={onTimingGestureStart} onPointerUp={onTimingGestureEnd} onPointerCancel={onTimingGestureEnd} onKeyDown={(event) => /^(Arrow|Page|Home|End)/.test(event.key) && onTimingGestureStart()} onBlur={onTimingGestureEnd}
-									onChange={(event) => patch({ speed: Number(event.currentTarget.value) })}
-								/>
-								<output className="objmo-speed-value">
-									{(path.speed ?? 0) === 0 ? ko("fills take", "전체") : `${Number(path.speed).toFixed(1)} m/s`}
-								</output>
-							</span>
-							<button
-								type="button"
-								className={"tl-camera-tool" + (path.faceTravel ? " active" : "")}
-								aria-pressed={!!path.faceTravel}
-								title={ko("Turn to face the direction of travel", "진행 방향을 바라보게 합니다")}
-								onClick={() => patch({ faceTravel: !path.faceTravel })}
-							>
-								<ToolLabel icon="facing">{path.faceTravel ? ko("Faces travel", "진행 방향 봄") : ko("Fixed facing", "방향 고정")}</ToolLabel>
-							</button>
-							<button
-								type="button"
-								className={"tl-camera-tool" + (path.extend ? " active" : "")}
-								aria-pressed={!!path.extend}
-								title={ko("Keep going in the last direction after the route ends", "경로가 끝나도 마지막 방향으로 계속 갑니다")}
-								onClick={() => patch({ extend: !path.extend })}
-							>
-								<ToolLabel icon="forward">{ko("Keep going", "계속 가기")}</ToolLabel>
-							</button>
-							<button
-								type="button"
-								className={"tl-camera-tool" + (path.loop ? " active" : "")}
-								aria-pressed={!!path.loop} title={ko("Loop", "반복")}
-								onClick={() => patch({ loop: !path.loop })}
-							>
-								<ToolLabel icon="loop">{ko("Loop", "반복")}</ToolLabel>
-							</button>
-							{/* Destructive, so it sits apart at the row's end and only
-							    turns red under the pointer. */}
-							<button
-								type="button"
-								className="tl-camera-tool danger objmo-end"
-								title={ko("Delete this route; the object stands still again", "경로를 지웁니다. 오브젝트는 다시 제자리에 섭니다")}
-								onClick={() => onPathClear?.()}
-							>
-								<ToolLabel icon="remove">{ko("Delete path", "경로 삭제")}</ToolLabel>
-							</button>
-						</>
-					) : (
-						<span className="tl-path-hint">
-							{ko("Draw a route on the Top-View map to make this prop travel.", "위에서 본 지도에 경로를 그리면 이 소품이 이동합니다.")}
-						</span>
-					)}
-				</div>
-			</div>
-			{path && (
-				<div className="tl-track objmo objmo-dots">
-					<span className="tl-track-label">{ko("Dots", "점")}</span>
-					<div className="tl-lane objmo-tools">
-						<button
-							type="button"
-							className="tl-camera-tool"
-							data-testid="route-add-dot"
-							disabled={!playheadMark}
-							title={playheadMark
-								? ko("Add a dot where the prop is on this frame", "지금 프레임에서 소품이 있는 곳에 점을 추가합니다")
-								: ko("No room for a dot here: the route is full, or the playhead is on a dot or an end", "여기엔 점을 추가할 수 없어요: 경로가 가득 찼거나, 재생 위치가 점이나 끝에 있어요")}
-							onClick={() => playheadMark && onMarkAdd?.(playheadMark.marks[playheadMark.index - 1].t)}
-						>
-							{ko("+ Dot", "+ 점")}
-						</button>
-						<span className="objmo-lean" data-testid="route-lean-fields" title={selectedMark ? undefined : ko("Ends are always level; select a dot between them to lean the prop there", "양 끝은 항상 수평이에요. 사이의 점을 선택하면 그 지점에서 기울일 수 있어요")}>
-							<NumberField
-								label={ko("Bank", "기울기")}
-								title={ko("Roll about the direction of travel; positive leans onto the right side", "진행 방향을 축으로 한 기울기; 양수는 오른쪽이 내려갑니다")}
-								value={selectedMark ? selectedMark.bank : 0}
-								step={1}
-								precision={1}
-								scrubRange={MAX_PATH_LEAN}
-								disabled={!selectedMark}
-								onChange={(value, token) => onMarkLean?.("bank", value, token)}
-								onScrubStart={onMarkScrubStart}
-								onScrubEnd={onMarkScrubEnd}
-							/>
-							<NumberField
-								label={ko("Pitch", "피치")}
-								title={ko("Nose up (positive) or down; the prop holds this angle at the dot", "코가 위(양수) 또는 아래로 향하는 각도; 이 점에서 이 각도를 유지합니다")}
-								value={selectedMark ? selectedMark.pitch : 0}
-								step={1}
-								precision={1}
-								scrubRange={MAX_PATH_LEAN}
-								disabled={!selectedMark}
-								onChange={(value, token) => onMarkLean?.("pitch", value, token)}
-								onScrubStart={onMarkScrubStart}
-								onScrubEnd={onMarkScrubEnd}
-							/>
-						</span>
-						{/* One short status, muted: the long form is in the tooltips. */}
-						<span className="tl-path-hint">
-							{selectedMark
-								? ko("Eases back to level at the next dot · E shows rings on the dot", "다음 점에서 수평으로 돌아와요 · E 키로 점에 회전 링")
-								: markIndex === 0 || (markIndex != null && markIndex === marks.length + 1)
-									? ko("Ends stay level", "양 끝은 수평")
-									: ko("Select a dot to lean the prop there", "점을 선택하면 그 지점에서 기울기")}
-						</span>
-					</div>
-				</div>
-			)}
-			{path && span && (
-				<div className="tl-track objmo sg-row">
-					<span className="tl-track-label">{ko("Speed", "속도 곡선")}</span>
-					<div className="tl-lane sg-lane">
-						<SpeedGraph
-							facts={metrics && span ? `${metrics.length.toFixed(1)} m · ${seconds.toFixed(1)}${ko("s", "초", "秒")}` : null}
-							timing={path.timing ?? null}
-							windowFrac={span.fills ? 1 : span.end / Math.max(1, frameCount - 1)}
-							frame={frame}
-							frameCount={frameCount}
-							averageSpeed={metrics && span ? metrics.length / Math.max(1 / fps, (span.end - span.start) / fps) : 1}
-							onChange={(timing) => onPathChange?.({ ...path, timing: timingIsFlat(timing) ? null : timing })}
-							onGestureStart={onTimingGestureStart}
-							onGestureEnd={onTimingGestureEnd}
-						/>
-					</div>
-				</div>
-			)}
-		</>
 	);
 }
 
@@ -924,8 +704,8 @@ export default function Timeline({
 	onCameraBlockChange, onCameraDragGiveUp,
 	onCameraPreview,
 	railDraw = false,
-	pathDraw = false,
-	pathObject = null, pathControl = null, cutsControl = null,
+	// The picked object and its path (use-object-ride.js): its curves stand where the camera's do.
+	pathObject = null, cutsControl = null,
 	craneSelectedIndex = null,
 	// A camera bar over a prop or a character is ten controls for a thing you
 	// are not editing; the bar belongs to the camera's own selection.
@@ -937,16 +717,6 @@ export default function Timeline({
 	onCranePointSelect,
 	cameraRailLength = null,
 	onCameraRailDrawToggle,
-	onObjectPathDrawToggle,
-	onObjectPathChange,
-	onObjectPathClear,
-	onObjectTimingGestureStart,
-	onObjectTimingGestureEnd,
-	objectPathPointIndex = null,
-	onObjectMarkAdd,
-	onObjectMarkLean,
-	onObjectMarkScrubStart,
-	onObjectMarkScrubEnd,
 	onCameraRailDelete,
 	onShotSelect,
 	onShotBoundaryMove,
@@ -981,7 +751,7 @@ export default function Timeline({
 	// The window key/interval handlers register once; the latest callbacks
 	// are read through a ref so they never go stale mid-playback.
 	const handlers = useRef({});
-	handlers.current = { onScrub, onAdvance, onStep, onPlayToggle, onIkKeyframeAdd, onIkKeyframeRemove, onIkKeyframeMove, onCameraMoveSelect, onCameraKeyframeAdd, onCameraKeyframeMove, onCameraKeyframeRemove, onCameraBlockSelect, onCameraBlockChange, onCameraPreview, onCameraRailDrawToggle, onCameraRailDelete, onObjectPathDrawToggle, onObjectPathChange, onObjectPathClear, onObjectTimingGestureStart, onObjectTimingGestureEnd, onObjectMarkAdd, onObjectMarkLean, onObjectMarkScrubStart, onObjectMarkScrubEnd, onShotSelect, onShotBoundaryMove, onShotRename, onShotRemove, onShotDuplicate, onShotCut, onShotSplit, onShotMove, onEditGestureStart };
+	handlers.current = { onScrub, onAdvance, onStep, onPlayToggle, onIkKeyframeAdd, onIkKeyframeRemove, onIkKeyframeMove, onCameraMoveSelect, onCameraKeyframeAdd, onCameraKeyframeMove, onCameraKeyframeRemove, onCameraBlockSelect, onCameraBlockChange, onCameraPreview, onCameraRailDrawToggle, onCameraRailDelete, onShotSelect, onShotBoundaryMove, onShotRename, onShotRemove, onShotDuplicate, onShotCut, onShotSplit, onShotMove, onEditGestureStart };
 
 	// Trackpad/wheel zoom over the FRAME ruler lane only. React registers
 	// onWheel as passive, so a synthetic onWheel could never preventDefault —
@@ -1374,6 +1144,7 @@ export default function Timeline({
 	const curvePlayheadU = curveShot && curveRange
 		? (Math.min(Math.max(0, frame - curveShot.startFrame), curveRange.duration - 1) - curveRange.range.start) / Math.max(1, curveRange.range.end - curveRange.range.start)
 		: null;
+	const ride = pathObject?.ride ?? null;
 	// Motion and Pose own the character layer; the camera-cut tools stay out of them.
 	const tracks = bodyLane ? TRACKS : [SHOTS_LANE];
 	const hasCurve = shots.some(shot => cameraBlockMode(shot) === "rail" && shot.camera?.railFollow?.mode !== "off"
@@ -1431,11 +1202,11 @@ export default function Timeline({
 								<b>{String(Math.max(0, frame)).padStart(4, "0")}</b><span> / {String(Math.max(0, frameCount)).padStart(4, "0")} · {fps}fps</span>
 							</span>{allowNotes && <NotePinButton />}
 						</div>
-						{pathControl}
+						{pathObject && <ObjectPathTools object={pathObject} />}
 						{cameraEditor}
 						{poseTools}
 						<div className="tl-sequencer-actions" role="group" aria-label={ko("Sequencer actions", "시퀀서 작업")}>
-							{workflowMode === "pose" || ikMode || (pathObject) ? null : (<>
+							{workflowMode === "pose" || ikMode ? null : (<>
 								{shots.length > 0 && <button
 									type="button"
 									className="tl-seq-action cut"
@@ -1471,7 +1242,7 @@ export default function Timeline({
 					</div>
 
 					<div className="tl-body" ref={bodyRef}>
-						<div className={"tl-surface" + (!shots.length ? " empty-shots" : "") + (pathObject ? " prop-subject" : "")} data-body={!bodyLane ? "none" : bodyLane.open ? "open" : "folded"} data-ride={hasCurve || undefined} data-zoomed={surfaceZoom > 1 || undefined} style={{ "--tl-zoom": surfaceZoom, "--part-rows": Math.max(1, bodyLane?.parts?.rows.length ?? 1) }}>
+						<div className={"tl-surface" + (!shots.length ? " empty-shots" : "")} data-body={!bodyLane ? "none" : bodyLane.open ? "open" : "folded"} data-ride={hasCurve || !!ride || undefined} data-ride-of={ride ? "object" : undefined} data-zoomed={surfaceZoom > 1 || undefined} style={{ "--tl-zoom": surfaceZoom, "--part-rows": Math.max(1, bodyLane?.parts?.rows.length ?? 1) }}>
 						<div className="tl-ruler">
 								<span className="tl-ruler-label">{ko("Frame", "프레임", "帧")}</span>
 							<div
@@ -1509,29 +1280,13 @@ export default function Timeline({
 							</div>
 						</div>
 
-						{/* Only the detailed path editor takes over the track area. */}
-						{pathObject ? (
-							<ObjectTravelTrack
-								object={pathObject} pathDraw={pathDraw}
-								frame={frame} frameCount={frameCount} fps={fps}
-								onPathDrawToggle={() => handlers.current.onObjectPathDrawToggle?.()}
-								onPathChange={(path) => handlers.current.onObjectPathChange?.(path)}
-								onPathClear={() => handlers.current.onObjectPathClear?.()}
-								onTimingGestureStart={() => handlers.current.onObjectTimingGestureStart?.()}
-								onTimingGestureEnd={() => handlers.current.onObjectTimingGestureEnd?.()}
-								markIndex={objectPathPointIndex}
-								onMarkAdd={(t) => handlers.current.onObjectMarkAdd?.(t)}
-								onMarkLean={(key, value, token) => handlers.current.onObjectMarkLean?.(key, value, token)}
-								onMarkScrubStart={(...args) => handlers.current.onObjectMarkScrubStart?.(...args)}
-								onMarkScrubEnd={(...args) => handlers.current.onObjectMarkScrubEnd?.(...args)}
-							/>
-						) : tracks.map((name) => (
+						{tracks.map((name) => (
 							<div className={"tl-track" + (name === IK_LANE ? " ik" : "") + (name === SHOTS_LANE ? " shots" : "")} data-track-id={name} key={name}>
 								<span className="tl-track-label tl-track-tree">
 									{name === IK_LANE ? <BodyLane lane={bodyLane} /> : (
 										<span className="tl-track-label-stack">
 											<span className="tl-track-subrow">{cutsControl || <span className="tl-track-chip camera" data-lane-label="Camera Cuts">{ko("Camera Cuts", "카메라 컷")}</span>}</span>
-											{hasCurve ? <RideRows shot={curveShot} railLength={railLengthByShot.get(curveShot?.id)} fps={fps} progress={curvePlayheadU} pointIndex={craneSelectedIndex} onPointDelete={onCranePointDelete}
+											{ride ? <ObjectRideRows ride={ride} /> : hasCurve ? <RideRows shot={curveShot} railLength={railLengthByShot.get(curveShot?.id)} fps={fps} progress={curvePlayheadU} pointIndex={craneSelectedIndex} onPointDelete={onCranePointDelete}
 												onChange={(patch) => handlers.current.onCameraBlockChange?.(patch, curveShot.id)}
 												onSpeedReset={timingIsFlat(dollyTiming) ? null : () => handlers.current.onCameraBlockChange?.({ dollyTiming: null }, curveShot.id)} />
 												: <span className="tl-track-subrow indent"><span className="tl-track-chip crane" data-lane-label="Keys">{ko("Keys", "카메라 키", "关键帧")}</span></span>}
@@ -1657,7 +1412,6 @@ export default function Timeline({
 													/>
 												) : (
 													<SpeedGraph
-														bare
 														timing={shot.camera?.dollyTiming ?? null}
 														windowStart={durationFrames > 1 ? railRange.start / (durationFrames - 1) : 0}
 														windowFrac={durationFrames > 1 ? Math.max(1, railRange.end - railRange.start) / (durationFrames - 1) : 1}
@@ -1688,6 +1442,18 @@ export default function Timeline({
 											</div>
 										);
 									})}
+									{name === SHOTS_LANE && ride && (
+										<div className="tl-object-ride" data-testid="object-ride" style={{ right: `${(1 - framePct(frameCount - 1, displayFrameCount)) * 100}%` }} onPointerDown={(event) => event.stopPropagation()}>
+											<div className="sg-shot height" title={ko("Object height — drag a point, click an empty spot to add one", "물체 높이 — 점을 끌어 조절, 빈 곳을 클릭해 추가", "物体高度 — 拖动点调整，点击空白处添加")}>
+												<CraneHeightGraph crane={{ points: ride.heights }} railRange={{ start: 0, end: ride.pace.window * (frameCount - 1) }} durationFrames={frameCount} selectedIndex={ride.pointIndex}
+													onSelect={ride.pick} onAddPoint={ride.addPoint} onChangePoints={(points) => ride.setHeights(points, { dragging: true })} onDragGiveUp={ride.giveUp} least={0} heightAt={ride.heightAt} />
+											</div>
+											<div className="sg-shot speed" title={ko("Object speed — drag the line; double-click holds the spot passed at that moment", "물체 속도 — 선을 끌어 조절, 더블클릭하면 그 순간 지나는 자리를 고정", "物体速度 — 拖动曲线；双击固定该时刻经过的位置")}>
+												<SpeedGraph timing={ride.timing} windowFrac={ride.pace.window} frame={frame} frameCount={frameCount} averageSpeed={ride.pace.speed} onChange={ride.setTiming} onDragGiveUp={ride.giveUp} />
+											</div>
+											<span className="tl-ride-of">{pathObject.name} · {ride.pace.length.toFixed(1)} m</span>
+										</div>
+									)}
 									{name === IK_LANE && !bodyLane.parts?.rows.length &&
 										ikRuns.flatMap((run) => (run.length < KEY_RUN_MIN
 											// One or two keys still read as keys — draw them as before.

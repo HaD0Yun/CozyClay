@@ -21,14 +21,11 @@ export default function ReviewOverlay() {
 	if (!annotate) return null;
 	return (
 		<div className="review-pencil-bar" data-testid="review-pencil-bar" role="toolbar" aria-label={ko("Pencil tools", "펜슬 도구")}>
-			{PENCIL_COLORS.map((swatch) => (
-				<button key={swatch} type="button" className={"review-pencil-swatch" + (color === swatch ? " active" : "")}
-					aria-label={swatch} aria-pressed={color === swatch} style={{ background: swatch }} onClick={() => setPencilColor(swatch)} />
-			))}
-			<span className="review-pencil-sep" aria-hidden="true" />
-			<button type="button" className="review-pencil-btn" disabled={!pencil.length} onClick={() => runStudioAction("pencil.undo")}>{ko("Undo", "되돌리기")}</button>
-			<button type="button" className="review-pencil-btn" disabled={!pencil.length} onClick={() => runStudioAction("pencil.clear")}>{ko("Clear", "지우기")}</button>
-			<button type="button" className="review-pencil-btn done" onClick={() => toggleViewportTool("annotate")}>{ko("Done", "완료")}</button>
+			{PENCIL_COLORS.map((swatch, i) => <button key={swatch} type="button" className="review-pencil-swatch" aria-pressed={color === swatch} style={{ color: swatch }}
+				aria-label={[ko("Yellow", "노랑", "黄色"), ko("Red", "빨강", "红色"), ko("Blue", "파랑", "蓝色")][i]} onClick={() => setPencilColor(swatch)} />)}
+			<button type="button" disabled={!pencil.length} onClick={() => runStudioAction("pencil.undo")}>{ko("Undo", "되돌리기")}</button>
+			<button type="button" disabled={!pencil.length} onClick={() => runStudioAction("pencil.clear")}>{ko("Clear", "지우기")}</button>
+			<button type="button" onClick={() => toggleViewportTool("annotate")}>{ko("Done", "완료")}</button>
 		</div>
 	);
 }

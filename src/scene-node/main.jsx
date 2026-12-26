@@ -10,7 +10,6 @@ import "./accents.css";
 import "./camera-keys.css";
 import "./lanes.css";
 import "./filmstrip.css";
-import "./object-path.css";
 import "./tools.css";
 import "./dock.css";
 import "./shot-settings.css";

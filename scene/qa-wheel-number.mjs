@@ -5,7 +5,7 @@ import { cameraBrowser } from "../test/camera-browser-harness.mjs";
 const b = await cameraBrowser();
 const wheel = (at, deltaY, more = {}) => b.mouse("mouseWheel", { x: at.x, y: at.y, deltaX: 0, deltaY, ...more });
 const pause = (ms) => b.evaluate(`new Promise(resolve => setTimeout(resolve, ${ms}))`);
-const rest = async () => { await b.afterPaint(); await pause(480); }; // the gesture is over
+const rest = async () => { await b.afterPaint(); await pause(480); await b.afterPaint(); }; // the gesture is over
 async function move(at, pixels, more) {
 	for (let left = Math.abs(pixels); left > 0; left -= 10) await wheel(at, Math.sign(pixels) * Math.min(10, left), more);
 }
@@ -51,6 +51,15 @@ try {
 	await rest();
 	await undo();
 	assert.equal(await value(), start, "the swipe is one step of the history");
+	// The page stands still for longer than a pause, and the fingers go on meanwhile.
+	await b.evaluate("setTimeout(() => { const until = performance.now() + 800; while (performance.now() < until); }, 200); true");
+	await move(at, 40);
+	await new Promise(resolve => setTimeout(resolve, 200));
+	await swipe(at, 40);
+	assert.ok(await value() > start);
+	await rest();
+	await undo();
+	assert.equal(await value(), start, "still one swipe on a page that stood still");
 	await swipe(at, 80);
 	await undo();
 	assert.equal(await value(), start, "also undone before it has come to rest");
@@ -71,8 +80,9 @@ try {
 	const title = await b.evaluate("document.querySelector('.tl-shot-block.active').title");
 	await b.evaluate(`window.seen = []; window.addEventListener('wheel', () => window.seen.push(Number(document.querySelector('${FIELD}').value)), { capture: true, passive: true }); true`);
 	await move(at, 60);
-	await b.escape();
+	const pressed = b.escape(); // the fingers do not wait for the key
 	await swipe(at, 60);
+	await pressed;
 	assert.ok(Math.max(...await b.evaluate("window.seen")) > start, "the swipe had changed it");
 	assert.equal(await value(), start, "Escape puts it back, and the rest of the swipe does nothing");
 	assert.equal(await b.evaluate("document.querySelector('.tl-shot-block.active').title"), title);

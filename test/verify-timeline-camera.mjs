@@ -44,7 +44,7 @@ expect(
 	"the crane line is sampled from the model that flies the camera",
 	// craneHeightAt runs a monotone cubic; straight segments drew a motion the
 	// rig never performs
-	timeline.includes("function craneCurvePath(points, xFor, yFor)") &&
+	timeline.includes("function craneCurvePath(points, xFor, yFor, heightAt)") &&
 	timeline.includes("craneHeightAt(crane, t)") &&
 	timeline.includes('import { buildRail, craneHeightAt } from "../camera-follow.js";') &&
 	!timeline.includes('<polyline className="tl-crane-line"'),

@@ -11,7 +11,7 @@ import { trackFeature } from "../analytics.js";
 import { poseTools } from "./pose-tools.js"; import { clickTool } from "../control-hints.js";
 import { GUIDE_LABELS, nextGuideMode } from "../shot-guides.js";
 import AddSceneEntries from "./AddSceneEntries.jsx";
-import { toggleViewportTool, useViewportTools } from "../viewport-tools.js"; import PencilCell from "./PencilCell.jsx";
+import { toggleViewportTool, useViewportTools } from "../viewport-tools.js"; import PencilCell from "./PencilCell.jsx"; import { leavePencil } from "./leave-pencil.js";
 import "./viewport.css";
 
 // The gizmo's snap increments (TRANSLATE_SNAP / ROTATE_SNAP in
@@ -32,7 +32,7 @@ export default function ViewportToolbar() {
 		ikEditTool, setIkEditTool,
 		cameraReadoutAt,
 	} = useStudioShell();
-	const menu = useOverlayMenu(), viewportTools = useViewportTools(), readout = cameraReadoutAt(useStudioPlaybackFrame()), shot = readout.shot ?? sceneShot, lensFov = readout.camera?.fovDeg ?? fovDeg;
+	const menu = useOverlayMenu(), viewportTools = useViewportTools(), { annotate } = viewportTools, readout = cameraReadoutAt(useStudioPlaybackFrame()), shot = readout.shot ?? sceneShot, lensFov = readout.camera?.fovDeg ?? fovDeg;
 
 	const setAutoColorOn = (next) => {
 		if (next === autoColor) return;
@@ -179,12 +179,12 @@ export default function ViewportToolbar() {
 							key={tool.key}
 							data-tool-key={tool.key}
 							data-tool={tool.id} data-fid={`tool_${tool.id}`}
-							className={"vp-tool-key" + (tool.active ? " active" : "")}
-							aria-pressed={tool.active}
+							className={"vp-tool-key" + (tool.active && !annotate ? " active" : "")}
+							aria-pressed={tool.active && !annotate}
 							aria-disabled={tool.refused ? true : undefined}
 							aria-label={tool.name}
 							title={tool.refused || `${tool.name} (${tool.key})`}
-							onClick={(event) => clickTool(tool, event.currentTarget, workflowMode)}
+							onClick={(event) => leavePencil(tool.active) || clickTool(tool, event.currentTarget, workflowMode)}
 						>
 							<RailIcon name={tool.id} />
 							<span className="vp-label">{tool.label ?? tool.name}</span>

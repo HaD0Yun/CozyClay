@@ -12,11 +12,11 @@
 	--lane-row: 26px;
 	--part-row: 23px;
 }
-.app[data-shell="glass"] .v2-sequencer .tl-body:has(> .tl-surface:not(.prop-subject)) {
+.app[data-shell="glass"] .v2-sequencer .tl-body:has(> .tl-surface.tl-surface) {
 	min-height: 0;
 	overflow-y: auto;
 }
-.app[data-shell="glass"] .v2-sequencer .tl-surface:not(.prop-subject):not(#_):not(#_) {
+.app[data-shell="glass"] .v2-sequencer .tl-surface.tl-surface:not(#_):not(#_) {
 	--body-height: 0px;
 	--ride-height: var(--lane-row);
 	--tl-track-row-height: var(--lane-row);
@@ -39,7 +39,7 @@
 .app[data-shell="glass"]:has(.v2-dock[data-cuts-collapsed]) { --shot-above: 32px; --shot-below: 8px; }
 
 /* The rows scroll under the ruler when there are more of them than fit. */
-.app[data-shell="glass"] .v2-sequencer .tl-surface:not(.prop-subject) > .tl-ruler {
+.app[data-shell="glass"] .v2-sequencer .tl-surface.tl-surface > .tl-ruler {
 	position: sticky;
 	z-index: 11;
 	top: 0;
@@ -199,7 +199,7 @@
 .v2-sequencer .tl-track.shots .tl-track-label-stack { grid-template-rows: var(--cut-head); grid-auto-rows: 1fr; }
 .v2-sequencer .tl-track.shots .tl-track-subrow:first-child:not(#_) { align-items: flex-start; & > .tl-track-chip { align-self: flex-start; height: calc(var(--tl-clip-inset) * 2 + var(--cut-title)); } }
 /* Without the pictures the two rides share what is left. */
-.app[data-shell="glass"] .v2-dock[data-cuts-collapsed] .v2-sequencer .tl-surface[data-ride]:not(.prop-subject):not(#_):not(#_):not(#_) {
+.app[data-shell="glass"] .v2-dock[data-cuts-collapsed] .v2-sequencer .tl-surface[data-ride].tl-surface:not(#_):not(#_):not(#_) {
 	--tl-track-group-height: max(82px, 100cqh - var(--tl-ruler-height) - var(--body-height));
 	--ride-height: calc(var(--tl-track-group-height) - 30px);
 }
@@ -248,7 +248,7 @@
 .app[data-shell="glass"] .v2-sequencer .tl-track-subrow.tl-ride-row { gap: 2px; & .tl-lane-action { width: 16px; } }
 
 /* The curves lie in their own rows of the shot, on one quiet ground, with nothing drawn but the line and its points. */
-.v2-sequencer .tl-shot-block.has-dolly.has-dolly {
+.v2-sequencer :is(.tl-shot-block.has-dolly, .tl-object-ride.tl-object-ride) {
 	& .sg-shot { left: 0; right: 0; height: calc(var(--ride-height) / 2 - 3px); padding: 0; border-radius: 2px; background: var(--ride-ground, rgba(255, 255, 255, .035)); }
 	& .sg-shot.height { top: auto; bottom: calc(var(--ride-height) / 2 - var(--tl-clip-inset) + 1px); }
 	& .sg-shot.speed { top: auto; bottom: calc(1px - var(--tl-clip-inset) + 1px); }
@@ -260,6 +260,20 @@
 	& .sg-outside { fill: rgba(0, 0, 0, .25); }
 }
 .v2-sequencer .tl-shot-block.has-dolly.active :is(.sg-line, .tl-crane-line) { stroke: var(--text-1); }
+
+/* The picked object's own ride takes the place of the camera's, line for line, in the colour its path has on the map. */
+.v2-sequencer .tl-object-ride {
+	--object-ride: #6fcf97;
+	position: absolute;
+	z-index: 3;
+	left: 0;
+	bottom: var(--tl-clip-inset);
+	height: calc(var(--ride-height) - var(--tl-clip-inset));
+	& :is(.sg-line, .tl-crane-line):not(#_) { stroke: var(--object-ride); }
+	& .tl-ride-of { position: absolute; top: 3px; right: 8px; color: var(--text-3); font: 400 10px var(--sans); pointer-events: none; }
+}
+.v2-sequencer .tl-surface[data-ride-of="object"] :is(.tl-shot-block .sg-shot, .tl-shot-block .tl-shot-key-surface, .tl-marker.cam):not(#_) { display: none; }
+.v2-sequencer .tl-ride-row[data-ride-of="object"] .tl-track-chip:not(#_) { color: #6fcf97; }
 .v2-sequencer .sg-shot .sg-readout { background: var(--surface-0); color: var(--text-1); font: 500 10px var(--sans); }
 
 .v2-sequencer .tl-shot-label small i { font-style: normal; color: var(--text-3); }

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { cleanStrokes } from "../pencil-strokes.js";
 import { createStableItemId } from "../stable-items.js";
 
-export const PENCIL_COLORS = ["#ffbf47", "#ff5a5f", "#38bdf8", "#f4f4f5"];
+export const PENCIL_COLORS = ["#ffbf47", "#ff5a5f", "#38bdf8"];
 let color = PENCIL_COLORS[0];
 const listeners = new Set();
 
@@ -22,11 +22,17 @@ export function pencilActions(editor) {
 		return pencil.length === before.length ? scene : { ...scene, pencil };
 	});
 	return {
-		"pencil.add"({ points, color: ink = color }) {
-			const [stroke] = cleanStrokes([{ id: createStableItemId("pencil"), color: ink, points }]);
+		"pencil.add"({ points, color: ink = color, on }) {
+			const [stroke] = cleanStrokes([{ id: createStableItemId("pencil"), color: ink, points, on }]);
 			if (!stroke) throw new Error("A stroke needs points: two or more [x, y, z] in metres.");
 			change(strokes => [...strokes, stroke]);
 			return { affectedIds: [stroke.id] };
+		},
+		// The same line drawn another way. It gets an ID of its own, so that undo brings the other one back as it was.
+		"pencil.replace"({ id, points, on }) {
+			const next = createStableItemId("pencil");
+			editor.edit(scene => ({ ...scene, pencil: (scene.pencil ?? []).flatMap(stroke => stroke.id === id ? cleanStrokes([{ ...stroke, id: next, points, on: on ?? stroke.on }]) : [stroke]) }));
+			return { affectedIds: [next] };
 		},
 		"pencil.undo": () => change(strokes => strokes.slice(0, -1)),
 		"pencil.clear": () => change(() => []),

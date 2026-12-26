@@ -5,7 +5,7 @@ import { craneHeightAt } from "../camera-follow.js";
 import { railSpeed, rideAtSpeed } from "../camera-rail-schedule.js";
 
 /** A number beside its curve. The arrow keys and the wheel step it at once; a typed one waits until it is whole. */
-function LaneNumber({ value, digits, unit, min, max, title, testId, onChange }) {
+export function LaneNumber({ value, digits, unit, min, max, title, testId, onChange }) {
 	const [typed, setTyped] = useState(null);
 	const shown = String(Number(value.toFixed(digits)));
 	const apply = text => { const next = Number(text); if (text !== "" && Number.isFinite(next) && String(next) !== shown) onChange(Math.max(min, Math.min(max, next))); };
@@ -22,8 +22,9 @@ function LaneNumber({ value, digits, unit, min, max, title, testId, onChange }) 
 	</label>;
 }
 
-function LaneRow({ lane, name, children }) {
-	return <span className="tl-track-subrow indent tl-ride-row"><span className="tl-track-chip crane" data-lane-label={lane}>{name}</span>{children}</span>;
+/** `of`: whose ride it is, the camera's when nothing is said. */
+export function LaneRow({ lane, name, of, children }) {
+	return <span className="tl-track-subrow indent tl-ride-row" data-ride-of={of}><span className="tl-track-chip crane" data-lane-label={lane}>{name}</span>{children}</span>;
 }
 
 /** The two rows under the cuts, each beside its own curve: how high the camera rides, and how fast. The numbers are those
@@ -53,7 +54,7 @@ export function RideRows({ shot, railLength, fps, progress, pointIndex, onChange
 
 // The native popover sits above the dock's clipping and scroll containers.
 // Measure when opened so the anchor follows the current dock size.
-export function ShotOptions({ className, actions, children }) {
+export function ShotOptions({ className, actions, children, name = ko("Shot settings", "샷 설정", "镜头设置"), testId = "scene-shot-options" }) {
 	const id = useId();
 	const panel = useRef(null);
 	useEffect(() => {
@@ -61,7 +62,6 @@ export function ShotOptions({ className, actions, children }) {
 		window.addEventListener("resize", dismiss);
 		return () => window.removeEventListener("resize", dismiss);
 	}, []);
-	const name = ko("Shot settings", "샷 설정", "镜头设置");
 	function place(event) {
 		const button = event.currentTarget;
 		const { right, bottom } = button.getBoundingClientRect();
@@ -76,7 +76,7 @@ export function ShotOptions({ className, actions, children }) {
 	}
 	return <>
 		<button type="button" className="tl-camera-tool scene-shot-options" title={name}
-			data-testid="scene-shot-options" popoverTarget={id} onClick={place}>
+			data-testid={testId} popoverTarget={id} onClick={place}>
 			<ToolLabel icon="settings">{name}</ToolLabel>
 		</button>
 		<div id={id} ref={panel} className={className} popover="auto" role="group" aria-label={name}>
