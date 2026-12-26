@@ -656,31 +656,24 @@ function descendantsThatTurn(objects, id) {
 	}
 	return out;
 }
-
-export function updateSceneObject(objects, id, patch) {
-	let changed = false;
-	const target = objects.find((object) => object.id === id);
-	// A parent carries its children: the group is dragged, nudged, turned and
-	// dropped as one body. Translation shifts every descendant by the same
-	// delta. Rotation turns the group rigidly about the parent's pivot: each
-	// descendant orbits it by Δ = q_new · q_old⁻¹ and composes Δ onto its own
-	// orientation, so every child keeps its pose relative to the parent. A
-	// child's travel route is NOT turned with it: the route is a road in the
-	// world, and a parent's turn turns the bodies (their orientation and the
-	// authored position they orbit), never the road they would drive. A move and a turn in one patch is both at once,
-	// about the pivot's old and new place. Scale is NOT carried — rescaling a
-	// group would have to resize every child about the parent, a different
-	// feature. Records riding a character (`attach`) hold bone-local numbers and
-	// are left alone by the turn, and so is everything below them.
-	const carried = target ? descendantsOf(objects, id) : [];
-	const delta = { x: 0, y: 0, z: 0 };
-	if (target) {
-		for (const axis of ["x", "y", "z"]) {
+export function updateSceneObject(objects, id, patch, allowFastPath = true) {
+	let changed = false; const targetIndex = objects.findIndex((object) => object.id === id), target = objects[targetIndex]; if (targetIndex < 0) return objects;
+	// A parent carries its children: the group is dragged, nudged, turned and dropped as one body. Translation shifts every descendant by the same
+	// delta. Rotation turns the group rigidly about the parent's pivot: each descendant orbits it by Δ = q_new · q_old⁻¹ and composes Δ onto its own
+	// orientation, so every child keeps its pose relative to the parent. A child's travel route is NOT turned with it: the route is a road in the
+	// world, and a parent's turn turns the bodies (their orientation and the authored position they orbit), never the road they would drive. A move and a turn in one patch is both at once,
+	// about the pivot's old and new place. Scale is NOT carried — rescaling a group would have to resize every child about the parent, a different
+	// feature. Records riding a character (`attach`) hold bone-local numbers and are left alone by the turn, and so is everything below them.
+	const carried = descendantsOf(objects, id);
+	if (allowFastPath && !carried.length) {
+		const updated = updateSceneObject([target], id, patch, false)[0];
+		if (updated === target) return objects;
+		const next = objects.slice(); next[targetIndex] = updated; return next; }
+	const delta = { x: 0, y: 0, z: 0 }; for (const axis of ["x", "y", "z"]) {
 			if (patch[axis] === undefined) continue;
 			const value = Number(patch[axis]);
 			if (!Number.isFinite(value)) continue;
-			delta[axis] = TRANSFORM_LIMITS[axis](value) - target[axis];
-		}
+		delta[axis] = TRANSFORM_LIMITS[axis](value) - target[axis];
 	}
 	const moving = new Set(carried.map((object) => object.id));
 	const shifts = delta.x || delta.y || delta.z;
@@ -840,6 +833,7 @@ export function updateSceneObject(objects, id, patch) {
 	});
 	return changed ? next : objects;
 }
+
 
 /**
  * Attach `id` to `parentId` (or detach with null). Refuses the two shapes that
