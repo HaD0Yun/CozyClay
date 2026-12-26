@@ -30,8 +30,9 @@ export function openSceneHost() {
 		/** One chat's tools. A failed edit's retry code belongs to the chat that made it. */
 		openTools() {
 			const prepare = createEditSession();
+			const session = { receipts: new Map() };
 			return ({ file, port, secret }, name, args) =>
-				runTool({ file, port, hostSecret: secret, validate: parser.validate, prepare }, name, args);
+				runTool({ file, port, hostSecret: secret, validate: parser.validate, prepare, session }, name, args);
 		},
 		/** The scene through its own camera at the playhead, as JPEG bytes. */
 		capture: ({ file, port, secret }) => captureScene({ file, port, hostSecret: secret }),

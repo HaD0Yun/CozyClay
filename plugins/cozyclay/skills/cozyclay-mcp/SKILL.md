@@ -8,7 +8,7 @@ description: Connect an external MCP client to a local CozyClay scene, edit its 
 The plugin's `cozyclay` server edits `scene/content.js` in the project directory and brings the editor for it. The editor runs that file as JavaScript. Connect only files and tools the user trusts.
 
 1. Call `scene_read` for the source and revision. With no file yet it returns the starter, and the first `scene_edit` or `scene_write` with that revision creates the file.
-2. After the first save, call `scene_status`. While `connected` is false, open its `url` in the user's browser or give it to the user. A save succeeds without an open editor. Captures, measurements, `scene_control` and `scene_export` need one.
+2. After the first save, call `scene_status`. While `connected` is false, open its `url` in the user's browser or give it to the user. A save succeeds without an open editor. Captures, measurements, `scene_control` and `scene_export` need one. A connected status or edit returns a read-your-write receipt; pass it to `scene_status` for the same successful state without another editor round trip. Plain status stays fresh, and a receipt fails explicitly after the source revision changes.
 3. For another file, or a client that starts elsewhere, add the entry `npx -y cozyclay@4 scene config --serve --file PATH` prints. It has absolute paths.
 4. Without MCP, use the same operations as `npx -y cozyclay@4 scene --help` lists. An older global `cclay` may not know `scene`.
 
