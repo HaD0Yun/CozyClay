@@ -139,7 +139,11 @@ function buildSource(factory, locale, resources, previous) {
 			? Array.from({ length: Math.max(0, end - start - 1) }, (_, i) => start + i + 1)
 			: keyed.filter(f => f > start && f < end);
 		// A bare Three.js camera can move out and back between identical endpoints.
-		const probe = !legacy && !inside.length && end - start + 1 >= RAIL_FOLLOW_MIN_FRAMES;
+		// A bare camera cannot move between two endpoints. Probing its interior
+		// frames only adds engine work. Keep the probes for authored frame or
+		// camera curves, where a move can leave and return to the same endpoint.
+		const canMoveBetweenKeys = track || typeof source.frame === "function" || typeof source.cameraFrame === "function";
+		const probe = !legacy && canMoveBetweenKeys && !inside.length && end - start + 1 >= RAIL_FOLLOW_MIN_FRAMES;
 		if (probe) {
 			for (let i = 1; i < 8; i++) inside.push(start + Math.round((end - start) * i / 8));
 		}
