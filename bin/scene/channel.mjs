@@ -29,14 +29,19 @@ const send = (client, data) => client.write("data: " + JSON.stringify(data) + "\
 // undoable controls and takes the video it exports. Code changes are local
 // filesystem operations outside the browser. No HTTP eval API.
 export function sceneChannel(file) {
-	const clients = new Set(), pending = new Map(), heartbeats = new Set();
+	const clients = new Set(), pending = new Map(), heartbeats = new Set(), sentRevisions = new WeakMap();
+	const sendRevision = (client, revision) => {
+		if (sentRevisions.get(client) === revision) return;
+		sentRevisions.set(client, revision);
+		send(client, { revision });
+	};
 	let watcher, timer;
 	function changed() {
 		try {
 			const { revision } = readScene(file);
 			// Each client deduplicates its own revision. A fast edit and rollback
 			// can otherwise leave a queried client on the intermediate version.
-			for (const client of clients) send(client, { revision });
+			for (const client of clients) sendRevision(client, revision);
 		} catch (error) {
 			for (const client of clients) send(client, { error: error.message });
 		}
@@ -74,7 +79,7 @@ export function sceneChannel(file) {
 			for (const entry of pending.values()) if (entry.client === res) entry.finish(409, { error: "Editor disconnected." });
 		});
 		// Catch renames between serving the document and the first subscription.
-		try { send(res, { revision: readScene(file).revision }); }
+		try { sendRevision(res, readScene(file).revision); }
 		catch (error) { send(res, { error: error.message }); }
 	}
 	function inquire(res, query) {
