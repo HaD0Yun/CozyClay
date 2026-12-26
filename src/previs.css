@@ -10,44 +10,42 @@
 .review-overlay.active { pointer-events: auto; cursor: crosshair; }
 :root[data-pencil-armed] .viewport canvas,
 .app[data-plan-draw] .viewport canvas { cursor: crosshair; }
+/* The same strip as the mode tabs above it, in the middle of the view and level with the Top-View. */
 .review-pencil-bar {
 	position: absolute;
-	top: 37px; /* under the 25 px top bar */
-	left: 50%;
-	transform: translateX(-50%);
+	top: calc(var(--shell-stage-top) + 6px);
+	left: calc((100vw - var(--shell-center-right)) / 2);
 	z-index: 10;
 	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 5px 8px;
-	border-radius: 999px;
-	background: var(--glass-capsule, rgba(24, 24, 28, .88));
-	box-shadow: var(--panel-shadow, 0 8px 24px rgba(0, 0, 0, .45));
-	backdrop-filter: var(--glass-blur, blur(12px));
+	gap: 1px;
+	padding: 2px;
+	transform: translateX(-50%);
+	border-radius: 5px;
+	background: var(--surface-bar);
+	& button {
+		height: 22px;
+		padding: 0 12px;
+		border: 0;
+		border-radius: 3px;
+		background: none;
+		color: var(--text-2);
+		font: 400 11.5px var(--sans);
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	& button:hover:not(:disabled) { background: rgb(255 255 255 / 8%); color: var(--text-1); }
+	& button:disabled { color: var(--text-off); cursor: default; }
+	& button:last-child { background: var(--surface-active); color: var(--text-1); }
+	/* A dot in a square of the strip's height; the ring says which one draws. */
+	& .review-pencil-swatch {
+		display: grid;
+		place-items: center;
+		width: 22px;
+		padding: 0;
+		&::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+		&[aria-pressed="true"]::before { outline: 1.5px solid var(--text-1); outline-offset: 2px; }
+	}
 }
-.review-pencil-swatch {
-	width: 14px;
-	height: 14px;
-	padding: 0;
-	border: 1.5px solid rgba(255, 255, 255, .28);
-	border-radius: 50%;
-	cursor: pointer;
-}
-.review-pencil-swatch.active { border-color: #fff; transform: scale(1.15); }
-.review-pencil-sep { width: 1px; height: 14px; background: var(--divider-strong, rgba(255, 255, 255, .14)); }
-.review-pencil-btn {
-	height: 24px;
-	padding: 0 8px;
-	border: 0;
-	border-radius: 6px;
-	background: transparent;
-	color: var(--text-1, #e4e4e7);
-	font: 500 11px var(--sans, system-ui);
-	cursor: pointer;
-}
-.review-pencil-btn:hover:not(:disabled) { background: var(--chip-fill, rgba(255, 255, 255, .1)); }
-.review-pencil-btn:disabled { opacity: .4; cursor: default; }
-.review-pencil-btn.done { background: var(--surface-active, rgba(255, 255, 255, .14)); }
 .review-toggle {
 	display: flex;
 	align-items: center;

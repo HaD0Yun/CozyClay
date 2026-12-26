@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { cleanStrokes } from "../pencil-strokes.js";
 import { createStableItemId } from "../stable-items.js";
 
-export const PENCIL_COLORS = ["#ffbf47", "#ff5a5f", "#38bdf8", "#f4f4f5"];
+export const PENCIL_COLORS = ["#ffbf47", "#ff5a5f", "#38bdf8"];
 let color = PENCIL_COLORS[0];
 const listeners = new Set();
 

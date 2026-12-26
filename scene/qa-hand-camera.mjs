@@ -111,6 +111,18 @@ try {
 		return { x: ${frame.x} + (at.x + 1) / 2 * ${frame.width}, y: ${frame.y} + (1 - at.y) / 2 * ${frame.height} };
 	})()`);
 	assert.ok(Math.hypot(seen.x - down.x, seen.y - down.y) < 4, "the stroke starts under the pointer");
+	assert.equal(drawn[0].color, "#ffbf47");
+	assert.equal(await b.evaluate("document.querySelectorAll('.review-pencil-swatch').length"), 3);
+	// Its tools stand in the middle of the view, as the modes do, and it is the only tool that is on.
+	await b.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+	await b.afterPaint();
+	const middle = selector => b.evaluate(`(r => r.x + r.width / 2)(document.querySelector("${selector}").getBoundingClientRect())`);
+	assert.ok(Math.abs(await middle(".review-pencil-bar") - await middle(".mode-tabs")) < 1, "the pencil's tools stand under the modes");
+	const lit = () => b.evaluate("[...document.querySelectorAll('.vp-tool-keys [aria-pressed=true]')].map(e => e.dataset.tool ?? 'pencil').join()");
+	assert.equal(await lit(), "pencil");
+	await b.click("[data-tool=move]");
+	await b.sample("!document.querySelector('.review-pencil-bar')");
+	assert.equal(await lit(), "move", "another tool puts the pencil down");
 	console.log("PASS rail by hand in the 3D view at two sizes, cancel, play, reopen, a hand framing that holds, and a pencil under the pointer");
 } finally {
 	b.close();
