@@ -14,9 +14,17 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
   const copy = value => freeze(copyIntent(value, new Set(), kept));
   let slices = copy(owned);
   let snapshot = freeze({ revision: 0, domainRevisions: Object.fromEntries(Object.keys(owned).map(domain => [domain, 0])), slices });
+  // A domain snapshot stays reference-stable while another domain changes. React projections can therefore
+  // subscribe to one domain without rerendering for unrelated edits.
+  const domainSnapshots = new Map(Object.keys(owned).map(domain => [domain, freeze({
+    revision: 0,
+    domainRevisions: { [domain]: 0 },
+    slices: { [domain]: slices[domain] },
+  })]));
   let history = createHistory({ historyEntryId: null, snapshot: slices });
   let active = null, running = 0;
   const listeners = new Set();
+  const domainListeners = new Map();
   const owns = domain => Object.hasOwn(slices, domain);
   function requireOwner(domain) {
     if (!owns(domain)) fail('CAPABILITY_MISSING', `No document slice is owned for ${domain}.`);
@@ -28,7 +36,13 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
     for (const domain of changed) domainRevisions[domain]++;
     slices = freeze(next);
     snapshot = freeze({ revision: snapshot.revision + 1, domainRevisions, slices });
+    for (const domain of changed) domainSnapshots.set(domain, freeze({
+      revision: snapshot.revision,
+      domainRevisions: { [domain]: domainRevisions[domain] },
+      slices: { [domain]: slices[domain] },
+    }));
     for (const listener of listeners) listener();
+    for (const domain of changed) for (const listener of domainListeners.get(domain) ?? []) listener();
   }
   function beginAction(domain) {
     requireOwner(domain);
@@ -88,13 +102,26 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
   function rebase(domain, update) {
     requireOwner(domain);
     if (active) fail('TARGET_BUSY', 'Finish the current edit before refreshing its source.');
+    // Unrelated domain edits retain the same slice reference in their snapshots. Rebase each distinct source once
+    // so a long history does not repeatedly rebuild an unchanged domain.
+    const rebased = new Map(), sharedEntries = new WeakSet();
     function transform(entry) {
-      const before = entry.snapshot[domain], next = update(before);
+      const before = entry.snapshot[domain], cached = rebased.has(before);
+      let next = rebased.get(before);
+      if (!cached) {
+        const updated = update(before);
+        next = updated === before ? before : copy(updated);
+        rebased.set(before, next);
+      }
       if (next === before) return entry;
-      return { ...entry, snapshot: freeze({ ...entry.snapshot, [domain]: copy(next) }) };
+      const transformed = { ...entry, snapshot: freeze({ ...entry.snapshot, [domain]: next }) };
+      if (cached) sharedEntries.add(transformed);
+      return transformed;
     }
-    // A step that only touched what the new source took away has nothing left to undo.
-    const same = (a, b) => a.snapshot[domain] !== b.snapshot[domain] && sameJson(a.snapshot, b.snapshot);
+    // A step that only touched what the new source took away has nothing left to undo. Cache hits still compare
+    // their full snapshots so the duplicate transform has the same filtering semantics as an uncached one.
+    const same = (a, b) => (a.snapshot[domain] !== b.snapshot[domain] || sharedEntries.has(a) || sharedEntries.has(b))
+      && sameJson(a.snapshot, b.snapshot);
     const present = transform(history.present);
     const past = history.past.map(transform).filter((entry, i, rows) => !same(entry, rows[i + 1] ?? present));
     const future = history.future.map(transform).filter((entry, i, rows) => !same(entry, rows[i - 1] ?? present));
@@ -113,12 +140,29 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
   }
   return {
     owns, read: domain => { requireOwner(domain); return slices[domain]; }, write, beginAction, recordAction, rebase,
-    dispose() { active?.cancel(); listeners.clear(); },
+    dispose() { active?.cancel(); listeners.clear(); domainListeners.clear(); },
     undo: () => step(false), redo: () => step(true),
     canUndo: id => !active && history.past.length > 0 && (id === undefined || history.present.historyEntryId === id),
     canRedo: () => !active && history.future.length > 0,
-    getSnapshot: () => snapshot,
-    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    getSnapshot: domain => {
+      if (domain === undefined || domain === null) return snapshot;
+      requireOwner(domain);
+      return domainSnapshots.get(domain);
+    },
+    subscribe(listener, domain) {
+      if (domain === undefined || domain === null) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      }
+      requireOwner(domain);
+      let scoped = domainListeners.get(domain);
+      if (!scoped) domainListeners.set(domain, scoped = new Set());
+      scoped.add(listener);
+      return () => {
+        scoped.delete(listener);
+        if (!scoped.size) domainListeners.delete(domain);
+      };
+    },
     isRetained: id => Boolean(id && retainedEntries().some(entry => entry.historyEntryId === id)),
     history: () => freeze(history),
     depths: () => ({ past: history.past.length, future: history.future.length }),

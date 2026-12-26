@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { SCENES_STORAGE_KEY, createSceneDocument, serializeSceneDocument } from "../scenes.js";
 import { DEFAULT_CAST_STYLE, readProjectFile, rememberRecentProject, requestHandlePermission, storeProjectSession } from "../project.js";
 import { decodeProject, saveProject } from "./project-files.js";
@@ -27,7 +27,7 @@ function useLocalCopy(editor, blocked, storage) {
 			try { storage.setItem(SCENES_STORAGE_KEY, serializeSceneDocument(editor.read())); }
 			catch (error) { editor.notify(error.message); }
 		};
-		const unsubscribe = editor.store.subscribe(() => { clearTimeout(timer); timer = setTimeout(save, 130); });
+		const unsubscribe = editor.store.subscribe(() => { clearTimeout(timer); timer = setTimeout(save, 130); }, "project");
 		const suspend = () => {
 			save();
 			rememberPaneView(storage, paneView(editor.view, playbackFrame()));
@@ -62,7 +62,9 @@ export function useProject(live) {
 	const source = embedded ?? live;
 	// A new project beside the scene a folder belongs to is kept by File > Save. The folder keeps its own scene.
 	const blocked = startup.saveBlocked || !!embedded || apart;
-	const { slices: { project: document } } = useSyncExternalStore(editor.store.subscribe, editor.store.getSnapshot);
+	const subscribeProject = useCallback(listener => editor.store.subscribe(listener, "project"), [editor]);
+	const getProjectSnapshot = useCallback(() => editor.store.getSnapshot("project"), [editor]);
+	const { slices: { project: document } } = useSyncExternalStore(subscribeProject, getProjectSnapshot);
 	const hostProjects = hasHostProjectFiles();
 	const [projectSaveState, setState] = useState("saved");
 	const [projectManifest, setManifest] = useState(null);
