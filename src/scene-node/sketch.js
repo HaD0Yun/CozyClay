@@ -20,7 +20,7 @@ export function saveSketch(sketch, storage) {
 // Keep the surface paint and pattern, without lights, reflections or fog.
 // Procedural art can provide a flat swatch or branch on a cozySketch uniform.
 export function createSketchColors() {
-	const cache = new Map(), cleanups = new Set();
+	const cache = new Map(), cleanups = new Set(), colorState = new WeakMap();
 	function release({ target }) {
 		target.removeEventListener("dispose", release);
 		cache.get(target)?.dispose();
@@ -45,9 +45,21 @@ export function createSketchColors() {
 			cache.set(source, flat);
 			source.addEventListener("dispose", release);
 		}
-		flat.color.set(swatch ?? source.color);
-		flat.opacity = source.opacity;
-		flat.visible = source.visible;
+		const color = swatch ?? source.color, priorColor = colorState.get(flat);
+		// Sketch runs once for every visible pane and capture pass. Avoid parsing
+		// the same hex/number on every pass, while still following a material's
+		// in-place Color changes without keeping a stale swatch.
+		if (color?.isColor) {
+			if (priorColor?.object !== color || !flat.color.equals(color)) {
+				flat.color.copy(color);
+				colorState.set(flat, { object: color });
+			}
+		} else if (priorColor?.value !== color || priorColor?.object) {
+			flat.color.set(color);
+			colorState.set(flat, { value: color });
+		}
+		if (flat.opacity !== source.opacity) flat.opacity = source.opacity;
+		if (flat.visible !== source.visible) flat.visible = source.visible;
 		for (const prop of ["map", "alphaMap", "vertexColors", "side", "transparent", "alphaTest", "colorWrite", "depthWrite", "depthTest", "wireframe"]) {
 			let next = source[prop];
 			if (swatch != null && prop === "map") next = null;
