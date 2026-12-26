@@ -163,6 +163,7 @@ export default function SceneViewport({ view }) {
 						height={shotOutput.height}
 					/>
 					<DualRender
+						source={source}
 						shotSurround={shotSurround}
 						stageRef={stageRef}
 						mainRef={mainPaneRef}

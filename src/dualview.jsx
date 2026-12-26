@@ -112,7 +112,7 @@ const EDGE_FRAGMENT = `
 	}
 `;
 
-export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCamRef, planCamRef, editorCamRef, posing = false, syncProps = null, playMode = false, lookThrough = false, insetCollapsed = false, planZoom = 1, shotAspect = SHOT_ASPECT, shotOptics = null, editorLook = false, shotSurround }) {
+export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPreviewRef, shotCamRef, planCamRef, editorCamRef, posing = false, syncProps = null, playMode = false, lookThrough = false, insetCollapsed = false, planZoom = 1, shotAspect = SHOT_ASPECT, shotOptics = null, editorLook = false, shotSurround }) {
 	const { xray } = useViewportTools();
 	const invalidate = useThree((state) => state.invalidate);
 	// Demand mode draws nothing by itself: the first frame can land before the
@@ -222,7 +222,7 @@ export function DualRender({ stageRef, mainRef, insetRef, shotPreviewRef, shotCa
 	});
 
 	// priority 1 takes over the render loop; R3F stops auto-rendering for us
-	useFrame(() => {
+	useFrame(() => { source?.instances?.syncWorld(true);
 		const shotCam = shotCamRef.current;
 		const planCam = planCamRef.current;
 		const editorCam = editorCamRef?.current;

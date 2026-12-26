@@ -361,7 +361,7 @@ export function SetProps({ objects = [], source = null, authoredObjects = null, 
 	const { hiddenIds, effectObjects } = useHiddenObjects(authoredObjects ?? objects, cast);
 	if (!registryRef.current) registryRef.current = new Map();
 	// A light that aims at a record is placed again once every record stands where this frame puts it.
-	if (syncRef) syncRef.current = () => { source?.seek(frameRef.current); for (const entry of registryRef.current.values()) entry.place(); for (const o of objects) if (o.light?.aim?.id) registryRef.current.get(o.id)?.place(); };
+	if (syncRef) syncRef.current = () => { source?.seek(frameRef.current); for (const entry of registryRef.current.values()) entry.place(); for (const o of objects) if (o.light?.aim?.id) registryRef.current.get(o.id)?.place(); source?.instances?.syncWorld(true); };
 	if (worldRef) worldRef.current = (id, out) => registryRef.current.get(id)?.world(out) ?? null;
 	return (
 		<group>

@@ -125,7 +125,7 @@ function buildSource(factory, locale, resources, previous) {
 	});
 	const identities = rootIdentities(sceneId, roots, previous);
 	const bindings = new Map(identities.roots.map(({ id }, i) => [id, bindRoot(roots[i], id)]));
-	const instances = createInstances(bindings);
+	const instances = createInstances(bindings, { staticSource: typeof source.frame !== 'function' });
 	const figures = createFigures(bindings);
 	staticSource = typeof source.frame !== "function" && !track && typeof source.cameraFrame !== "function" && figures.list.length === 0;
 	const middleOf = codeMotion({ bindings, seek, frameCount, shownFrame: () => lastFrame ?? poster,
