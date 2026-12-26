@@ -9,6 +9,7 @@ import { createCoast, createStepper, isNotch, pixelsPerStep, wheelDirection } fr
 
 const NATIVE = "input[type=number], input[type=range]";
 const GAP_MS = 400; // a pause this long ends the gesture, and with it the undo step
+const LATE_MS = 60; // a timer this late says that the page stood still
 const PAGE_GAP_MS = 160;
 const FIELD_STEPS = 50; // a typed field has no range worth the name
 const STILL = 3; // pixels a resting hand may stray
@@ -59,11 +60,19 @@ export function installWheelNumber({ begin, end, cancel }, win = globalThis.wind
 		clearTimeout(timer);
 		win.cancelAnimationFrame(frame);
 	}
-	// The pause counts from when the page has drawn the step. A slow picture is not a hand that rests.
-	function awaitPause() {
+	const drawn = (then) => {
+		frame = win.requestAnimationFrame(() => { frame = win.requestAnimationFrame(() => then()); });
+	};
+	// The pause counts from when the page has drawn the step: a slow picture is not a hand that rests. Nor is a page that
+	// stood still. What the fingers did meanwhile may come in after the late timer, so the pause is then waited for again.
+	function awaitPause(again = 3) {
 		hush();
-		frame = win.requestAnimationFrame(() => {
-			frame = win.requestAnimationFrame(() => { timer = setTimeout(finish, GAP_MS); });
+		drawn(() => {
+			const due = win.performance.now() + GAP_MS;
+			timer = setTimeout(() => {
+				if (again && win.performance.now() - due > LATE_MS) awaitPause(again - 1);
+				else drawn(finish);
+			}, GAP_MS);
 		});
 	}
 	function finish(how = end) {
