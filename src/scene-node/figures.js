@@ -65,8 +65,8 @@ export function createFigures(bindings) {
 		keep(posed, posedSlots);
 		for (const { id, figure } of list) {
 			const state = states.get(id);
-			if (state?.keys.size) ikEvaluate(state.chains, state, frame, state.fkJoints, HELD);
-			figure.updateMatrixWorld(true);
+			const updated = state?.keys.size ? ikEvaluate(state.chains, state, frame, state.fkJoints, HELD) : 0;
+			if (!updated) figure.updateMatrixWorld(true);
 		}
 		layeredFrame = frame;
 		appliedVersion = layerVersion;

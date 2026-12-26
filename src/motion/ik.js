@@ -1087,6 +1087,7 @@ export function ikEvaluate(rig, ikState, frame, fkJoints, blendWindow = 0) {
 		}
 	}
 	for (const root of dirtyRoots) root?.updateMatrixWorld(true);
+	return dirtyRoots.size;
 }
 
 /**
