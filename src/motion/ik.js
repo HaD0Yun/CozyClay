@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { jointNameOf, normalizeBoneName, POSE_BONES, DEFAULT_POSE } from "../poses.js";
 import { resolveFingers } from "./fingers.js";
+import { matrixWorldRoot, updateMatrixWorldRoot, updateMatrixWorldShallow } from "../matrix-world.js";
 import { findBone } from "./find-bone.js"; import { fixHeld, fixWeight } from "./fix-weight.js"; import { fixKeySample, isRestKey } from "./fix-keys.js"; import { evaluationEntries, entriesForTrack, invalidateEvaluationEntries } from "./ik-evaluation-cache.js";
 export { findBone };
 
@@ -607,14 +608,11 @@ export function solveIk(chain, targetWorld, { maxExtension = null, softening = 0
 
 	const p1 = linePoint.clone().addScaledVector(bend, off);
 	const p2 = p0.clone().addScaledVector(dir, d);
-	aimChain(bones, [p0, p1, p2]);
+	aimChain(bones, [p0, p1, p2], rig);
 }
 
-/** Re-aim each bone so its bone→child direction points at the solved joint
- * positions. Only b0 and b1 rotate; the effector (b2) keeps its local
- * rotation, so the hand follows the forearm and the foot follows the shin —
- * the same convention for every limb. */
-export function aimChain(bones, points) {
+/** Re-aim each bone to the solved joint directions while preserving effector local rotation. */
+export function aimChain(bones, points, rootObject = null) {
 	const qDeltaWorld = new THREE.Quaternion();
 	const qWorld = new THREE.Quaternion();
 	const qParentWorldInv = new THREE.Quaternion();
@@ -624,7 +622,7 @@ export function aimChain(bones, points) {
 	const childPos = new THREE.Vector3();
 	for (let i = 0; i < bones.length - 1; i += 1) {
 		const bone = bones[i];
-		bone.updateMatrixWorld(true);
+		updateMatrixWorldShallow(bone); updateMatrixWorldShallow(bones[i + 1]);
 		bone.getWorldPosition(bonePos);
 		bones[i + 1].getWorldPosition(childPos);
 		currentDir.subVectors(childPos, bonePos);
@@ -646,8 +644,9 @@ export function aimChain(bones, points) {
 		bone.getWorldQuaternion(qWorld);
 		bone.parent.getWorldQuaternion(qParentWorldInv).invert();
 		bone.quaternion.copy(qParentWorldInv.multiply(qDeltaWorld).multiply(qWorld));
-		bone.updateMatrixWorld(true);
+		updateMatrixWorldShallow(bone);
 	}
+	updateMatrixWorldRoot(bones[0], rootObject);
 }
 
 /**
@@ -712,7 +711,7 @@ export function solveMidJoint(chain, midTargetWorld) {
 	if (foreDir.lengthSq() < 1e-12) foreDir.copy(dir);
 	foreDir.normalize();
 	const p2 = p1.clone().addScaledVector(foreDir, p1cur.distanceTo(p2cur));
-	aimChain(bones, [p0, p1, p2]);
+	aimChain(bones, [p0, p1, p2], chain.rig);
 	return p1; // the clamped position the caller should snap the handle to
 }
 
@@ -1002,6 +1001,7 @@ const easedDelta = new THREE.Quaternion();
 const chainClipPositions = new WeakMap();
 export function ikEvaluate(rig, ikState, frame, fkJoints, blendWindow = 0) {
 	if (!rig) return;
+	const dirtyRoots = new Set();
 	for (const chain of rig.values()) {
 		chainClipPositions.set(chain, { frame, positions: chain.bones.map((bone) => bone.position.clone()) });
 	}
@@ -1016,6 +1016,7 @@ export function ikEvaluate(rig, ikState, frame, fkJoints, blendWindow = 0) {
 		const w = kf ? kf.w : blendWindow > 0 ? (fixWeight(ikState.keys, id, frame, ikState, entries) ?? correctionWeight(ikState.keys, id, frame, blendWindow, entries)) : 1;
 		if (w <= 0) continue;
 		if (chain) {
+			dirtyRoots.add(chain.rig ?? matrixWorldRoot(chain.bones[0]));
 			if (sampled.chainP) chain.bones.forEach((bone, i) => { if (sampled.chainP[i]) bone.position.lerp(sampled.chainP[i], w * (sampled.chainPWeight ?? 1)); });
 			// DELTA blend for chain rotations, the mirror of basePos for the hips
 			// and for exactly the same reason. Easing a bone toward the key's
@@ -1055,7 +1056,6 @@ export function ikEvaluate(rig, ikState, frame, fkJoints, blendWindow = 0) {
 					if (sampled.q[2]) chain.bones[2].quaternion.slerp(sampled.q[2], w);
 				}
 			}
-			chain.bones[0].updateMatrixWorld(true);
 		} else if (joint) {
 			if (!sampled.p && joint.bindPos) joint.bone.position.lerp(joint.bindPos, w);
 			// A translation-only key (see ikBakeKeyframe) stores no rotation at
@@ -1084,9 +1084,9 @@ export function ikEvaluate(rig, ikState, frame, fkJoints, blendWindow = 0) {
 				} else if (w >= 1) joint.bone.position.copy(sampled.p);
 				else joint.bone.position.lerp(sampled.p, w);
 			}
-			joint.bone.updateMatrixWorld(true);
 		}
 	}
+	for (const root of dirtyRoots) root?.updateMatrixWorld(true);
 }
 
 /**
@@ -1108,7 +1108,6 @@ function restoreChainPositions(chain, weight = 1) {
 		if (weight >= 1) bone.position.copy(bind);
 		else bone.position.lerp(bind, weight);
 	}
-	chain.bones[0].updateMatrixWorld(true);
 }
 
 /**

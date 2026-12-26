@@ -38,6 +38,6 @@ export function keepKneesUp(chains, plants, floorY = 0) {
 			turned.copy(arm).applyQuaternion(turn.setFromAxisAngle(line, side * step * STEP)).add(middle);
 			if (!best || turned.y > best.y) best = turned.clone();
 		}
-		aimChain(chain.bones, [hip, best, ankle]);
+		aimChain(chain.bones, [hip, best, ankle], chain.rig);
 	}
 }
