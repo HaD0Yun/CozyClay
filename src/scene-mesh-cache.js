@@ -6,10 +6,6 @@
 // React components subscribe and re-render when the graph arrives. Until then a
 // mesh prop draws as a grey placeholder box of its stored size.
 import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { getAsset, isMeshAssetId, isSupportedMeshType, openAssetDb } from "./scene-assets.js";
 import { decodeObjText } from "./scene-mesh.js";
 import { arrayBufferOf } from "./scene-fbx.js";
@@ -125,15 +121,24 @@ function createGltfDracoLoader() {
 	};
 }
 
-// Reuse one glTF Draco worker for every imported mesh asset.
-const gltfLoader = new GLTFLoader().setDRACOLoader(createGltfDracoLoader()).setMeshoptDecoder(MeshoptDecoder);
+let loaderPromise;
+async function loaders() {
+	return (loaderPromise ??= Promise.all([
+		import("three/examples/jsm/loaders/GLTFLoader.js"),
+		import("three/examples/jsm/libs/meshopt_decoder.module.js"),
+		import("three/examples/jsm/loaders/OBJLoader.js"),
+		import("three/examples/jsm/loaders/FBXLoader.js"),
+	]).then(([{ GLTFLoader }, { MeshoptDecoder }, { OBJLoader }, { FBXLoader }]) => ({
+		gltfLoader: new GLTFLoader().setDRACOLoader(createGltfDracoLoader()).setMeshoptDecoder(MeshoptDecoder), OBJLoader, FBXLoader,
+	})));
+}
 
 /** A mesh scene cache; the options are seams that tests replace. */
 export function createMeshSceneCache({
 	getRecord = async (id) => getAsset(await openSharedAssetDb(), id),
-	parseGlb = (bytes) => gltfLoader.parseAsync(arrayBufferOf(bytes), ""),
-	parseObj = (text) => new OBJLoader().parse(text),
-	parseFbx = (bytes) => new FBXLoader().parse(arrayBufferOf(bytes), ""),
+	parseGlb = async (bytes) => (await loaders()).gltfLoader.parseAsync(arrayBufferOf(bytes), ""),
+	parseObj = async (text) => (await loaders()).OBJLoader.parse(text),
+	parseFbx = async (bytes) => (await loaders()).FBXLoader.parse(arrayBufferOf(bytes), ""),
 } = {}) {
 	const entries = new Map();
 
