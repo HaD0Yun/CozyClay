@@ -48,6 +48,7 @@ export function evenly(points, step) {
 }
 
 const CORNER = Math.PI / 3;
+const OTHER_SIDE = 1e4; // more than any bend
 
 /** One sharp corner in this stretch of the hand's line? Then the line goes round in an arc. */
 function hasCorner(pixels, from, to) {
@@ -117,6 +118,9 @@ export function strokeGraph(field, sights, pixels, runs, heights) {
 			const usual = segments.filter((segment) => !segment.spare);
 			return s === front ? [segments[0]] : usual.length ? usual : segments;
 		});
+		// A ring that leaves a thing on both sides goes round it: over it here means behind it there.
+		const ways = closed ? stops.filter(({ run }) => !run.goesOn && !run.after) : [], thing = ({ run }) => field.thingAt(sights[run.start].hits[0]);
+		const far = ways.length === 2 && ways[0] === stops[0] && thing(ways[0]) === thing(ways[1]) ? stops.indexOf(ways[1]) : -1;
 		let best = null;
 		for (const first of open[0]) {
 			const layers = [new Map([[first, { sum: cost(first.points) + (closed ? 0 : cost(tail(first.points, -1), first.points.slice(0, 3))), from: null, between: null }]])];
@@ -130,7 +134,7 @@ export function strokeGraph(field, sights, pixels, runs, heights) {
 						for (const [before, { sum }] of layers[s - back] ?? []) {
 							const between = bridge(before, segment);
 							if (back === 2 && (picks.has(stops[s - 1].run.start) || crosses(before, between, segment))) continue;
-							const all = sum + own + joined(before, between, segment);
+							const all = sum + own + joined(before, between, segment) + (stops[s].run.goesOn && before.side !== segment.side ? OTHER_SIDE : 0) + (s === far && before.side === segment.side ? OTHER_SIDE : 0);
 							if (!row || all < row.sum) row = { sum: all, from: before, between, back };
 						}
 					}

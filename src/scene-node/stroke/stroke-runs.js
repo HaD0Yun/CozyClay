@@ -9,8 +9,10 @@ export function sight(field, ray, ignore = false) {
 const SLOPE = 3; // this many times deeper than wide between two points: perhaps two things, one behind the other
 const SAME = 0.4;
 
-/** Two neighbours on one slope, or on two things of which one covers the other? A look between them tells. */
-function breaks(a, b, between) {
+/** Two neighbours on one thing, or on two of which one covers the other? A look between them tells. From the roof of a car
+ * to its bonnet is a leap too, but the hand has not left the car. */
+function breaks(field, a, b, between) {
+	if (field.thingAt(a.hits[0]) === field.thingAt(b.hits[0])) return false;
 	const da = a.hits[0].t, db = b.hits[0].t, jump = Math.abs(da - db);
 	if (jump < SLOPE * a.ray.dir.distanceTo(b.ray.dir) * Math.min(da, db)) return false;
 	const middle = between(a, b).hits[0]?.t;
@@ -19,11 +21,11 @@ function breaks(a, b, between) {
 
 /** The runs of a stroke: { on, start, end } with `end` included. `after` marks one that a jump in depth cut from the one before.
  * A thing that a single line of sight grazes is left out, or a twig would throw the line about. */
-export function runsOf(sights, between) {
+export function runsOf(field, sights, between) {
 	const runs = [];
 	sights.forEach((at, i) => {
 		const on = at.hits.length > 0, last = runs.at(-1);
-		if (last?.on === on && !(on && breaks(sights[i - 1], at, between))) last.end = i;
+		if (last?.on === on && !(on && breaks(field, sights[i - 1], at, between))) last.end = i;
 		else runs.push({ on, start: i, end: i, after: !!last?.on && on });
 	});
 	const kept = [];
@@ -34,6 +36,19 @@ export function runsOf(sights, between) {
 		else kept.push(run);
 	}
 	return kept;
+}
+
+const GAP = 6; // points
+/** Marks the runs that go `on` a thing the hand only left through a gap in it, straight ahead: they stay on the side they were. */
+export function acrossGaps(field, sights, runs) {
+	const heading = (i, k) => sights[i].ray.dir.clone().sub(sights[k].ray.dir);
+	for (let r = 2; r < runs.length; r++) {
+		const [before, gap, run] = runs.slice(r - 2, r + 1);
+		if (gap.on || !before.on || gap.end - gap.start >= GAP || field.thingAt(sights[before.end].hits[0]) !== field.thingAt(sights[run.start].hits[0])) continue;
+		const into = heading(gap.start, Math.max(before.start, before.end - 2)), out = heading(Math.min(run.end, run.start + 2), gap.end);
+		run.goesOn = into.angleTo(out) < Math.PI / 3;
+	}
+	return runs;
 }
 
 const TAIL = 12;

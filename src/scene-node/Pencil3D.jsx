@@ -1,11 +1,12 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Color, GreaterDepth } from "three";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Color, GreaterDepth, Object3D } from "three";
 import { useThree } from "@react-three/fiber";
 import { Line } from "@react-three/drei";
 import { GIZMO_LAYER } from "../dualview.jsx";
 import { useViewportTools } from "../viewport-tools.js";
 import { pencilColor } from "./pencil-store.js";
 import { beginStroke, overdrawn, pictureOf, pointsOf, remember, spliced, turnedOver } from "./stroke/live-stroke.js";
+import { follower, standing } from "./stroke/stroke-anchor.js";
 
 const TURN_PX = 40; // of a wheel or two fingers for one place deeper
 
@@ -54,17 +55,17 @@ export default function Pencil3D({ camRef, paneRef, shotAspect = null, strokes, 
 		const onUp = (event) => {
 			event.preventDefault();
 			event.stopPropagation();
-			const { stroke, color, picture, moved, start } = drawing, end = at(event);
+			const { stroke, color, picture, moved, start } = drawing, end = at(event), strokes = standing(scene, kept.current);
 			stop();
 			if (!moved) {
-				const turned = turnedOver(kept.current, picture, start);
+				const turned = turnedOver(strokes, picture, start);
 				if (turned) remember(run("pencil.replace", { id: turned.id, points: pointsOf(turned.line) }).affectedIds?.[0], turned.line);
 				return;
 			}
-			const over = overdrawn(kept.current, picture, stroke.pixels, end), line = stroke.done(end, over);
+			const over = overdrawn(strokes, picture, stroke.pixels, end), line = stroke.done(end, over);
 			if (!line) return;
-			if (over) run("pencil.replace", { id: over.stroke.id, points: spliced(over, line) });
-			else remember(run("pencil.add", { color, points: pointsOf(line) }).affectedIds?.[0], line);
+			if (over) run("pencil.replace", { id: over.stroke.id, points: spliced(over, line), on: over.stroke.on });
+			else remember(run("pencil.add", { color, points: pointsOf(line), on: line.on }).affectedIds?.[0], line);
 		};
 		const during = [["pointermove", onMove], ["pointerup", onUp], ["pointercancel", stop], ["wheel", onWheel]];
 		const onDown = (event) => {
@@ -89,9 +90,24 @@ export default function Pencil3D({ camRef, paneRef, shotAspect = null, strokes, 
 	const lines = live?.points.length >= 2 ? [...strokes, { id: "live", ...live }] : strokes;
 	return (
 		<group userData={{ pencilIgnore: true, pick: false, noInk: true }}>
-			{lines.map((line) => <Rope key={line.id} {...line} through={annotate} />)}
+			{lines.map(({ on, ...line }) => <Carried key={line.id} on={on}><Rope {...line} through={annotate} /></Carried>)}
 		</group>
 	);
+}
+
+/** Stands where the part `on` leads to has gone. The matrix is set as the scene's are, so that a recording has it too. */
+function Carried({ on, children }) {
+	const scene = useThree((state) => state.scene), group = useRef(null);
+	useLayoutEffect(() => {
+		const follow = on && follower(on), at = group.current;
+		at.matrixAutoUpdate = false;
+		at.updateMatrixWorld = function () {
+			if (!follow?.to(scene, this.matrix)) this.matrix.identity();
+			this.visible = !follow?.hidden();
+			Object3D.prototype.updateMatrixWorld.call(this, true);
+		};
+	}, [on, scene]);
+	return <group ref={group}>{children}</group>;
 }
 
 const WIDTH = 6;

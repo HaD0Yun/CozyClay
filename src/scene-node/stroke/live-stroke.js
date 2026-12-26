@@ -1,6 +1,7 @@
 import { Raycaster, Vector2, Vector3 } from "three";
 import { pointerNdc } from "../surface-pick.js";
 import { guideShapes } from "./guide-shapes.js";
+import { anchorOf, carried } from "./stroke-anchor.js";
 import { evenLine, strokeCurve } from "./stroke-curve.js";
 import { strokeField } from "./stroke-field.js";
 import { sight } from "./stroke-runs.js";
@@ -89,7 +90,8 @@ export function beginStroke(scene, picture, start) {
 		done(to, over = null) {
 			reach(to, false);
 			if (over) meet(over.places);
-			return read(DONE_ROUNDS, over?.ends);
+			const line = read(DONE_ROUNDS, over?.ends);
+			return line && { ...line, on: line.curve && !over ? anchorOf(field, line.curve, line.points, line.closed) : null };
 		},
 		/** The last thing that was passed: one place deeper or nearer. Only so until the hand goes on. */
 		turn(by) {
@@ -117,13 +119,14 @@ const nearestTo = (at, places) => places.reduce((best, place, i) => {
 
 const TOUCH_PX = 12;
 
-/** A click on a stroke, or on what covers it: the part there goes past its thing the next way. { id, line } or null. */
+/** A click on a stroke, or on what covers it: the part there goes past its thing the next way. { id, line } or null, the line
+ * being where it was drawn. */
 export function turnedOver(strokes, picture, at) {
 	const touched = strokes.map((stroke) => ({ stroke, ...nearestTo(at, stroke.points.map(picture.place)) })).filter(({ off }) => off <= TOUCH_PX).sort((a, b) => a.off - b.off);
-	for (const { stroke: { id } } of touched) {
+	for (const { stroke: { id, moved } } of touched) {
 		const line = known.get(id);
 		if (!line) continue;
-		const { i } = nearestTo(at, line.points.map((p) => picture.place(p.toArray())));
+		const { i } = nearestTo(at, line.points.map((p) => picture.place(moved ? carried(moved, p.toArray()) : p.toArray())));
 		const away = ({ run }) => Math.max(run.start - i, i - run.end, 0);
 		const stop = [...line.curve.stops].sort((a, b) => away(a) - away(b))[0];
 		if (stop.segments.length < 2) continue;

@@ -1,9 +1,11 @@
 // A pencil stroke becomes a line in space that goes round the things under it.
 import assert from "node:assert/strict";
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SphereGeometry, Vector2, Vector3 } from "three";
+import { BoxGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SphereGeometry, Vector2, Vector3 } from "three";
 import { guideShapes } from "../src/scene-node/stroke/guide-shapes.js";
 import { strokeField } from "../src/scene-node/stroke/stroke-field.js";
 import { evenLine, strokeCurve } from "../src/scene-node/stroke/stroke-curve.js";
+import { anchorOf, carried, standing } from "../src/scene-node/stroke/stroke-anchor.js";
+import { cleanStrokes } from "../src/pencil-strokes.js";
 
 const W = 1000, H = 800, paint = new MeshBasicMaterial();
 function stage(parts, eye = [0, 1, 10], at = [0, 1, 0]) {
@@ -110,6 +112,50 @@ const ground = [new PlaneGeometry(100, 100).rotateX(-Math.PI / 2), 0, 0, 0];
 	const field = strokeField(guideShapes(scene, eye)), hits = field.hits({ origin: eye.clone().setY(5).setZ(0), dir: new Vector3(0, -1, 0) });
 	assert.deepEqual(hits.map(({ enters }) => enters), [true, false], "a mirrored thing keeps its outside, and the room is a wall");
 	console.log("PASS things, walls and mirrored parts");
+}
+// A thing with steps in it, as a car has from its roof to its bonnet: what is drawn on it lies on what is seen of it, from
+// every side, and goes where the thing goes.
+{
+	const paths = { over: [[0, 1.34, -1], [0, 1.34, 0.6], [0, 0.88, 0.9], [0, 0.88, 1.9]], roof: [[-0.6, 1.34, 0.4], [0.6, 1.34, 0.2], [-0.6, 1.34, -0.4]], wheel: [[0.94, 0.5, 1.1], [0.94, 0.3, 1.4], [0.94, 0.2, 1.2]] };
+	for (const [eye, drawn] of [[[3.6, 3.2, 4.8], ["over", "roof", "wheel"]], [[1.5, 6, 2], ["over", "roof"]], [[-3, 5, 3], ["over", "roof"]]]) {
+		const { scene, camera, rayAt, pixel } = stage([ground], eye, [0, 0.7, 0]), holder = new Group(), car = new Group(), wheel = new Group();
+		holder.userData.sceneObjectId = "three-id:car";
+		car.name = "Car";
+		for (const [y, z, w, h, l] of [[0.62, 0, 1.7, 0.5, 4], [1.05, -0.25, 1.42, 0.42, 2], [1.29, -0.25, 1.46, 0.08, 1.8]]) car.add(new Mesh(new BoxGeometry(w, h, l), paint)).children.at(-1).position.set(0, y, z);
+		wheel.position.set(0.8, 0.36, 1.25);
+		scene.add(holder.add(car.add(wheel.add(new Mesh(new CylinderGeometry(0.36, 0.36, 0.26, 32).rotateZ(Math.PI / 2), paint)))));
+		const field = strokeField(guideShapes(scene, camera.position));
+		for (const name of drawn) {
+			const pixels = through(...paths[name].map((at) => pixel(...at))), curve = strokeCurve(field, pixels, rayAt), { points, closed } = curve.line();
+			const off = Math.max(...points.map((p) => field.distance(p)));
+			assert.ok(off < 0.08, `${name} from ${eye} lies on the car: ${off}`);
+			const behind = Math.max(...points.map((p, i) => p.distanceTo(camera.position) - field.hits(rayAt(pixels[i]))[0].t));
+			assert.ok(behind < 0.15, `${name} from ${eye} is on what is seen of it: ${behind}`);
+			const on = anchorOf(field, curve, points, closed);
+			assert.equal(on.at[0], "three-id:car");
+			assert.equal(on.at.length > 2, name !== "over", "on one part of it, or on the whole of it");
+			const [stroke] = cleanStrokes([{ id: "s", color: "#fff", points: points.map((p) => p.toArray()), on }]);
+			holder.position.set(3, 0, 1);
+			holder.rotation.y = 0.5;
+			wheel.rotation.x = 1;
+			scene.updateMatrixWorld(true);
+			const now = strokeField(guideShapes(scene, camera.position)), [there] = standing(scene, [stroke]);
+			assert.ok(Math.max(...there.points.map((p) => now.distance(new Vector3(...p)))) < 0.08, name + " is still on the car when it has driven on");
+			assert.deepEqual(there.points[0], carried(there.moved, stroke.points[0]));
+			scene.remove(holder);
+			assert.deepEqual(standing(scene, [stroke])[0].points, stroke.points, "without the car it is where it was drawn");
+			scene.add(holder);
+			holder.position.set(0, 0, 0);
+			holder.rotation.y = wheel.rotation.x = 0;
+			scene.updateMatrixWorld(true);
+		}
+		// A stroke that only starts at the car points somewhere: it belongs to the scene.
+		const away = through(pixel(0.86, 0.6, 1.6), pixel(6, 0, 4)), curve = strokeCurve(field, away, rayAt), line = curve?.line();
+		if (line) assert.equal(anchorOf(field, curve, line.points, line.closed), null);
+	}
+	assert.equal(cleanStrokes([{ id: "s", color: "#fff", points: [[0, 0, 0], [1, 0, 0]], on: { at: ["x"], rest: [1] } }])[0].on, undefined);
+	assert.deepEqual(carried(new Matrix4().makeTranslation(1, 2, 3), [1, 1, 1]), [2, 3, 4]);
+	console.log("PASS a stroke lies on a thing with steps in it and goes with it");
 }
 {
 	const { points } = { points: [new Vector3(), new Vector3(1, 0, 0), new Vector3(1, 1, 0)] }, even = evenLine(points, true, 30);

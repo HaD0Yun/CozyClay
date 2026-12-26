@@ -1,4 +1,4 @@
-import { runsOf, heightsOf, sight } from "./stroke-runs.js";
+import { acrossGaps, runsOf, heightsOf, sight } from "./stroke-runs.js";
 import { evenly, strokeGraph } from "./stroke-graph.js";
 import { smoothDepths } from "./stroke-smooth.js";
 
@@ -14,7 +14,7 @@ export function strokeCurve(field, pixels, rayAt, sights = pixels.map((pixel) =>
 	if (!sights.some(({ hits }) => hits.length)) return null;
 	const middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 	const between = (a, b) => sight(field, rayAt(middle(pixels[sights.indexOf(a)], pixels[sights.indexOf(b)])));
-	const runs = runsOf(sights, between), heights = heightsOf(sights, runs, field.lift), graph = strokeGraph(field, sights, pixels, runs, heights);
+	const runs = acrossGaps(field, sights, runsOf(field, sights, between)), heights = heightsOf(sights, runs, field.lift), graph = strokeGraph(field, sights, pixels, runs, heights);
 	if (!graph.stops.length) return null;
 	const first = pixels[0], last = pixels.at(-1), closed = pixels.length > 12 && Math.hypot(first.x - last.x, first.y - last.y) < CLOSED_PX;
 	const over = new Set(runs.filter((run) => run.on).flatMap((run) => Array.from({ length: run.end - run.start + 1 }, (_, k) => run.start + k)));
@@ -24,7 +24,7 @@ export function strokeCurve(field, pixels, rayAt, sights = pixels.map((pixel) =>
 		const way = graph.solve(ends ? fitting(ends) : picks, closed && !ends);
 		if (!way) return null;
 		const last = way.points.length - 1, [from, to] = ends ? [ends[0] - way.points[0].t, ends[1] - way.points[last].t] : [0, 0];
-		const rows = way.points.map(({ i, t }, k) => ({ ray: sights[i].ray, end: sights[i].end, t: t + from + (to - from) * k / (last || 1), h: heights[i], on: over.has(i) }));
+		const rows = way.points.map(({ i, t }, k) => ({ ray: sights[i].ray, end: sights[i].end, t: t + from + (to - from) * k / (last || 1), h: heights[i], on: over.has(i), touching: over.has(i) && heights[i] < field.lift * 1.5 }));
 		return { points: smoothDepths(field, rows, { closed: closed && !ends, held: !!ends, rounds }), chosen: way.chosen, closed: closed && !ends };
 	}
 	/** The way past the first and the last thing that lies nearest to where the ends are. */
@@ -33,7 +33,7 @@ export function strokeCurve(field, pixels, rayAt, sights = pixels.map((pixel) =>
 		const first = graph.stops[0], last = graph.stops.at(-1);
 		return new Map([[last.run.start, nearest(last.segments, to)], [first.run.start, nearest(first.segments, from)]]);
 	}
-	return { stops: graph.stops, line, runs, heights };
+	return { stops: graph.stops, line, runs, sights };
 }
 
 /** The points of a finished line at even steps in space, no more than `most`. */

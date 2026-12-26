@@ -11,10 +11,15 @@ export function strokeField({ guides, walls }, { floor = 0 } = {}) {
 	function hits({ origin, dir }) {
 		if (!guides) return [];
 		ray.set(origin, dir);
-		const rows = guides.raycast(ray, DoubleSide).map(({ distance: t, face }) => ({ t, enters: face.normal.dot(dir) < 0 })).sort((a, b) => a.t - b.t);
+		const rows = guides.raycast(ray, DoubleSide).map(({ distance: t, face }) => ({ t, enters: face.normal.dot(dir) < 0, face })).sort((a, b) => a.t - b.t);
 		// Along an edge both triangles answer.
 		return rows.filter((row, i) => !i || row.t - rows[i - 1].t > 1e-5 || row.enters !== rows[i - 1].enters);
 	}
+
+	/** The thing a hit is on. Its parts are one thing. */
+	const thingAt = ({ face }) => guides.rowOf(face.a).root;
+	/** The mesh or bone nearest to a point, with the thing it is part of: { node, root }. */
+	const partAt = (point) => guides.partOf(guides.geometry.index.getX(guides.closestPointToPoint(point, found).faceIndex * 3));
 
 	/** Where that line of sight ends: just before a wall or the ground. */
 	function end({ origin, dir }) {
@@ -66,5 +71,5 @@ export function strokeField({ guides, walls }, { floor = 0 } = {}) {
 		return !(guides.raycastFirst(ray, DoubleSide)?.distance < length);
 	}
 
-	return { hits, end, distance, closest, offSurface, clear, lift: LIFT, size: around?.radius ?? 0 };
+	return { hits, thingAt, partAt, end, distance, closest, offSurface, clear, lift: LIFT, size: around?.radius ?? 0 };
 }

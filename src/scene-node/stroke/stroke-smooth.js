@@ -25,16 +25,17 @@ function leastBent(aims, weights, stiff) {
 }
 
 const STIFF = 600;
+const TOUCH = 100; // what is drawn on a thing lies on it, corners and all
 const LAP = 48; // points that a closed line runs on over its start, so that the seam does not show
 
 /**
  * Takes the corners out of a line in space without moving it in the picture: every point slides only along its own line of
  * sight. Beside the things it is free, over one it keeps to its place, and nowhere does it come closer than it may.
- * `rows`: { ray, t, h, on, end }, h being the height over a thing. `held`: the ends stay where they are.
+ * `rows`: { ray, t, h, on, touching, end }, h being the height over a thing. `held`: the ends stay where they are.
  */
 export function smoothDepths(field, rows, { rounds = 6, closed = false, held = false } = {}) {
 	const n = rows.length, lap = closed ? Math.min(LAP, n) : 0, all = Array.from({ length: n + 2 * lap }, (_, i) => rows[(i - lap + n) % n]);
-	const point = new Vector3(), away = new Vector3(), aims = all.map(({ t }) => t), weights = all.map(({ on }) => on ? 1 : 0.02);
+	const point = new Vector3(), away = new Vector3(), aims = all.map(({ t }) => t), weights = all.map(({ on, touching }) => touching ? TOUCH : on ? 1 : 0.02);
 	if (held) weights[0] = weights[all.length - 1] = 1e6;
 	let depths = aims;
 	for (let round = 0; round < rounds && all.length > 4; round++) {

@@ -50,7 +50,7 @@ function trianglesOf(node) {
 	return Math.floor(count / 3) * (node.isInstancedMesh ? node.count : 1);
 }
 
-/** All the triangles of these meshes in world space, as they are bent right now. */
+/** All the triangles of these meshes in world space, as they are bent right now. `rowOf` tells which mesh a triangle is of. */
 function treeOf(rows) {
 	let total = 0;
 	const taken = rows.filter(({ node }) => {
@@ -61,6 +61,7 @@ function treeOf(rows) {
 	});
 	if (!total) return null;
 	const out = new Float32Array(total * 9), matrix = new Matrix4(), at = new Vector3();
+	const ends = []; // of the triangles of each
 	let k = 0;
 	for (const { node } of taken) {
 		const { index, attributes: { position } } = node.geometry, count = Math.floor((index?.count ?? position.count) / 3) * 3;
@@ -76,9 +77,20 @@ function treeOf(rows) {
 				k += 3;
 			}
 		}
+		ends.push(k / 9);
 	}
 	const geometry = new BufferGeometry().setAttribute("position", new BufferAttribute(out, 3));
-	return new MeshBVH(geometry, { indirect: false });
+	const tree = new MeshBVH(geometry, { indirect: false });
+	tree.rowOf = (corner) => taken[ends.findIndex((end) => corner / 3 < end)];
+	// A bent body has no parts of its own but its bones: the one that carries this corner most.
+	tree.partOf = (corner) => {
+		const row = tree.rowOf(corner), { geometry: { index, attributes: { skinIndex, skinWeight } }, skeleton } = row.node;
+		if (!row.node.isSkinnedMesh || !skinIndex) return row;
+		const own = corner - (ends[taken.indexOf(row) - 1] ?? 0) * 3, i = index ? index.getX(own) : own;
+		const most = [0, 1, 2, 3].reduce((best, k) => skinWeight.getComponent(i, k) > skinWeight.getComponent(i, best) ? k : best);
+		return { ...row, node: skeleton.bones[skinIndex.getComponent(i, most)] ?? row.node };
+	};
+	return tree;
 }
 
 const held = new Matrix4();
