@@ -22,7 +22,8 @@ async function call(options, params) {
 
 export async function runSceneMcp(options) {
 	const parser = createParser();
-	try { await serve({ ...options, validate: parser.validate, prepare: createEditSession() }); }
+	const session = { receipts: new Map() };
+	try { await serve({ ...options, validate: parser.validate, prepare: createEditSession(), session }); }
 	finally { parser.dispose(); }
 }
 
@@ -45,7 +46,7 @@ async function serve(options) {
 			reply(id, {
 				protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
 				capabilities: { tools: {} }, serverInfo: { name: "cozyclay-scene", version: "1.0.0" },
-				instructions: "One trusted Three.js file. Read with find for focused edits. Send scene_edit with edits:[[find,replace],...] and frames to see the result in one call. Use scene_status with inspect and frames for geometry without images. Keep root.userData.cozyId stable. Save visible milestones separately.",
+				instructions: "One trusted Three.js file. Read with find for focused edits. Send scene_edit with edits:[[find,replace],...] and frames to see the result in one call. Use scene_status with inspect and frames for geometry without images. A connected status or edit returns a receipt that scene_status can reuse for the same state without another editor round trip. Keep root.userData.cozyId stable. Save visible milestones separately.",
 			});
 		} else if (method === "ping") reply(id, {});
 		else if (!initialized) fail(id, -32600, "Initialize first");

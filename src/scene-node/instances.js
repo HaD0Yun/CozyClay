@@ -1,6 +1,7 @@
 import { Box3, Vector3 } from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { onRoute } from "./on-route.js";
+import { createStaticWorldController } from "./static-world.js";
 
 // A duplicate has its own Studio transform and skeleton, but reads the
 // source's animation. Never evaluate the whole scene twice for a copy.
@@ -34,29 +35,34 @@ function copyTree(original) {
 	return { content, sync };
 }
 
-export function createInstances(bindings) {
+export function createInstances(bindings, { staticSource = false } = {}) {
 	const mounted = new Map();
 	function bindingFor(object) {
 		return object.renderer === "empty" && bindings.get(object.sourceRoot ?? object.id);
 	}
 	function instance(binding, id) {
 		const entry = id === binding.record.id ? { content: binding.content } : copyTree(binding.content);
+		entry.staticWorld = staticSource ? createStaticWorldController(entry.content) : null;
 		return {
 			content: entry.content,
-			/** `holder` is the group around the content; it keeps an object with a path on that path. */
 			mount(holder) {
 				entry.holder = holder;
 				entry.rest = binding.rest;
 				mounted.set(id, entry);
-				syncEntry(entry);
-				return () => { if (mounted.get(id) === entry) mounted.delete(id); };
+				syncEntry(entry, true);
+				entry.staticWorld?.freeze();
+				return () => {
+					entry.staticWorld?.thaw();
+					if (mounted.get(id) === entry) mounted.delete(id);
+				};
 			},
 			follow(path) {
 				entry.path = path;
-				syncEntry(entry);
+				syncEntry(entry, true);
 			},
 		};
 	}
+
 	function duplicateFields(object, objects) {
 		const binding = bindingFor(object);
 		if (!binding) return;
@@ -66,27 +72,41 @@ export function createInstances(bindings) {
 		return { sourceRoot: binding.record.id, name };
 	}
 	function boxOf(id) {
-		const root = mounted.get(id)?.content;
+		const entry = mounted.get(id);
+		const root = entry?.content;
 		if (!root) return;
+		entry.staticWorld?.sync(true);
 		root.updateWorldMatrix(true, true);
 		const box = new Box3().setFromObject(root);
 		return box.isEmpty() ? undefined : box;
 	}
+
 	function bounds(id) {
 		const box = boxOf(id);
 		if (!box) return;
 		const center = box.getCenter(new Vector3()), size = box.getSize(new Vector3());
 		return { center, reach: Math.max(size.x, size.y, size.z, 0.5) * 0.65 };
 	}
-	function syncEntry({ content, holder, path, rest, sync }) {
+	function syncEntry(entry, force = false) {
+		const { content, holder, path, rest, sync } = entry;
+		if (entry.staticWorld?.active && !force) return;
+		entry.staticWorld?.thaw();
 		sync?.();
 		if (!holder) return;
 		onRoute(path, content.children[0], rest, holder.matrix);
 		holder.matrixWorldNeedsUpdate = true;
+		entry.staticWorld?.freeze();
 	}
 	function sync() {
 		for (const entry of mounted.values()) syncEntry(entry);
 	}
+	function syncWorld(forceParents = false) {
+		if (!staticSource) return false;
+		let updated = false;
+		for (const entry of mounted.values()) updated = entry.staticWorld?.sync(forceParents) || updated;
+		return updated;
+	}
+
 	function traverseVisible(visit) {
 		for (const { content } of mounted.values()) {
 			let parent = content.parent;
@@ -102,5 +122,5 @@ export function createInstances(bindings) {
 		return !!content && content.children[0].position.distanceTo(new Vector3().copy(content.position).negate()) > 0.01;
 	}
 	const contents = () => [...mounted.values()].map(({ content }) => content);
-	return { contents, movedByCode, bindingFor, instance, duplicateFields, boxOf, bounds, sync, rootFor, traverseVisible };
+	return { contents, movedByCode, bindingFor, instance, duplicateFields, boxOf, bounds, sync, syncWorld, rootFor, traverseVisible };
 }

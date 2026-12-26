@@ -257,3 +257,5 @@ export function removeCut(timing, index) {
 		envelopes: [...timing.envelopes.slice(0, index), normalize(merged), ...timing.envelopes.slice(index + 2)],
 	};
 }
+
+export { createTimingSchedule } from "./timing-schedule.js";

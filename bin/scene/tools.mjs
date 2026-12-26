@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { commitScene, openScene, readScene } from "./file.mjs";
 import { readExcerpt } from "./changes.mjs";
+import { compactSceneQuery } from "./protocol.mjs";
 
 const revision = { type: "string", pattern: "^[a-f0-9]{64}$", description: "Exact revision from the previous read, status or edit." };
+const receipt = { type: "string", pattern: "^[0-9a-f-]{36}$", description: "Read-your-write receipt from a connected status or edit. It is valid only while the source revision is unchanged." };
 const text = { type: "string" };
 const find = { ...text, minLength: 1 };
 const retry = { ...text, pattern: "^[a-f0-9]{12}$", description: "Only after a failed batch returns a retry code. Send it with just the corrected entries, in the indicated order." };
@@ -32,7 +35,7 @@ export const tools = [
 		{ revision, find, replace: text, edits, retry, frames, inspect }, ["revision"]),
 	spec("write", "Replace trusted preview JS. " + draft + " Keep scene id and root.userData.cozyId stable through renames. Or return {id,title,scene,camera,frames,fps,cuts,frame(f),cameraFrame(f,cut)}. Optional renderer, label, geometry(key,factory). " + shading,
 		{ revision, source: find, frames, inspect }, ["revision", "source"]),
-	spec("status", "Get scene revision, objects, camera cuts (byHand: made or changed in the editor, not by the module), environment description, style, environmentReference flag when set, the joints of bodies the user can pose and the frames of their pose keys, 3D pencil strokes (world-space [x,y,z] points in metres, as drawn; `on` is the object a stroke moves with), and errors. With inspect, measure just those roots at frames or the playhead without rendering images. Open the URL when disconnected.", { frames, inspect }, []),
+	spec("status", "Get scene revision, objects, camera cuts (byHand: made or changed in the editor, not by the module), environment description, style, environmentReference flag when set, the joints of bodies the user can pose and the frames of their pose keys, 3D pencil strokes (world-space [x,y,z] points in metres, as drawn; `on` is the object a stroke moves with), and errors. With inspect, measure just those roots at frames or the playhead without rendering images. Open the URL when disconnected. Pass a receipt from a connected status or edit to read that exact successful state without another editor round trip.", { frames, inspect, receipt }, []),
 	spec("control", "Use the editor's own controls on what the user sees and edits by hand, in order (each step is undoable). Common actions: shot.reset, shot.create, shot.rename, shot.setRange, shot.remove, shot.setCameraRail, object.reset, object.update, object.add, character.add, stage.setFilmback, playhead, view.select, undo, redo. Call with {} to get the full action table with argument shapes, units, limits, and meanings. IDs come from scene_status. What the scene itself should be belongs in the module, with scene_edit.",
 		{ steps }, []),
 	spec("export", "Export the scene through its shot camera as an MP4 video, the whole length or one shot. Takes about as long as the film plays.",
@@ -99,8 +102,45 @@ function sceneExcerpt(source, at) {
 }
 
 const EXPORT_TIMEOUT_MS = 15 * 60_000;
+const MAX_RECEIPTS = 32;
 
-export async function query({ file, port, hostSecret, openPreview }, action, args) {
+function sessionOf(options) {
+	return options.session && options.session.receipts instanceof Map ? options.session : null;
+}
+
+function rememberReceipt(options, status) {
+	const session = sessionOf(options);
+	if (!session || !status || status.connected !== true || status.pending || status.rejected || status.superseded || typeof status.revision !== "string") return null;
+	let current;
+	try { current = readScene(options.file); }
+	catch { return null; }
+	if (current.revision !== status.revision) return null;
+	const copy = structuredClone(status);
+	delete copy.image;
+	delete copy.receipt;
+	const token = randomUUID();
+	session.receipts.set(token, { scope: current.scope, revision: status.revision, status: copy });
+	while (session.receipts.size > MAX_RECEIPTS) session.receipts.delete(session.receipts.keys().next().value);
+	session.latestReceipt = token;
+	return token;
+}
+
+function readReceipt(options, args) {
+	if (args.receipt === undefined) return null;
+	if (args.frames !== undefined || args.inspect !== undefined) throw new Error("A scene receipt returns its saved state only. Omit receipt to measure or capture.");
+	const session = sessionOf(options), entry = session?.receipts.get(args.receipt);
+	if (!entry) throw new Error("Unknown or expired scene receipt. Call scene_status again.");
+	const current = openScene(options.file);
+	if (current.scope !== entry.scope || current.revision !== entry.revision) {
+		session.receipts.delete(args.receipt);
+		throw new Error("Stale scene receipt. Call scene_status without receipt.");
+	}
+	return { ...structuredClone(entry.status), receipt: args.receipt, fromReceipt: true };
+}
+
+export async function query(options, action, args) {
+	const { file, port: initialPort, hostSecret, openPreview } = options;
+	let port = initialPort;
 	const { scope, revision, source } = readScene(file);
 	if (openPreview) port = await openPreview();
 	const base = "http://127.0.0.1:" + port + "/scene/";
@@ -109,8 +149,8 @@ export async function query({ file, port, hostSecret, openPreview }, action, arg
 		reply = await fetch(base + "query", {
 			method: "POST", headers: { "Content-Type": "application/json", ...(hostSecret && { "x-cozyclay-host": hostSecret }) },
 			signal: AbortSignal.timeout(action === "export" ? EXPORT_TIMEOUT_MS : 12000), redirect: "error",
-			body: JSON.stringify({ scope, revision, action, frame: args.frame, frames: args.frames, inspect: args.inspect,
-				steps: args.steps, shotId: args.shotId, height: args.height, reference: args.reference }),
+			body: JSON.stringify(compactSceneQuery({ scope, revision, action, frame: args.frame, frames: args.frames, inspect: args.inspect,
+				steps: args.steps, shotId: args.shotId, height: args.height, reference: args.reference })),
 		});
 	} catch (error) {
 		if (error.cause?.code === "ECONNREFUSED" && (action === "status" || action === "measure")) {
@@ -154,10 +194,14 @@ export async function runTool(options, name, args = {}) {
 	validate(schema, args);
 	if (name === "scene_status") {
 		if (args.frames && !args.inspect) throw new Error("Supply inspect to measure objects at these frames.");
+		const receiptStatus = readReceipt(options, args);
+		if (receiptStatus) return receiptStatus;
 		const { unsaved, revision } = openScene(options.file);
 		if (unsaved) return { connected: false, serving: false, unsaved, revision, file: options.file,
 			hint: "No scene is saved here yet. scene_read returns the starter. The first scene_edit or scene_write saves the file." };
-		return query(options, args.inspect ? "measure" : "status", args);
+		const status = await query(options, args.inspect ? "measure" : "status", args);
+		const token = args.inspect ? null : rememberReceipt(options, status);
+		return token ? { ...status, receipt: token } : status;
 	}
 	if (args.reference !== undefined && (args.frame !== undefined || args.frames !== undefined || args.inspect !== undefined)) {
 		throw new Error("Choose either reference or frame/frames/inspect.");
@@ -168,7 +212,11 @@ export async function runTool(options, name, args = {}) {
 		const file = openScene(options.file);
 		return args.find ? readExcerpt(file, args.find, args.context) : { revision: file.revision, source: file.source };
 	}
-	if (change) return { ...await changeScene(options, name, args), ...(Object.keys(leftOut).length && { leftOut }) };
+	if (change) {
+		const result = await changeScene(options, name, args);
+		const token = rememberReceipt(options, result.preview);
+		return { ...result, ...(token ? { receipt: token } : {}), ...(Object.keys(leftOut).length && { leftOut }) };
+	}
 	return query(options, name.slice(6), args);
 }
 

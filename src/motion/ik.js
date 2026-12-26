@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { jointNameOf, normalizeBoneName, POSE_BONES, DEFAULT_POSE } from "../poses.js";
 import { resolveFingers } from "./fingers.js";
-import { findBone } from "./find-bone.js"; import { fixHeld, fixWeight } from "./fix-weight.js"; import { fixKeySample, isRestKey } from "./fix-keys.js";
+import { matrixWorldRoot, updateMatrixWorldRoot, updateMatrixWorldShallow } from "../matrix-world.js";
+import { findBone } from "./find-bone.js"; import { fixHeld, fixWeight } from "./fix-weight.js"; import { fixKeySample, isRestKey } from "./fix-keys.js"; import { evaluationEntries, entriesForTrack, invalidateEvaluationEntries } from "./ik-evaluation-cache.js";
 export { findBone };
 
 /**
@@ -607,14 +608,11 @@ export function solveIk(chain, targetWorld, { maxExtension = null, softening = 0
 
 	const p1 = linePoint.clone().addScaledVector(bend, off);
 	const p2 = p0.clone().addScaledVector(dir, d);
-	aimChain(bones, [p0, p1, p2]);
+	aimChain(bones, [p0, p1, p2], rig);
 }
 
-/** Re-aim each bone so its bone→child direction points at the solved joint
- * positions. Only b0 and b1 rotate; the effector (b2) keeps its local
- * rotation, so the hand follows the forearm and the foot follows the shin —
- * the same convention for every limb. */
-export function aimChain(bones, points) {
+/** Re-aim each bone to the solved joint directions while preserving effector local rotation. */
+export function aimChain(bones, points, rootObject = null) {
 	const qDeltaWorld = new THREE.Quaternion();
 	const qWorld = new THREE.Quaternion();
 	const qParentWorldInv = new THREE.Quaternion();
@@ -624,7 +622,7 @@ export function aimChain(bones, points) {
 	const childPos = new THREE.Vector3();
 	for (let i = 0; i < bones.length - 1; i += 1) {
 		const bone = bones[i];
-		bone.updateMatrixWorld(true);
+		updateMatrixWorldShallow(bone); updateMatrixWorldShallow(bones[i + 1]);
 		bone.getWorldPosition(bonePos);
 		bones[i + 1].getWorldPosition(childPos);
 		currentDir.subVectors(childPos, bonePos);
@@ -646,8 +644,9 @@ export function aimChain(bones, points) {
 		bone.getWorldQuaternion(qWorld);
 		bone.parent.getWorldQuaternion(qParentWorldInv).invert();
 		bone.quaternion.copy(qParentWorldInv.multiply(qDeltaWorld).multiply(qWorld));
-		bone.updateMatrixWorld(true);
+		updateMatrixWorldShallow(bone);
 	}
+	updateMatrixWorldRoot(bones[0], rootObject);
 }
 
 /**
@@ -712,7 +711,7 @@ export function solveMidJoint(chain, midTargetWorld) {
 	if (foreDir.lengthSq() < 1e-12) foreDir.copy(dir);
 	foreDir.normalize();
 	const p2 = p1.clone().addScaledVector(foreDir, p1cur.distanceTo(p2cur));
-	aimChain(bones, [p0, p1, p2]);
+	aimChain(bones, [p0, p1, p2], chain.rig);
 	return p1; // the clamped position the caller should snap the handle to
 }
 
@@ -791,6 +790,7 @@ export function createIkState() {
  * evaluated — everything else stays on the pure FK pose. */
 export function ikTouch(ikState, trackId) {
 	ikState.tracked.add(trackId);
+	invalidateEvaluationEntries(ikState);
 }
 
 /** Initialise the live targets from the rig's CURRENT effector positions.
@@ -892,6 +892,7 @@ export function ikBakeKeyframe(rig, ikState, frame, fkJoints, onlyIds = null, ba
 		if (baseQ && q) key.baseQ = baseQ;
 		entry.set(id, key);
 	}
+	invalidateEvaluationEntries(ikState);
 }
 
 /** Drop the whole key at `frame`. */
@@ -998,22 +999,24 @@ const easedDelta = new THREE.Quaternion();
 // Raw locals under the layer, used when a drag re-keys a legacy bind-space
 // correction. Solvers no longer translate, but that existing layer might.
 const chainClipPositions = new WeakMap();
-
 export function ikEvaluate(rig, ikState, frame, fkJoints, blendWindow = 0) {
 	if (!rig) return;
+	const dirtyRoots = new Set();
 	for (const chain of rig.values()) {
 		chainClipPositions.set(chain, { frame, positions: chain.bones.map((bone) => bone.position.clone()) });
 	}
 	// "placement" is the whole character's spot (placement-keys.js), no bone
+	const entriesByTrack = evaluationEntries(ikState);
 	for (const id of [...ikState.tracked].filter(track => track !== "placement")) {
-		const chain = rig.get(id);
-		const kf = fixKeySample(ikState.keys, id, frame, ikState), sampled = kf ? (kf.delta ? withDeltas(kf.delta) : kf.sampled) : sampleChain(ikState.keys, id, frame, chain); // fix keys (fix-keys.js) play as keyframes
+		const chain = rig.get(id), entries = entriesByTrack.get(id) ?? [];
+		const kf = fixKeySample(ikState.keys, id, frame, ikState, entries), sampled = kf ? (kf.delta ? withDeltas(kf.delta) : kf.sampled) : sampleChain(ikState.keys, id, frame, chain, entries); // fix keys (fix-keys.js) play as keyframes
 		// a lone fix rest key (fix-keys.js) on a track that also holds other keys is the take itself: nothing to apply
 		if (!sampled || isRestKey(sampled)) continue;
 		const joint = fkJoints?.get(id);
-		const w = kf ? kf.w : blendWindow > 0 ? (fixWeight(ikState.keys, id, frame, ikState) ?? correctionWeight(ikState.keys, id, frame, blendWindow)) : 1;
+		const w = kf ? kf.w : blendWindow > 0 ? (fixWeight(ikState.keys, id, frame, ikState, entries) ?? correctionWeight(ikState.keys, id, frame, blendWindow, entries)) : 1;
 		if (w <= 0) continue;
 		if (chain) {
+			dirtyRoots.add(chain.rig ?? matrixWorldRoot(chain.bones[0]));
 			if (sampled.chainP) chain.bones.forEach((bone, i) => { if (sampled.chainP[i]) bone.position.lerp(sampled.chainP[i], w * (sampled.chainPWeight ?? 1)); });
 			// DELTA blend for chain rotations, the mirror of basePos for the hips
 			// and for exactly the same reason. Easing a bone toward the key's
@@ -1026,7 +1029,7 @@ export function ikEvaluate(rig, ikState, frame, fkJoints, blendWindow = 0) {
 			// OWN rotation instead — applied = clipCurrent ∘ slerp(identity,
 			// baseQ⁻¹ ∘ q, w) — makes the smear proportional to the correction,
 			// which is the only thing the key ever claimed.
-			const deltas = blendWindow > 0 && (kf ? Boolean(kf.delta) : !fixHeld(ikState.keys, id, frame)) /* a held fix (fix-weight.js) keeps the keyed pose itself across its band, not the take plus a delta */ ? sampled.deltaQ : null;
+			const deltas = blendWindow > 0 && (kf ? Boolean(kf.delta) : !fixHeld(ikState.keys, id, frame, entries)) /* a held fix (fix-weight.js) keeps the keyed pose itself across its band, not the take plus a delta */ ? sampled.deltaQ : null;
 			if (deltas) {
 				// Ease the translations with the rotations: switching to bind only
 				// at w = 1 tears the otherwise continuous correction at island edges.
@@ -1053,7 +1056,6 @@ export function ikEvaluate(rig, ikState, frame, fkJoints, blendWindow = 0) {
 					if (sampled.q[2]) chain.bones[2].quaternion.slerp(sampled.q[2], w);
 				}
 			}
-			chain.bones[0].updateMatrixWorld(true);
 		} else if (joint) {
 			if (!sampled.p && joint.bindPos) joint.bone.position.lerp(joint.bindPos, w);
 			// A translation-only key (see ikBakeKeyframe) stores no rotation at
@@ -1082,9 +1084,10 @@ export function ikEvaluate(rig, ikState, frame, fkJoints, blendWindow = 0) {
 				} else if (w >= 1) joint.bone.position.copy(sampled.p);
 				else joint.bone.position.lerp(sampled.p, w);
 			}
-			joint.bone.updateMatrixWorld(true);
 		}
 	}
+	for (const root of dirtyRoots) root?.updateMatrixWorld(true);
+	return dirtyRoots.size;
 }
 
 /**
@@ -1106,7 +1109,6 @@ function restoreChainPositions(chain, weight = 1) {
 		if (weight >= 1) bone.position.copy(bind);
 		else bone.position.lerp(bind, weight);
 	}
-	chain.bones[0].updateMatrixWorld(true);
 }
 
 /**
@@ -1124,12 +1126,10 @@ function restoreChainPositions(chain, weight = 1) {
  * local fixes with clip in between. The larger of the pair decides because the
  * wider key already reaches its neighbour.
  */
-function trackIslands(keys, trackId, blendWindow) {
+function trackIslands(keys, trackId, blendWindow, trackEntries = null) {
 	const frames = [];
-	for (const [f, entry] of keys) {
-		const key = entry.get(trackId);
-		if (key) frames.push([f, key.blend ?? blendWindow, key.correctionRange ?? null]);
-	}
+	const entries = trackEntries ?? entriesForTrack(keys, trackId);
+	for (const [f, key] of entries) frames.push([f, key.blend ?? blendWindow, key.correctionRange ?? null]);
 	if (!frames.length) return [];
 	frames.sort((a, b) => a[0] - b[0]);
 	// Paired boundary keys keep the selected interval connected even when an
@@ -1175,8 +1175,8 @@ function trackIslands(keys, trackId, blendWindow) {
  * boundary pins, a fully baked pose — is one island, so full-strength playback
  * of authored ranges is unchanged too.
  */
-function correctionWeight(keys, trackId, frame, blendWindow) {
-	const islands = trackIslands(keys, trackId, blendWindow);
+function correctionWeight(keys, trackId, frame, blendWindow, trackEntries = null) {
+	const islands = trackIslands(keys, trackId, blendWindow, trackEntries);
 	let best = 0;
 	for (const [first, last, firstBlend, lastBlend] of islands) {
 		if (frame >= first && frame <= last) return 1;
@@ -1208,20 +1208,18 @@ function withDeltas(entry) {
 	return entry?.baseQ ? { ...entry, deltaQ: keyDeltas(entry) } : entry;
 }
 
-function sampleChain(keys, trackId, frame, chain) {
-	let prevFrame = null;
-	let nextFrame = null;
-	for (const f of keys.keys()) {
-		if (!keys.get(f).has(trackId)) continue;
-		if (f <= frame && (prevFrame == null || f > prevFrame)) prevFrame = f;
-		if (f >= frame && (nextFrame == null || f < nextFrame)) nextFrame = f;
+function sampleChain(keys, trackId, frame, chain, trackEntries = null) {
+	const entries = trackEntries ?? entriesForTrack(keys, trackId);
+	let prev = null, next = null;
+	for (const entry of entries) {
+		if (entry[0] <= frame) prev = entry;
+		if (entry[0] >= frame) { next = entry; break; }
 	}
-	if (prevFrame == null && nextFrame == null) return null;
-	if (prevFrame == null) return withDeltas(keys.get(nextFrame).get(trackId));
-	if (nextFrame == null || prevFrame === nextFrame) return withDeltas(keys.get(prevFrame).get(trackId));
-	const a = keys.get(prevFrame).get(trackId);
-	const b = keys.get(nextFrame).get(trackId);
-	const t = (frame - prevFrame) / (nextFrame - prevFrame);
+	if (!prev && !next) return null;
+	if (!prev) return withDeltas(next[1]);
+	if (!next || prev[0] === next[0]) return withDeltas(prev[1]);
+	const a = prev[1], b = next[1];
+	const t = (frame - prev[0]) / (next[0] - prev[0]);
 	// A fix rest key stands for the take itself: next to a based key it is a zero correction, not an absolute pose.
 	const zero = (key, other) => (isRestKey(key) ? keyDeltas(other)?.map(() => new THREE.Quaternion()) ?? null : null);
 	const deltasA = keyDeltas(a) ?? zero(a, b), deltasB = keyDeltas(b) ?? zero(b, a);
@@ -1233,24 +1231,17 @@ function sampleChain(keys, trackId, frame, chain) {
 		keepTranslations: Boolean(chain) || (a.keepTranslations === true && b.keepTranslations === true),
 		chainP: positionsA && positionsB ? positionsA.map((p, i) => p.clone().lerp(positionsB[i], t)) : (positionsA ?? positionsB),
 		chainPWeight: positionsA && positionsB ? 1 : (positionsA ? 1 - t : t),
-		// Between two based keys the DELTAS interpolate, not the absolute
-		// rotations and their bases separately: each key's delta is a statement
-		// about its own frame's clip pose, and interpolating those statements is
-		// what "half of one fix easing into the next" means. A mixed pair has no
-		// common base to interpolate against and falls back to the absolute path.
+		// Between two based keys the DELTAS interpolate, not the absolute rotations and their bases separately: each key's delta is a statement
+		// about its own frame's clip pose, and interpolating those statements is what "half of one fix easing into the next" means. A mixed pair has no common base to interpolate against and falls back to the absolute path.
 		deltaQ: deltasA && deltasB && deltasA.length === deltasB.length
 			? deltasA.map((d, i) => d.slerp(deltasB[i], t))
 			: null,
-		// Translation-only keys carry no q. Two of them interpolate to no
-		// rotation at all; a mixed pair falls back to whichever key does author
-		// one, which is the same constant-hold a lone key has always given.
+		// Translation-only keys carry no q. Two of them interpolate to no rotation at all; a mixed pair falls back to whichever key does author one, which is the same constant-hold a lone key has always given.
 		q: a.q && b.q
 			? a.q.map((q, i) => q.clone().slerp(b.q[i], t))
 			: (a.q ?? b.q ?? null),
 		p: a.p && b.p ? a.p.clone().lerp(b.p, t) : (a.p || b.p || null),
-		// Mixed keys (one baked with a base pose, one without) fall back to the
-		// absolute blend rather than interpolating a delta against a base only
-		// half the pair agrees on.
+		// Mixed keys (one baked with a base pose, one without) fall back to the absolute blend rather than interpolating a delta against a base only half the pair agrees on.
 		basePos: a.basePos && b.basePos ? a.basePos.clone().lerp(b.basePos, t) : null,
 	};
 }

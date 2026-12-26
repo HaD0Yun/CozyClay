@@ -153,6 +153,11 @@ const ground = [new PlaneGeometry(100, 100).rotateX(-Math.PI / 2), 0, 0, 0];
 	assert.ok(tapered.length === widths.length && widths[0] < 0.3 && widths.at(-1) < 0.3 && widths[half] === 1, "thin at both ends, full between them, also with two points");
 	assert.ok(widths.slice(1, half).every((width, i) => width >= widths[i]), "it only widens towards the middle");
 	assert.ok(ropeOf([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 0]]).widths.every((width) => width === 1), "a ring has no ends");
+	const cached = ropeOf([[0, 0, 0], [4, 0, 0]]), updated = ropeOf([[0, 0, 0], [4, 1, 0]], cached);
+	assert.equal(updated.points.length, cached.points.length, "a live rope keeps its sample count when the stroke grows by the same segment");
+	assert.equal(updated.points[0], cached.points[0], "a live rope reuses its point vectors");
+	assert.equal(updated.widths, cached.widths, "a live rope reuses its width array");
+	assert.equal(updated.widthPairs, cached.widthPairs, "a live rope reuses its width buffer");
 	console.log("PASS round the edges of a box, a calm hand, and a tip at each end");
 }
 // A thing with steps in it, as a car has from its roof to its bonnet: what is drawn on it lies on what is seen of it, from

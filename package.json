@@ -55,11 +55,15 @@
     "prepublishOnly": "npm run build:scene && node tools/prepare-package.mjs --check-key && node tools/prepare-package.mjs && node tools/verify-package-tarball.mjs",
     "metrics:snapshot": "node tools/metrics-snapshot.mjs",
     "test:scene": "node mcp/verify-scene.mjs",
+    "bench:scene-source-seek": "node test/bench-scene-source-seek.mjs",
     "test:browser": "node tools/run-qa.mjs --scene",
     "test:ik-browser": "npm run test:browser -- scene/qa-scene-ik.mjs",
     "test:camera-rail-browser": "npm run test:browser -- scene/qa-source-rails.mjs",
     "test:editor": "node tools/run-qa.mjs --editor",
-    "test:site": "node tools/run-qa.mjs --site"
+    "test:site": "node tools/run-qa.mjs --site",
+    "bench:latency": "node tools/benchmark-latency.mjs",
+    "bench:static-world": "node tools/benchmark-static-world.mjs",
+    "test:latency-bench": "node test/verify-latency-bench.mjs"
   },
   "license": "AGPL-3.0-or-later",
   "type": "module",

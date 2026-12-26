@@ -22,10 +22,11 @@ export function createSession(initial) {
 		if (typeof message === "function") message = message(isKo, ko);
 		for (const fn of toasts) fn(typeof message === "string" ? { uiMessage: message, stays } : message);
 	}
-	function begin(id, { cancel, pointer = false } = {}) {
+	function begin(id, { cancel, pointer = false, batch = false } = {}) {
 		finish();
 		const txId = crypto.randomUUID();
-		gesture = { txId, id, cancel, pointer, session: store.beginAction("project") };
+		gesture = { txId, id, cancel, pointer, batch, snapshots: batch ? [] : null,
+			session: store.beginAction("project", { deferPublish: batch }) };
 		return txId;
 	}
 	function finish(cancel = false, token = gesture?.txId) {
@@ -35,7 +36,7 @@ export function createSession(initial) {
 		if (cancel) {
 			current.session.cancel();
 			current.cancel?.();
-		} else current.session.commit();
+		} else current.session.commit(current.batch ? { historySnapshots: current.snapshots } : undefined);
 		return true;
 	}
 	function change(update) {
@@ -51,6 +52,24 @@ export function createSession(initial) {
 	}
 	function stage(update) {
 		edit(row => ({ ...row, stage: { ...row.stage, ...update(row.stage) } }));
+	}
+	function beginBatch(id = "agent.control") {
+		return begin(id, { batch: true });
+	}
+	function batchSnapshot(token = gesture?.txId) {
+		if (!gesture?.batch || token !== gesture.txId) return null;
+		return gesture.session.mark();
+	}
+	function batchRecord(token = gesture?.txId) {
+		if (!gesture?.batch || token !== gesture.txId) return false;
+		const mark = gesture.session.mark();
+		if (gesture.snapshots.at(-1) !== mark) gesture.snapshots.push(mark);
+		return true;
+	}
+	function batchRollback(mark, token = gesture?.txId) {
+		if (!gesture?.batch || token !== gesture.txId) return false;
+		gesture.session.rollback(mark);
+		return true;
 	}
 	// Another scene opens at the frame and in the view it was left in.
 	const leftViews = new Map();
@@ -128,7 +147,7 @@ export function createSession(initial) {
 		return done;
 	}
 	const editor = {
-		leftViews, store, read, scene, edit, stage, change, begin, finish, notify, scenes, perform,
+		leftViews, store, read, scene, edit, stage, change, begin, finish, beginBatch, batchSnapshot, batchRecord, batchRollback, notify, scenes, perform,
 		get editing() { return pressed || !!gesture; },
 		startPointer: () => { pressed = true; },
 		beginPointer: () => { if (pressed && !gesture) begin(null, { pointer: true }); },

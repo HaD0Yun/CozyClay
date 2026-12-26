@@ -9,7 +9,7 @@ The server speaks MCP over standard input and output. It edits one trusted JavaS
 | `scene_read` | Read source and revision, or restrict output with `find` and `context`. Returns the starter while no file is saved. |
 | `scene_edit` | Apply a unique `find` and `replace` pair or an array of non-overlapping `edits` to the same revision. |
 | `scene_write` | Replace the whole module using `revision` and `source`. |
-| `scene_status` | Read the active preview state, or pass `inspect` and optional `frames` for geometry measurements. |
+| `scene_status` | Read the active preview state, or pass `inspect` and optional `frames` for geometry measurements. A connected status or edit receipt can return the same successful state without another editor round trip. |
 | `scene_control` | Operate the open editor in ordered `steps`: shots, camera rails and keys, objects, lights, playhead and undo. |
 | `scene_export` | Export the whole timeline or one shot through its camera as an MP4. |
 | `scene_capture` | Read a JPEG of the playhead, a specific `frame` or a sheet of `frames`. |

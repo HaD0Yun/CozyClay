@@ -1,4 +1,4 @@
-import { timingProgress } from "./speed-envelope.js";
+import { createTimingSchedule } from "./timing-schedule.js";
 import { monotoneCubicAt } from "./monotone-cubic.js";
 import { joinedStep, pullReach, substeppedSpringStep } from "./dolly-spring.js";
 import { framedAim, steerBudget, steerLead } from "./camera-follow-bounds.js";
@@ -415,8 +415,11 @@ function nearestS(rail, point) {
 export function buildRailFollowTrack(subject, fps, rail, params = {}) {
 	const p = { ...FOLLOW_DEFAULTS, searchWindow: 2.5, distanceInfluence: 0.35, ...params };
 	if (!subject || subject.length === 0 || !rail || rail.length < 1e-6) return [];
-	const dt = followFixedTimestep(fps);
-	const vels = smoothedVelocities(subject, fps);
+	const dt = followFixedTimestep(fps), vels = smoothedVelocities(subject, fps);
+	// The dolly reads the same normalized time twice per frame (current and
+	// previous) to derive speed. Compile it once so each sample is an O(1)
+	// immutable table lookup instead of rebuilding segment and envelope data.
+	const timingSchedule = createTimingSchedule(p.dollyTiming, subject.length);
 	const omega = omegaFor(p.response);
 	const aimOmega = omegaFor(p.aimResponse);
 	const step = Math.max(rail.length / Math.max(rail.points.length - 1, 1), 1e-3);
@@ -471,13 +474,13 @@ export function buildRailFollowTrack(subject, fps, rail, params = {}) {
 	const track = [];
 	for (let f = 0; f < subject.length; f += 1) {
 		if (f > 0) {
-			const progress = f / Math.max(subject.length - 1, 1);
+			const progress = timingSchedule.progress[f];
 			// The dolly's schedule is the same speed-envelope grammar the prop
 			// path uses: progress through time is shaped by the timing, the
 			// area is the rail length, and a cut pins "at this frame, be at
 			// this point of the rail". Null timing is the identity — the
 			// constant-speed schedule this line always was.
-			const authoredS = rail.length * timingProgress(p.dollyTiming, progress);
+			const authoredS = rail.length * progress;
 			const distanceS = bestSNear(authoredS, subject[f], p.searchWindow, 0);
 			// A spring on the schedule itself trails it by its 2/omega seconds and
 			// stops short of the rail's end by that much of its speed (3 m at
@@ -486,7 +489,7 @@ export function buildRailFollowTrack(subject, fps, rail, params = {}) {
 			// endpoints, so it refines the middle of the move without shifting
 			// its marks. Forward only: a correction never moves the dolly back. The
 			// schedule's speed in this frame bounds how far the correction is sent.
-			const reach = pullReach((authoredS - rail.length * timingProgress(p.dollyTiming, (f - 1) / Math.max(subject.length - 1, 1))) / dt, omega, (subject.length - 1) * dt);
+			const reach = pullReach((authoredS - rail.length * timingSchedule.progress[f - 1]) / dt, omega, (subject.length - 1) * dt);
 			[c, cVel] = substeppedSpringStep(c, cVel, clamp((distanceS - authoredS) * clamp(p.distanceInfluence, 0, 1), -reach, reach), omega, dt);
 			const correctionEnvelope = Math.sin(Math.PI * progress) ** 2;
 			// A dolly on what it is asked follows it exactly. One that stands past it (a nearest start, or a

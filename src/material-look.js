@@ -116,9 +116,20 @@ function patternTexture(pattern) {
 	return texture;
 }
 
-/** Hooks the pattern into a material. The texture is fetched at compile time,
- * which only a renderer does, so Node never generates one. */
-function addPattern(material, preset, size) {
+// Pattern uniforms are immutable after their first compile. Materials still stay
+// separate because colour, finish and render passes mutate material properties,
+// while identical preset/size pairs can safely share this shader data and hook.
+const patternShaderData = new Map();
+const MAX_PATTERN_SHADER_DATA = 256;
+const patternProgramCacheKey = () => "cozyclay-look-1";
+function patternShaderKey(preset, size) {
+	return [preset.pattern, preset.tile, preset.grain ?? "up", preset.contrast ?? 0, preset.bump ?? 0,
+		preset.roughVar ?? 0, preset.mask ?? "#000000", ...size].join("|");
+}
+function patternShader(preset, size) {
+	const key = patternShaderKey(preset, size);
+	let data = patternShaderData.get(key);
+	if (data) return data;
 	const uniforms = {
 		lookMap: { value: null },
 		lookTile: { value: preset.tile },
@@ -127,13 +138,23 @@ function addPattern(material, preset, size) {
 		lookAmount: { value: new THREE.Vector4(preset.contrast ?? 0, preset.bump ?? 0, preset.roughVar ?? 0, preset.mask ? 0.9 : 0) },
 		lookMask: { value: new THREE.Color(preset.mask ?? "#000000") },
 	};
-	material.onBeforeCompile = (shader) => {
+	const onBeforeCompile = (shader) => {
 		uniforms.lookMap.value ??= patternTexture(preset.pattern);
 		Object.assign(shader.uniforms, uniforms);
 		shader.vertexShader = patchVertex.reduce((source, patch) => patch(source), shader.vertexShader);
 		shader.fragmentShader = patchFragment.reduce((source, patch) => patch(source), shader.fragmentShader);
 	};
-	material.customProgramCacheKey = () => "cozyclay-look-1";
+	data = { uniforms, onBeforeCompile };
+	patternShaderData.set(key, data);
+	if (patternShaderData.size > MAX_PATTERN_SHADER_DATA) patternShaderData.delete(patternShaderData.keys().next().value);
+	return data;
+}
+
+/** Hooks the pattern into a material. The texture is fetched at compile time,
+ * which only a renderer does, so Node never generates one. */
+function addPattern(material, preset, size) {
+	material.onBeforeCompile = patternShader(preset, size).onBeforeCompile;
+	material.customProgramCacheKey = patternProgramCacheKey;
 }
 
 const studioMaps = new WeakMap();

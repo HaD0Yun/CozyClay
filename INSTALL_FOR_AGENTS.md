@@ -30,7 +30,7 @@ For any other MCP client, add this entry. Clients that do not start in the proje
 
 Restart the client after a change to its settings.
 
-The server writes nothing and opens no port until you save a scene. `scene_read` returns the starter while there is no file, and the first `scene_edit` or `scene_write` creates it. From then on `scene_status` returns the editor's `url`. Give it to the user or open it, normally <http://127.0.0.1:5196/scene/>. If another project already uses that port, this scene gets a free one. Captures, measurements and exports need the open editor.
+The server writes nothing and opens no port until you save a scene. `scene_read` returns the starter while there is no file, and the first `scene_edit` or `scene_write` creates it. From then on `scene_status` returns the editor's `url`. Give it to the user or open it, normally <http://127.0.0.1:5196/scene/>. If another project already uses that port, this scene gets a free one. Captures, measurements and exports need the open editor. A connected `scene_status` or edit returns a read-your-write receipt; pass it to `scene_status` for the same successful state without another editor round trip, and use plain `scene_status` when a fresh editor state is needed. A receipt fails explicitly after the source revision changes.
 
 ## Work in small steps
 

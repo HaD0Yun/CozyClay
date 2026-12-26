@@ -235,7 +235,8 @@ const AGENT_ACTIONS = Object.freeze({
 });
 
 const AGENT_ACTION_NAMES = Object.freeze(Object.keys(AGENT_ACTIONS).sort());
-export const actionTable = () => Object.fromEntries(AGENT_ACTION_NAMES.map(name => [name, { args: AGENT_ACTIONS[name].args, summary: AGENT_ACTIONS[name].summary }]));
+const ACTION_TABLE = Object.freeze(Object.fromEntries(AGENT_ACTION_NAMES.map(name => [name, Object.freeze({ args: AGENT_ACTIONS[name].args, summary: AGENT_ACTIONS[name].summary })])));
+export const actionTable = () => ACTION_TABLE;
 
 export function validateAgentStep(action, args, context, note = "") {
 	const entry = AGENT_ACTIONS[action];

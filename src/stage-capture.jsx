@@ -22,38 +22,71 @@ const CAPTURE_FOG_FAR = WORLD.horizon.far;
 export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE_H }) {
 	const { gl, scene } = useThree();
 	useEffect(() => {
+		// Export attempts are sequential, so an attempt can return its GPU and CPU
+		// resources to this small idle pool for the next request at the same size.
+		// The pool belongs to one rig and is invalidated when that rig unmounts.
+		const EXPORT_POOL_LIMIT = 4;
 		// The frame pass of the finish, shared by every capture of this rig; the look is the Studio's
 		// view setting (stage-finish-view.jsx puts it on scene.userData.finishLook). The rig and each capture it made
 		// hold it: an export still in flight when the editor resizes keeps drawing through it, and the last holder frees it.
 		const finish = createFinish();
 		let holders = 1;
+		let rigClosed = false;
+		const exportPool = [];
 		const release = () => { holders -= 1; if (holders === 0) finish.dispose(); };
+		const disposeResource = (resource) => {
+			resource.target.dispose();
+			resource.canvasTarget?.dispose();
+			resource.preciseTarget?.dispose();
+			resource.canvasTarget = null;
+			resource.preciseTarget = null;
+		};
+		const trimExportPool = () => {
+			while (exportPool.length > EXPORT_POOL_LIMIT) disposeResource(exportPool.shift());
+		};
+		const takeResource = (width, height) => {
+			const index = exportPool.findIndex(resource => resource.width === width && resource.height === height);
+			if (index < 0) return null;
+			return exportPool.splice(index, 1)[0];
+		};
 		// Each attempt owns its target independently of the live output size.
 		// Resizing the editor cannot dispose an in-flight export's resources.
 		function createExportCapture({ width, height }) {
-			const target = new THREE.WebGLRenderTarget(width, height, {
-				colorSpace: THREE.SRGBColorSpace,
-				samples: 4,
-			});
+			const resource = takeResource(width, height) ?? {
+				width,
+				height,
+				target: new THREE.WebGLRenderTarget(width, height, {
+					colorSpace: THREE.SRGBColorSpace,
+					samples: 4,
+				}),
+				canvasTarget: null,
+				preciseTarget: null,
+				buffer: null,
+				preciseBuffer: null,
+			};
+			const { target } = resource;
 			// The look-off beauty draw's own target, made on first use. three tone-maps and encodes in the material
 			// only on the canvas and on a target flagged isXRRenderTarget (WebGLPrograms.js; the finish uses the same
 			// flag), so a draw into this one is the canvas's draw: its tone curve at the stage's exposure, with no
 			// light scaled to stand in for it. RGBA8 by name: the material has encoded already, and the samples and
 			// the texture they resolve into must be one format.
-			let canvasTarget = null;
-			const asCanvas = () => (canvasTarget ??= Object.assign(new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace, samples: 4, internalFormat: "RGBA8" }), { isXRRenderTarget: true }));
-			let buffer;
+			const asCanvas = () => (resource.canvasTarget ??= Object.assign(new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace, samples: 4, internalFormat: "RGBA8" }), { isXRRenderTarget: true }));
 			// A data pass that asks for its precision (render-passes.js, { precise: true }) is drawn into a half-float target
 			// and read back as half floats: 8 bits hold 256 steps, and a depth plate is made from more (depth-plate.js).
-			let preciseTarget = null, preciseBuffer = null;
-			const asPrecise = () => (preciseTarget ??= new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, samples: 4 }));
+			const asPrecise = () => (resource.preciseTarget ??= new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, samples: 4 }));
 			let held = true;
 			holders += 1;
 			return {
 				scene,
 				// whether this renderer can draw into and read back a half-float target (render({ precise: true }))
 				precise: gl.extensions.has("EXT_color_buffer_float") || gl.extensions.has("EXT_color_buffer_half_float"),
-				dispose: () => { if (!held) return; held = false; target.dispose(); canvasTarget?.dispose(); preciseTarget?.dispose(); release(); },
+				dispose: () => {
+					if (!held) return;
+					held = false;
+					if (rigClosed) disposeResource(resource);
+					else { exportPool.push(resource); trimExportPool(); }
+					release();
+				},
 				render({ precise = false, inspect, measureOnly = false } = {}) {
 					const cam = camRef.current?.clone();
 					if (!cam) return null;
@@ -91,7 +124,7 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 					// canvas. A pass (render-passes.js, an override material) is data, drawn as is into the plain target.
 					const finishLook = scene.overrideMaterial ? null : scene.userData.finishLook ?? null;
 					const drawn = precise ? asPrecise() : finishLook || scene.overrideMaterial ? target : asCanvas();
-					const pixels = precise ? (preciseBuffer ??= new Uint16Array(width * height * 4)) : (buffer ??= new Uint8Array(width * height * 4));
+					const pixels = precise ? (resource.preciseBuffer ??= new Uint16Array(width * height * 4)) : (resource.buffer ??= new Uint8Array(width * height * 4));
 					try {
 						if (finishLook) finish.render(gl, scene, cam, target, finishLook);
 						else {
@@ -114,8 +147,10 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 		const api = { ...createExportCapture({ width, height }), createExportCapture };
 		apiRef.current = api;
 		return () => {
+			rigClosed = true;
 			if (apiRef.current === api) apiRef.current = null;
 			api.dispose();
+			while (exportPool.length) disposeResource(exportPool.pop());
 			release();
 		};
 	}, [gl, scene, camRef, apiRef, width, height]);

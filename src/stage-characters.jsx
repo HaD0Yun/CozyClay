@@ -10,7 +10,7 @@ import { applyPartColours } from "./part-colours.js";
 import { applyHipsOffset, applyPose, primeBindPose } from "./poses.js";
 import { REST_BONES } from "./stage-startup-defaults.js";
 import { buildRigModel } from "./rig-model.js";
-import { playbackFrame, usePlaybackSnapshot } from "./motion/playback-frame-store.js";
+import { playbackFrame, subscribePlaybackFrame } from "./motion/playback-frame-store.js";
 import { placementAt } from "./root-path.js";
 import { shotAtFrame } from "./cuts.js";
 import { sampleAt } from "./sample-at.js";
@@ -34,20 +34,42 @@ export const PlaybackCharacter = memo(function PlaybackCharacter({
 	shots,
 	...props
 }) {
-	const frame = usePlaybackSnapshot(playbackFrame);
+	const groupRef = useRef(null);
+	const entryRef = useRef(entry), clipRef = useRef(clip), shotsRef = useRef(shots);
+	entryRef.current = entry;
+	clipRef.current = clip;
+	shotsRef.current = shots;
+	useLayoutEffect(() => {
+		const place = (frame) => {
+			const group = groupRef.current;
+			if (!group) return;
+			const currentEntry = entryRef.current, currentClip = clipRef.current;
+			const placement = placementAt(currentEntry, frame, {
+				shotAt: (at) => shotAtFrame(shotsRef.current, at),
+				takeRoot: currentClip ? sampleAt({ frameCount: currentClip.frames, motion: currentClip }, null, frame).subject : null,
+			});
+			group.position.set(placement.x, currentEntry.y ?? 0, placement.z);
+			group.rotation.set(0, (placement.rot * Math.PI) / 180, 0);
+		};
+		place(playbackFrame());
+		return subscribePlaybackFrame(place);
+	}, []);
+	const frame = playbackFrame();
 	const placement = placementAt(entry, frame, {
 		shotAt: (at) => shotAtFrame(shots, at),
 		takeRoot: clip ? sampleAt({ frameCount: clip.frames, motion: clip }, null, frame).subject : null,
 	});
 	return (
-		<Character
-			{...props}
-			character={entry}
-			position={[placement.x, entry.y ?? 0, placement.z]}
-			rot={placement.rot}
-			pose={clip ? null : (placement.pose ?? props.pose)}
-			posture={placement.posture}
-		/>
+		<group ref={groupRef}>
+			<Character
+				{...props}
+				character={entry}
+				position={[0, 0, 0]}
+				rot={0}
+				pose={clip ? null : (placement.pose ?? props.pose)}
+				posture={placement.posture}
+			/>
+		</group>
 	);
 });
 

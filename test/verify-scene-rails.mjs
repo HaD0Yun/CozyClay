@@ -91,6 +91,16 @@ assert.ok(spike.cameraRail.length <= 64 && spike.cameraRail.some(p => p.x === 4)
 const tiny = railWith([0, .2]);
 const grip = prepareRailBend(tiny.cameraRail, { x: .1, z: 4 }, tiny.craneHeight.points, 1);
 assert.deepEqual(grip.weights, [0, 1, 0], "even a 20 cm push bends in the middle");
+const mutableKeys = [0, 1, 2].map((x, frame) => ({ frame, framing: { pos: { x, y: 1, z: 4 } } }));
+const mutableShot = { startFrame: 0, endFrame: 239, cameraKeys: mutableKeys };
+const cachedRail = railFromKeys(mutableShot);
+mutableKeys[1].framing.yaw = 0.4;
+assert.deepEqual(railFromKeys(mutableShot).cameraRail, cachedRail.cameraRail, "head edits reuse the keyed rail geometry");
+mutableKeys[1].framing.pos.x = 4;
+assert.notDeepEqual(railFromKeys(mutableShot).cameraRail, cachedRail.cameraRail, "in-place position edits invalidate the keyed rail cache");
+const independentRail = railFromKeys(mutableShot);
+independentRail.cameraRail[1].x += 1;
+assert.notEqual(independentRail.cameraRail[1].x, railFromKeys(mutableShot).cameraRail[1].x, "cached rail patches do not share editable points");
 console.log("PASS static, per-frame and short-distance camera moves retain useful controls");
 
 const edited = structuredClone(doc);

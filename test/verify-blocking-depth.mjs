@@ -50,7 +50,7 @@ expect("the deck receives shadow", room.includes("receiveShadow"));
 expect("the key light casts one shadow", (room.match(/castShadow/g) ?? []).length === 1 && room.includes("ref={key}"));
 // The box follows the set for each draw (measured at the end of this file) rather than the whole 500 m deck.
 expect("the shadow frustum covers the blocking area, not the whole 500 m deck", room.includes("followSet(key.current)"));
-expect("the renderer actually has shadows enabled", app.includes("<Canvas") && app.includes("shadows") && app.includes("frameloop={renderActive ?"));
+expect("the renderer actually has shadows enabled", app.includes("<Canvas") && app.includes("shadows") && app.includes('frameloop="demand"') && app.includes("<RenderLoopController"));
 expect("the subject casts its own shadow", app.includes("child.castShadow = true;"));
 
 /* --- the exported frame keeps a horizon ------------------------------------ */

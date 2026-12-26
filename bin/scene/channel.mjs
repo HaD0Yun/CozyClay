@@ -3,6 +3,7 @@ import { createWriteStream, mkdirSync, renameSync, rmSync, watch, watchFile, unw
 import { basename, dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { readScene } from "./file.mjs";
+import { compactSceneMessage } from "./protocol.mjs";
 
 const EXPORT_TIMEOUT_MS = 15 * 60_000;
 const ACTIONS = ["status", "capture", "measure", "control", "export"];
@@ -28,14 +29,19 @@ const send = (client, data) => client.write("data: " + JSON.stringify(data) + "\
 // undoable controls and takes the video it exports. Code changes are local
 // filesystem operations outside the browser. No HTTP eval API.
 export function sceneChannel(file) {
-	const clients = new Set(), pending = new Map(), heartbeats = new Set();
+	const clients = new Set(), pending = new Map(), heartbeats = new Set(), sentRevisions = new WeakMap();
+	const sendRevision = (client, revision) => {
+		if (sentRevisions.get(client) === revision) return;
+		sentRevisions.set(client, revision);
+		send(client, { revision });
+	};
 	let watcher, timer;
 	function changed() {
 		try {
 			const { revision } = readScene(file);
 			// Each client deduplicates its own revision. A fast edit and rollback
 			// can otherwise leave a queried client on the intermediate version.
-			for (const client of clients) send(client, { revision });
+			for (const client of clients) sendRevision(client, revision);
 		} catch (error) {
 			for (const client of clients) send(client, { error: error.message });
 		}
@@ -73,7 +79,7 @@ export function sceneChannel(file) {
 			for (const entry of pending.values()) if (entry.client === res) entry.finish(409, { error: "Editor disconnected." });
 		});
 		// Catch renames between serving the document and the first subscription.
-		try { send(res, { revision: readScene(file).revision }); }
+		try { sendRevision(res, readScene(file).revision); }
 		catch (error) { send(res, { error: error.message }); }
 	}
 	function inquire(res, query) {
@@ -92,8 +98,7 @@ export function sceneChannel(file) {
 		}
 		const timer = setTimeout(() => finish(408, { error: "The editor did not respond in time." }), query.action === "export" ? EXPORT_TIMEOUT_MS : 10000);
 		pending.set(id, { client, finish, action: query.action });
-		const { action, frame, frames, inspect, steps, shotId, height, reference } = query;
-		send(client, { id, action, frame, frames, inspect, steps, shotId, height, reference, revision: disk.revision });
+		send(client, compactSceneMessage({ id, ...query, revision: disk.revision }));
 	}
 	// The editor sends the video it exported for a pending request. It lands in "exports" beside the module.
 	async function receive(req, res, id) {

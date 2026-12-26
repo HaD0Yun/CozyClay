@@ -7,15 +7,42 @@ import { timingProgress } from "./speed-envelope.js";
 // Keep the authored camera keys as the source of timing, framing and fine
 // motion. A few crane handles let the editor bend the whole move, including
 // sections with many keys for shake, without baking a second take.
+// Camera-key arrays are immutable in the shot editor. Keep the derived path
+// beside the array so RailFocus and source restoration do not rebuild the
+// same distance table on every render. The position snapshot also detects a
+// caller that mutates an existing array in place, preserving the old result.
+const PATH_CACHE = new WeakMap();
+
+function samePositions(keys, snapshot) {
+	if (snapshot.length !== keys.length * 3) return false;
+	for (let i = 0; i < keys.length; i++) {
+		const pos = keys[i].framing.pos, offset = i * 3;
+		if (snapshot[offset] !== pos.x || snapshot[offset + 1] !== pos.y || snapshot[offset + 2] !== pos.z) return false;
+	}
+	return true;
+}
+
 function pathOf(keys) {
+	const cached = PATH_CACHE.get(keys);
+	if (cached && samePositions(keys, cached.positions)) return cached.path;
 	const positions = keys.map(key => key.framing.pos);
+	const positionsSnapshot = new Float64Array(positions.length * 3);
+	for (let i = 0; i < positions.length; i++) {
+		const pos = positions[i], offset = i * 3;
+		positionsSnapshot[offset] = pos.x;
+		positionsSnapshot[offset + 1] = pos.y;
+		positionsSnapshot[offset + 2] = pos.z;
+	}
 	const distances = [0];
 	for (let i = 1; i < positions.length; i++) {
 		const a = positions[i - 1], b = positions[i];
 		distances.push(distances[i - 1] + Math.hypot(b.x - a.x, b.z - a.z));
 	}
 	const length = distances.at(-1);
-	if (!(length > 0.001)) return null;
+	if (!(length > 0.001)) {
+		PATH_CACHE.set(keys, { path: null, positions: positionsSnapshot });
+		return null;
+	}
 	const progress = distances.map(d => d / length);
 	const segments = keys.length > 4 ? 4 : 2;
 	const points = Array.from({ length: segments + 1 }, (_, i) => {
@@ -32,13 +59,20 @@ function pathOf(keys) {
 	const stops = positions.length > 61 ? Array.from({ length: 61 }, (_, i) => i / 60)
 		: [...new Set([...progress, ...points.map(p => p.t)])].sort((a, b) => a - b);
 	const cameraRail = stops.map(t => railPoint(guide, t * length));
-	return { cameraRail, craneHeight: { points }, progress };
+	const path = { cameraRail, craneHeight: { points }, progress };
+	PATH_CACHE.set(keys, { path, positions: positionsSnapshot });
+	return path;
 }
 
 export function railFromKeys(shot) {
 	if (shot.endFrame - shot.startFrame + 1 < RAIL_FOLLOW_MIN_FRAMES || !shot.cameraKeys?.length) return null;
 	const path = pathOf(shot.cameraKeys);
-	return path && { mode: "rail", keyedRail: true, cameraRail: path.cameraRail, craneHeight: path.craneHeight };
+	return path && {
+		mode: "rail",
+		keyedRail: true,
+		cameraRail: path.cameraRail.map(({ x, z }) => ({ x, z })),
+		craneHeight: { points: path.craneHeight.points.map(point => ({ ...point })) },
+	};
 }
 
 // Only apply the difference between the editable rail and its original shape.

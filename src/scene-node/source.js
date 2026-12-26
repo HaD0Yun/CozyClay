@@ -23,6 +23,7 @@ import { TIMELINE_FPS } from "../timeline-defaults.js";
 import { WORLD } from "../world-scale.js";
 import { SHOT_ASPECT_PRESETS } from "../stage-startup-defaults.js";
 import { starterCamera, starterView } from "../../bin/scene/starter.mjs";
+import { createCameraSampleCache } from "./source-camera-samples.js";
 
 // The source owns animation below each root. A Studio transform lives above
 // it, so path/key edits never feed last frame's world matrix into animation.
@@ -42,8 +43,8 @@ function aspectOf(camera) {
 	return Object.keys(SHOT_ASPECT_PRESETS).find(name => Math.abs(SHOT_ASPECT_PRESETS[name].aspect / camera.aspect - 1) < 0.02);
 }
 
-function cameraKey(camera, frame) {
-	const angles = new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ");
+function cameraKey(camera, frame, angles) {
+	angles.setFromQuaternion(camera.quaternion, "YXZ");
 	return { frame, ease: "linear", framing: captureFraming({
 		pos: camera.position, yaw: angles.y, pitch: angles.x, rollDeg: THREE.MathUtils.radToDeg(angles.z), fovDeg: camera.fov,
 	}) };
@@ -78,17 +79,28 @@ function buildSource(factory, locale, resources, previous) {
 	const track = source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
 	const camera = track?.camera ?? source.camera;
 	const cuts = track?.cuts ?? (Array.isArray(source.cuts) ? source.cuts : [{ name: title, start: 0 }]);
-	let lastFrame, disposed = false;
+	const cameraSamples = createCameraSampleCache(frameCount, camera);
+	const { rememberCameraState, cameraStateMatches, cachedCameraKey, rememberCameraKey } = cameraSamples;
+	let lastFrame, disposed = false, staticSource = false, shadowsSynced = false;
 	function seek(frame, cameraOnly = false) {
 		if (lastFrame === frame) return;
-		// A failed frame may have partially mutated the scene. Its caller must
-		// be able to seek back to the previously displayed time.
-		lastFrame = undefined;
 		const f = Math.max(0, Math.min(frames - 1, frame / scale));
 		const cut = Math.max(0, cuts.findLastIndex(entry => track ? frame >= entry.from : f >= entry.start));
 		// An independent camera curve can be sampled without animating every
 		// mesh and particle. A camera-only sample never warms the frame cache.
-		const sampleOnly = cameraOnly && (track || source.cameraFrame);
+		// A camera-only sample never needs body, shadow, or instance work when the
+		// source has no camera-driving callback. The camera cannot change there.
+		const sampleOnly = cameraOnly && (track || source.cameraFrame || !source.frame);
+		// A source with no frame, camera curve, shot track or figures cannot change
+		// between timeline frames. Keep the first seek's setup, then only advance
+		// the cache. New instances initialize themselves when mounted.
+		if (staticSource && !sampleOnly && lastFrame !== undefined) {
+			lastFrame = frame;
+			return;
+		}
+		// A failed frame may have partially mutated the scene. Its caller must
+		// be able to seek back to the previously displayed time.
+		lastFrame = undefined;
 		if (!sampleOnly) {
 			figures.before();
 			source.frame?.(f, f, cut);
@@ -96,8 +108,14 @@ function buildSource(factory, locale, resources, previous) {
 		}
 		if (track) track.sample(frame, f, cut);
 		else source.cameraFrame?.(f, cut);
+		rememberCameraState();
 		if (sampleOnly) return;
-		syncShadows?.();
+		// A static source only needs its contact batches built once. Sources that
+		// animate a body or run a frame callback keep syncing on full seeks.
+		if (!shadowsSynced || source.frame || figures.hasMotion?.()) {
+			syncShadows?.();
+			shadowsSynced = true;
+		}
 		instances.sync();
 		lastFrame = frame;
 	}
@@ -109,8 +127,9 @@ function buildSource(factory, locale, resources, previous) {
 	});
 	const identities = rootIdentities(sceneId, roots, previous);
 	const bindings = new Map(identities.roots.map(({ id }, i) => [id, bindRoot(roots[i], id)]));
-	const instances = createInstances(bindings);
 	const figures = createFigures(bindings);
+	staticSource = typeof source.frame !== "function" && !track && typeof source.cameraFrame !== "function" && figures.list.length === 0;
+	const instances = createInstances(bindings, { staticSource });
 	const middleOf = codeMotion({ bindings, seek, frameCount, shownFrame: () => lastFrame ?? poster,
 		anchorOf: id => figures.list.filter(figure => figure.owner === id).map(({ fkJoints }) => fkJoints.get("chest") ?? fkJoints.get("spine") ?? fkJoints.get("hips"))[0]?.bone });
 	const shownFrame = () => lastFrame ?? poster;
@@ -139,14 +158,45 @@ function buildSource(factory, locale, resources, previous) {
 			? Array.from({ length: Math.max(0, end - start - 1) }, (_, i) => start + i + 1)
 			: keyed.filter(f => f > start && f < end);
 		// A bare Three.js camera can move out and back between identical endpoints.
-		const probe = !legacy && !inside.length && end - start + 1 >= RAIL_FOLLOW_MIN_FRAMES;
+		// A bare camera cannot move between two endpoints. Probing its interior
+		// frames only adds engine work. Keep the probes for authored frame or
+		// camera curves, where a move can leave and return to the same endpoint.
+		const canMoveBetweenKeys = track || typeof source.frame === "function" || typeof source.cameraFrame === "function";
+		const probe = !legacy && canMoveBetweenKeys && !inside.length && end - start + 1 >= RAIL_FOLLOW_MIN_FRAMES;
 		if (probe) {
 			for (let i = 1; i < 8; i++) inside.push(start + Math.round((end - start) * i / 8));
 		}
+		const angles = new THREE.Euler();
+		const staticCamera = !track && !source.frame && !source.cameraFrame;
+		if (staticCamera) {
+			const cached = cachedCameraKey(start);
+			const key = cached && cameraStateMatches() ? cached : (() => {
+				seek(start, true);
+				const value = cameraKey(camera, start, angles);
+				rememberCameraKey(value);
+				return value;
+			})();
+			const frames = [start, ...new Set(inside), end];
+			const keys = frames.map(frame => ({ frame, ease: "linear", framing: key.framing }));
+			const shot = createShot(name, start, end, keys);
+			const rail = railFromKeys(shot);
+			if (rail) shot.camera = updateCameraBlock(shot.camera, rail);
+			return shot;
+		}
+		let endWasSampled = false;
 		const keys = [start, ...new Set(inside), end].map(frame => {
+			const cached = cachedCameraKey(frame);
+			if (cached && cameraStateMatches()) return cached;
+			if (cached) cameraSamples.clear();
 			seek(frame, true);
-			return cameraKey(camera, frame);
+			const key = cameraKey(camera, frame, angles);
+			rememberCameraKey(key);
+			if (frame === end) endWasSampled = true;
+			return key;
 		});
+		// Preserve the old postcondition that sampling leaves the source camera at
+		// the shot's final frame, even when every requested key was cached.
+		if (!endWasSampled) seek(end, true);
 		const still = (probe || track) && keys.length > 2 && keys.every(key => sameData(key.framing, keys[0].framing));
 		const shot = createShot(name, start, end, still ? [keys[0], keys.at(-1)] : keys);
 		const rail = railFromKeys(shot);

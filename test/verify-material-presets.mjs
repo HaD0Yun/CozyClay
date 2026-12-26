@@ -127,16 +127,25 @@ await check("a blockout-grey part takes the preset's own colour; an authored col
 });
 
 await check("the pattern patch lands in three's own shader sources and shares one texture per pattern", () => {
-	const a = compileShader(lookMaterial({ material: "wood" }));
-	const b = compileShader(lookMaterial({ material: "wood", color: "#ffffff" }));
+	const woodA = lookMaterial({ material: "wood" });
+	const woodB = lookMaterial({ material: "wood", color: "#ffffff" });
+	const a = compileShader(woodA);
+	const b = compileShader(woodB);
 	const c = compileShader(lookMaterial({ material: "brick" }));
+	const differentSize = compileShader(lookMaterial({ material: "wood", size: [0.3, 1, 0.3] }));
 	for (const name of ["vLookPos = lookP", "uniform float lookGrain"]) assert.ok(a.vertexShader.includes(name), name);
 	for (const name of ["lookTriplanar( vLookPos, lookW )", "roughnessFactor = clamp( roughnessFactor + ( lookTex.b", "normal = lookPerturb("]) assert.ok(a.fragmentShader.includes(name), name);
 	assert.ok(a.uniforms.lookMap.value.isDataTexture);
 	assert.deepEqual([a.uniforms.lookMap.value.image.width, a.uniforms.lookMap.value.image.height], [PATTERN_SIZE, PATTERN_SIZE]);
 	assert.equal(a.uniforms.lookMap.value, b.uniforms.lookMap.value, "one texture per pattern");
 	assert.notEqual(a.uniforms.lookMap.value, c.uniforms.lookMap.value);
-	assert.notEqual(a.uniforms.lookAmount, b.uniforms.lookAmount, "uniform values stay per material");
+	assert.equal(woodA.onBeforeCompile, woodB.onBeforeCompile, "identical preset/size pairs share the compile hook");
+	assert.equal(woodA.customProgramCacheKey, woodB.customProgramCacheKey, "identical preset/size pairs share the program key hook");
+	assert.equal(a.uniforms.lookAmount, b.uniforms.lookAmount, "identical preset/size pairs share immutable uniforms");
+	assert.equal(a.uniforms.lookExtent, b.uniforms.lookExtent, "identical preset/size pairs share extent uniforms");
+	assert.notEqual(a.uniforms.lookExtent, differentSize.uniforms.lookExtent, "different sizes keep independent extent uniforms");
+	assert.notEqual(lookMaterial({ material: "wood" }).color, lookMaterial({ material: "wood", color: "#ffffff" }).color, "colour stays per material");
+	assert.notEqual(lookMaterial({ material: "wood" }).roughness, lookMaterial({ material: "wood", finish: "gloss" }).roughness, "finish roughness stays per material");
 	for (const name of MATERIAL_PRESETS) {
 		const pattern = MATERIAL_LOOKS[name].pattern;
 		if (pattern) assert.ok(PATTERN_NAMES.includes(pattern), `${name} draws a known pattern`);

@@ -5,6 +5,10 @@ import { cloneRailHead, craneMarkTurn } from "./camera-rail-head.js";
 // the camera card clipped to a single strip of film.
 
 const CAMERA_MODES = Object.freeze(["keys", "follow", "rail"]);
+// Blocks returned by this module are already normalized. Marking them lets
+// updateCameraBlock skip a redundant normalization pass while its final
+// create still clones every nested value for immutable caller ownership.
+const CANONICAL_CAMERA_BLOCKS = new WeakSet();
 
 const CAMERA_FOLLOW_DEFAULTS = Object.freeze({
 	distance: 3,
@@ -126,7 +130,7 @@ export function createCameraBlock(input = {}) {
 	// The dolly's speed curve along the rail — same grammar as a prop path's
 	// timing. Flat heals to null so untouched shots stay byte-stable.
 	const dollyTiming = createTiming(value.dollyTiming);
-	return {
+	const block = {
 		mode,
 		followCam,
 		cameraRail,
@@ -135,6 +139,8 @@ export function createCameraBlock(input = {}) {
 		dollyTiming: timingIsFlat(dollyTiming) ? null : dollyTiming,
 		...railShotFields(value, cameraRail),
 	};
+	CANONICAL_CAMERA_BLOCKS.add(block);
+	return block;
 }
 
 /** Camera Blocks must never share nested settings across shots. */
@@ -144,7 +150,9 @@ export function cloneCameraBlock(camera) {
 
 /** Immutable nested update used by both the sidebar and timeline inspector. */
 export function updateCameraBlock(camera, patch = {}) {
-	const current = createCameraBlock(camera);
+	const current = camera && typeof camera === "object" && CANONICAL_CAMERA_BLOCKS.has(camera)
+		? camera
+		: createCameraBlock(camera);
 	const change = patch && typeof patch === "object" ? patch : {};
 	return createCameraBlock({
 		...current,
@@ -161,7 +169,9 @@ export function updateCameraBlock(camera, patch = {}) {
 
 /** Removing an imported rail returns to its original camera keys. */
 export function removeCameraRail(camera) {
-	const current = createCameraBlock(camera);
+	const current = camera && typeof camera === "object" && CANONICAL_CAMERA_BLOCKS.has(camera)
+		? camera
+		: createCameraBlock(camera);
 	return updateCameraBlock(current, {
 		mode: current.mode === "rail" ? current.keyedRail ? "keys" : "follow" : current.mode,
 		cameraRail: null,

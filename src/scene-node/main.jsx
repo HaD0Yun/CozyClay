@@ -24,7 +24,7 @@ import { openSource, rememberSource, savedIdentities } from "./source-session.js
 import { openSceneEdits } from "./scene-edits.js";
 import { createRuntimeErrors } from "./source-error.js";
 import { createSource } from "./source.js";
-import { sourceDigest } from "../project-source.js";
+import { loadSceneSource } from "./source-loader.js";
 import SceneStage, { SceneRoot } from "./SceneStage.jsx";
 
 installDomMutationGuard();
@@ -39,27 +39,21 @@ let scope = host?.dataset.scope ?? "bundled";
 const session = createRef();
 const geometryPool = new Map();
 let current;
-async function moduleFromText(code) {
-	const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+async function moduleFromText(code, revision) {
+	const sourceURL = "/scene/content.js" + (revision ? "?revision=" + revision : "");
+	const url = URL.createObjectURL(new Blob([code + "\n//# sourceURL=" + sourceURL], { type: "text/javascript" }));
 	try { return (await import(/* @vite-ignore */ url)).default; }
 	finally { URL.revokeObjectURL(url); }
-}
-
-async function readCode(url) {
-	const response = await fetch(url);
-	if (!response.ok) throw new Error("Cannot read scene module (" + response.status + ")");
-	return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await response.arrayBuffer());
 }
 
 async function load(revision) {
 	const url = new URL("/scene/content.js", document.baseURI);
 	if (revision) url.searchParams.set("revision", revision);
-	// The local host enforces revision on both requests. Keep a real source
-	// URL in agent error stacks. Static hosts have no revision protocol.
-	const [code, module] = await Promise.all([readCode(url), revision && import(/* @vite-ignore */ url.href)]);
-	const sha256 = await sourceDigest(code);
-	if (revision && revision !== sha256) throw new Error("Scene changed during load.");
-	const factory = module ? module.default : await moduleFromText(code);
+	// Import the verified bytes from one response. The previous path fetched the
+	// same module once for its text and once again for dynamic import.
+	const { code, sha256, factory } = await loadSceneSource(url, revision, {
+		importSource: (text, sourceRevision) => moduleFromText(text, sourceRevision),
+	});
 	const prior = current?.identities ?? savedIdentities(scope);
 	return bind(factory, { code, sha256 }, prior, revision);
 }

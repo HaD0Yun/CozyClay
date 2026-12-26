@@ -19,9 +19,15 @@ function withBody(shader) {
  * what lies behind a thing shows faintly `through` it. */
 export const PencilRope = memo(function PencilRope({ points, color, through }) {
 	const [edge, light, dim] = useMemo(() => [new Color(color).multiplyScalar(0.28), new Color(color).lerp(new Color("#fff"), 0.55), new Color(color).lerp(new Color("#555"), 0.6)], [color]);
-	const line = useMemo(() => ropeOf(points), [points]), rope = useRef(null);
+	const cache = useRef(null);
+	const line = useMemo(() => {
+		const next = ropeOf(points, cache.current);
+		cache.current = next;
+		return next;
+	}, [points]);
+	const rope = useRef(null);
 	useLayoutEffect(() => {
-		const { widths } = line, ends = new InstancedBufferAttribute(new Float32Array(widths.slice(1).flatMap((width, i) => [widths[i], width])), 2);
+		const ends = new InstancedBufferAttribute(line.widthPairs, 2);
 		for (const strand of rope.current.children) strand.geometry.setAttribute("widths", ends);
 	}, [line, through]);
 	const same = { points: line.points, depthWrite: false, onBeforeCompile: withBody };
