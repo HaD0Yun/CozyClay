@@ -143,7 +143,7 @@ try {
 	assert.equal(capUndo, capClose, "one undo restores the framing before the Cam preset");
 
 	// 6. A rail an agent draws in a scene without people is ridden, looking at what the shot had in its middle; its speed
-	// is one field: twice as fast arrives in half the time and stays there, and a wheel notch is one undo step.
+	// is one field: twice as fast arrives in half the time and stays there, and two fingers up over it are one undo step.
 	const ride = await open();
 	const shotId = (await ride.tool("control", { steps: [{ action: "shot.create", args: {} }] })).cuts[0].id;
 	await ride.tool("control", { steps: [{ action: "shot.setCameraRail", args: { shotId, points: [{ x: -1.9, z: -0.6 }, { x: -1.7, z: 0.8 }, { x: -1, z: 2 }] } }] });
@@ -161,9 +161,9 @@ try {
 	assert.deepEqual([await ridden(21), await ridden(39)], [[-1, 2], [-1, 2]], "twice as fast: there at half time, and it stays");
 	assert.equal(await b.evaluate(`document.querySelectorAll("${field}").length`), 1, "one speed field");
 	const fast = await speed(), spot = await b.evaluate(`(() => { const r = document.querySelector("${field}").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-	await b.mouse("mouseWheel", { ...spot, deltaX: 0, deltaY: -40 });
+	await b.mouse("mouseWheel", { ...spot, deltaX: 0, deltaY: 40 });
 	await b.afterPaint(); await b.afterPaint();
-	assert.ok(await speed() > fast, "a wheel notch makes it faster");
+	assert.ok(await speed() > fast, "two fingers up make it faster");
 	await ride.tool("control", { steps: [{ action: "undo", args: {} }] });
 	await b.afterPaint(); await b.afterPaint();
 	assert.equal(await speed(), fast);
