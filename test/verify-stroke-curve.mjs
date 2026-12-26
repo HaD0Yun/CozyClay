@@ -81,12 +81,13 @@ const ground = [new PlaneGeometry(100, 100).rotateX(-Math.PI / 2), 0, 0, 0];
 	assert.ok(points.every((p) => p.distanceTo(new Vector3(0, 1.2, 0)) > 1));
 	console.log("PASS a ring goes round a ball");
 }
-// Past a row of boxes the line stays straight: nothing makes it turn.
+// Past a row of boxes the line lies on what is seen of each, and nothing makes it go behind one.
 {
 	const box = new BoxGeometry(1, 3, 1), { field, rayAt, pixel } = stage([[box, -2.5, 1.5, 0], [box, 0, 1.5, 0], [box, 2.5, 1.5, 0], ground], [0, 1.5, 14], [0, 1.5, 0]);
 	const { points } = strokeCurve(field, through(pixel(-4, 1.5, 0.6), pixel(4, 1.5, 0.6)), rayAt).line();
 	const depth = points.map((p) => p.z);
-	assert.ok(Math.min(...depth) > 0.3, "in front of all of them: " + Math.min(...depth));
+	assert.ok(Math.min(...depth) > -0.4 && Math.max(...depth) < 0.6, `on their fronts and sides: ${Math.min(...depth)} ${Math.max(...depth)}`);
+	for (const x of [-2.5, 0, 2.5]) assert.ok(Math.abs(points.reduce((best, p) => Math.abs(p.x - x) < Math.abs(best.x - x) ? p : best).z - 0.52) < 0.05, "on the front of the one at " + x);
 	console.log("PASS a straight stroke passes a row of boxes");
 }
 // One box half behind another: no step in depth.
@@ -112,6 +113,23 @@ const ground = [new PlaneGeometry(100, 100).rotateX(-Math.PI / 2), 0, 0, 0];
 	const field = strokeField(guideShapes(scene, eye)), hits = field.hits({ origin: eye.clone().setY(5).setZ(0), dir: new Vector3(0, -1, 0) });
 	assert.deepEqual(hits.map(({ enters }) => enters), [true, false], "a mirrored thing keeps its outside, and the room is a wall");
 	console.log("PASS things, walls and mirrored parts");
+}
+// From the ground over a box and down behind it: it touches the ground, the front and the top, and does not hang in the air.
+// Drawn round the box it is a level hoop, and wound down to the ground it never runs through the box.
+{
+	const { field, rayAt, pixel } = stage([[new BoxGeometry(1, 1, 1), 0, 0.5, 0], ground], [2, 3, 6], [0, 0.5, 0]);
+	const box = (p) => Math.hypot(Math.max(0, Math.abs(p.x) - 0.5), Math.max(0, Math.abs(p.y - 0.5) - 0.5), Math.max(0, Math.abs(p.z) - 0.5));
+	const inside = (p) => Math.abs(p.x) < 0.49 && Math.abs(p.y - 0.5) < 0.49 && Math.abs(p.z) < 0.49;
+	const over = strokeCurve(field, through(pixel(0, 0, 1.8), pixel(0, 0, 0.5), pixel(0, 1, 0.5), pixel(0, 1, -0.5), pixel(0, 0, -4)), rayAt).line().points;
+	const hanging = over.filter((p) => Math.min(p.y, box(p)) > 0.1);
+	assert.ok(hanging.length < over.length * 0.2 && hanging.every(({ z }) => z < 0), "only where it comes down behind the box: " + hanging.length + " of " + over.length);
+	assert.ok(over[0].y < 0.05 && over.at(-1).y < 0.05, "both ends lie on the ground");
+	const ring = through(...Array.from({ length: 41 }, (_, i) => pixel(Math.cos(i / 40 * 2 * Math.PI) * 1.2, 0.5, Math.sin(i / 40 * 2 * Math.PI) * 1.2)));
+	const hoop = strokeCurve(field, ring, rayAt).line().points;
+	assert.ok(hoop.every((p) => Math.abs(p.y - 0.5) < 0.08 && Math.abs(Math.hypot(p.x, p.z) - 1.2) < 0.15), "level, as wide as it was drawn");
+	const down = strokeCurve(field, through(...[[-1, 1], [1, 0.8], [-1, 0.5], [1, 0.3], [-1, 0.1]].map(([x, y]) => pixel(x, y))), rayAt).line().points;
+	assert.ok(!down.some(inside), "not through the box");
+	console.log("PASS from the ground over a box, a hoop round it, and a line wound down to the ground");
 }
 // A thing with steps in it, as a car has from its roof to its bonnet: what is drawn on it lies on what is seen of it, from
 // every side, and goes where the thing goes.

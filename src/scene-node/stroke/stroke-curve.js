@@ -1,4 +1,4 @@
-import { acrossGaps, runsOf, heightsOf, sight } from "./stroke-runs.js";
+import { runsOf, heightsOf, sight, wound } from "./stroke-runs.js";
 import { evenly, strokeGraph } from "./stroke-graph.js";
 import { smoothDepths } from "./stroke-smooth.js";
 
@@ -14,9 +14,9 @@ export function strokeCurve(field, pixels, rayAt, sights = pixels.map((pixel) =>
 	if (!sights.some(({ hits }) => hits.length)) return null;
 	const middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 	const between = (a, b) => sight(field, rayAt(middle(pixels[sights.indexOf(a)], pixels[sights.indexOf(b)])));
-	const runs = acrossGaps(field, sights, runsOf(field, sights, between)), heights = heightsOf(sights, runs, field.lift), graph = strokeGraph(field, sights, pixels, runs, heights);
-	if (!graph.stops.length) return null;
 	const first = pixels[0], last = pixels.at(-1), closed = pixels.length > 12 && Math.hypot(first.x - last.x, first.y - last.y) < CLOSED_PX;
+	const runs = wound(field, sights, runsOf(field, sights, between), closed), heights = heightsOf(sights, runs, field.lift), graph = strokeGraph(field, sights, pixels, runs, heights);
+	if (!graph.stops.length) return null;
 	const over = new Set(runs.filter((run) => run.on).flatMap((run) => Array.from({ length: run.end - run.start + 1 }, (_, k) => run.start + k)));
 
 	/** `ends`: how deep the line has to start and to end, when it takes the place of a part of another. */
@@ -24,7 +24,7 @@ export function strokeCurve(field, pixels, rayAt, sights = pixels.map((pixel) =>
 		const way = graph.solve(ends ? fitting(ends) : picks, closed && !ends);
 		if (!way) return null;
 		const last = way.points.length - 1, [from, to] = ends ? [ends[0] - way.points[0].t, ends[1] - way.points[last].t] : [0, 0];
-		const rows = way.points.map(({ i, t }, k) => ({ ray: sights[i].ray, end: sights[i].end, t: t + from + (to - from) * k / (last || 1), h: heights[i], on: over.has(i), touching: over.has(i) && heights[i] < field.lift * 1.5 }));
+		const rows = way.points.map(({ i, t, lies, hoop }, k) => ({ ray: sights[i].ray, end: sights[i].end, t: t + from + (to - from) * k / (last || 1), h: hoop ? 0 : heights[i], on: over.has(i), touching: !hoop && over.has(i) && heights[i] < field.lift * 1.5, lies: lies || hoop }));
 		return { points: smoothDepths(field, rows, { closed: closed && !ends, held: !!ends, rounds }), chosen: way.chosen, closed: closed && !ends };
 	}
 	/** The way past the first and the last thing that lies nearest to where the ends are. */

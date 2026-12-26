@@ -1,9 +1,10 @@
 // A stroke read off the picture, one line of sight a point: where it lies over a thing (`on`) and where it passes beside one.
 
-/** What one line of sight meets: `hits` in order, `end` at the wall or the ground, and beside a thing how close it comes. */
+/** What one line of sight meets: `hits` in order, `end` at the wall or the ground, and beside a thing how close it comes.
+ * `sunk`: it reaches the ground inside a thing, so that nothing of it is behind. */
 export function sight(field, ray, ignore = false) {
-	const end = field.end(ray), hits = ignore ? [] : field.hits(ray).filter((hit) => hit.t < end);
-	return { ray, hits, end, near: hits.length || ignore ? 0 : field.closest(ray, end) };
+	const end = field.end(ray), all = ignore ? [] : field.hits(ray), hits = all.filter((hit) => hit.t < end);
+	return { ray, hits, end, sunk: all.length > hits.length && !all[hits.length].enters, near: hits.length || ignore ? 0 : field.closest(ray, end) };
 }
 
 const SLOPE = 3; // this many times deeper than wide between two points: perhaps two things, one behind the other
@@ -38,23 +39,32 @@ export function runsOf(field, sights, between) {
 	return kept;
 }
 
-const GAP = 6; // points
-/** Marks the runs that go `on` a thing the hand only left through a gap in it, straight ahead: they stay on the side they were. */
-export function acrossGaps(field, sights, runs) {
-	const heading = (i, k) => sights[i].ray.dir.clone().sub(sights[k].ray.dir);
-	for (let r = 2; r < runs.length; r++) {
-		const [before, gap, run] = runs.slice(r - 2, r + 1);
-		if (gap.on || !before.on || gap.end - gap.start >= GAP || field.thingAt(sights[before.end].hits[0]) !== field.thingAt(sights[run.start].hits[0])) continue;
-		const into = heading(gap.start, Math.max(before.start, before.end - 2)), out = heading(Math.min(run.end, run.start + 2), gap.end);
-		run.goesOn = into.angleTo(out) < Math.PI / 3;
+const AHEAD = Math.PI / 3;
+
+/** Tells each run that is `on` a thing which `thing` it is, and whether the hand `winds` round it: it left the thing, turned and
+ * came back, or it closed a ring. One that left through a gap and went straight on `goesOn` on the side it was. */
+export function wound(field, sights, runs, closed) {
+	const heading = (i, k) => sights[i].ray.dir.clone().sub(sights[k].ray.dir), winding = new Set();
+	let last = null;
+	for (const run of runs) {
+		if (!run.on) continue;
+		run.thing = field.thingAt(sights[run.start].hits[0]);
+		if (closed) winding.add(run.thing);
+		if (last?.thing === run.thing && last.end + 1 < run.start) {
+			const into = heading(last.end + 1, Math.max(last.start, last.end - 2)), out = heading(Math.min(run.end, run.start + 2), run.start - 1);
+			run.goesOn = into.angleTo(out) < AHEAD;
+			if (!run.goesOn) winding.add(run.thing);
+		}
+		last = run;
 	}
+	for (const run of runs) run.winds = winding.has(run.thing);
 	return runs;
 }
 
 const TAIL = 12;
 
-/** How far from the things the line stays, a number a point. Beside a thing it is how wide the hand went round it; over it,
- * from what it was before to what it is after. A stroke that starts or ends on a thing touches it there. */
+/** How far from the things the line stays, a number a point. What is only drawn over touches. A line that winds round a thing
+ * keeps the distance the hand had: beside it how wide the hand went, over it from what it was before to what it is after. */
 export function heightsOf(sights, runs, lift) {
 	const heights = new Array(sights.length).fill(lift);
 	const wide = (run) => {
@@ -65,9 +75,11 @@ export function heightsOf(sights, runs, lift) {
 		for (let i = from; i <= to; i++) if (Number.isFinite(sights[i].near)) most = Math.max(most, sights[i].near);
 		return most;
 	};
-	for (const run of runs) if (!run.on) heights.fill(run.height = wide(run), run.start, run.end + 1);
+	runs.forEach((run, r) => {
+		if (!run.on) heights.fill(run.height = runs[r - 1]?.winds || runs[r + 1]?.winds ? wide(run) : lift, run.start, run.end + 1);
+	});
 	for (let r = 0; r < runs.length; r++) {
-		if (!runs[r].on) continue;
+		if (!runs[r].winds) continue;
 		let q = r;
 		while (runs[q + 1]?.on) q++;
 		const from = runs[r].start - 1, to = runs[q].end + 1, before = runs[r - 1]?.height ?? lift, behind = runs[q + 1]?.height ?? lift;

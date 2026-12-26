@@ -1,4 +1,5 @@
 import { Vector3 } from "three";
+import { hoop } from "./stroke-ring.js";
 import { segmentsOf } from "./stroke-segments.js";
 
 // The segments are joined through the open stretches between them. Of all the ways through, the line takes the one whose
@@ -49,6 +50,8 @@ export function evenly(points, step) {
 
 const CORNER = Math.PI / 3;
 const OTHER_SIDE = 1e4; // more than any bend
+const DOWN = 8; // metres nearer to the ground for one along the line
+const FAR = 4; // times as far as the thing: towards the horizon there is no ground to lie on
 
 /** One sharp corner in this stretch of the hand's line? Then the line goes round in an arc. */
 function hasCorner(pixels, from, to) {
@@ -69,12 +72,34 @@ export function strokeGraph(field, sights, pixels, runs, heights) {
 		const { ray, end } = sights[i], depth = Math.min(t, end);
 		return { i, t: depth, point: ray.origin.clone().addScaledVector(ray.dir, depth) };
 	};
-	const stops = runs.filter((run) => run.on).map((run) => ({ run, segments: segmentsOf(field, sights, run, heights) })).filter((stop) => stop.segments.length);
+	const stops = runs.filter((run) => run.on).map((run) => ({ run, segments: segmentsOf(field, sights, run, heights).map((segment) => ({ ...segment, winds: run.winds })) })).filter((stop) => stop.segments.length);
 	const step = stops.length ? Math.max(1e-4, 2 * middleStep(stops)) : 1;
 
+	/** Beside what it does not wind round, the line lies on the ground or the wall it is seen before. From the edge of a thing it
+	 * slopes down there. `edges`: the places it comes from and goes to; null when there is nothing behind it. */
+	function lying(from, to, edges) {
+		const points = [], gaps = [], count = to - from + 1;
+		if (count < 1 || sights.slice(from, to + 1).some(({ end }) => end > FAR * edges[0].t)) return null;
+		for (const edge of edges) {
+			const forth = edge.i < from, start = forth ? from : to;
+			let gap = sights[start].end - edge.t, before = edge.i;
+			for (let i = start; i >= from && i <= to; i += forth ? 1 : -1) {
+				const aside = sights[i].ray.dir.distanceTo(sights[before].ray.dir) * edge.t;
+				gap = Math.sign(gap) * Math.max(0, Math.abs(gap) - DOWN * aside);
+				gaps[i] = Math.max(gaps[i] ?? -Infinity, gap);
+				before = i;
+			}
+		}
+		for (let i = from; i <= to; i++) points.push({ ...at(i, Math.max(field.lift, sights[i].end - gaps[i])), lies: gaps[i] < field.lift });
+		return points;
+	}
 	/** The open stretch from the end of one segment to the start of the next. `over` counts the points of a closed stroke on. */
 	function bridge(a, b, over = 0) {
 		const last = a.points.at(-1), first = b.points[0], from = last.i, to = first.i + over, count = to - from;
+		// Over a gap that is shorter than what stands beside it the line goes straight on.
+		const wide = count > Math.min(a.points.length, b.points.length);
+		const down = wide && !over && !(a.winds && b.winds) && lying(from + 1, to - 1, [last, first]);
+		if (down) return down;
 		const shape = hasCorner(pixels, from, Math.min(to, n - 1)) ? arc : (t) => t;
 		const between = [];
 		for (let i = from + 1; i < to; i++) between.push(at(i % n, last.t + (first.t - last.t) * shape((i - from) / count)));
@@ -92,7 +117,9 @@ export function strokeGraph(field, sights, pixels, runs, heights) {
 		return out;
 	}
 	/** Before the first thing and after the last there is nothing to go to: the line goes on as it left, ever less so. */
-	function tail(points, direction) {
+	function tail({ points, winds }, direction) {
+		const edge = points.at(direction > 0 ? -1 : 0), down = !winds && (direction > 0 ? lying(edge.i + 1, n - 1, [edge]) : lying(0, edge.i - 1, [edge]));
+		if (down) return down;
 		const near = direction > 0 ? points.slice(-4) : points.slice(0, 4).reverse(), out = [];
 		let t = near.at(-1).t, slope = near.length > 1 ? (t - near[0].t) / (near.length - 1) : 0;
 		for (let i = near.at(-1).i + direction; i >= 0 && i < n; i += direction) {
@@ -116,14 +143,14 @@ export function strokeGraph(field, sights, pixels, runs, heights) {
 			const picked = picks.has(run.start) && segments[Math.max(0, Math.min(picks.get(run.start), segments.length - 1))];
 			if (picked) return [picked];
 			const usual = segments.filter((segment) => !segment.spare);
-			return s === front ? [segments[0]] : usual.length ? usual : segments;
+			return s === front || !run.winds ? [segments[0]] : usual.length ? usual : segments;
 		});
 		// A ring that leaves a thing on both sides goes round it: over it here means behind it there.
-		const ways = closed ? stops.filter(({ run }) => !run.goesOn && !run.after) : [], thing = ({ run }) => field.thingAt(sights[run.start].hits[0]);
-		const far = ways.length === 2 && ways[0] === stops[0] && thing(ways[0]) === thing(ways[1]) ? stops.indexOf(ways[1]) : -1;
+		const ways = closed ? stops.filter(({ run }) => !run.goesOn && !run.after) : [];
+		const far = ways.length === 2 && ways[0] === stops[0] && ways[0].run.thing === ways[1].run.thing ? stops.indexOf(ways[1]) : -1;
 		let best = null;
 		for (const first of open[0]) {
-			const layers = [new Map([[first, { sum: cost(first.points) + (closed ? 0 : cost(tail(first.points, -1), first.points.slice(0, 3))), from: null, between: null }]])];
+			const layers = [new Map([[first, { sum: cost(first.points) + (closed ? 0 : cost(tail(first, -1), first.points.slice(0, 3))), from: null, between: null }]])];
 			for (let s = 1; s < open.length; s++) {
 				const layer = new Map();
 				for (const segment of open[s]) {
@@ -144,11 +171,12 @@ export function strokeGraph(field, sights, pixels, runs, heights) {
 			}
 			for (const [last, { sum }] of layers.at(-1)) {
 				const round = !closed ? null : open.length > 1 ? bridge(last, first, n) : level(first);
-				const all = sum + (round ? joined(last, round, first) : cost(last.points.slice(-3), tail(last.points, 1)));
+				const all = sum + (round ? joined(last, round, first) : cost(last.points.slice(-3), tail(last, 1)));
 				if (!best || all < best.sum) best = { sum: all, last, first, layers, round };
 			}
 		}
 		if (!best) return null;
+		const ring = far >= 0 && !picks.size && hoop(field, sights, ways[0].run.thing);
 		const chosen = [], parts = [];
 		for (let s = best.layers.length - 1, segment = best.last; segment;) {
 			const row = best.layers[s].get(segment);
@@ -157,7 +185,8 @@ export function strokeGraph(field, sights, pixels, runs, heights) {
 			segment = row.from;
 			s -= row.back ?? 1;
 		}
-		const points = best.round ? [...parts, ...best.round].sort((a, b) => a.i - b.i) : [...tail(best.first.points, -1), ...parts, ...tail(best.last.points, 1)];
+		if (ring) return { points: ring.map((t, i) => ({ ...at(i, t), hoop: true })), chosen };
+		const points = best.round ? [...parts, ...best.round].sort((a, b) => a.i - b.i) : [...tail(best.first, -1), ...parts, ...tail(best.last, 1)];
 		return { points, chosen };
 	}
 	return { stops, solve };

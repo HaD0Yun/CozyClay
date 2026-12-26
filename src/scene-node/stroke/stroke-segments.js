@@ -5,7 +5,7 @@ import { Vector3 } from "three";
 // a thing with steps in it, and so is what lies behind it all.
 
 /** The places of one line of sight, `h` away from the things, the nearest first. `spare` ones are only taken when asked for. */
-function places(field, { ray, hits, end }, h) {
+function places(field, { ray, hits, end, sunk }, h) {
 	const found = [], first = hits[0], last = hits.at(-1);
 	const add = (t, spare = false) => {
 		const point = ray.origin.clone().addScaledVector(ray.dir, t), away = new Vector3();
@@ -28,7 +28,7 @@ function places(field, { ray, hits, end }, h) {
 	});
 	// Behind the last one, at the wall if that is closer. With no room at all there is no behind.
 	const behind = Math.min(field.offSurface(ray, last.t, 1, h, Infinity) ?? Infinity, end);
-	if (behind > last.t && Number.isFinite(behind)) { add(behind); found.back = found.at(-1); }
+	if (!sunk && behind > last.t && Number.isFinite(behind)) { add(behind); found.back = found.at(-1); }
 	return found;
 }
 
@@ -56,6 +56,8 @@ export function segmentsOf(field, sights, run, heights) {
 	};
 	rows.forEach((row, k) => { for (const place of row) if (!place.from) follow(place, run.start + k, []); });
 	const sides = ["front", "back"].map((side) => rows.flatMap((row, k) => row[side] ? [{ ...row[side], i: run.start + k }] : [])).filter((points) => points.length)
+		// Low over the ground there is no room behind a thing: a way that is there only now and then is none.
+		.filter((points, side) => !side || points.length > rows.length * 0.85)
 		.map((points) => ({ side: points[0].point === rows[points[0].i - run.start].front?.point ? "front" : "back", start: points[0].i, end: points.at(-1).i, spare: false, points }));
 	const outer = new Set(rows.flatMap(({ front, back }) => [front?.point, back?.point]));
 	const between = segments.filter(({ points }) => points.filter(({ point }) => outer.has(point)).length < points.length / 2);
