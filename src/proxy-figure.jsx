@@ -11,7 +11,9 @@ function addPart(group, geometry, material, position) {
 	mesh.position.set(...position);
 	mesh.castShadow = true;
 	mesh.receiveShadow = true;
-	mesh.frustumCulled = false;
+	// Proxy geometry stays in the character group, so Three's per-camera
+	// frustum test is safe and avoids drawing off-screen figures in every pane.
+	mesh.frustumCulled = true;
 	group.add(mesh);
 	return mesh;
 }
