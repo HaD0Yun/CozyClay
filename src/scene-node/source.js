@@ -42,8 +42,8 @@ function aspectOf(camera) {
 	return Object.keys(SHOT_ASPECT_PRESETS).find(name => Math.abs(SHOT_ASPECT_PRESETS[name].aspect / camera.aspect - 1) < 0.02);
 }
 
-function cameraKey(camera, frame) {
-	const angles = new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ");
+function cameraKey(camera, frame, angles) {
+	angles.setFromQuaternion(camera.quaternion, "YXZ");
 	return { frame, ease: "linear", framing: captureFraming({
 		pos: camera.position, yaw: angles.y, pitch: angles.x, rollDeg: THREE.MathUtils.radToDeg(angles.z), fovDeg: camera.fov,
 	}) };
@@ -143,9 +143,10 @@ function buildSource(factory, locale, resources, previous) {
 		if (probe) {
 			for (let i = 1; i < 8; i++) inside.push(start + Math.round((end - start) * i / 8));
 		}
+		const angles = new THREE.Euler();
 		const keys = [start, ...new Set(inside), end].map(frame => {
 			seek(frame, true);
-			return cameraKey(camera, frame);
+			return cameraKey(camera, frame, angles);
 		});
 		const still = (probe || track) && keys.length > 2 && keys.every(key => sameData(key.framing, keys[0].framing));
 		const shot = createShot(name, start, end, still ? [keys[0], keys.at(-1)] : keys);
