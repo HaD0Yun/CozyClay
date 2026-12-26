@@ -17,6 +17,18 @@ const errorCodes = {
 	TIMELINE_FULL: "Timeline is full (28800 frames max).",
 };
 
+// These actions read the authored scene through their owner, so adjacent steps
+// can share one deferred store publication. View-dependent actions stay on the
+// old path because their handlers capture the current React view.
+const BATCHABLE_ACTIONS = new Set([
+	"shot.reset", "shot.remove", "shot.rename", "shot.setRange", "shot.reorder", "shot.setCamera", "shot.removeKey", "shot.moveKey", "shot.setOptics", "shot.setReview", "shot.recordKeys",
+	"object.reset", "object.update", "object.duplicate", "object.remove", "object.group", "object.ungroup", "object.detach",
+	"character.add", "character.update", "character.remove", "character.setPose", "character.addWaypoint", "character.moveWaypoint", "character.removeWaypoint", "character.clearIkKeys", "character.clearWaypoints",
+	"ik.setKey", "ik.moveKey", "ik.removeKey",
+	"stage.setFilmback", "stage.setStyle", "stage.setEnvironment", "stage.applyLighting", "stage.setKeyLight", "stage.set",
+	"pencil.add", "pencil.undo", "pencil.clear",
+]);
+
 function viewSnapshot(view) {
 	return {
 		frame: playbackFrame(),
@@ -102,37 +114,70 @@ function validationContext(editor) {
 export async function control(editor, steps, pause) {
 	if (!steps) return { actions: actionTable() };
 	const done = [];
-	let anyChanged = false, undoable = false;
+	let anyChanged = false, undoable = false, batchToken = null, batchView = null, batchChanged = false;
+	async function finishBatch() {
+		if (!batchToken) return;
+		const view = batchView, changed = batchChanged;
+		editor.finish(false, batchToken);
+		batchToken = batchView = null;
+		batchChanged = false;
+		if (!changed || editor.view !== view) return;
+		for (let i = 0; i < 20 && editor.view === view; i++) await pause();
+	}
+	async function failBatch(mark) {
+		if (!batchToken) return;
+		editor.batchRollback(mark, batchToken);
+		await finishBatch();
+	}
 	for (const { action, args = {} } of steps) {
 		const at = "Step " + (done.length + 1) + " (" + action + "): ";
 		const kept = done.length ? " The steps before it stand." : "";
+		const batchable = BATCHABLE_ACTIONS.has(action);
+		if (!batchable) await finishBatch();
 		try { validateAgentStep(action, args, validationContext(editor), kept); }
-		catch (error) { throw new Error(at + error.message, { cause: error }); }
+		catch (error) { await finishBatch(); throw new Error(at + error.message, { cause: error }); }
 		const blocked = stageBlockedReason(editor, action, args);
 		if (blocked?.skip) {
 			done.push({ action, changed: false, reason: blocked.reason });
 			continue;
 		}
+		if (batchable && !batchToken) {
+			batchToken = editor.beginBatch();
+			batchView = editor.view;
+		}
+		const batchMark = batchToken ? editor.batchSnapshot(batchToken) : null;
 		const document = editor.read(), view = editor.view, beforeView = viewSnapshot(view);
 		let refused;
-		if (extra[action]) {
-			try { refused = extra[action](editor, args)?.refusedEn; }
-			catch (error) { throw new Error(at + (errorCodes[error.code] ?? error.message) + kept, { cause: error }); }
-		} else {
-			const result = await editor.app.bus.run(action, args);
-			if (!result.ok) throw new Error(at + (errorCodes[result.code] ?? result.message) + kept);
-			refused = result.refusedEn;
+		try {
+			if (extra[action]) refused = extra[action](editor, args)?.refusedEn;
+			else {
+				const result = await editor.app.bus.run(action, args);
+				if (!result.ok) throw new Error(at + (errorCodes[result.code] ?? result.message) + kept);
+				refused = result.refusedEn;
+			}
+		} catch (error) {
+			await failBatch(batchMark);
+			if (error.message.startsWith(at)) throw error;
+			throw new Error(at + (errorCodes[error.code] ?? error.message) + kept, { cause: error });
 		}
 		const docChanged = editor.read() !== document;
 		const isViewAction = action === "playhead" || action.startsWith("view.") || action === "shot.frame";
 		const waitSteps = docChanged ? 20 : (isViewAction && !refused ? 4 : 0);
-		for (let i = 0; i < waitSteps && editor.view === view; i++) await pause();
+		if (docChanged) {
+			anyChanged = true;
+			undoable = true;
+			if (batchToken) {
+				editor.batchRecord(batchToken);
+				batchChanged = true;
+			}
+		}
 		const changed = docChanged || !sameJson(beforeView, viewSnapshot(editor.view));
 		if (changed) anyChanged = true;
-		if (docChanged) undoable = true;
 		const reason = blocked?.reason ?? (changed ? undefined : refused ?? "No change: already matches the requested value.");
 		done.push({ action, changed, ...(reason ? { reason } : {}) });
+		if (!batchToken && waitSteps) for (let i = 0; i < waitSteps && editor.view === view; i++) await pause();
 	}
+	await finishBatch();
 	if (anyChanged && !undoable) editor.notify(ko("The agent changed the view.", "에이전트가 보기를 바꿨어요.", "代理更改了视图。"));
 	else if (anyChanged) editor.notify(ko("The agent changed the editor. Undo takes it back.", "에이전트가 편집기를 바꿨어요. 실행 취소로 되돌릴 수 있습니다.", "代理更改了编辑器，可以撤销。"));
 	return { done };

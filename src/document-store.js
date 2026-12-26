@@ -22,7 +22,7 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
     slices: { [domain]: slices[domain] },
   })]));
   let history = createHistory({ historyEntryId: null, snapshot: slices });
-  let active = null, running = 0;
+  let active = null, running = 0, deferred = null;
   const listeners = new Set();
   const domainListeners = new Map();
   const owns = domain => Object.hasOwn(slices, domain);
@@ -32,9 +32,19 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
   function publish(next) {
     const changed = Object.keys(slices).filter(domain => slices[domain] !== next[domain]);
     if (!changed.length) return;
+    slices = freeze(next);
+    if (deferred) {
+      deferred.changed = true;
+      return;
+    }
+    flush();
+  }
+  function flush() {
+    const changed = Object.keys(snapshot.slices).filter(domain => snapshot.slices[domain] !== slices[domain]);
+    deferred = null;
+    if (!changed.length) return false;
     const domainRevisions = { ...snapshot.domainRevisions };
     for (const domain of changed) domainRevisions[domain]++;
-    slices = freeze(next);
     snapshot = freeze({ revision: snapshot.revision + 1, domainRevisions, slices });
     for (const domain of changed) domainSnapshots.set(domain, freeze({
       revision: snapshot.revision,
@@ -43,11 +53,13 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
     }));
     for (const listener of listeners) listener();
     for (const domain of changed) for (const listener of domainListeners.get(domain) ?? []) listener();
+    return true;
   }
-  function beginAction(domain) {
+  function beginAction(domain, { deferPublish = false } = {}) {
     requireOwner(domain);
     if (active) fail('TARGET_BUSY', 'A document transaction is already open.');
     const before = slices;
+    if (deferPublish) deferred = { changed: false };
     const check = () => { if (active !== session) fail('STALE_TARGET', 'Document transaction is no longer current.'); };
     const session = {
       // Permission ends at the synchronous publication boundary, not when an
@@ -63,13 +75,29 @@ export function createDocumentStore({ owned = {}, dev = import.meta.env?.DEV ?? 
         if (active !== session) return false;
         active = null;
         if (restore) publish(before);
+        deferred = null;
         return true;
       },
-      commit() {
+      commit({ historySnapshots = [] } = {}) {
         check(); active = null;
-        if (!Object.keys(slices).some(key => slices[key] !== before[key])) return { historyEntryId: null };
-        const historyEntryId = crypto.randomUUID();
-        history = pushHistory(history, { historyEntryId, snapshot: slices });
+        const changed = Object.keys(slices).some(key => slices[key] !== before[key]);
+        if (!changed) {
+          deferred = null;
+          return { historyEntryId: null };
+        }
+        let historyEntryId = null, present = history.present.snapshot;
+        const entries = deferred ? historySnapshots : [slices];
+        for (const next of entries) {
+          if (!next || next === present || !Object.keys(slices).some(key => present[key] !== next[key])) continue;
+          historyEntryId = crypto.randomUUID();
+          history = pushHistory(history, { historyEntryId, snapshot: next });
+          present = next;
+        }
+        if (present !== slices) {
+          historyEntryId = crypto.randomUUID();
+          history = pushHistory(history, { historyEntryId, snapshot: slices });
+        }
+        flush();
         return { historyEntryId };
       },
     };
