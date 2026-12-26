@@ -1,5 +1,6 @@
 import { commitScene, openScene, readScene } from "./file.mjs";
 import { readExcerpt } from "./changes.mjs";
+import { compactSceneQuery } from "./protocol.mjs";
 
 const revision = { type: "string", pattern: "^[a-f0-9]{64}$", description: "Exact revision from the previous read, status or edit." };
 const text = { type: "string" };
@@ -109,8 +110,8 @@ export async function query({ file, port, hostSecret, openPreview }, action, arg
 		reply = await fetch(base + "query", {
 			method: "POST", headers: { "Content-Type": "application/json", ...(hostSecret && { "x-cozyclay-host": hostSecret }) },
 			signal: AbortSignal.timeout(action === "export" ? EXPORT_TIMEOUT_MS : 12000), redirect: "error",
-			body: JSON.stringify({ scope, revision, action, frame: args.frame, frames: args.frames, inspect: args.inspect,
-				steps: args.steps, shotId: args.shotId, height: args.height, reference: args.reference }),
+			body: JSON.stringify(compactSceneQuery({ scope, revision, action, frame: args.frame, frames: args.frames, inspect: args.inspect,
+				steps: args.steps, shotId: args.shotId, height: args.height, reference: args.reference })),
 		});
 	} catch (error) {
 		if (error.cause?.code === "ECONNREFUSED" && (action === "status" || action === "measure")) {

@@ -3,6 +3,7 @@ import { createWriteStream, mkdirSync, renameSync, rmSync, watch, watchFile, unw
 import { basename, dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { readScene } from "./file.mjs";
+import { compactSceneMessage } from "./protocol.mjs";
 
 const EXPORT_TIMEOUT_MS = 15 * 60_000;
 const ACTIONS = ["status", "capture", "measure", "control", "export"];
@@ -92,8 +93,7 @@ export function sceneChannel(file) {
 		}
 		const timer = setTimeout(() => finish(408, { error: "The editor did not respond in time." }), query.action === "export" ? EXPORT_TIMEOUT_MS : 10000);
 		pending.set(id, { client, finish, action: query.action });
-		const { action, frame, frames, inspect, steps, shotId, height, reference } = query;
-		send(client, { id, action, frame, frames, inspect, steps, shotId, height, reference, revision: disk.revision });
+		send(client, compactSceneMessage({ ...query, revision: disk.revision }));
 	}
 	// The editor sends the video it exported for a pending request. It lands in "exports" beside the module.
 	async function receive(req, res, id) {
