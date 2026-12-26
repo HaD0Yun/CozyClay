@@ -33,6 +33,11 @@ function run(kind) {
 	assert.deepEqual(second.cameraKeys, first.cameraKeys, kind + " cached keys preserve framing");
 	assert.deepEqual(second.camera, first.camera, kind + " cached keys preserve rail controls");
 	assert.equal(calls - afterFirst, 1, kind + " cache only restores the final camera frame");
+	const beforeEdit = calls;
+	source.camera.position.x += 99;
+	const afterEdit = source.sampleShot("A", 0, 239);
+	assert.deepEqual(afterEdit.cameraKeys, first.cameraKeys, kind + " external edits invalidate stale keys");
+	assert.equal(calls - beforeEdit, kind === "shot" ? 240 : 9, kind + " external edits resample every requested frame");
 	source.dispose();
 	return afterFirst;
 }

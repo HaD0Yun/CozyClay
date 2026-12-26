@@ -81,7 +81,24 @@ function buildSource(factory, locale, resources, previous) {
 	// Camera-only sampling is deterministic for a source revision. Keep compact
 	// framing values so shot creation and legacy-rail repair do not rerun the
 	// same callback for every frame.
-	let cameraSampleValues = null, cameraSampled = null;
+	let cameraSampleValues = null, cameraSampled = null, lastCameraState = null;
+	function rememberCameraState() {
+		if (!camera?.position || !camera.quaternion) return;
+		lastCameraState ??= Array(8);
+		lastCameraState[0] = camera.position.x;
+		lastCameraState[1] = camera.position.y;
+		lastCameraState[2] = camera.position.z;
+		lastCameraState[3] = camera.quaternion.x;
+		lastCameraState[4] = camera.quaternion.y;
+		lastCameraState[5] = camera.quaternion.z;
+		lastCameraState[6] = camera.quaternion.w;
+		lastCameraState[7] = camera.fov;
+	}
+	function cameraStateMatches() {
+		return lastCameraState && camera?.position && camera.quaternion
+			&& [camera.position.x, camera.position.y, camera.position.z, camera.quaternion.x, camera.quaternion.y,
+				camera.quaternion.z, camera.quaternion.w, camera.fov].every((value, index) => value === lastCameraState[index]);
+	}
 	function cachedCameraKey(frame) {
 		if (!cameraSampled?.[frame]) return null;
 		const offset = frame * 7, values = cameraSampleValues;
@@ -133,6 +150,7 @@ function buildSource(factory, locale, resources, previous) {
 		}
 		if (track) track.sample(frame, f, cut);
 		else source.cameraFrame?.(f, cut);
+		rememberCameraState();
 		if (sampleOnly) return;
 		// A static source only needs its contact batches built once. Sources that
 		// animate a body or run a frame callback keep syncing on full seeks.
@@ -194,7 +212,8 @@ function buildSource(factory, locale, resources, previous) {
 		let endWasSampled = false;
 		const keys = [start, ...new Set(inside), end].map(frame => {
 			const cached = cachedCameraKey(frame);
-			if (cached) return cached;
+			if (cached && cameraStateMatches()) return cached;
+			if (cached) cameraSampleValues = cameraSampled = null;
 			seek(frame, true);
 			const key = cameraKey(camera, frame, angles);
 			rememberCameraKey(key);
