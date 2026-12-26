@@ -78,17 +78,24 @@ function buildSource(factory, locale, resources, previous) {
 	const track = source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
 	const camera = track?.camera ?? source.camera;
 	const cuts = track?.cuts ?? (Array.isArray(source.cuts) ? source.cuts : [{ name: title, start: 0 }]);
-	let lastFrame, disposed = false;
+	let lastFrame, disposed = false, staticSource = false;
 	function seek(frame, cameraOnly = false) {
 		if (lastFrame === frame) return;
-		// A failed frame may have partially mutated the scene. Its caller must
-		// be able to seek back to the previously displayed time.
-		lastFrame = undefined;
 		const f = Math.max(0, Math.min(frames - 1, frame / scale));
 		const cut = Math.max(0, cuts.findLastIndex(entry => track ? frame >= entry.from : f >= entry.start));
 		// An independent camera curve can be sampled without animating every
 		// mesh and particle. A camera-only sample never warms the frame cache.
 		const sampleOnly = cameraOnly && (track || source.cameraFrame);
+		// A source with no frame, camera curve, shot track or figures cannot change
+		// between timeline frames. Keep the first seek's setup, then only advance
+		// the cache. New instances initialize themselves when mounted.
+		if (staticSource && !sampleOnly && lastFrame !== undefined) {
+			lastFrame = frame;
+			return;
+		}
+		// A failed frame may have partially mutated the scene. Its caller must
+		// be able to seek back to the previously displayed time.
+		lastFrame = undefined;
 		if (!sampleOnly) {
 			figures.before();
 			source.frame?.(f, f, cut);
@@ -111,6 +118,7 @@ function buildSource(factory, locale, resources, previous) {
 	const bindings = new Map(identities.roots.map(({ id }, i) => [id, bindRoot(roots[i], id)]));
 	const instances = createInstances(bindings);
 	const figures = createFigures(bindings);
+	staticSource = typeof source.frame !== "function" && !track && typeof source.cameraFrame !== "function" && figures.list.length === 0;
 	const middleOf = codeMotion({ bindings, seek, frameCount, shownFrame: () => lastFrame ?? poster,
 		anchorOf: id => figures.list.filter(figure => figure.owner === id).map(({ fkJoints }) => fkJoints.get("chest") ?? fkJoints.get("spine") ?? fkJoints.get("hips"))[0]?.bone });
 	const shownFrame = () => lastFrame ?? poster;
