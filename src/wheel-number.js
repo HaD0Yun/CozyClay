@@ -54,9 +54,20 @@ function take(control, steps) {
 /** `begin`, `end` and `cancel` hold the document's gesture, so a whole swipe is one undo step. */
 export function installWheelNumber({ begin, end, cancel }, win = globalThis.window) {
 	const mac = /Mac|iP(hone|ad)/.test(win.navigator.platform);
-	let gesture = null, timer = 0, page = null;
-	function finish(how = end) {
+	let gesture = null, timer = 0, frame = 0, page = null;
+	function hush() {
 		clearTimeout(timer);
+		win.cancelAnimationFrame(frame);
+	}
+	// The pause counts from when the page has drawn the step. A slow picture is not a hand that rests.
+	function awaitPause() {
+		hush();
+		frame = win.requestAnimationFrame(() => {
+			frame = win.requestAnimationFrame(() => { timer = setTimeout(finish, GAP_MS); });
+		});
+	}
+	function finish(how = end) {
+		hush();
 		const { control, changed } = gesture ?? {};
 		gesture = null;
 		if (!changed) return;
@@ -85,8 +96,7 @@ export function installWheelNumber({ begin, end, cancel }, win = globalThis.wind
 		}
 		event.preventDefault();
 		event.stopPropagation();
-		clearTimeout(timer);
-		timer = setTimeout(finish, GAP_MS);
+		awaitPause();
 		const { control, coast, stepper } = gesture;
 		if (gesture.over || !control.isConnected || !usable(control)) return;
 		const direction = wheelDirection(event, mac), size = Math.abs(event.deltaY || event.deltaX);

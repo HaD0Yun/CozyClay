@@ -5,9 +5,13 @@ import { cameraBrowser } from "../test/camera-browser-harness.mjs";
 const b = await cameraBrowser();
 const wheel = (at, deltaY, more = {}) => b.mouse("mouseWheel", { x: at.x, y: at.y, deltaX: 0, deltaY, ...more });
 const pause = (ms) => b.evaluate(`new Promise(resolve => setTimeout(resolve, ${ms}))`);
-const rest = () => pause(480); // the gesture is over
-async function swipe(at, pixels, more) {
+const rest = async () => { await b.afterPaint(); await pause(480); }; // the gesture is over
+async function move(at, pixels, more) {
 	for (let left = Math.abs(pixels); left > 0; left -= 10) await wheel(at, Math.sign(pixels) * Math.min(10, left), more);
+}
+// Looking at the page takes time, on a slow one longer than a gesture may pause. What belongs to one swipe is sent with move().
+async function swipe(at, pixels, more) {
+	await move(at, pixels, more);
 	await b.afterPaint();
 }
 const over = async (selector) => { const at = await b.centre(selector); await b.mouse("mouseMoved", at); return at; };
@@ -36,9 +40,14 @@ try {
 	await swipe(at, 80);
 	const up = await value();
 	assert.ok(up > start, `two fingers up raise it: ${start} -> ${up}`);
-	assert.ok((await b.pose()).pos.y > eye, "the camera follows before the swipe is over");
+	assert.ok((await b.pose()).pos.y > eye, "the camera follows");
+	await rest();
+	await undo();
+	assert.equal(await value(), start);
+	await move(at, 80);
 	await swipe(at, -40);
-	assert.ok(await value() < up, "and back down in the same swipe");
+	const back = await value();
+	assert.ok(back > start && back < up, `and back down in the same swipe: ${back}`);
 	await rest();
 	await undo();
 	assert.equal(await value(), start, "the swipe is one step of the history");
@@ -60,13 +69,12 @@ try {
 
 	// Escape gives the swipe up, the rest of it does nothing, and nothing else is left.
 	const title = await b.evaluate("document.querySelector('.tl-shot-block.active').title");
-	await swipe(at, 60);
-	assert.notEqual(await value(), start);
+	await b.evaluate(`window.seen = []; window.addEventListener('wheel', () => window.seen.push(Number(document.querySelector('${FIELD}').value)), { capture: true, passive: true }); true`);
+	await move(at, 60);
 	await b.escape();
-	await b.afterPaint();
-	assert.equal(await value(), start, "Escape puts it back");
 	await swipe(at, 60);
-	assert.equal(await value(), start);
+	assert.ok(Math.max(...await b.evaluate("window.seen")) > start, "the swipe had changed it");
+	assert.equal(await value(), start, "Escape puts it back, and the rest of the swipe does nothing");
 	assert.equal(await b.evaluate("document.querySelector('.tl-shot-block.active').title"), title);
 	await rest();
 	console.log("PASS a swipe over a field: its way, one undo step, Shift, Escape");
@@ -125,12 +133,13 @@ try {
 	await mark("Position", "Y");
 	at = await over(FIELD);
 	const top = await scrolled(), held = await value();
-	await swipe(at, 60);
-	assert.ok(await value() > held && await scrolled() === top, "a field that the pointer went to changes, and the panel stays");
+	await b.evaluate("window.seen = []; true");
+	await move(at, 60);
 	// The pointer drifts off it: still the same number.
-	const more = await value();
 	await swipe({ x: at.x - 70, y: at.y + 40 }, 40);
-	assert.ok(await value() > more && await scrolled() === top, "also when the hand drifts");
+	const drifted = (await b.evaluate("window.seen"))[6];
+	assert.ok(drifted > held && await scrolled() === top, "a field that the pointer went to changes, and the panel stays");
+	assert.ok(await value() > drifted, "also when the hand drifts");
 	await rest();
 	await undo();
 	assert.equal(await value(), held);
