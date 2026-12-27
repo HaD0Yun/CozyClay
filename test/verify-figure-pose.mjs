@@ -122,10 +122,12 @@ assert.ok(stretches.get(man.id).length > 0 && stretches.get(man.id).every(({ sta
 assert.ok(held.quaternion.angleTo(dragged) < 1e-6, "a drag nobody keyed yet is still there");
 {
 	// The editor puts a body on its stage while the search runs, and so below one more group.
-	const still = createSource(({ person }) => { const body = person({ name: "Guard", height: 1.8 }); return { frames: 48, frame(f) { body.position.y = f < 40 ? 0 : (f - 40) / 10; } }; });
+	const still = createSource(({ scene, person }) => { const body = person({ name: "Guard", height: 1.8 }); return { scene, frames: 48, frame(f) { body.position.y = f < 40 ? 0 : (f - 40) / 10; } }; });
 	still.createDocument();
 	still.bodyMotion.step(0);
-	still.scene.add(new THREE.Group().add(...still.scene.children));
+	let above = still.figures.list[0].figure;
+	while (above.parent) above = above.parent;
+	new THREE.Group().add(above);
 	let seen;
 	while (!(seen = still.bodyMotion.step(0)));
 	assert.deepEqual([...seen.values()], [[{ start: 40, end: 47 }]], "that is not a movement");
