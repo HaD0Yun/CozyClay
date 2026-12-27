@@ -61,7 +61,7 @@ export function createEditSession() {
 	// A module that did not load is kept too: its author corrects that version instead of writing it again.
 	prepare.keep = (revision, source, error) => {
 		pending = { revision, token: token(), source };
-		error.message += '\nYour version is kept. Send scene_edit with this same revision, retry:"' + pending.token +
+		error.message += '\nYour version is kept. Send scene_edit with revision:"' + revision.slice(0, 8) + '", retry:"' + pending.token +
 			'" and only the edits that correct it. They apply to your version.';
 		return error;
 	};

@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 import { commitScene, openScene, readScene } from "./file.mjs";
 import { readExcerpt } from "./changes.mjs";
 import { compactSceneQuery } from "./protocol.mjs";
+import { wholeModule } from "./scene-body.mjs";
+import { starter } from "./starter.mjs";
+import { guide } from "./guide.mjs";
 
-const revision = { type: "string", pattern: "^[a-f0-9]{64}$", description: "Exact revision from the previous read, status or edit." };
+const revision = { type: "string", pattern: "^[a-f0-9]{8,64}$", description: "From the last answer." };
 const receipt = { type: "string", pattern: "^[0-9a-f-]{36}$", description: "Read-your-write receipt from a connected status or edit. It is valid only while the source revision is unchanged." };
 const text = { type: "string" };
 const find = { ...text, minLength: 1 };
@@ -26,21 +29,20 @@ const spec = (name, description, properties = {}, required = Object.keys(propert
 	name: "scene_" + name, description, inputSchema: { type: "object", properties, required, additionalProperties: false },
 	annotations: { readOnlyHint: !["edit", "write", "control", "export"].includes(name), openWorldHint: false },
 });
-export const shading = "Optional: studio(intensity) reflections, sky(horizon,zenith,ground) gradient, shadows(directionalLight,casters,receivers), contactShadow(parent,rx,rz,opacity). material(color,{grain,grainScale,mottle,...opts}) relief 0..1, frequency or [x,y,z], second pigment. Use soft:true only for translucent effects like dust. Omit soft on solids.";
-export const draft = "Use native Three.js. Anchor the action at the requested frames. Derive interacting parts from shared points so they meet exactly. Model the subject's construction and fine details. Repeat parts with variation. Light for texture, reflections, depth and grounding. export default ({THREE:T,scene,group,mesh,rand})=>{...;return {cuts:[0,...],frame(f){...},shot(f,i,u){return [x,y,z,tx,ty,tz,fov,roll]}}}. 24 fps, 240 frames by default. Independent shot, cuts start at listed frames, i from 0, u=0..1, vertical fov degrees, roll radians. Automatic rails. group({id,name},parent=scene,x,y,z) or group(name), mesh(parent,geometry,material,x,y,z,sx,sy,sz), rand() seeded at build. People and creatures: person({id,name,height},parent,x,y,z) returns empty groups at the joints {root,hips,spine,chest,neck,head,leftUpperArm,leftForearm,leftHand,leftThigh,leftShin,leftFoot,right...}, facing +Z, arms down. Hang meshes in each, down to the next joint, and animate by rotating the groups: the user can then pose the body by its joints. Name the joints of your own rigs the same way. Optional: span(mesh,a,b) fits Y ends to points. track(f,[[frame,value],...]) smooth scalar/vector keys. tube(points,radiusOrFn) and surface(cols,rows,(u,v)=>[x,y,z]) return geometry with update(points or fn). orbit(center,[w,h,d],yaw,pitch,fov=35) fits bounds from +Z, yaw and pitch radians.";
 export const tools = [
 	spec("read", "Read the full module and revision (call with {} for the whole file). Optionally supply a literal find to return matching excerpts with context lines (default 2).",
 		{ find, context: { type: "integer", minimum: 0, maximum: 40 } }, []),
-	spec("edit", "Check contact and timing first. Keep all key action in shot through the ending. Then refine the most visible detail or light. Use short edits:[[uniqueExactText,replacement],...] on disjoint named anchors. On retry send just corrections and retry code. Also accepts {find,replace} entries or a single find and replace.",
+	spec("edit", "Change parts of the file: edits:[[find,replacement],...], find being the shortest text that occurs once. Send every correction you see together, with the frames to look at. After a refused batch send its retry code and only the corrected entries.",
 		{ revision, find, replace: text, edits, retry, frames, inspect }, ["revision"]),
-	spec("write", "Replace trusted preview JS. " + draft + " Keep scene id and root.userData.cozyId stable through renames. Or return {id,title,scene,camera,frames,fps,cuts,frame(f),cameraFrame(f,cut)}. Optional renderer, label, geometry(key,factory). " + shading,
-		{ revision, source: find, frames, inspect }, ["revision", "source"]),
-	spec("status", "Get scene revision, objects, camera cuts (byHand: made or changed in the editor, not by the module), environment description, style, environmentReference flag when set, the joints of bodies the user can pose and the frames of their pose keys, 3D pencil strokes (world-space [x,y,z] points in metres, as drawn; `on` is the object a stroke moves with), and errors. With inspect, measure just those roots at frames or the playhead without rendering images. Open the URL when disconnected. Pass a receipt from a connected status or edit to read that exact successful state without another editor round trip.", { frames, inspect, receipt }, []),
+	spec("write", "Write a new scene, or replace the one there (then with its revision). A new one needs no scene_read first. Send frames to see it.\n" + guide,
+		{ source: find, frames, inspect, revision }, ["source"]),
+	spec("status", "The editor's state: objects, camera cuts, joints the user can pose, 3D pencil strokes (points in metres, `on` is what a stroke moves with), notes on what the user changed by hand (byHand) and errors. With inspect, only measures those objects. scene_write and scene_edit already answer with errors and hand changes.",
+		{ frames, inspect, receipt }, []),
 	spec("control", "Use the editor's own controls on what the user sees and edits by hand, in order (each step is undoable). Common actions: shot.reset, shot.create, shot.rename, shot.setRange, shot.remove, shot.setCameraRail, object.reset, object.update, object.add, character.add, stage.setFilmback, playhead, view.select, undo, redo. Call with {} to get the full action table with argument shapes, units, limits, and meanings. IDs come from scene_status. What the scene itself should be belongs in the module, with scene_edit.",
 		{ steps }, []),
 	spec("export", "Export the scene through its shot camera as an MP4 video, the whole length or one shot. Takes about as long as the film plays.",
 		{ shotId: find, height: { type: "integer", minimum: 240, maximum: 2160, description: "Lines of the picture, 720 by default." } }, []),
-	spec("capture", "Shot JPEG at frame or contact sheet of frames (defaults to the playhead, does not move it), or a reference picture the user gave.", { frame, frames, inspect, reference }, []),
+	spec("capture", "Pictures through the shot camera: a sheet of frames, or one frame, larger. Or a reference picture the user gave.", { frame, frames, inspect, reference }, []),
 ];
 
 function expected(field) {
@@ -160,7 +162,7 @@ export async function query(options, action, args) {
 	}
 	if (reply.status === 403) throw new Error("Scene preview requires host authorization.");
 	const result = await reply.json();
-	if (!reply.ok) throw new Error(result.error || "Preview request failed.");
+	if (!reply.ok) throw Object.assign(new Error(result.error || "Preview request failed."), { sameScene: result.sameScene });
 	if (result.revision === revision && result.sourceAt) {
 		const hint = sceneExcerpt(source, result.sourceAt);
 		if (result.error) result.error += hint;
@@ -185,6 +187,17 @@ export async function captureScene(options) {
 	return Buffer.from(image, "base64");
 }
 
+// A revision may be cut to its first characters, and a scene nobody has touched needs none.
+function addressed(file, name, args) {
+	const { revision: now, source, unsaved } = openScene(file), out = { ...args };
+	if (args.revision === undefined) {
+		if (!unsaved && source !== starter) throw new Error("There is a scene here already. Read it with scene_read, then send its revision.");
+		out.revision = now;
+	} else if (now.startsWith(args.revision)) out.revision = now;
+	if (name === "scene_write") out.source = wholeModule(args.source);
+	return out;
+}
+
 export async function runTool(options, name, args = {}) {
 	const schema = tools.find(tool => tool.name === name)?.inputSchema;
 	if (!schema) throw new Error("Unknown scene tool: " + name);
@@ -192,8 +205,8 @@ export async function runTool(options, name, args = {}) {
 	const { kept, leftOut } = change ? cutReview(args) : { kept: args, leftOut: {} };
 	args = kept;
 	validate(schema, args);
+	if (change) args = addressed(options.file, name, args);
 	if (name === "scene_status") {
-		if (args.frames && !args.inspect) throw new Error("Supply inspect to measure objects at these frames.");
 		const receiptStatus = readReceipt(options, args);
 		if (receiptStatus) return receiptStatus;
 		const { unsaved, revision } = openScene(options.file);

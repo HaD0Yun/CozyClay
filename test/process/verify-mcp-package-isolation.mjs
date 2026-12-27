@@ -41,7 +41,7 @@ try {
 	assert.deepEqual((await client.listTools()).tools.map(t => t.name),
 		["scene_read", "scene_edit", "scene_write", "scene_status", "scene_control", "scene_export", "scene_capture"]);
 	const result = await client.callTool({ name: "scene_read", arguments: {} });
-	assert.deepEqual(JSON.parse(result.content[0].text), saved);
+	assert.deepEqual(JSON.parse(result.content[0].text), { ...saved, revision: revision.slice(0, 8) });
 	console.log("PASS offline npm install and scene file round trip over CLI and MCP");
 } finally {
 	await client.close();

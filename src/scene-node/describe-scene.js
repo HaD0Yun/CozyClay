@@ -36,7 +36,7 @@ function describeObject(row, fields, isSource, bodies) {
 	const kind = row.renderer ?? "empty";
 	const defaultColor = DEFAULT_COLORS[kind] ?? "#c2c6c8";
 	return {
-		id: row.id, name: row.name, position: [row.x, row.y, row.z],
+		id: row.id, name: row.name, position: [row.x, row.y, row.z].map(round3),
 		...(row.hidden ? { hidden: true } : {}),
 		...(row.rotX || row.rot || row.rotZ ? { rotation: [row.rotX, row.rot, row.rotZ] } : {}),
 		...(row.scaleX !== 1 || row.scaleY !== 1 || row.scaleZ !== 1 ? { scale: [row.scaleX, row.scaleY, row.scaleZ] } : {}),

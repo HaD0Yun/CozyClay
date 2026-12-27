@@ -6,7 +6,8 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { replaceSource } from "./changes.mjs";
 import { initScene, openScene } from "./file.mjs";
-import { draft, runTool, shading } from "./tools.mjs";
+import { runTool } from "./tools.mjs";
+import { guide } from "./guide.mjs";
 import { takeHostSecret } from "../host-secret.mjs";
 
 const usage = `cclay-scene <command> [--file scene/content.js] [--port 5196]
@@ -26,8 +27,7 @@ const usage = `cclay-scene <command> [--file scene/content.js] [--port 5196]
   config [--serve]        print MCP client settings for this file and port
   mcp [--serve]           stdio tools for this single trusted file, --serve with its own editor (cclay mcp)
 
-${draft}
-${shading}
+${guide}
 A saved module executes in the preview. Only connect agents you trust.`;
 
 function cliEditSession(file) {
@@ -72,7 +72,7 @@ function cliEditSession(file) {
 	prepare.keep = (revision, source, error) => {
 		const code = token();
 		save({ revision, token: code, source });
-		error.message += '\nYour version is kept. Send scene_edit with this same revision, retry:"' + code +
+		error.message += '\nYour version is kept. Send scene_edit with revision:"' + revision.slice(0, 8) + '", retry:"' + code +
 			'" and only the edits that correct it. They apply to your version.';
 		return error;
 	};
@@ -176,6 +176,7 @@ async function execute(options) {
 	if (action === "capture" || (action !== "status" && args.frames)) {
 		if (!options.out || existsSync(options.out)) throw new Error("Specify a new JPEG file with --out.");
 	} else if (options.out) throw new Error("--out requires --frames.");
+	if (action === "status" && args.frames && !args.inspect) throw new Error("Supply --inspect to measure objects at these frames, or use capture.");
 	const { image, ...result } = await runTool({ ...options, ...(prepare ? { prepare } : {}) }, "scene_" + action, args);
 	if (image) {
 		try {

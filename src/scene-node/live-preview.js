@@ -1,6 +1,5 @@
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { flipRows } from "../offscreen-export.js";
-import { thumbnailSize } from "./filmstrip.js";
 import { shotInspector } from "./shot-inspection.js";
 import { formatSourceError, sourceFailure } from "./source-error.js";
 import { control } from "./agent-control.js";
@@ -8,7 +7,14 @@ import { describe, describeDelta, pencilOf } from "./describe-scene.js";
 
 const READY_TIMEOUT_MS = 2000;
 
-async function openCaptureTarget(session, isLatest, wait = pause, timeoutMs = READY_TIMEOUT_MS) {
+// A frame asked for alone is looked at closely, and comes larger than one on a sheet.
+const TILE = 576, SINGLE = 960;
+const pictureSize = (aspect, long) => {
+	const height = Math.round(long / Math.max(1, aspect));
+	return { width: Math.round(height * aspect), height };
+};
+
+async function openCaptureTarget(session, long, isLatest, wait = pause, timeoutMs = READY_TIMEOUT_MS) {
 	const deadline = Date.now() + timeoutMs;
 	while (true) {
 		if (!isLatest()) throw new Error("Scene changed while sampling. Retry.");
@@ -18,7 +24,7 @@ async function openCaptureTarget(session, isLatest, wait = pause, timeoutMs = RE
 		if (view.recState !== "idle") throw new Error("Wait for the current export to finish.");
 		const preview = view.shotPreview;
 		if (view.source.mounted && preview?.open && (!preview.ready || preview.ready())) {
-			const size = thumbnailSize(preview.aspect, 576);
+			const size = pictureSize(preview.aspect, long);
 			const target = preview.open(size);
 			if (target) return { view, preview, size, target };
 		}
@@ -40,7 +46,7 @@ async function capture(session, { frame = playbackFrame(), frames, inspect, acti
 	if ((inspect || action === "measure") && (!Array.isArray(inspect) || !inspect.length || inspect.length > 8 ||
 		inspect.some(key => typeof key !== "string" || !key || key.length > 256))) throw new Error("Select 1–8 root names or IDs.");
 	if (initialView.recState !== "idle") throw new Error("Wait for the current export to finish.");
-	const { view, preview, size, target } = await openCaptureTarget(session, isLatest, wait, timeoutMs);
+	const { view, preview, size, target } = await openCaptureTarget(session, samples.length > 1 ? TILE : SINGLE, isLatest, wait, timeoutMs);
 	try {
 		if (samples.some(f => f >= view.tlFrameCount)) throw new Error("Select 1–8 frames inside the timeline.");
 		const columns = Math.ceil(Math.sqrt(samples.length));
