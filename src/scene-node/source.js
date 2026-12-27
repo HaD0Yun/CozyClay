@@ -10,6 +10,7 @@ import { sourceResources } from "./source-resources.js";
 import { contactShadow, shadows } from "./shadows.js";
 import { sceneLight } from "./scene-light.js";
 import { looseThree } from "./loose-three.js";
+import { shotReadsPose } from "./shot-reads-pose.js";
 import { sourceLabels } from "./source-labels.js";
 import { editorAspect } from "./editor-aspect.js";
 import { captureFraming } from "../camera-move.js";
@@ -85,15 +86,17 @@ function buildSource(factory, locale, resources, previous) {
 	const cameraSamples = createCameraSampleCache(frameCount, camera);
 	const { rememberCameraState, cameraStateMatches, cachedCameraKey, rememberCameraKey } = cameraSamples;
 	let lastFrame, disposed = false, staticSource = false;
+	const timeOf = frame => Math.max(0, Math.min(frames - 1, frame / scale));
+	const readsPose = track && shotReadsPose(track, toFrame(frames), seek, timeOf);
 	function seek(frame, cameraOnly = false) {
 		if (lastFrame === frame) return;
-		const f = Math.max(0, Math.min(frames - 1, frame / scale));
+		const f = timeOf(frame);
 		const cut = Math.max(0, cuts.findLastIndex(entry => track ? frame >= entry.from : f >= entry.start));
 		// An independent camera curve can be sampled without animating every
 		// mesh and particle. A camera-only sample never warms the frame cache.
 		// A camera-only sample never needs body, shadow, or instance work when the
 		// source has no camera-driving callback. The camera cannot change there.
-		const sampleOnly = cameraOnly && (track || source.cameraFrame || !source.frame);
+		const sampleOnly = cameraOnly && (!source.frame || (track ? !readsPose(cut) : source.cameraFrame));
 		// A source with no frame, camera curve, shot track or figures cannot change
 		// between timeline frames. Keep the first seek's setup, then only advance
 		// the cache. New instances initialize themselves when mounted.

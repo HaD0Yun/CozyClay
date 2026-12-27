@@ -29,21 +29,38 @@ const source = createSource(build, "ko");
 const doc = source.createDocument();
 const scene = doc.scenes[0], shots = scene.shotDocument.shots;
 assert.deepEqual(scene.objects.map(e => e.name), ["Rotor"]);
-assert.deepEqual(poses, [0]);
+// Three poses a cut tell whether its shot follows something that moves. This one does not, so no other frame is posed.
+assert.deepEqual(poses, [0, 43, 71, 72, 129, 167, 168, 211, 239, 0]);
 assert.equal(scene.shotDocument.frameCount, 240);
 assert.deepEqual(shots.map(s => [s.name, s.startFrame, s.endFrame, s.camera.mode, s.cameraKeys.length]), [
 	["샷 1", 0, 71, "rail", 72], ["Push", 72, 167, "rail", 96], ["샷 3", 168, 239, "rail", 72],
 ]);
 for (const [i, shot] of shots.entries()) {
-	assert.deepEqual(samples[shot.startFrame], [shot.startFrame, i, 0]);
-	assert.deepEqual(samples[shot.endFrame], [shot.endFrame, i, 1]);
+	const seen = f => samples.find(([frame]) => frame === f);
+	assert.deepEqual(seen(shot.startFrame), [shot.startFrame, i, 0]);
+	assert.deepEqual(seen(shot.endFrame), [shot.endFrame, i, 1]);
 	const last = shot.cameraKeys.at(-1).framing;
 	assert.equal(last.pos.x, i + 1);
 	assert.equal(last.fovDeg, 38);
 	assert.ok(Math.abs(last.rollDeg - 18 / Math.PI) < 1e-8);
 }
+poses.length = 0;
 for (const f of [167, 72, 72, 70, 167]) source.seek(f);
-assert.deepEqual(poses, [0, 167, 72, 70, 167]);
+assert.deepEqual(poses, [167, 72, 70, 167]);
+{
+	// A camera may read what frame() just moved: this one follows the car in its second cut only.
+	const posed = [];
+	const chase = createSource(({ group }) => {
+		const car = group("Car");
+		return { frames: 96, cuts: [0, 48], frame(f) { posed.push(f); car.position.x = f / 10; },
+			shot: (f, cut) => [cut ? car.position.x + 3 : 1, 1, 8, cut ? car.position.x : 0, 1, 0] };
+	});
+	const [still, follow] = chase.createDocument().scenes[0].shotDocument.shots;
+	assert.deepEqual(still.cameraKeys.map(key => key.framing.pos.x), [1, 1]);
+	for (const { frame, framing } of follow.cameraKeys) assert.ok(Math.abs(framing.pos.x - (frame / 10 + 3)) < 1e-9);
+	assert.equal(follow.cameraKeys.length, 48);
+	assert.ok(posed.length < 3 * 2 + 48 + 4, "only the cut that follows is posed frame by frame");
+}
 assert.deepEqual(samples.at(-1), [167, 1, 1]);
 const again = createSource(build);
 assert.deepEqual(draws[0], draws[1]);
