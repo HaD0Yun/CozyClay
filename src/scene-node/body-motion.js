@@ -16,7 +16,8 @@ export function movingStretches(moves) {
 	return found.filter(({ start, end }) => end - start > 1);
 }
 
-const differs = (a, b) => a.some((node, index) => node.position.distanceToSquared(b[index].position) > MOVE * MOVE
+// Being put on the stage between two looks gives a body more groups above it. That is not a movement.
+const differs = (a, b) => a.length === b.length && a.some((node, index) => node.position.distanceToSquared(b[index].position) > MOVE * MOVE
 	|| 1 - Math.abs(node.quaternion.dot(b[index].quaternion)) > TURN);
 
 /** The stretches with one more among them; those that touch become one. */

@@ -116,7 +116,12 @@ assert.deepEqual(movingStretches([...Array(20).fill(false), true, ...Array(20).f
 source.seek(30);
 const held = man.fkJoints.get("head").bone, dragged = held.quaternion.set(0.1, 0, 0, 1).normalize().clone();
 let stretches, bits = 0;
-while (!(stretches = source.bodyMotion.step(0))) bits++;
+let above = held;
+while (above.parent && !above.parent.isScene) above = above.parent;
+while (!(stretches = source.bodyMotion.step(0))) {
+	// The editor puts the body on its stage somewhere in between, below one more group.
+	if (++bits === 10) source.scene.add(new THREE.Group().add(above));
+}
 assert.ok(bits > 50, "in many small bits");
 assert.ok(stretches.get(man.id).length > 0 && stretches.get(man.id).every(({ start, end }) => start >= 0 && end < 120 && end > start), "the man moves: " + JSON.stringify(stretches.get(man.id)));
 assert.ok(held.quaternion.angleTo(dragged) < 1e-6, "a drag nobody keyed yet is still there");
