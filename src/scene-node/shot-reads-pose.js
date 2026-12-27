@@ -3,6 +3,7 @@
 export function shotReadsPose({ camera, cuts, sample }, count, seek, time) {
 	const known = [];
 	function probe(i) {
+		if (!cuts[i]) return false; // cuts: [] has no camera of its own yet
 		const start = cuts[i].from, end = (cuts[i + 1]?.from ?? count) - 1;
 		if (start === end) return true;
 		// Uneven steps, so a move that repeats itself does not look still.

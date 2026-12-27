@@ -60,6 +60,10 @@ assert.deepEqual(poses, [167, 72, 70, 167]);
 	for (const { frame, framing } of follow.cameraKeys) assert.ok(Math.abs(framing.pos.x - (frame / 10 + 3)) < 1e-9);
 	assert.equal(follow.cameraKeys.length, 48);
 	assert.ok(posed.length < 3 * 2 + 48 + 4, "only the cut that follows is posed frame by frame");
+	// Before the first cut is made there is nothing to follow, and a shot can still be made.
+	const bare = createSource(({ group }) => { const car = group("Car"); return { frames: 48, cuts: [], frame(f) { car.position.x = f; }, shot: () => [1, 1, 8, 0, 1, 0] }; });
+	assert.deepEqual(bare.createDocument().scenes[0].shotDocument.shots, []);
+	assert.equal(bare.sampleShot("New", 0, 23).endFrame, 23);
 }
 assert.deepEqual(samples.at(-1), [167, 1, 1]);
 const again = createSource(build);
