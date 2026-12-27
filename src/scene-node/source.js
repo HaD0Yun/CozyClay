@@ -5,9 +5,12 @@ import { createFigures } from "./figures.js";
 import { createBodyMotion } from "./body-motion.js";
 import { createCodeTravel } from "./code-travel.js";
 import { createInstances } from "./instances.js";
-import { rootIdentities } from "./root-identity.js";
+import { distinctNames, rootIdentities } from "./root-identity.js";
 import { sourceResources } from "./source-resources.js";
-import { contactShadows, shadows } from "./shadows.js";
+import { contactShadow, shadows } from "./shadows.js";
+import { sceneLight } from "./scene-light.js";
+import { looseThree } from "./loose-three.js";
+import { shotReadsPose } from "./shot-reads-pose.js";
 import { sourceLabels } from "./source-labels.js";
 import { editorAspect } from "./editor-aspect.js";
 import { captureFraming } from "../camera-move.js";
@@ -60,16 +63,17 @@ function buildSource(factory, locale, resources, previous) {
 	if (typeof factory !== "function") throw new TypeError("The scene module must have a default export that is a function.");
 	const renderer = {};
 	const labels = sourceLabels(locale);
-	const contacts = contactShadows();
-	const draft = draftTools();
-	const source = factory({ ...draft, THREE, renderer, label: labels.label, geometry: resources.geometry,
-		material: resources.material, studio: (intensity, rotation) => resources.studio(draft.scene, intensity, rotation),
-		sky: (...colors) => resources.sky(draft.scene, ...colors), shadows, contactShadow: contacts.contactShadow });
+	const draft = draftTools(resources.material);
+	const studio = (intensity, rotation) => resources.studio(draft.scene, intensity, rotation), sky = (...colors) => resources.sky(draft.scene, ...colors);
+	const lit = sceneLight(draft.scene, resources.surround);
+	const source = factory({ ...draft, THREE, T: looseThree, renderer, label: labels.label, geometry: resources.geometry,
+		material: resources.material, studio, sky, shadows, contactShadow, light: lit.light });
+	if (!source || typeof source !== "object") throw new TypeError("End the scene function with return{frames,frame(f){},shot(f,i,u){return[x,y,z,tx,ty,tz,fov]}}.");
+	lit.finish();
 	const { scene = source.shot ? draft.scene : undefined, title = "Scene", fps = TIMELINE_FPS, frames = fps * 10 } = source;
 	if (!scene?.isScene || !Number.isFinite(fps) || fps <= 0 || !Number.isFinite(frames) || frames <= 0) {
 		throw new TypeError("A scene needs a THREE.Scene and a positive frame count and frame rate");
 	}
-	const syncShadows = contacts.finish();
 	const scale = TIMELINE_FPS / fps;
 	const scaled = Math.round(frames * scale);
 	if (scaled < 1 || scaled > 28800) throw new RangeError("A scene needs 1 to 28800 frames on the editor timeline");
@@ -81,16 +85,18 @@ function buildSource(factory, locale, resources, previous) {
 	const cuts = track?.cuts ?? (Array.isArray(source.cuts) ? source.cuts : [{ name: title, start: 0 }]);
 	const cameraSamples = createCameraSampleCache(frameCount, camera);
 	const { rememberCameraState, cameraStateMatches, cachedCameraKey, rememberCameraKey } = cameraSamples;
-	let lastFrame, disposed = false, staticSource = false, shadowsSynced = false;
+	let lastFrame, disposed = false, staticSource = false;
+	const timeOf = frame => Math.max(0, Math.min(frames - 1, frame / scale));
+	const readsPose = track && shotReadsPose(track, toFrame(frames), seek, timeOf);
 	function seek(frame, cameraOnly = false) {
 		if (lastFrame === frame) return;
-		const f = Math.max(0, Math.min(frames - 1, frame / scale));
+		const f = timeOf(frame);
 		const cut = Math.max(0, cuts.findLastIndex(entry => track ? frame >= entry.from : f >= entry.start));
 		// An independent camera curve can be sampled without animating every
 		// mesh and particle. A camera-only sample never warms the frame cache.
 		// A camera-only sample never needs body, shadow, or instance work when the
 		// source has no camera-driving callback. The camera cannot change there.
-		const sampleOnly = cameraOnly && (track || source.cameraFrame || !source.frame);
+		const sampleOnly = cameraOnly && (!source.frame || (track ? !readsPose(cut) : source.cameraFrame));
 		// A source with no frame, camera curve, shot track or figures cannot change
 		// between timeline frames. Keep the first seek's setup, then only advance
 		// the cache. New instances initialize themselves when mounted.
@@ -110,12 +116,6 @@ function buildSource(factory, locale, resources, previous) {
 		else source.cameraFrame?.(f, cut);
 		rememberCameraState();
 		if (sampleOnly) return;
-		// A static source only needs its contact batches built once. Sources that
-		// animate a body or run a frame callback keep syncing on full seeks.
-		if (!shadowsSynced || source.frame || figures.hasMotion?.()) {
-			syncShadows?.();
-			shadowsSynced = true;
-		}
 		instances.sync();
 		lastFrame = frame;
 	}
@@ -125,6 +125,7 @@ function buildSource(factory, locale, resources, previous) {
 		if (!root.name && root.userData.cozyId != null) root.name = root.userData.cozyId;
 		return root.name && !root.userData.locked && !root.isLight && !root.isCamera;
 	});
+	distinctNames(roots);
 	const identities = rootIdentities(sceneId, roots, previous);
 	const bindings = new Map(identities.roots.map(({ id }, i) => [id, bindRoot(roots[i], id)]));
 	const figures = createFigures(bindings);

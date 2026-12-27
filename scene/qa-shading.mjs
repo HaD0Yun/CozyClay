@@ -7,7 +7,7 @@ import { runTool } from "../bin/scene/tools.mjs";
 import { cameraBrowser } from "../test/camera-browser-harness.mjs";
 
 // One change per frame, viewed far outside a stock directional shadow box.
-function build({ THREE: T, material, shadows, contactShadow }) {
+function build({ THREE: T, material, shadows }) {
 	const scene = new T.Scene(), camera = new T.PerspectiveCamera(40, 16 / 9, .1, 200);
 	camera.position.set(36, 3.5, 6);
 	camera.lookAt(36, .65, 0);
@@ -28,7 +28,9 @@ function build({ THREE: T, material, shadows, contactShadow }) {
 	group.add(floor, ball);
 	scene.add(group, sun, new T.AmbientLight(0xffffff, .4));
 	shadows(sun, ball, floor);
-	const pad = contactShadow(group, .95, .7, .8);
+	const pad = new T.Mesh(new T.CircleGeometry(.8, 32).rotateX(-Math.PI / 2), material(0x222222));
+	pad.position.y = .01;
+	group.add(pad);
 	return {
 		scene, camera, frames: 24,
 		frame(f) {
@@ -106,7 +108,7 @@ try {
 	const frames = [0, 1, 2, 3, 4, 5, 0];
 	const sheet = await runTool(options, "scene_capture", { frames });
 	// JPEG blocks start at the same offset in every tile. Compare the
-	// displaced shadow, surface and contact regions against the first tile.
+	// displaced shadow, surface and marker regions against the first tile.
 	const tile = ({ columns, stepX, stepY, tileWidth: w, tileHeight: h, image }) => (async () => {
 		const img = new Image();
 		img.src = "data:image/jpeg;base64," + image;
@@ -139,7 +141,7 @@ try {
 	assert.ok(left.left > 300 && left.right === 0, detail);
 	assert.ok(right.right > 300 && right.left === 0, detail);
 	assert.equal(reset.changed, 0, detail);
-	console.log("PASS live captures show directional shadows, grain, soft edges and moving contacts with stable seeks");
+	console.log("PASS live captures show directional shadows, grain, soft edges and a moving marker with stable seeks");
 
 	// Capture across intensity changes without a single display frame between
 	// samples. A stale stage would show the same brightness at every time.

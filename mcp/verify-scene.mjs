@@ -70,7 +70,7 @@ async function checkFirstRun() {
 		assert.equal(existsSync(join(folder, "scene")), false, "looking around leaves no trace in the folder");
 		const tooMany = Array.from({ length: 9 }, (_, i) => i * 10);
 		const made = await one.use("write", { revision, source: source.replace('"Scene"', '"First"'), frames: tooMany });
-		assert.equal(made.changed, true, "nine review frames do not cost the scene that came with them");
+		assert.equal(made.unchanged, undefined, "nine review frames do not cost the scene that came with them");
 		assert.deepEqual(made.leftOut, { frames: [80] });
 		assert.match(readFileSync(saved, "utf8"), /"First"/);
 		const { url, serving } = await one.use("status");
@@ -94,6 +94,8 @@ try {
 	assert.throws(() => command("init"), /EEXIST|exists/i);
 	const initial = command("read");
 	assert.equal(revision, initial.revision);
+	// Over MCP a revision is its first eight characters, and only an unchanged save says so.
+	const told = value => value.slice(0, 8), brief = { ...initial, revision: told(revision) };
 	assert.match(initial.source, /export default function/);
 	const settings = command("config", ["--port", "1"]).mcpServers["cozyclay-scene"];
 	assert.equal(settings.command, process.execPath);
@@ -102,10 +104,9 @@ try {
 	await client.connect(new StdioClientTransport({ ...settings, cwd: temp }));
 	const list = (await client.listTools()).tools;
 	assert.deepEqual(list.map(t => t.name), ["scene_read", "scene_edit", "scene_write", "scene_status", "scene_control", "scene_export", "scene_capture"]);
-	assert.deepEqual(parse(await call("read")), initial);
+	assert.deepEqual(parse(await call("read")), brief);
 	const excerpt = parse(await call("read", { find: "Cube", context: 0 }));
-	assert.deepEqual(excerpt, command("read", ["--find", "Cube", "--context", "0"]));
-	assert.equal(excerpt.revision, revision);
+	assert.deepEqual(excerpt, { ...command("read", ["--find", "Cube", "--context", "0"]), revision: told(revision) });
 	assert.equal(excerpt.truncated, false);
 	assert.deepEqual(excerpt.matches, [{ line: initial.source.split("\n").findIndex(s => s.includes("Cube")) + 1,
 		source: '\tshape.name = "Cube";\n' }]);
@@ -115,7 +116,7 @@ try {
 	const huge = readExcerpt({ source: "0".repeat(100000) + "target", revision }, "target");
 	assert.equal(huge.truncated, true);
 	assert.ok(huge.matches[0].source.endsWith("target") && huge.matches[0].source.length <= 16384);
-	assert.deepEqual(parse(await call("read", { context: 1 })), initial, "context without find reads the whole module");
+	assert.deepEqual(parse(await call("read", { context: 1 })), brief, "context without find reads the whole module");
 	await rejected("read", { find: "Cube", context: 41 }, /Invalid argument/);
 	await rejected("read", { file: "outside.js" }, /Unknown argument/);
 	await rejected("write", { revision, source: "export default () => {" }, /SyntaxError/);
@@ -123,7 +124,7 @@ try {
 	await rejected("edit", { revision, find: "not present", replace: "missing" }, /one exact match/);
 	await rejected("edit", { revision, find: "Cube", replace: "target", path: "other.js" }, /Unknown argument/);
 	await rejected("capture", { frame: -1 }, /Invalid argument/);
-	await rejected("status", { frames: [0] }, /Supply inspect/);
+	assert.throws(() => command("status", ["--frames", "0"]), /Supply --inspect/);
 	await rejected("status", { frames: [0], inspect: [""] }, /Invalid argument/);
 	await rejected("capture", { frame: 0, frames: [0] }, /either frame/);
 	await rejected("capture", { frames: Array(9).fill(0) }, /Invalid argument/);
@@ -152,31 +153,31 @@ try {
 	await rejected("edit", { revision, retry: "invalid", edits: repairs }, /Invalid argument/);
 	const fixed = parse(await call("edit", { revision, retry, edits: repairs }));
 	assert.equal(command("read").source, initial.source.replace("Cube", "Berry").replace("position.y = 0.5", "position.y = 1").replace("title", "Zoom"));
-	assert.equal(parse(await call("write", { revision: fixed.revision, source: initial.source })).revision, revision);
+	assert.equal(parse(await call("write", { revision: fixed.revision, source: initial.source })).revision, told(revision));
 	await rejected("edit", { revision, retry, edits: repairs }, /Expired/);
 	await rejected("edit", { revision, edits: [...edits, { find: "missing", replace: "" }] }, /Edit 3/);
 	await rejected("edit", { revision, edits: [...edits, { find: '"Cube"', replace: "" }] }, /overlaps/);
 	await rejected("edit", { revision, edits: [...edits, { find: "new T.Scene()", replace: "{" }] }, /SyntaxError/);
 	const batch = parse(await call("edit", { revision, edits, frames: [0] }));
-	assert.equal(batch.changed, true);
-	assert.ok(batch.preview.captureError || batch.preview.error, "disconnected review must be explicit");
+	assert.equal(batch.unchanged, undefined);
+	assert.ok(batch.captureError || batch.error, "disconnected review must be explicit");
 	assert.equal(command("read").source, initial.source.replace("Cube", () => "Moon $&").replace("title", "Cube"));
 	await rejected("edit", { revision, edits }, /Stale/);
-	assert.equal(parse(await call("write", { revision: batch.revision, source: initial.source })).revision, revision);
+	assert.equal(parse(await call("write", { revision: batch.revision, source: initial.source })).revision, told(revision));
 	const edited = parse(await call("edit", { revision, find: "Cube", replace: "Animated $& 수박" }));
-	assert.equal(edited.changed, true);
-	assert.equal(readScene(file).revision, edited.revision);
+	assert.equal(edited.unchanged, undefined);
+	assert.equal(told(readScene(file).revision), edited.revision);
 	const next = command("read");
 	assert.match(next.source, /Animated \$& 수박/);
 	await rejected("write", { revision, source: initial.source }, /Stale/);
 	const restored = command("write", ["--revision", next.revision, "--port", "1"], initial.source);
 	assert.equal(restored.revision, revision);
-	assert.equal(parse(await call("write", { revision, source: initial.source })).changed, false);
+	assert.equal(parse(await call("write", { revision, source: initial.source })).unchanged, true);
 	writeFileSync(file, initial.source + "\n// hand edit\n");
 	await rejected("edit", { revision, find: "Cube", replace: "Other" }, /Stale/);
 	const before = command("read");
 	const final = command("edit", ["--revision", before.revision, "--port", "1"], JSON.stringify({ find: "Cube", replace: "New" }));
-	assert.equal(final.revision, parse(await call("read")).revision);
+	assert.equal(told(final.revision), parse(await call("read")).revision);
 	assert.match(command("read").source, /hand edit/);
 	const manual = readScene(file).source + "// concurrent save\n";
 	await assert.rejects(commitScene(file, { revision: final.revision, edits: [{ find: "New", replace: "Other" }] },

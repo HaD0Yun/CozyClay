@@ -22,7 +22,7 @@ export function sourceResources(pool) {
 
 	// A latitude gradient uses the same HDR background path as native maps.
 	// It has no geometry to pick, clip, include in depth, or cast shadows.
-	let skyMap;
+	let skyMap, environment;
 	function sky(scene, horizon, zenith, ground = horizon) {
 		const width = 512, height = 256, stride = width * 4;
 		const data = new Uint16Array(stride * height);
@@ -34,12 +34,20 @@ export function sourceResources(pool) {
 			data.set([color.r, color.g, color.b, 1].map(DataUtils.toHalfFloat), start);
 			for (let n = 4; n < stride; n *= 2) data.copyWithin(start + n, start, start + n);
 		}
+		return hang(scene, { width, height, data });
+	}
+	function hang(scene, picture) {
 		skyMap?.dispose();
-		skyMap = scene.background = textureOf({ width, height, data });
+		skyMap = scene.background = textureOf(picture);
 		return skyMap;
 	}
+	/** The pictures of what surrounds a scene: one to see, one to be lit by. */
+	function surround(scene, { backdrop, reflected }) {
+		hang(scene, backdrop);
+		environment?.dispose();
+		scene.environment = environment = textureOf(reflected);
+	}
 
-	let environment;
 	function studio(scene, intensity = 1.5, rotation = 0) {
 		if (!Number.isFinite(intensity) || intensity < 0 || !Number.isFinite(rotation)) {
 			throw new RangeError("studio needs a nonnegative intensity and a rotation in radians");
@@ -106,5 +114,5 @@ export function sourceResources(pool) {
 		held.clear();
 		for (const resource of resources) resource.dispose?.();
 	}
-	return { geometry, material, studio, sky, dispose };
+	return { geometry, material, studio, sky, surround, dispose };
 }

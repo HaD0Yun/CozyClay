@@ -79,12 +79,12 @@ try {
 
 	// A module that does not load is corrected with the wrong part alone.
 	const now = await tool("read", {});
-	const wrong = { revision: now.revision, edits: [["scene.add(shape", "const twin = shape.clone(); twin.position.x = 3; scene.add(twin, shape"]] };
+	const wrong = { revision: now.revision, edits: [["scene.add(shape", "const twin = shape.clone(); twin.position.x = 3; twin.name = \"Twin\"; scene.add(twin, shape"]] };
 	const refused = await tool("edit", wrong).then(() => null, error => error.message);
-	assert.match(refused, /Duplicate Three\.js root name|root name/);
+	assert.match(refused, /Duplicate Three\.js root ID/);
 	assert.equal((await tool("read", {})).revision, now.revision, "the file is as before");
 	const retry = /retry:"([a-f0-9]{12})"/.exec(refused)[1];
-	const fixed = await tool("edit", { revision: now.revision, retry, edits: [["twin.position.x = 3;", 'twin.position.x = 3; twin.name = "Twin"; twin.userData = { cozyId: "twin" };']] });
+	const fixed = await tool("edit", { revision: now.revision, retry, edits: [["twin.position.x = 3;", 'twin.position.x = 3; twin.userData = { cozyId: "twin" };']] });
 	assert.deepEqual(fixed.preview.objects.map(row => row.name).sort(), ["Cube", "Twin"]);
 	const broken = await tool("edit", { revision: fixed.revision, edits: [["const sun", "const const sun"]] }).then(() => null, error => error.message);
 	assert.match(broken, /retry:"/, "code that does not parse is kept as well");

@@ -120,6 +120,18 @@ while (!(stretches = source.bodyMotion.step(0))) bits++;
 assert.ok(bits > 50, "in many small bits");
 assert.ok(stretches.get(man.id).length > 0 && stretches.get(man.id).every(({ start, end }) => start >= 0 && end < 120 && end > start), "the man moves: " + JSON.stringify(stretches.get(man.id)));
 assert.ok(held.quaternion.angleTo(dragged) < 1e-6, "a drag nobody keyed yet is still there");
+{
+	// The editor puts a body on its stage while the search runs, and so below one more group.
+	const still = createSource(({ scene, person }) => { const body = person({ name: "Guard", height: 1.8 }); return { scene, frames: 48, frame(f) { body.position.y = f < 40 ? 0 : (f - 40) / 10; } }; });
+	still.createDocument();
+	still.bodyMotion.step(0);
+	let above = still.figures.list[0].figure;
+	while (above.parent) above = above.parent;
+	new THREE.Group().add(above);
+	let seen;
+	while (!(seen = still.bodyMotion.step(0)));
+	assert.deepEqual([...seen.values()], [[{ start: 40, end: 47 }]], "that is not a movement");
+}
 
 // A drag is a pose with a rest key six frames to each side, where the body moves by itself: between them it comes in and goes out.
 const { edit, stored } = (() => {

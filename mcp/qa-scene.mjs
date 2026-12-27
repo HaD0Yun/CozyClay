@@ -69,8 +69,8 @@ try {
 	await client.connect(new StdioClientTransport({ command: node, args: [command, "scene", "mcp", ...options] }));
 	assert.equal((await call("status")).connected, false);
 	const pending = await call("write", { source: initial.source, revision: initial.revision, frames: [0] });
-	assert.equal(pending.preview.connected, false);
-	assert.match(pending.preview.captureError, /Open/);
+	assert.equal(pending.connected, false);
+	assert.match(pending.captureError, /Open/);
 	await b.navigate(url);
 	await waitFor(ready);
 	const first = await cli("status");
@@ -95,16 +95,15 @@ try {
 	const previous = await call("read");
 	const edit = await call("edit", { revision: previous.revision, frames: [0, 84, 120, 239], inspect: ["Cube"],
 		edits: [{ find: "0x1b1b1c", replace: "0x992211" }, { find: "shape.position.y = 0.5", replace: "shape.position.y = 0.75" }] });
-	assert.equal(edit.preview?.error, undefined);
-	assert.equal(edit.preview?.revision, edit.revision);
-	assert.ok(edit.jpeg, edit.preview.captureError);
-	const sheet = edit.preview.sheet;
-	assert.equal(sheet.columns, 2);
-	assert.deepEqual(sheet.measurements.map(m => m.frame), [0, 84, 120, 239]);
-	assert.deepEqual(sheet.measurements[0].objects[0].center, [0, 0.75, 0]);
-	assert.equal(sheet.measurements[0].objects[0].centerInFrame, true);
-	assert.notDeepEqual(sheet.measurements[0].camera.position, sheet.measurements[1].camera.position);
-	assert.equal(edit.preview.frame, first.frame, "sheet keeps the playhead");
+	assert.equal(edit.error, undefined);
+	assert.equal((await cli("status")).revision.slice(0, 8), edit.revision, "the editor shows the saved edit");
+	assert.ok(edit.jpeg, edit.captureError);
+	assert.deepEqual(edit.measurements.map(m => m.frame), [0, 84, 120, 239]);
+	assert.deepEqual(edit.measurements[0].objects[0].center, [0, 0.75, 0]);
+	assert.equal(edit.measurements[0].objects[0].centerInFrame, true);
+	assert.notDeepEqual(edit.measurements[0].camera.position, edit.measurements[1].camera.position);
+	const edited = await cli("status");
+	assert.equal(edited.frame, first.frame, "sheet keeps the playhead");
 	// Drop the next reply before it reaches the listener. A replay must
 	// carry the same query ID and measurements even as the editor advances.
 	await b.evaluate(`(() => {
@@ -119,15 +118,15 @@ try {
 			return send.apply(this, arguments);
 		};
 	})()`);
-	const probe = await call("status", { frames: sheet.frames, inspect: ["Cube"] });
+	const probe = await call("status", { frames: [0, 84, 120, 239], inspect: ["Cube"] });
 	assert.equal(await b.evaluate("window.__sameReply"), true);
 	assert.equal(probe.jpeg, undefined);
-	assert.deepEqual(probe.measurements, sheet.measurements, "geometry-only projection matches rendered shots");
+	assert.deepEqual(probe.measurements, edit.measurements, "geometry-only projection matches rendered shots");
 	assert.deepEqual((await cli("status", ["--inspect", "Cube", "--frames", "0,84,120,239"])).measurements, probe.measurements);
 	assert.equal((await call("status", { inspect: ["absent"] })).measurements[0].objects[0].state, "missing");
 	const sheetFile = join(temp, "sheet.jpg");
 	const plate = await cli("capture", ["--frames", "0,84,120,239", "--inspect", "three-id:cube", "--out", sheetFile]);
-	assert.deepEqual(plate.measurements, sheet.measurements);
+	assert.deepEqual(plate.measurements, edit.measurements);
 	assert.deepEqual(readFileSync(sheetFile), Buffer.from(edit.jpeg, "base64"));
 	const after = await call("capture", { frame: 84 });
 	assert.notEqual(after.jpeg, before.jpeg);
@@ -142,14 +141,15 @@ try {
 		.replace("frames: 240", "frames: 144").replace("Orbit", "Camera move")
 		.replace("cameraFrame(f)", "frame(f) { copy.position.x = 1.2 + f / 240; }, cameraFrame(f)");
 	const written = await call("write", { revision: edit.revision, source: replacement, frames: [144] });
-	assert.match(written.preview.captureError, /inside the timeline/);
+	assert.match(written.captureError, /inside the timeline/);
 	assert.equal(written.jpeg, undefined);
 	assert.equal(written.revision, (await call("read")).revision, "failed capture keeps a valid edit");
-	assert.equal(written.preview?.error, undefined);
-	assert.equal(written.preview.frames, 144);
-	assert.equal(written.preview.cuts[0].name, "Camera move");
-	assert.ok(written.preview.objects.some(row => row.name === "Moon"));
-	assert.deepEqual(written.preview.characters, edit.preview.characters);
+	assert.equal(written.error, undefined);
+	const shown = await cli("status");
+	assert.equal(shown.frames, 144);
+	assert.equal(shown.cuts[0].name, "Camera move");
+	assert.ok(shown.objects.some(row => row.name === "Moon"));
+	assert.deepEqual(shown.characters, edited.characters);
 	const motion = await call("status", { inspect: ["Moon"], frames: [120, 0, 60] });
 	assert.deepEqual(motion.measurements.map(row => row.objects[0].center[0]), [1.7, 1.2, 1.45], "measure at requested time, not pivot");
 	const detail = await call("status", { inspect: ["Moon/core", "three-Moon/0", "Moon/1"], frames: [60] });
@@ -205,7 +205,8 @@ try {
 	await waitFor(`JSON.stringify(${shot}) !== ${JSON.stringify(JSON.stringify(originalShot))}`);
 	const raised = await b.evaluate(shot);
 	const updated = await call("edit", { revision: restored.revision, find: "0xced2d8", replace: "0x4fc59d" });
-	assert.equal(updated.preview?.active, true, updated.preview?.error);
+	assert.equal(updated.error, undefined);
+	assert.equal((await cli("status")).active, true);
 	assert.deepEqual(await b.evaluate(shot), raised);
 	console.log("PASS CLI + MCP batches, contact sheets, animated world bounds, recovery, file watcher, closed-tab edits, IK keys and a hand-edited rail");
 } finally {

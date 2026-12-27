@@ -73,9 +73,6 @@ export function createFigures(bindings) {
 	}
 	return {
 		list,
-		// Contact batches only need a rebuild while keyed figure motion can move
-		// one of their parents. Empty states stay on the static fast path.
-		hasMotion: () => { for (const state of states.values()) if (state?.keys?.size || state?.merged) return true; return false; },
 		before: () => back(raw, rawSlots),
 		after(frame) { keep(raw, rawSlots); layer(frame); },
 		/** Put what the document says on, over the pose the code gave the frame on screen. */

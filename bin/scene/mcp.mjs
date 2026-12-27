@@ -3,6 +3,7 @@ import { createInterface } from "node:readline";
 import { tools, runTool } from "./tools.mjs";
 import { createEditSession } from "./changes.mjs";
 import { createParser } from "./syntax.mjs";
+import { brief } from "./brief.mjs";
 
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
@@ -12,7 +13,7 @@ const text = value => ({ type: "text", text: JSON.stringify(value) });
 async function call(options, params) {
 	try {
 		const { image, ...result } = await runTool(options, params?.name, params?.arguments);
-		const content = [text(result)];
+		const content = [text(brief(params.name, result, options.session.told))];
 		if (image) content.push({ type: "image", data: image, mimeType: result.mimeType ?? "image/jpeg" });
 		return { content };
 	} catch (error) {
@@ -22,7 +23,7 @@ async function call(options, params) {
 
 export async function runSceneMcp(options) {
 	const parser = createParser();
-	const session = { receipts: new Map() };
+	const session = { receipts: new Map(), told: {} };
 	try { await serve({ ...options, validate: parser.validate, prepare: createEditSession(), session }); }
 	finally { parser.dispose(); }
 }
@@ -46,7 +47,7 @@ async function serve(options) {
 			reply(id, {
 				protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
 				capabilities: { tools: {} }, serverInfo: { name: "cozyclay-scene", version: "1.0.0" },
-				instructions: "One trusted Three.js file. Read with find for focused edits. Send scene_edit with edits:[[find,replace],...] and frames to see the result in one call. Use scene_status with inspect and frames for geometry without images. A connected status or edit returns a receipt that scene_status can reuse for the same state without another editor round trip. Keep root.userData.cozyId stable. Save visible milestones separately.",
+				instructions: "One Three.js scene file, open in an editor beside you. Every save answers with a picture of the frames you name. Say little between calls and close with one or two short lines.",
 			});
 		} else if (method === "ping") reply(id, {});
 		else if (!initialized) fail(id, -32600, "Initialize first");

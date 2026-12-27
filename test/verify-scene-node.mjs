@@ -178,11 +178,17 @@ assert.equal(createSource(makeScene).instances.bindingFor(saved).record.id, root
 console.log("PASS duplicate, seek, focus, removal and restore without the original");
 
 assert.throws(() => createSource(args => ({ ...makeScene(args), fps: 0 })), /frame rate/);
-assert.throws(() => createSource(args => {
-	const source = makeScene(args);
-	source.scene.add(source.scene.children[0].clone());
+const again = more => createSource(args => {
+	const source = makeScene(args), first = source.scene.children[0], copy = first.clone();
+	first.userData.cozyId ??= "first";
+	copy.userData.cozyId = first.userData.cozyId;
+	source.scene.add(Object.assign(copy, more));
 	return source;
-}), /Duplicate Three.js root/);
+}).identities.roots;
+const repeated = again({});
+assert.equal(repeated.at(-1).name, repeated[0].name + " 2");
+assert.equal(new Set(repeated.map(row => row.id)).size, repeated.length);
+assert.throws(() => again({ name: "Another" }), /Duplicate Three.js root ID/);
 console.log("PASS invalid or ambiguous sources are refused");
 
 // Simulate a save from the release that seeded Korean names, then switch

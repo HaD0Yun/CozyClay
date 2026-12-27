@@ -5,8 +5,9 @@ const LIMBS = [["UpperArm", "chest", 0.105, 0.115, 0], ["Forearm", "UpperArm", 0
 const SIDES = [["left", 1], ["right", -1]];
 
 /**
- * An empty body: one group at every joint, standing on the floor, facing +Z with its arms down. The module hangs its own
- * meshes in them and animates by turning them, and the pose tools find the same joints (figure-joints.js).
+ * A body as one group at every joint, standing on the floor, facing +Z with its arms down. The joints are empty: the
+ * module hangs its own meshes in them, or grows a surface over them with skin(). It animates by turning them, and the pose
+ * tools find the same ones (figure-joints.js). The body is its root group, with every joint on it.
  */
 export function personMaker(group, scene) {
 	return function person(spec = "Person", parent = scene, x = 0, y = 0, z = 0) {
@@ -17,6 +18,9 @@ export function personMaker(group, scene) {
 		for (const row of SPINE) add(...row);
 		for (const [side, sign] of SIDES) for (const [name, holder, across, up, forward] of LIMBS)
 			add(side + name, holder === "chest" || holder === "hips" ? holder : side + holder, sign * across, up, forward);
-		return joints;
+		// Only the joints are listed when a module walks over what it was given.
+		const body = joints.root;
+		for (const key of Object.keys(body)) Object.defineProperty(body, key, { enumerable: false });
+		return Object.defineProperty(Object.assign(body, joints), "joints", { value: joints });
 	};
 }

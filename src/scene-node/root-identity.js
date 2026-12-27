@@ -25,6 +25,23 @@ function byShape(rows) {
 	return first;
 }
 
+/** Roots of one name, as a loop or a clone makes them, are told apart by a number in the order the module made them. */
+export function distinctNames(roots) {
+	const taken = new Set(roots.map(root => root.name)), names = new Set(), keys = new Set();
+	for (const root of roots) {
+		const key = root.userData.cozyId;
+		if (names.has(root.name)) {
+			let n = 2;
+			while (taken.has(root.name + " " + n)) n++;
+			root.name += " " + n;
+			taken.add(root.name);
+			if (keys.has(key)) root.userData = { ...root.userData, cozyId: key + "-" + n };
+		}
+		names.add(root.name);
+		if (key != null) keys.add(key);
+	}
+}
+
 export function rootIdentities(id, nodes, previous) {
 	const old = id === previous?.id && Array.isArray(previous.roots)
 		? previous.roots.filter(row => typeof row?.id === "string" && row.id.startsWith("three-")) : [];

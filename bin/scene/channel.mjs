@@ -86,17 +86,17 @@ export function sceneChannel(file) {
 		if (!ACTIONS.includes(query?.action)) return json(res, 400, { error: "Unknown scene query." });
 		const disk = readScene(file);
 		if (query.scope !== disk.scope) return json(res, 409, { error: "This preview serves a different file. Check --file and --port." });
-		if (query.revision !== disk.revision) return json(res, 409, { error: "The scene file changed. Read the source again." });
+		if (query.revision !== disk.revision) return json(res, 409, { sameScene: true, error: "The scene file changed. Read the source again." });
 		const client = Array.from(clients).at(-1);
 		if (!client) return json(res, 200, { connected: false, revision: disk.revision });
-		if (pending.size >= 16) return json(res, 429, { error: "Editor busy." });
+		if (pending.size >= 16) return json(res, 429, { sameScene: true, error: "Editor busy." });
 		const id = randomUUID();
 		function finish(status, result) {
 			clearTimeout(timer);
 			pending.delete(id);
 			if (!res.destroyed) json(res, status, result);
 		}
-		const timer = setTimeout(() => finish(408, { error: "The editor did not respond in time." }), query.action === "export" ? EXPORT_TIMEOUT_MS : 10000);
+		const timer = setTimeout(() => finish(408, { sameScene: true, error: "The editor did not respond in time." }), query.action === "export" ? EXPORT_TIMEOUT_MS : 10000);
 		pending.set(id, { client, finish, action: query.action });
 		send(client, compactSceneMessage({ id, ...query, revision: disk.revision }));
 	}
