@@ -116,15 +116,20 @@ assert.deepEqual(movingStretches([...Array(20).fill(false), true, ...Array(20).f
 source.seek(30);
 const held = man.fkJoints.get("head").bone, dragged = held.quaternion.set(0.1, 0, 0, 1).normalize().clone();
 let stretches, bits = 0;
-let above = held;
-while (above.parent && !above.parent.isScene) above = above.parent;
-while (!(stretches = source.bodyMotion.step(0))) {
-	// The editor puts the body on its stage somewhere in between, below one more group.
-	if (++bits === 10) source.scene.add(new THREE.Group().add(above));
-}
+while (!(stretches = source.bodyMotion.step(0))) bits++;
 assert.ok(bits > 50, "in many small bits");
 assert.ok(stretches.get(man.id).length > 0 && stretches.get(man.id).every(({ start, end }) => start >= 0 && end < 120 && end > start), "the man moves: " + JSON.stringify(stretches.get(man.id)));
 assert.ok(held.quaternion.angleTo(dragged) < 1e-6, "a drag nobody keyed yet is still there");
+{
+	// The editor puts a body on its stage while the search runs, and so below one more group.
+	const still = createSource(({ person }) => { const body = person({ name: "Guard", height: 1.8 }); return { frames: 48, frame(f) { body.position.y = f < 40 ? 0 : (f - 40) / 10; } }; });
+	still.createDocument();
+	still.bodyMotion.step(0);
+	still.scene.add(new THREE.Group().add(...still.scene.children));
+	let seen;
+	while (!(seen = still.bodyMotion.step(0)));
+	assert.deepEqual([...seen.values()], [[{ start: 40, end: 47 }]], "that is not a movement");
+}
 
 // A drag is a pose with a rest key six frames to each side, where the body moves by itself: between them it comes in and goes out.
 const { edit, stored } = (() => {
