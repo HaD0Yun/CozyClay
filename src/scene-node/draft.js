@@ -1,11 +1,13 @@
-import { Group, Mesh, PerspectiveCamera, Scene } from "three";
+import { BoxGeometry, CylinderGeometry, Group, Mesh, PerspectiveCamera, Scene, SphereGeometry, Vector3 } from "three";
 import { personMaker } from "./person.js";
+import { skinner } from "./skin.js";
 import { orbit, span, surface, track, tube } from "./composition.js";
+import { noise } from "./noise.js";
 import { ZH } from "../locale-zh.js";
 
 // These helpers only construct ordinary Three.js objects. Each revision gets
 // its own random stream so a second preview cannot change the first one.
-export function draftTools() {
+export function draftTools(material) {
 	const scene = new Scene();
 	let seed = 1;
 	function rand() {
@@ -15,26 +17,42 @@ export function draftTools() {
 	function group(name = "", parent = scene, x = 0, y = 0, z = 0) {
 		const object = new Group();
 		if (name && typeof name === "object") {
-			if (typeof name.id !== "string" || !name.id.trim()) throw new TypeError("group({ id, name }) needs a stable string id");
-			object.userData.cozyId = name.id;
+			if (name.id !== undefined || !name.name) {
+				if (typeof name.id !== "string" || !name.id.trim()) throw new TypeError("group({ id, name }) needs a stable string id");
+				object.userData.cozyId = name.id;
+			}
 			object.name = name.name ?? name.id;
 		} else object.name = name;
 		object.position.set(x, y, z);
-		parent.add(object);
+		(parent ?? scene).add(object);
 		return object;
 	}
-	function mesh(parent, geometry, material, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx) {
+	const mat = (color, roughness = 0.75, metalness = 0, more = {}) => material(color, { roughness, metalness, ...more });
+	// A colour stands for a plain material of it.
+	const plain = new Map();
+	function surfaceOf(paint) {
+		if (typeof paint !== "string" && typeof paint !== "number") return paint;
+		if (!plain.has(paint)) plain.set(paint, mat(paint));
+		return plain.get(paint);
+	}
+	function mesh(parent, geometry, paint, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx) {
 		if (geometry !== undefined && !geometry?.isBufferGeometry) {
-			const swap = material?.isBufferGeometry ? " Geometry and material are reversed." : "";
+			const swap = paint?.isBufferGeometry ? " Geometry and material are reversed." : "";
 			throw new TypeError("mesh(parent, geometry, material): argument 2 must be a BufferGeometry." + swap);
 		}
-		const object = new Mesh(geometry, material);
+		const object = new Mesh(geometry, surfaceOf(paint));
 		object.scale.set(sx, sy, sz);
 		object.position.set(x, y, z);
-		parent.add(object);
+		(parent ?? scene).add(object);
 		return object;
 	}
-	return { scene, rand, group, person: personMaker(group, scene), mesh, orbit, span, surface, track, tube };
+	const clamp = (x, low = 0, high = 1) => Math.min(high, Math.max(low, x));
+	return { scene, rand, group, person: personMaker(group, scene), skin: skinner(surfaceOf), mesh, orbit, span, surface, track, tube, noise,
+		box: (parent, size, ...rest) => mesh(parent, new BoxGeometry(...size), ...rest),
+		cyl: (parent, [top, bottom = top, height = 1, sides = 48], ...rest) => mesh(parent, new CylinderGeometry(top, bottom, height, sides), ...rest),
+		ball: (parent, radius, ...rest) => mesh(parent, new SphereGeometry(radius, 40, 28), ...rest),
+		mat, V: (x = 0, y = 0, z = 0) => new Vector3(x, y, z), clamp, mix: (a, b, t) => a + (b - a) * t,
+		smooth: (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); } };
 }
 
 // A shot describes a view at an absolute frame. Sample only the camera

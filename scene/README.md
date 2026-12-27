@@ -181,14 +181,12 @@ printf '%s' '{"edits":[["shape.position.y = 0.5","shape.position.y = 0.75"],["0x
 
 ## 질감과 그림자
 
-`build({ THREE, material, contactShadow, shadows })`에서 필요한 함수만 받습니다.
+`build({ THREE, material, light, shadows })`에서 필요한 함수만 받습니다.
 기존 재질과 직접 만든 셰이더도 그대로 쓸 수 있습니다.
 
 ```js
 const stone = material(0x817a70, { grain: 0.7, grainScale: 2, roughness: 0.9 });
 const dust = material(0xc5a287, { soft: true, opacity: 0.4 });
-const shade = contactShadow(group, 1.4, 0.6, 0.45);
-shade.position.set(x, 0.01, z);
 ```
 
 `material`은 `THREE.MeshStandardMaterial`의 옵션을 받습니다.
@@ -206,10 +204,14 @@ shade.position.set(x, 0.01, z);
 휘어진 면, 반투명 재질, 인스턴스 묶음, 사용자 정의 셰이더와 직접 지정한 깊이 설정은 자동 보정에서 제외합니다.
 다른 형상의 표면에 그림을 덧붙이려면 그림 재질에만 `{ polygonOffset: true, polygonOffsetFactor: -1 / 16, polygonOffsetUnits: -4 }`를 지정해 보세요.
 
-평평한 바닥에서는 `contactShadow(부모, 가로반경, 세로반경, 불투명도)`를 장면 생성 시 한 번 호출합니다.
-부모의 로컬 가로·깊이 평면에 놓이며 같은 부모의 그림자는 한 번에 그립니다.
-`frame`에서는 반환값의 `position`, `rotation`, `scale`, `opacity`, `visible`만 바꿉니다.
-부모가 바닥에 놓인 채 수평으로 움직이면 그림자도 따라갑니다.
+`light({ from, size, level, color, back, haze })`는 해 하나와 그 주변을 계산합니다.
+`from`은 빛이 오는 방향이고, 낮게 두면 저녁이 됩니다.
+하늘색, 햇빛 색, 주변광은 해 높이에서 대기 산란으로 계산하고, 밝기는 노출계처럼 맞춥니다.
+`level`로 전체를 어둡게 하거나 밝게 하고, `back`에 색을 주면 하늘 대신 그 색으로 칠한 방이 됩니다.
+그림자는 `size`(보이는 크기, 도)와 물체에서 바닥까지의 거리에 맞춰 흐려집니다.
+
+`skin(뼈대, { 관절: 굵기 }, 재질)`은 관절 그룹을 이어 하나의 매끈한 표면을 만들고 관절을 따라 휘게 합니다.
+사람이든 동물이든 직접 만든 뼈대에 씁니다.
 
 빛의 방향과 물체 모양을 반영하려면 물체를 모두 추가한 뒤 `shadows(sun, [actor, building], floor)`를 호출합니다.
 장면에 추가한 `THREE.DirectionalLight`와 그림자를 드리울 물체, 그림자를 받을 바닥을 넘기면 카메라에 맞춰 그림자 영역을 조정합니다.

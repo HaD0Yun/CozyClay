@@ -21,6 +21,8 @@ const SHADOW_REACH = 80;
 // Half sizes of the box, metres: a fifth to two fifths apart, so a walk across the set changes the size once or not at all.
 const HALF_SIZES = [5, 7, 10, 14, 16, 20, 24, 28, 32, 40, 48, 60];
 const PAD = 0.5;
+// A module's set can be a cup or a street, so its box follows the set at any size, in steps of this ratio.
+const STEP = 4 / 3;
 // A posed figure reaches past its bones by about a limb's thickness.
 const BONE_PAD = 0.35;
 
@@ -110,8 +112,9 @@ function fitKeyShadow(light, camera, stock) {
 	if (!casters) return;
 	const x0 = Math.max(casters.x0, seen?.x0 ?? -Infinity), x1 = Math.min(casters.x1, seen?.x1 ?? Infinity);
 	const y0 = Math.max(casters.y0, seen?.y0 ?? -Infinity), y1 = Math.min(casters.y1, seen?.y1 ?? Infinity);
-	const need = Math.max(x1 - x0, y1 - y0) / 2 + PAD;
-	const half = HALF_SIZES.find((size) => size >= need) ?? HALF_SIZES.at(-1);
+	const any = light.userData.shadowTexels, reached = Math.max(x1 - x0, y1 - y0) / 2;
+	const half = any ? STEP ** (Math.ceil(Math.log(reached) / Math.log(STEP)) + 1)
+		: HALF_SIZES.find((size) => size >= reached + PAD) ?? HALF_SIZES.at(-1);
 	const texel = (2 * half) / SHADOW_MAP_SIZE;
 	const left = snap((x0 + x1) / 2 - half, texel), bottom = snap((y0 + y1) / 2 - half, texel);
 	cam.left = left; cam.right = left + 2 * half;
@@ -122,9 +125,13 @@ function fitKeyShadow(light, camera, stock) {
 	cam.far = Math.ceil(SHADOW_REACH - casters.z0);
 	cam.updateProjectionMatrix();
 	const scale = texel / REFERENCE_TEXEL;
-	shadow.radius = (light.userData.shadowRadius ?? 1) / scale;
-	shadow.normalBias = (light.userData.shadowNormalBias ?? 0.02) * Math.max(1, scale);
-	shadow.bias = -(BIAS_METRES * Math.max(1, scale)) / (cam.far - cam.near);
+	// The lamp's half width, in map widths for a blocker one depth of the map away (soft-shadows.js).
+	const lamp = light.userData.lampSize && -Math.tan(light.userData.lampSize * Math.PI / 360) * (cam.far - cam.near) / (2 * half);
+	shadow.radius = lamp || (any ?? (light.userData.shadowRadius ?? 1) / scale);
+	// Kept in metres, the bias would be as wide as a cup and lift its shadow off it. It goes with the texel instead.
+	const lift = any ? scale : Math.max(1, scale);
+	shadow.normalBias = (light.userData.shadowNormalBias ?? 0.02) * lift;
+	shadow.bias = -(BIAS_METRES * lift) / (cam.far - cam.near);
 	stock(light, camera);
 }
 
