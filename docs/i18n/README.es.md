@@ -41,35 +41,71 @@
 </p>
 
 <p align="center">
+  <img src="../../docs/images/readme/editor-4.gif" alt="El editor de CozyClay 4.0: un camión sigue un recorrido dibujado mientras la cámara avanza por su raíl" width="100%">
+  <br>
+  <sub>El editor 4.0. Un camión y la cámara, cada uno en su propio recorrido, con la imagen de la cámara de rodaje abajo.</sub>
+</p>
+
+<p align="center">
+  <img src="../../docs/images/readme/scenes-4.gif" alt="Ocho escenas en movimiento: una jugada de ajedrez, una galaxia, un tren de vapor, medusas, un bonsái, un invernadero espacial, un ojo tras un ojo de buey, jerséis doblados" width="100%">
+  <br>
+  <sub>Escenas que un agente de programación escribió en CozyClay 4.0. Cada una es un solo archivo Three.js.</sub>
+</p>
+
+## Cómo funciona
+
+1. **Cuéntale la escena a tu agente.** Claude Code, Codex o cualquier cliente MCP la escribe en un solo archivo Three.js. Cada guardado aparece en el editor abierto.
+2. **Sigue tú a mano.** Mueve objetos, posa personajes, dibuja el recorrido de la cámara y marca los cortes. Tus cambios se guardan junto al archivo y se mantienen cuando el agente lo reescribe.
+3. **Exporta la referencia.** Toda la línea de tiempo como vídeo, profundidad o desenfoque y mosaico (mp4). Dásela a un modelo de vídeo como Seedance.
+
+<p align="center">
   <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="Izquierda: una persecución nocturna planificada en CozyClay 3.3. Derecha: la toma de Seedance 2.5 hecha a partir de ella." width="100%"></a>
   <br>
   <sub><b>Izquierda:</b> previs en CozyClay 3.3. <b>Derecha:</b> la toma de Seedance 2.5 hecha a partir de ella.</sub>
 </p>
 
-<table>
-  <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="Piedras para cruzar: previs arriba, toma de Seedance 2.5 abajo" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="Carretilla en rampa: previs arriba, toma de Seedance 2.5 abajo" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="Breakdance en el metro: previs arriba, toma de Seedance 2.5 abajo" width="100%"></a></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Piedras para cruzar</sub></td>
-    <td align="center"><sub>Carretilla en rampa</sub></td>
-    <td align="center"><sub>Breakdance en el metro</sub></td>
-  </tr>
-</table>
-
-<p align="center"><sub>Arriba: previs. Abajo: la toma. Clips completos en <a href="https://cozyclay.org">cozyclay.org</a>.</sub></p>
-
 ## Inicio rápido
 
-Necesitas Node.js 22.19 o posterior y un navegador Chromium. Este comando abre el editor.
+<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
+> **La 4.0 aún no está en npm.** Esta página describe la 4.0. Hasta su lanzamiento, `npx cozyclay` instala la 3.3.10 y los complementos de abajo no arrancan. Para usar la 4.0 hoy, ejecútala desde el código fuente.
+
+Necesitas Node.js 22.19 o posterior y un navegador Chromium.
+
+### Desde el código fuente
+
+```sh
+git clone https://github.com/HaD0Yun/CozyClay.git
+cd CozyClay
+npm ci
+npm run build:scene
+node bin/cozyclay.mjs
+```
+
+Se abre la escena de ejemplo. Para crear la tuya, ve a la carpeta de tu proyecto y conecta tu agente.
+
+```sh
+# Claude Code
+claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
+
+# Codex
+codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
+```
+
+Después pide una escena:
+
+```text
+Haz una escena de tres planos de un faro en una tormenta y dame el enlace del editor.
+```
+
+El código de la escena se ejecuta en tu navegador. Abre solo archivos de confianza.
+
+### Desde npm, cuando salga la 4.0
 
 ```sh
 npx cozyclay
 ```
 
-Para que un agente de programación construya la escena mientras miras, añade el complemento.
+Abre `scene/content.js` de la carpeta actual o, si no existe, el ejemplo. Con el complemento, tu agente construye la escena mientras miras.
 
 ```sh
 # Claude Code
@@ -79,21 +115,6 @@ claude plugin install cozyclay@cozyclay
 # Codex
 codex plugin marketplace add HaD0Yun/CozyClay
 codex plugin add cozyclay@cozyclay
-```
-
-Crea la escena en un solo archivo de Three.js y comprueba cada cambio al guardar. Ajusta las trayectorias de cámara y los cortes y exporta toda la secuencia como vídeo o mapa de profundidad animado.
-
-Con Node.js 22.19 o posterior, ejecuta estos comandos en la raíz del repositorio.
-
-```sh
-npm ci
-npm run dev
-```
-
-Abre <http://127.0.0.1:5180/scene/>. Usa solo código de confianza en `scene/content.js`. Para conectar un agente externo, ejecuta este comando en otra terminal y añade la configuración que imprime a tu cliente.
-
-```sh
-node bin/scene/cli.mjs config --port 5180
 ```
 
 Las aplicaciones publicadas pueden diferir de esta rama. [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)
@@ -118,10 +139,6 @@ Las aplicaciones publicadas pueden diferir de esta rama. [macOS](https://github.
 | [`docs/privacy.md`](../privacy.md) | Telemetría anónima y cómo desactivarla (`cclay telemetry off`) |
 
 Las reglas de contribución están en [`AGENTS.md`](../../AGENTS.md). Abre los pull requests contra `main`. Quienes contribuyen por primera vez firman el [CLA](../../CLA.md) comentando en su pull request.
-
-## Skills para agentes
-
-El complemento ejecuta `npx cozyclay mcp` en el directorio del proyecto y no abre ningún puerto hasta que se guarda una escena. [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## Licencia
 

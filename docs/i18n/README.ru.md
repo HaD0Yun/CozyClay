@@ -41,35 +41,71 @@
 </p>
 
 <p align="center">
+  <img src="../../docs/images/readme/editor-4.gif" alt="Редактор CozyClay 4.0: грузовик едет по нарисованному пути, а камера движется по рельсу" width="100%">
+  <br>
+  <sub>Редактор 4.0. Грузовик и камера движутся каждый по своему пути, внизу видна картинка съёмочной камеры.</sub>
+</p>
+
+<p align="center">
+  <img src="../../docs/images/readme/scenes-4.gif" alt="Восемь движущихся сцен: ход в шахматах, галактика, паровоз, медузы, бонсай, космическая теплица, глаз за иллюминатором, сложенные свитеры" width="100%">
+  <br>
+  <sub>Сцены, которые ИИ-агент написал в CozyClay 4.0. Каждая умещается в один файл Three.js.</sub>
+</p>
+
+## Как это работает
+
+1. **Опишите сцену агенту.** Claude Code, Codex или любой MCP-клиент пишет её в один файл Three.js. Каждое сохранение появляется в открытом редакторе.
+2. **Доработайте вручную.** Двигайте предметы, ставьте позы, рисуйте путь камеры и расставляйте склейки. Ваши правки хранятся рядом с файлом и остаются, когда агент его переписывает.
+3. **Экспортируйте референс.** Весь таймлайн как видео, глубина или размытие с мозаикой (mp4). Передайте его видеомодели, например Seedance.
+
+<p align="center">
   <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="Слева: ночная погоня, разведённая в CozyClay 3.3. Справа: дубль Seedance 2.5, снятый по ней." width="100%"></a>
   <br>
   <sub><b>Слева:</b> превиз в CozyClay 3.3. <b>Справа:</b> дубль Seedance 2.5, снятый по нему.</sub>
 </p>
 
-<table>
-  <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="Камни через ручей: сверху превиз, снизу дубль Seedance 2.5" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="Тачка на рампе: сверху превиз, снизу дубль Seedance 2.5" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="Брейкданс в метро: сверху превиз, снизу дубль Seedance 2.5" width="100%"></a></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Камни через ручей</sub></td>
-    <td align="center"><sub>Тачка на рампе</sub></td>
-    <td align="center"><sub>Брейкданс в метро</sub></td>
-  </tr>
-</table>
-
-<p align="center"><sub>Сверху: превиз. Снизу: дубль. Полные ролики на <a href="https://cozyclay.org">cozyclay.org</a>.</sub></p>
-
 ## Быстрый старт
 
-Нужны Node.js 22.19 или новее и браузер на Chromium. Эта команда открывает редактор.
+<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
+> **Версии 4.0 ещё нет в npm.** Здесь описана версия 4.0. До её выхода `npx cozyclay` ставит 3.3.10, а плагины ниже не запускаются. Чтобы работать с 4.0 уже сейчас, запустите её из исходного кода.
+
+Нужны Node.js 22.19 или новее и браузер на Chromium.
+
+### Из исходного кода
+
+```sh
+git clone https://github.com/HaD0Yun/CozyClay.git
+cd CozyClay
+npm ci
+npm run build:scene
+node bin/cozyclay.mjs
+```
+
+Откроется пример сцены. Чтобы создать свою, перейдите в папку проекта и подключите агента.
+
+```sh
+# Claude Code
+claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
+
+# Codex
+codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
+```
+
+Затем попросите сцену:
+
+```text
+Сделай сцену из трёх планов: маяк в шторм. И дай ссылку на редактор.
+```
+
+Код сцены выполняется в браузере. Открывайте только файлы, которым доверяете.
+
+### Из npm, когда выйдет 4.0
 
 ```sh
 npx cozyclay
 ```
 
-Чтобы агент строил сцену у вас на глазах, добавьте плагин.
+Откроется `scene/content.js` текущей папки или пример. С плагином агент строит сцену у вас на глазах.
 
 ```sh
 # Claude Code
@@ -79,21 +115,6 @@ claude plugin install cozyclay@cozyclay
 # Codex
 codex plugin marketplace add HaD0Yun/CozyClay
 codex plugin add cozyclay@cozyclay
-```
-
-Создайте сцену в одном файле Three.js и проверяйте результат после каждого сохранения. Настройте траектории камеры и монтажные склейки и экспортируйте всю последовательность как обычное видео или видео глубины.
-
-Выполните эти команды из корня репозитория с Node.js 22.19 или новее.
-
-```sh
-npm ci
-npm run dev
-```
-
-Откройте <http://127.0.0.1:5180/scene/>. В `scene/content.js` используйте только проверенный код. Для подключения внешнего агента выполните следующую команду в другом терминале и добавьте полученные настройки в клиент.
-
-```sh
-node bin/scene/cli.mjs config --port 5180
 ```
 
 Опубликованные приложения могут отличаться от этой ветки. [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)
@@ -118,10 +139,6 @@ node bin/scene/cli.mjs config --port 5180
 | [`docs/privacy.md`](../privacy.md) | Анонимная телеметрия и как её отключить (`cclay telemetry off`) |
 
 Правила участия описаны в [`AGENTS.md`](../../AGENTS.md). Открывайте пул-реквесты в `main`. Новые участники подписывают [CLA](../../CLA.md) комментарием в своём пул-реквесте.
-
-## Скиллы для агентов
-
-Плагин запускает `npx cozyclay mcp` в каталоге проекта и не открывает порт, пока сцена не сохранена. [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## Лицензия
 

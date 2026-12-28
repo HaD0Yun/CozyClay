@@ -41,35 +41,71 @@
 </p>
 
 <p align="center">
+  <img src="../../docs/images/readme/editor-4.gif" alt="CozyClay 4.0 編輯器：卡車沿著畫好的路徑行駛，攝影機沿著軌道移動" width="100%">
+  <br>
+  <sub>4.0 編輯器。卡車和攝影機各自沿著畫好的路徑移動，下方是拍攝攝影機的畫面。</sub>
+</p>
+
+<p align="center">
+  <img src="../../docs/images/readme/scenes-4.gif" alt="八個動態場景：一步棋、星系、蒸汽火車、水母、盆栽、太空溫室、舷窗後的眼睛、摺好的毛衣" width="100%">
+  <br>
+  <sub>程式代理在 CozyClay 4.0 中寫出的場景，每個都是一個 Three.js 檔案。</sub>
+</p>
+
+## 使用方式
+
+1. **把場景告訴代理。** Claude Code、Codex 或任何 MCP 用戶端會把場景寫成一個 Three.js 檔案。每次儲存都會顯示在開啟的編輯器中。
+2. **親手調整。** 移動物件、擺姿勢、畫攝影機路徑、設定剪接點。你的修改存在檔案旁邊，代理重寫程式碼後仍會保留。
+3. **匯出參考。** 把整條時間軸匯出為影片、深度或模糊與馬賽克 (mp4)，交給 Seedance 等影片模型。
+
+<p align="center">
   <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="左：在 CozyClay 3.3 裡排好的夜間追逐戲。右：據此生成的 Seedance 2.5 成片。" width="100%"></a>
   <br>
   <sub><b>左：</b>CozyClay 3.3 預演。<b>右：</b>據此生成的 Seedance 2.5 成片。</sub>
 </p>
 
-<table>
-  <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="踩石過河：上為預演，下為 Seedance 2.5 成片" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="推車上坡：上為預演，下為 Seedance 2.5 成片" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="地鐵霹靂舞：上為預演，下為 Seedance 2.5 成片" width="100%"></a></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>踩石過河</sub></td>
-    <td align="center"><sub>推車上坡</sub></td>
-    <td align="center"><sub>地鐵霹靂舞</sub></td>
-  </tr>
-</table>
-
-<p align="center"><sub>上：預演。下：成片。完整片段請見 <a href="https://cozyclay.org">cozyclay.org</a>。</sub></p>
-
 ## 快速開始
 
-需要 Node.js 22.19 或更新版本以及 Chromium 瀏覽器。以下指令會開啟編輯器。
+<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
+> **4.0 尚未發布到 npm。** 本頁介紹的是 4.0。發布之前，`npx cozyclay` 安裝的是 3.3.10，下面的外掛也無法啟動。想現在使用 4.0，請從原始碼執行。
+
+需要 Node.js 22.19 或更新版本，以及 Chromium 瀏覽器。
+
+### 從原始碼執行
+
+```sh
+git clone https://github.com/HaD0Yun/CozyClay.git
+cd CozyClay
+npm ci
+npm run build:scene
+node bin/cozyclay.mjs
+```
+
+這會開啟範例場景。要製作自己的場景，請進入你的專案資料夾並連接代理。
+
+```sh
+# Claude Code
+claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
+
+# Codex
+codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
+```
+
+接著描述你要的場景：
+
+```text
+做一個暴風雨中燈塔的三鏡頭場景，並把編輯器連結給我。
+```
+
+場景程式碼會在瀏覽器中執行，請只開啟你信任的檔案。
+
+### 透過 npm 安裝（4.0 發布後）
 
 ```sh
 npx cozyclay
 ```
 
-想讓程式代理建立場景並即時查看，請加入外掛。
+這會開啟目前資料夾的 `scene/content.js`，沒有則開啟範例。加入外掛後，你可以看著代理搭建場景。
 
 ```sh
 # Claude Code
@@ -79,21 +115,6 @@ claude plugin install cozyclay@cozyclay
 # Codex
 codex plugin marketplace add HaD0Yun/CozyClay
 codex plugin add cozyclay@cozyclay
-```
-
-用一個 Three.js 檔案建立場景，每次儲存後都能在編輯器中查看。調整攝影機軌道與剪接點，將整條時間軸匯出為影片或深度影片。
-
-使用 Node.js 22.19 以上版本，在儲存庫根目錄執行下列指令。
-
-```sh
-npm ci
-npm run dev
-```
-
-開啟 <http://127.0.0.1:5180/scene/>。請只在 `scene/content.js` 中使用可信任的程式碼。若要連接外部代理，請在另一個終端機執行下列指令，再將輸出的設定加到用戶端。
-
-```sh
-node bin/scene/cli.mjs config --port 5180
 ```
 
 已發行的應用程式可能與此分支不同。 [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)
@@ -118,10 +139,6 @@ node bin/scene/cli.mjs config --port 5180
 | [`docs/privacy.md`](../privacy.md) | 匿名遙測及關閉方式（`cclay telemetry off`） |
 
 貢獻規則在 [`AGENTS.md`](../../AGENTS.md)。請向 `main` 提出拉取請求。第一次貢獻的人請在自己的拉取請求下留言，簽署 [CLA](../../CLA.md)。
-
-## 代理技能
-
-外掛會在專案目錄執行 `npx cozyclay mcp`，儲存場景之前不會開啟連接埠。 [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## License
 
