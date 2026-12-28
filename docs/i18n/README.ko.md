@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <b>한국어</b> ·
   <a href="README.ja.md">日本語</a> ·
@@ -15,11 +11,13 @@
   <a href="README.ru.md">Русский</a>
 </p>
 
-<h1 align="center">샷을 3D로 먼저 짜고, 그다음에 생성하세요</h1>
+<h1 align="center">CozyClay</h1>
+
+<h3 align="center">에이전트가 잘 다루는 3D 환경</h3>
 
 <p align="center">
-  무료 오픈소스 프리비즈. 에이전트에게 장면을 말하고, 카메라와 컷을 정한 뒤,<br>
-  AI 영상 모델이 따라갈 레퍼런스로 내보냅니다.
+  Claude Code나 Codex에게 장면을 말하면 Three.js 파일 하나로 만들고, 그 과정이 화면에 바로 나타납니다.<br>
+  직접 물체를 옮기고, 카메라와 컷을 정하고, 영상으로 내보내세요. 무료 오픈소스입니다.
 </p>
 
 <p align="center">
@@ -29,10 +27,6 @@
   <a href="../../CHANGELOG.md">변경 내역</a>
 </p>
 
-> **이 저장소는 오픈소스 3D Studio입니다** (브라우저에서 블로킹, 포즈, 카메라, 컷).
-> **CozyClay Desktop** (캔버스, 에이전트, AI 영상 계정을 쓰는 Mac 앱)은 별도 제품이며 이 저장소에서 개발하지 않습니다.
-> Desktop 질문, 버그, Early Access: **[Discord로 와 주세요](https://discord.gg/CDKmnABgMk)**.
-
 <p align="center">
   <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
@@ -41,16 +35,14 @@
 </p>
 
 <p align="center">
-  <img src="../../docs/images/readme/editor-4.gif" alt="CozyClay 4.0 편집기: 트럭이 그려 둔 경로를 달리고 카메라가 레일을 따라간다" width="100%">
+  <img src="../../docs/images/readme/agent-builds.webp" alt="코딩 에이전트가 폭풍 속 등대를 한 단계씩 저장하며 만드는 모습입니다." width="100%">
   <br>
-  <sub>4.0 편집기. 트럭과 카메라가 각자 그린 경로를 따라 움직이고, 아래에 촬영 카메라 화면이 보입니다.</sub>
+  <sub>코딩 에이전트가 폭풍 속 등대를 한 단계씩 저장하며 만드는 모습입니다.</sub>
 </p>
 
-<p align="center">
-  <img src="../../docs/images/readme/scenes-4.gif" alt="움직이는 장면 여덟 개: 체스 한 수, 은하, 증기 기관차, 해파리, 분재, 우주 온실, 둥근 창 너머의 눈, 개어 둔 스웨터" width="100%">
-  <br>
-  <sub>코딩 에이전트가 CozyClay 4.0에서 만든 장면들. 장면마다 Three.js 파일 하나입니다.</sub>
-</p>
+> **이 저장소는 오픈소스 3D Studio입니다** (브라우저에서 블로킹, 포즈, 카메라, 컷).
+> **CozyClay Desktop** (캔버스, 에이전트, AI 영상 계정을 쓰는 Mac 앱)은 별도 제품이며 이 저장소에서 개발하지 않습니다.
+> Desktop 질문, 버그, Early Access: **[Discord로 와 주세요](https://discord.gg/CDKmnABgMk)**.
 
 ## 이렇게 씁니다
 
@@ -59,9 +51,15 @@
 3. **레퍼런스로 내보냅니다.** 전체 구간을 영상, 뎁스, 블러·모자이크(mp4)로 저장해 Seedance 같은 영상 모델에 넣습니다.
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="왼쪽: CozyClay 3.3에서 짠 밤의 추격 장면. 오른쪽: 그것으로 만든 Seedance 2.5 테이크." width="100%"></a>
+  <img src="../../docs/images/readme/hand-edit.webp" alt="보트를 손으로 옮긴 뒤 에이전트가 코드를 다시 써도, 보트는 옮긴 자리에 그대로 있습니다." width="100%">
   <br>
-  <sub><b>왼쪽:</b> CozyClay 3.3 프리비즈. <b>오른쪽:</b> 그것으로 만든 Seedance 2.5 테이크.</sub>
+  <sub>보트를 손으로 옮긴 뒤 에이전트가 코드를 다시 써도, 보트는 옮긴 자리에 그대로 있습니다.</sub>
+</p>
+
+<p align="center">
+  <img src="../../docs/images/readme/agent-scenes.webp" alt="코딩 에이전트가 CozyClay 4.0에서 만든 장면들. 장면마다 Three.js 파일 하나입니다." width="100%">
+  <br>
+  <sub>코딩 에이전트가 CozyClay 4.0에서 만든 장면들. 장면마다 Three.js 파일 하나입니다.</sub>
 </p>
 
 ## 빠른 시작

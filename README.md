@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
-</p>
-
-<p align="center">
   <b>English</b> ·
   <a href="docs/i18n/README.ko.md">한국어</a> ·
   <a href="docs/i18n/README.ja.md">日本語</a> ·
@@ -15,11 +11,13 @@
   <a href="docs/i18n/README.ru.md">Русский</a>
 </p>
 
-<h1 align="center">Block the shot in 3D, then generate it</h1>
+<h1 align="center">CozyClay</h1>
+
+<h3 align="center">The 3D environment made for coding agents</h3>
 
 <p align="center">
-  Free, open source previs. Tell the agent the scene, set the camera and cuts,<br>
-  then export a reference the AI video model follows.
+  Tell Claude Code or Codex a scene. It writes one Three.js file, and you watch it appear.<br>
+  Move things by hand, set the camera and cuts, and export the film. Free and open source.
 </p>
 
 <p align="center">
@@ -29,10 +27,6 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-> **This repository is the open source 3D Studio** (block, pose, camera and cuts in the browser).
-> **CozyClay Desktop** (the Mac app with the canvas, agent and AI video accounts) is a separate product and is not developed here.
-> Desktop questions, bugs and Early Access: **[join the Discord](https://discord.gg/CDKmnABgMk)**.
-
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
@@ -41,16 +35,14 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/readme/editor-4.gif" alt="The CozyClay 4.0 editor: a truck drives along a drawn path while the camera rides its rail" width="100%">
+  <img src="docs/images/readme/agent-builds.webp" alt="A coding agent builds a lighthouse in a storm, one save at a time." width="100%">
   <br>
-  <sub>The 4.0 editor. A truck and the camera, each on its own path, with the shot camera's picture at the bottom.</sub>
+  <sub>A coding agent builds a lighthouse in a storm, one save at a time.</sub>
 </p>
 
-<p align="center">
-  <img src="docs/images/readme/scenes-4.gif" alt="Eight moving scenes: a chess move, a galaxy, a steam train, jellyfish, a bonsai, a space greenhouse, an eye behind a porthole, folded sweaters" width="100%">
-  <br>
-  <sub>Scenes a coding agent wrote in CozyClay 4.0. Each one is a single Three.js file.</sub>
-</p>
+> **This repository is the open source 3D Studio** (block, pose, camera and cuts in the browser).
+> **CozyClay Desktop** (the Mac app with the canvas, agent and AI video accounts) is a separate product and is not developed here.
+> Desktop questions, bugs and Early Access: **[join the Discord](https://discord.gg/CDKmnABgMk)**.
 
 ## How it works
 
@@ -59,9 +51,15 @@
 3. **Export the reference.** The whole timeline as video, depth, or blur and mosaic (mp4). Give it to a video model such as Seedance.
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="docs/images/readme-hero.gif" alt="Left: a night chase blocked in CozyClay 3.3. Right: the Seedance 2.5 take made from it." width="100%"></a>
+  <img src="docs/images/readme/hand-edit.webp" alt="Move the boat by hand, then let the agent rewrite the code. The boat stays where you put it." width="100%">
   <br>
-  <sub><b>Left:</b> CozyClay 3.3 previs. <b>Right:</b> the Seedance 2.5 take made from it.</sub>
+  <sub>Move the boat by hand, then let the agent rewrite the code. The boat stays where you put it.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/readme/agent-scenes.webp" alt="Written by a coding agent in CozyClay 4.0. Each scene is one Three.js file." width="100%">
+  <br>
+  <sub>Written by a coding agent in CozyClay 4.0. Each scene is one Three.js file.</sub>
 </p>
 
 ## Quick start

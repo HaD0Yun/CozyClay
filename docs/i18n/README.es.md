@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -15,11 +11,13 @@
   <a href="README.ru.md">Русский</a>
 </p>
 
-<h1 align="center">Planifica el plano en 3D y luego genéralo</h1>
+<h1 align="center">CozyClay</h1>
+
+<h3 align="center">El entorno 3D hecho para agentes de programación</h3>
 
 <p align="center">
-  Previs gratis y de código abierto. Cuéntale la escena al agente, fija la cámara y los cortes<br>
-  y exporta una referencia que el modelo de video de IA sigue.
+  Cuéntale una escena a Claude Code o Codex. La escribe en un solo archivo Three.js y la ves aparecer.<br>
+  Mueve cosas a mano, fija la cámara y los cortes, y exporta la película. Gratis y de código abierto.
 </p>
 
 <p align="center">
@@ -29,10 +27,6 @@
   <a href="../../CHANGELOG.md">Registro de cambios</a>
 </p>
 
-> **Este repositorio es el 3D Studio de código abierto** (bloqueo, poses, cámara y cortes en el navegador).
-> **CozyClay Desktop** (la app para Mac con lienzo, agente y cuentas de vídeo con IA) es un producto aparte y no se desarrolla aquí.
-> Preguntas, errores y Early Access de Desktop: **[únete al Discord](https://discord.gg/CDKmnABgMk)**.
-
 <p align="center">
   <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
@@ -41,16 +35,14 @@
 </p>
 
 <p align="center">
-  <img src="../../docs/images/readme/editor-4.gif" alt="El editor de CozyClay 4.0: un camión sigue un recorrido dibujado mientras la cámara avanza por su raíl" width="100%">
+  <img src="../../docs/images/readme/agent-builds.webp" alt="Un agente de programación construye un faro en una tormenta, guardado a guardado." width="100%">
   <br>
-  <sub>El editor 4.0. Un camión y la cámara, cada uno en su propio recorrido, con la imagen de la cámara de rodaje abajo.</sub>
+  <sub>Un agente de programación construye un faro en una tormenta, guardado a guardado.</sub>
 </p>
 
-<p align="center">
-  <img src="../../docs/images/readme/scenes-4.gif" alt="Ocho escenas en movimiento: una jugada de ajedrez, una galaxia, un tren de vapor, medusas, un bonsái, un invernadero espacial, un ojo tras un ojo de buey, jerséis doblados" width="100%">
-  <br>
-  <sub>Escenas que un agente de programación escribió en CozyClay 4.0. Cada una es un solo archivo Three.js.</sub>
-</p>
+> **Este repositorio es el 3D Studio de código abierto** (bloqueo, poses, cámara y cortes en el navegador).
+> **CozyClay Desktop** (la app para Mac con lienzo, agente y cuentas de vídeo con IA) es un producto aparte y no se desarrolla aquí.
+> Preguntas, errores y Early Access de Desktop: **[únete al Discord](https://discord.gg/CDKmnABgMk)**.
 
 ## Cómo funciona
 
@@ -59,9 +51,15 @@
 3. **Exporta la referencia.** Toda la línea de tiempo como vídeo, profundidad o desenfoque y mosaico (mp4). Dásela a un modelo de vídeo como Seedance.
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="Izquierda: una persecución nocturna planificada en CozyClay 3.3. Derecha: la toma de Seedance 2.5 hecha a partir de ella." width="100%"></a>
+  <img src="../../docs/images/readme/hand-edit.webp" alt="Mueve el barco a mano y deja que el agente reescriba el código. El barco se queda donde lo pusiste." width="100%">
   <br>
-  <sub><b>Izquierda:</b> previs en CozyClay 3.3. <b>Derecha:</b> la toma de Seedance 2.5 hecha a partir de ella.</sub>
+  <sub>Mueve el barco a mano y deja que el agente reescriba el código. El barco se queda donde lo pusiste.</sub>
+</p>
+
+<p align="center">
+  <img src="../../docs/images/readme/agent-scenes.webp" alt="Escenas que un agente de programación escribió en CozyClay 4.0. Cada una es un solo archivo Three.js." width="100%">
+  <br>
+  <sub>Escenas que un agente de programación escribió en CozyClay 4.0. Cada una es un solo archivo Three.js.</sub>
 </p>
 
 ## Inicio rápido

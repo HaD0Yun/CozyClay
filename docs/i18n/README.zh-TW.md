@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -15,11 +11,13 @@
   <a href="README.ru.md">Русский</a>
 </p>
 
-<h1 align="center">先在 3D 裡排好鏡頭，再去生成</h1>
+<h1 align="center">CozyClay</h1>
+
+<h3 align="center">為程式代理打造的 3D 環境</h3>
 
 <p align="center">
-  免費、開源的預演工具。把場景告訴代理，定好鏡頭與剪接點，<br>
-  再匯出一份 AI 影片模型會照著走的參考。
+  把場景告訴 Claude Code 或 Codex，它會寫成一個 Three.js 檔案，你可以看著場景逐步出現。<br>
+  親手移動物件，設定攝影機與剪接點，然後匯出影片。免費且開源。
 </p>
 
 <p align="center">
@@ -29,10 +27,6 @@
   <a href="../../CHANGELOG.md">更新紀錄</a>
 </p>
 
-> **本儲存庫是開源的 3D Studio** (在瀏覽器中搭場景、擺姿勢、設定鏡位與剪接點).
-> **CozyClay Desktop** (具備畫布、代理與 AI 影片帳號的 Mac 應用程式) 是另一項產品，不在本儲存庫開發。
-> Desktop 的問題、錯誤與 Early Access: **[請加入 Discord](https://discord.gg/CDKmnABgMk)**.
-
 <p align="center">
   <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
@@ -41,16 +35,14 @@
 </p>
 
 <p align="center">
-  <img src="../../docs/images/readme/editor-4.gif" alt="CozyClay 4.0 編輯器：卡車沿著畫好的路徑行駛，攝影機沿著軌道移動" width="100%">
+  <img src="../../docs/images/readme/agent-builds.webp" alt="程式代理一次次儲存，逐步搭建出暴風雨中的燈塔。" width="100%">
   <br>
-  <sub>4.0 編輯器。卡車和攝影機各自沿著畫好的路徑移動，下方是拍攝攝影機的畫面。</sub>
+  <sub>程式代理一次次儲存，逐步搭建出暴風雨中的燈塔。</sub>
 </p>
 
-<p align="center">
-  <img src="../../docs/images/readme/scenes-4.gif" alt="八個動態場景：一步棋、星系、蒸汽火車、水母、盆栽、太空溫室、舷窗後的眼睛、摺好的毛衣" width="100%">
-  <br>
-  <sub>程式代理在 CozyClay 4.0 中寫出的場景，每個都是一個 Three.js 檔案。</sub>
-</p>
+> **本儲存庫是開源的 3D Studio** (在瀏覽器中搭場景、擺姿勢、設定鏡位與剪接點).
+> **CozyClay Desktop** (具備畫布、代理與 AI 影片帳號的 Mac 應用程式) 是另一項產品，不在本儲存庫開發。
+> Desktop 的問題、錯誤與 Early Access: **[請加入 Discord](https://discord.gg/CDKmnABgMk)**.
 
 ## 使用方式
 
@@ -59,9 +51,15 @@
 3. **匯出參考。** 把整條時間軸匯出為影片、深度或模糊與馬賽克 (mp4)，交給 Seedance 等影片模型。
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="左：在 CozyClay 3.3 裡排好的夜間追逐戲。右：據此生成的 Seedance 2.5 成片。" width="100%"></a>
+  <img src="../../docs/images/readme/hand-edit.webp" alt="親手移動小船，再讓代理重寫程式碼，小船仍留在你放的位置。" width="100%">
   <br>
-  <sub><b>左：</b>CozyClay 3.3 預演。<b>右：</b>據此生成的 Seedance 2.5 成片。</sub>
+  <sub>親手移動小船，再讓代理重寫程式碼，小船仍留在你放的位置。</sub>
+</p>
+
+<p align="center">
+  <img src="../../docs/images/readme/agent-scenes.webp" alt="程式代理在 CozyClay 4.0 中寫出的場景，每個都是一個 Three.js 檔案。" width="100%">
+  <br>
+  <sub>程式代理在 CozyClay 4.0 中寫出的場景，每個都是一個 Three.js 檔案。</sub>
 </p>
 
 ## 快速開始

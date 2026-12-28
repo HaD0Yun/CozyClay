@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -15,11 +11,13 @@
   <a href="README.ru.md">Русский</a>
 </p>
 
-<h1 align="center">Erst die Einstellung in 3D blocken, dann generieren</h1>
+<h1 align="center">CozyClay</h1>
+
+<h3 align="center">Die 3D-Umgebung für Coding-Agents</h3>
 
 <p align="center">
-  Freie Open-Source-Previs. Beschreib dem Agenten die Szene, setz Kamera und Schnitte,<br>
-  dann exportier eine Referenz, der das KI-Videomodell folgt.
+  Beschreib Claude Code oder Codex eine Szene. Der Agent schreibt eine Three.js-Datei, und du siehst sie entstehen.<br>
+  Verschiebe Dinge von Hand, setz Kamera und Schnitte und exportiere den Film. Kostenlos und Open Source.
 </p>
 
 <p align="center">
@@ -29,10 +27,6 @@
   <a href="../../CHANGELOG.md">Changelog</a>
 </p>
 
-> **Dieses Repository ist das Open-Source-3D-Studio** (Blocking, Posen, Kamera und Schnitte im Browser).
-> **CozyClay Desktop** (die Mac-App mit Canvas, Agent und KI-Video-Konten) ist ein eigenes Produkt und wird hier nicht entwickelt.
-> Fragen, Fehler und Early Access zu Desktop: **[komm in den Discord](https://discord.gg/CDKmnABgMk)**.
-
 <p align="center">
   <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
@@ -41,16 +35,14 @@
 </p>
 
 <p align="center">
-  <img src="../../docs/images/readme/editor-4.gif" alt="Der Editor von CozyClay 4.0: Ein Lkw folgt einem gezeichneten Pfad, während die Kamera auf ihrer Schiene fährt" width="100%">
+  <img src="../../docs/images/readme/agent-builds.webp" alt="Ein Coding-Agent baut einen Leuchtturm im Sturm, Speicherung für Speicherung." width="100%">
   <br>
-  <sub>Der Editor von 4.0. Ein Lkw und die Kamera fahren jeweils auf ihrem eigenen Pfad, unten steht das Bild der Aufnahmekamera.</sub>
+  <sub>Ein Coding-Agent baut einen Leuchtturm im Sturm, Speicherung für Speicherung.</sub>
 </p>
 
-<p align="center">
-  <img src="../../docs/images/readme/scenes-4.gif" alt="Acht bewegte Szenen: ein Schachzug, eine Galaxie, eine Dampflok, Quallen, ein Bonsai, ein Gewächshaus im All, ein Auge hinter einem Bullauge, gefaltete Pullover" width="100%">
-  <br>
-  <sub>Szenen, die ein Coding-Agent in CozyClay 4.0 geschrieben hat. Jede ist eine einzige Three.js-Datei.</sub>
-</p>
+> **Dieses Repository ist das Open-Source-3D-Studio** (Blocking, Posen, Kamera und Schnitte im Browser).
+> **CozyClay Desktop** (die Mac-App mit Canvas, Agent und KI-Video-Konten) ist ein eigenes Produkt und wird hier nicht entwickelt.
+> Fragen, Fehler und Early Access zu Desktop: **[komm in den Discord](https://discord.gg/CDKmnABgMk)**.
 
 ## So funktioniert es
 
@@ -59,9 +51,15 @@
 3. **Exportiere die Referenz.** Die ganze Timeline als Video, Tiefe oder Unschärfe und Mosaik (mp4). Gib sie einem Videomodell wie Seedance.
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="Links: eine nächtliche Verfolgungsjagd, geblockt in CozyClay 3.3. Rechts: der daraus erzeugte Seedance-2.5-Take." width="100%"></a>
+  <img src="../../docs/images/readme/hand-edit.webp" alt="Verschiebe das Boot von Hand und lass den Agenten den Code neu schreiben. Das Boot bleibt, wo du es hingestellt hast." width="100%">
   <br>
-  <sub><b>Links:</b> Previs in CozyClay 3.3. <b>Rechts:</b> der daraus erzeugte Seedance-2.5-Take.</sub>
+  <sub>Verschiebe das Boot von Hand und lass den Agenten den Code neu schreiben. Das Boot bleibt, wo du es hingestellt hast.</sub>
+</p>
+
+<p align="center">
+  <img src="../../docs/images/readme/agent-scenes.webp" alt="Szenen, die ein Coding-Agent in CozyClay 4.0 geschrieben hat. Jede ist eine einzige Three.js-Datei." width="100%">
+  <br>
+  <sub>Szenen, die ein Coding-Agent in CozyClay 4.0 geschrieben hat. Jede ist eine einzige Three.js-Datei.</sub>
 </p>
 
 ## Schnellstart

@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -15,11 +11,13 @@
   <a href="README.ru.md">Русский</a>
 </p>
 
-<h1 align="center">先在 3D 里排好镜头，再去生成</h1>
+<h1 align="center">CozyClay</h1>
+
+<h3 align="center">为编程智能体打造的 3D 环境</h3>
 
 <p align="center">
-  免费、开源的预演工具。把场景告诉智能体，定好镜头和剪辑点，<br>
-  再导出一份 AI 视频模型会照着走的参考。
+  把场景告诉 Claude Code 或 Codex，它会写成一个 Three.js 文件，你可以看着场景逐步出现。<br>
+  亲手移动物体，设置摄影机和剪辑点，然后导出影片。免费且开源。
 </p>
 
 <p align="center">
@@ -29,10 +27,6 @@
   <a href="../../CHANGELOG.md">更新日志</a>
 </p>
 
-> **本仓库是开源的 3D Studio** (在浏览器中搭场景、摆姿势、设置机位和剪辑点).
-> **CozyClay Desktop** (带画布、智能体和 AI 视频账号的 Mac 应用) 是另一款产品，不在本仓库开发。
-> Desktop 的问题、Bug 和 Early Access: **[请加入 Discord](https://discord.gg/CDKmnABgMk)**.
-
 <p align="center">
   <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
@@ -41,16 +35,14 @@
 </p>
 
 <p align="center">
-  <img src="../../docs/images/readme/editor-4.gif" alt="CozyClay 4.0 编辑器：卡车沿画好的路径行驶，摄影机沿轨道移动" width="100%">
+  <img src="../../docs/images/readme/agent-builds.webp" alt="编程智能体一次次保存，逐步搭建出暴风雨中的灯塔。" width="100%">
   <br>
-  <sub>4.0 编辑器。卡车和摄影机各自沿画好的路径移动，下方是拍摄摄影机的画面。</sub>
+  <sub>编程智能体一次次保存，逐步搭建出暴风雨中的灯塔。</sub>
 </p>
 
-<p align="center">
-  <img src="../../docs/images/readme/scenes-4.gif" alt="八个动态场景：一步棋、星系、蒸汽火车、水母、盆景、太空温室、舷窗后的眼睛、叠好的毛衣" width="100%">
-  <br>
-  <sub>编程智能体在 CozyClay 4.0 中写出的场景，每个都是一个 Three.js 文件。</sub>
-</p>
+> **本仓库是开源的 3D Studio** (在浏览器中搭场景、摆姿势、设置机位和剪辑点).
+> **CozyClay Desktop** (带画布、智能体和 AI 视频账号的 Mac 应用) 是另一款产品，不在本仓库开发。
+> Desktop 的问题、Bug 和 Early Access: **[请加入 Discord](https://discord.gg/CDKmnABgMk)**.
 
 ## 使用方法
 
@@ -59,9 +51,15 @@
 3. **导出参考。** 把整条时间线导出为视频、深度或模糊与马赛克 (mp4)，交给 Seedance 等视频模型。
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="左：在 CozyClay 3.3 里排好的夜间追逐戏。右：据此生成的 Seedance 2.5 成片。" width="100%"></a>
+  <img src="../../docs/images/readme/hand-edit.webp" alt="亲手移动小船，再让智能体重写代码，小船仍留在你放的位置。" width="100%">
   <br>
-  <sub><b>左：</b>CozyClay 3.3 预演。<b>右：</b>据此生成的 Seedance 2.5 成片。</sub>
+  <sub>亲手移动小船，再让智能体重写代码，小船仍留在你放的位置。</sub>
+</p>
+
+<p align="center">
+  <img src="../../docs/images/readme/agent-scenes.webp" alt="编程智能体在 CozyClay 4.0 中写出的场景，每个都是一个 Three.js 文件。" width="100%">
+  <br>
+  <sub>编程智能体在 CozyClay 4.0 中写出的场景，每个都是一个 Three.js 文件。</sub>
 </p>
 
 ## 快速开始

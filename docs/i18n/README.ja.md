@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <b>日本語</b> ·
@@ -15,11 +11,13 @@
   <a href="README.ru.md">Русский</a>
 </p>
 
-<h1 align="center">ショットを3Dで組んでから、生成する</h1>
+<h1 align="center">CozyClay</h1>
+
+<h3 align="center">コーディングエージェントのための3D環境</h3>
 
 <p align="center">
-  無料のオープンソース・プリビズ。エージェントにシーンを伝え、カメラとカットを決めたら、<br>
-  AI動画モデルがそのまま従うリファレンスを書き出します。
+  Claude CodeやCodexにシーンを伝えると、1つのThree.jsファイルとして書かれ、その様子が画面に現れます。<br>
+  手で物を動かし、カメラとカットを決め、動画に書き出せます。無料のオープンソースです。
 </p>
 
 <p align="center">
@@ -29,10 +27,6 @@
   <a href="../../CHANGELOG.md">変更履歴</a>
 </p>
 
-> **このリポジトリはオープンソースの 3D Studio です** (ブラウザでブロッキング、ポーズ、カメラ、カット).
-> **CozyClay Desktop** (キャンバス、エージェント、AI 動画アカウントを使う Mac アプリ) は別製品で、このリポジトリでは開発していません。
-> Desktop の質問、不具合、Early Access: **[Discord へどうぞ](https://discord.gg/CDKmnABgMk)**.
-
 <p align="center">
   <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
@@ -41,16 +35,14 @@
 </p>
 
 <p align="center">
-  <img src="../../docs/images/readme/editor-4.gif" alt="CozyClay 4.0のエディター: 描いた経路をトラックが走り、カメラがレールに沿って動く" width="100%">
+  <img src="../../docs/images/readme/agent-builds.webp" alt="コーディングエージェントが、嵐の中の灯台を保存のたびに少しずつ作っていきます。" width="100%">
   <br>
-  <sub>4.0のエディター。トラックとカメラがそれぞれ描いた経路を進み、下に撮影カメラの画が映ります。</sub>
+  <sub>コーディングエージェントが、嵐の中の灯台を保存のたびに少しずつ作っていきます。</sub>
 </p>
 
-<p align="center">
-  <img src="../../docs/images/readme/scenes-4.gif" alt="動く8つのシーン: チェスの一手、銀河、蒸気機関車、クラゲ、盆栽、宇宙の温室、丸窓の向こうの目、たたんだセーター" width="100%">
-  <br>
-  <sub>コーディングエージェントがCozyClay 4.0で作ったシーン。どれもThree.jsファイル1つです。</sub>
-</p>
+> **このリポジトリはオープンソースの 3D Studio です** (ブラウザでブロッキング、ポーズ、カメラ、カット).
+> **CozyClay Desktop** (キャンバス、エージェント、AI 動画アカウントを使う Mac アプリ) は別製品で、このリポジトリでは開発していません。
+> Desktop の質問、不具合、Early Access: **[Discord へどうぞ](https://discord.gg/CDKmnABgMk)**.
 
 ## 使い方
 
@@ -59,9 +51,15 @@
 3. **リファレンスを書き出す。** タイムライン全体を動画、深度、ブラー＋モザイク(mp4)で書き出し、Seedanceなどの動画モデルに渡します。
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="左：CozyClay 3.3で組んだ夜の追跡シーン。右：それをもとに作ったSeedance 2.5のテイク。" width="100%"></a>
+  <img src="../../docs/images/readme/hand-edit.webp" alt="ボートを手で動かした後にエージェントがコードを書き直しても、ボートは置いた場所に残ります。" width="100%">
   <br>
-  <sub><b>左：</b>CozyClay 3.3のプリビズ。<b>右：</b>それをもとに作ったSeedance 2.5のテイク。</sub>
+  <sub>ボートを手で動かした後にエージェントがコードを書き直しても、ボートは置いた場所に残ります。</sub>
+</p>
+
+<p align="center">
+  <img src="../../docs/images/readme/agent-scenes.webp" alt="コーディングエージェントがCozyClay 4.0で作ったシーン。どれもThree.jsファイル1つです。" width="100%">
+  <br>
+  <sub>コーディングエージェントがCozyClay 4.0で作ったシーン。どれもThree.jsファイル1つです。</sub>
 </p>
 
 ## クイックスタート
