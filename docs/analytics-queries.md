@@ -10,6 +10,8 @@ The 4.0 editor keeps the 3.x event names, so each query runs across both; `app_v
 
 What changed in 4.0: `craft:first_edit` has `definition_version` 3 (a hand change of the document, an agent's is left out). `studio:refused` names the 4.0 actions. `agent:turn_*` ended with the built-in agent; agents are counted with `agent:tools_used`. `$pageview` and `studio:ready` of automated browsers are not sent. Hosted visitors with Do Not Track are not counted. `cli:launched` counts starts and not people: automated starts of 3.3.7 on Windows inflated it in December 2026.
 
+Three counts read low, never high. A click counts as dead only when nothing on the page changed for half a second. A hand edit made while an agent's `scene_control` runs is taken for the agent's. Scene commands that finish at the same moment can overwrite each other's count.
+
 ### 1. How many people, how often and how long
 
 ```sql

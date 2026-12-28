@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <b>日本語</b> ·
@@ -15,11 +11,14 @@
   <a href="README.ru.md">Русский</a>
 </p>
 
-<h1 align="center">ショットを3Dで組んでから、生成する</h1>
+<h1 align="center">CozyClay</h1>
+
+<h3 align="center">コーディングエージェントのための3D環境</h3>
 
 <p align="center">
-  無料のオープンソース・プリビズ。エージェントにシーンを伝え、カメラとカットを決めたら、<br>
-  AI動画モデルがそのまま従うリファレンスを書き出します。
+  <b>MCPサーバーを内蔵したThree.jsエディターです。</b><br>
+  Claude CodeやCodexにシーンを伝えると、1つのThree.jsファイルとして書かれ、その様子が画面に現れます。<br>
+  手で物を動かし、カメラとカットを決め、動画に書き出せます。無料のオープンソースです。
 </p>
 
 <p align="center">
@@ -29,10 +28,6 @@
   <a href="../../CHANGELOG.md">変更履歴</a>
 </p>
 
-> **このリポジトリはオープンソースの 3D Studio です** (ブラウザでブロッキング、ポーズ、カメラ、カット).
-> **CozyClay Desktop** (キャンバス、エージェント、AI 動画アカウントを使う Mac アプリ) は別製品で、このリポジトリでは開発していません。
-> Desktop の質問、不具合、Early Access: **[Discord へどうぞ](https://discord.gg/CDKmnABgMk)**.
-
 <p align="center">
   <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
@@ -41,35 +36,75 @@
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="左：CozyClay 3.3で組んだ夜の追跡シーン。右：それをもとに作ったSeedance 2.5のテイク。" width="100%"></a>
+  <img src="../../docs/images/readme/agent-builds.webp" alt="コーディングエージェントが、嵐の中の灯台を保存のたびに少しずつ作っていきます。" width="100%">
   <br>
-  <sub><b>左：</b>CozyClay 3.3のプリビズ。<b>右：</b>それをもとに作ったSeedance 2.5のテイク。</sub>
+  <sub>コーディングエージェントが、嵐の中の灯台を保存のたびに少しずつ作っていきます。</sub>
 </p>
 
-<table>
-  <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="飛び石：上がプリビズ、下がSeedance 2.5のテイク" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="手押し車とスロープ：上がプリビズ、下がSeedance 2.5のテイク" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="地下鉄のブレイクダンス：上がプリビズ、下がSeedance 2.5のテイク" width="100%"></a></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>飛び石</sub></td>
-    <td align="center"><sub>手押し車とスロープ</sub></td>
-    <td align="center"><sub>地下鉄のブレイクダンス</sub></td>
-  </tr>
-</table>
+> **このリポジトリはオープンソースの 3D Studio です** (ブラウザでブロッキング、ポーズ、カメラ、カット).
+> **CozyClay Desktop** (キャンバス、エージェント、AI 動画アカウントを使う Mac アプリ) は別製品で、このリポジトリでは開発していません。
+> Desktop の質問、不具合、Early Access: **[Discord へどうぞ](https://discord.gg/CDKmnABgMk)**.
 
-<p align="center"><sub>上：プリビズ。下：テイク。全編は<a href="https://cozyclay.org">cozyclay.org</a>で。</sub></p>
+## 使い方
+
+1. **エージェントにシーンを伝える。** Claude Code、CodexなどのMCPクライアントが、シーンを1つのThree.jsファイルとして書きます。保存のたびに、開いているエディターに反映されます。MCPまたはCLIから、ショットの設定、物の移動、書き出しもできます。
+2. **自分の手で直す。** 物を動かし、ポーズを付け、カメラの経路を描き、カットを決めます。手で直した内容はファイルの横に保存され、エージェントがコードを書き直しても残ります。
+3. **リファレンスを書き出す。** タイムライン全体を動画、深度、ブラー＋モザイク(mp4)で書き出し、Seedanceなどの動画モデルに渡します。
+
+<p align="center">
+  <img src="../../docs/images/readme/hand-edit.webp" alt="ボートを手で動かした後にエージェントがコードを書き直しても、ボートは置いた場所に残ります。" width="100%">
+  <br>
+  <sub>ボートを手で動かした後にエージェントがコードを書き直しても、ボートは置いた場所に残ります。</sub>
+</p>
+
+<p align="center">
+  <img src="../../docs/images/readme/agent-scenes.webp" alt="コーディングエージェントがCozyClay 4.0で作ったシーン。どれもThree.jsファイル1つです。" width="100%">
+  <br>
+  <sub>コーディングエージェントがCozyClay 4.0で作ったシーン。どれもThree.jsファイル1つです。</sub>
+</p>
 
 ## クイックスタート
 
-Node.js 22.19 以降と Chromium 系ブラウザーが必要です。次のコマンドでエディターを開きます。
+<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
+> **4.0はまだnpmにありません。** このページは4.0の説明です。リリースまでは`npx cozyclay`で3.3.10が入り、下のプラグインは起動しません。今4.0を使うにはソースから実行してください。
+
+Node.js 22.19以上とChromium系ブラウザが必要です。
+
+### ソースから実行
+
+```sh
+git clone https://github.com/HaD0Yun/CozyClay.git
+cd CozyClay
+npm ci
+npm run build:scene
+node bin/cozyclay.mjs
+```
+
+サンプルシーンが開きます。自分のシーンを作るには、プロジェクトのフォルダーでエージェントを接続します。
+
+```sh
+# Claude Code
+claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
+
+# Codex
+codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
+```
+
+続けてシーンを頼みます。
+
+```text
+嵐の中の灯台を3カットのシーンにして、エディターのリンクを教えて。
+```
+
+シーンのコードはブラウザで実行されます。信頼できるファイルだけを開いてください。
+
+### npmから(4.0リリース後)
 
 ```sh
 npx cozyclay
 ```
 
-コーディングエージェントにシーンを作らせて見守るには、プラグインを追加します。
+今いるフォルダーの`scene/content.js`を開き、なければサンプルを開きます。プラグインを追加すると、エージェントがシーンを作る様子を見られます。
 
 ```sh
 # Claude Code
@@ -79,21 +114,6 @@ claude plugin install cozyclay@cozyclay
 # Codex
 codex plugin marketplace add HaD0Yun/CozyClay
 codex plugin add cozyclay@cozyclay
-```
-
-Three.js のファイルひとつでシーンを作り、保存するたびにエディターで確認できます。カメラレールとカットを調整し、全編を動画または深度映像として書き出せます。
-
-Node.js 22.19 以降を使い、リポジトリのルートで次のコマンドを実行します。
-
-```sh
-npm ci
-npm run dev
-```
-
-<http://127.0.0.1:5180/scene/> を開きます。`scene/content.js` には信頼できるコードだけを使用してください。外部エージェントを接続するには別のターミナルで次のコマンドを実行し、出力された設定をクライアントに追加します。
-
-```sh
-node bin/scene/cli.mjs config --port 5180
 ```
 
 配布版の機能はこのブランチと異なる場合があります。 [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)
@@ -118,10 +138,6 @@ node bin/scene/cli.mjs config --port 5180
 | [`docs/privacy.md`](../privacy.md) | 匿名テレメトリとその無効化（`cclay telemetry off`） |
 
 コントリビューションのルールは [`AGENTS.md`](../../AGENTS.md) にあります。プルリクエストは `main` に向けて作成してください。初めてのコントリビューターは、プルリクエストにコメントして [CLA](../../CLA.md) に署名してください。
-
-## エージェントスキル
-
-プラグインはプロジェクトのフォルダーで `npx cozyclay mcp` を実行し、シーンを保存するまでポートを開きません。 [`plugins/cozyclay`](../../plugins/cozyclay) · [`.agents/plugins`](../../.agents/plugins/marketplace.json) · [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md)
 
 ## License
 
