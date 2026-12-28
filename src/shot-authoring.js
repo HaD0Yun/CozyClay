@@ -275,15 +275,15 @@ function repairShared(parsed, frameCount, ids) {
  * Build a transport-neutral shot document. It can live at the root today or
  * be nested under a future Scene document without changing its schema.
  */
-export function createShotAuthoringDocument({ shots = [], waypoints = [], frameCount = null } = {}) {
+export function createShotAuthoringDocument({ shots = [], waypoints = [], frameCount = null, trusted = false } = {}) {
 	const repairedFrameCount = repairFrameCount(frameCount);
-	const effectiveFrameCount = repairedFrameCount ?? DEFAULT_FRAME_COUNT;
+	if (trusted && Number.isInteger(repairedFrameCount) && Array.isArray(shots) && Array.isArray(waypoints) && !waypoints.length) return { version: SHOT_AUTHORING_VERSION, frameCount: repairedFrameCount, waypoints: [], shots };
 	const ids = new Set();
 	return {
 		version: SHOT_AUTHORING_VERSION,
 		frameCount: repairedFrameCount,
 		waypoints: repairWaypoints(waypoints, ids),
-		shots: repairShots(shots, effectiveFrameCount, null, ids),
+		shots: repairShots(shots, repairedFrameCount ?? DEFAULT_FRAME_COUNT, null, ids),
 	};
 }
 
