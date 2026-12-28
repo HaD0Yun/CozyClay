@@ -65,10 +65,33 @@
 
 ## Início rápido
 
-<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
-> **A 4.0 ainda não está no npm.** Esta página descreve a 4.0. Até o lançamento, `npx cozyclay` instala a 3.3.10 e os plugins abaixo não iniciam. Para usar a 4.0 hoje, rode a partir do código-fonte.
-
 Você precisa do Node.js 22.19 ou mais novo e de um navegador Chromium.
+
+### Pelo npm
+
+```sh
+npx cozyclay@4
+```
+
+Abre o `scene/content.js` da pasta atual ou, se não houver, o exemplo. Com o plugin, seu agente monta a cena enquanto você acompanha.
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
+Depois peça uma cena:
+
+```text
+Faça uma cena de três planos de um farol na tempestade e me passe o link do editor.
+```
+
+O código da cena roda no seu navegador. Abra só arquivos em que você confia.
 
 ### A partir do código-fonte
 
@@ -88,32 +111,6 @@ claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
 
 # Codex
 codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
-```
-
-Depois peça uma cena:
-
-```text
-Faça uma cena de três planos de um farol na tempestade e me passe o link do editor.
-```
-
-O código da cena roda no seu navegador. Abra só arquivos em que você confia.
-
-### Pelo npm, quando a 4.0 sair
-
-```sh
-npx cozyclay
-```
-
-Abre o `scene/content.js` da pasta atual ou, se não houver, o exemplo. Com o plugin, seu agente monta a cena enquanto você acompanha.
-
-```sh
-# Claude Code
-claude plugin marketplace add HaD0Yun/CozyClay
-claude plugin install cozyclay@cozyclay
-
-# Codex
-codex plugin marketplace add HaD0Yun/CozyClay
-codex plugin add cozyclay@cozyclay
 ```
 
 Os aplicativos publicados podem ser diferentes desta versão. [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)

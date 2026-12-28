@@ -65,10 +65,33 @@
 
 ## Быстрый старт
 
-<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
-> **Версии 4.0 ещё нет в npm.** Здесь описана версия 4.0. До её выхода `npx cozyclay` ставит 3.3.10, а плагины ниже не запускаются. Чтобы работать с 4.0 уже сейчас, запустите её из исходного кода.
-
 Нужны Node.js 22.19 или новее и браузер на Chromium.
+
+### Из npm
+
+```sh
+npx cozyclay@4
+```
+
+Откроется `scene/content.js` текущей папки или пример. С плагином агент строит сцену у вас на глазах.
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
+Затем попросите сцену:
+
+```text
+Сделай сцену из трёх планов: маяк в шторм. И дай ссылку на редактор.
+```
+
+Код сцены выполняется в браузере. Открывайте только файлы, которым доверяете.
 
 ### Из исходного кода
 
@@ -88,32 +111,6 @@ claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
 
 # Codex
 codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
-```
-
-Затем попросите сцену:
-
-```text
-Сделай сцену из трёх планов: маяк в шторм. И дай ссылку на редактор.
-```
-
-Код сцены выполняется в браузере. Открывайте только файлы, которым доверяете.
-
-### Из npm, когда выйдет 4.0
-
-```sh
-npx cozyclay
-```
-
-Откроется `scene/content.js` текущей папки или пример. С плагином агент строит сцену у вас на глазах.
-
-```sh
-# Claude Code
-claude plugin marketplace add HaD0Yun/CozyClay
-claude plugin install cozyclay@cozyclay
-
-# Codex
-codex plugin marketplace add HaD0Yun/CozyClay
-codex plugin add cozyclay@cozyclay
 ```
 
 Опубликованные приложения могут отличаться от этой ветки. [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)

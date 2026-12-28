@@ -65,10 +65,33 @@
 
 ## クイックスタート
 
-<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
-> **4.0はまだnpmにありません。** このページは4.0の説明です。リリースまでは`npx cozyclay`で3.3.10が入り、下のプラグインは起動しません。今4.0を使うにはソースから実行してください。
-
 Node.js 22.19以上とChromium系ブラウザが必要です。
+
+### npmから
+
+```sh
+npx cozyclay@4
+```
+
+今いるフォルダーの`scene/content.js`を開き、なければサンプルを開きます。プラグインを追加すると、エージェントがシーンを作る様子を見られます。
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
+続けてシーンを頼みます。
+
+```text
+嵐の中の灯台を3カットのシーンにして、エディターのリンクを教えて。
+```
+
+シーンのコードはブラウザで実行されます。信頼できるファイルだけを開いてください。
 
 ### ソースから実行
 
@@ -88,32 +111,6 @@ claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
 
 # Codex
 codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
-```
-
-続けてシーンを頼みます。
-
-```text
-嵐の中の灯台を3カットのシーンにして、エディターのリンクを教えて。
-```
-
-シーンのコードはブラウザで実行されます。信頼できるファイルだけを開いてください。
-
-### npmから(4.0リリース後)
-
-```sh
-npx cozyclay
-```
-
-今いるフォルダーの`scene/content.js`を開き、なければサンプルを開きます。プラグインを追加すると、エージェントがシーンを作る様子を見られます。
-
-```sh
-# Claude Code
-claude plugin marketplace add HaD0Yun/CozyClay
-claude plugin install cozyclay@cozyclay
-
-# Codex
-codex plugin marketplace add HaD0Yun/CozyClay
-codex plugin add cozyclay@cozyclay
 ```
 
 配布版の機能はこのブランチと異なる場合があります。 [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)

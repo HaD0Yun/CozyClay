@@ -1,6 +1,6 @@
 {
   "name": "cozyclay",
-  "version": "3.3.10",
+  "version": "4.0.0",
   "description": "A local Three.js scene editor with editable camera rails, cuts, animation export and live CLI and MCP tools.",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5180",

@@ -65,10 +65,33 @@
 
 ## Inicio rápido
 
-<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
-> **La 4.0 aún no está en npm.** Esta página describe la 4.0. Hasta su lanzamiento, `npx cozyclay` instala la 3.3.10 y los complementos de abajo no arrancan. Para usar la 4.0 hoy, ejecútala desde el código fuente.
-
 Necesitas Node.js 22.19 o posterior y un navegador Chromium.
+
+### Desde npm
+
+```sh
+npx cozyclay@4
+```
+
+Abre `scene/content.js` de la carpeta actual o, si no existe, el ejemplo. Con el complemento, tu agente construye la escena mientras miras.
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
+Después pide una escena:
+
+```text
+Haz una escena de tres planos de un faro en una tormenta y dame el enlace del editor.
+```
+
+El código de la escena se ejecuta en tu navegador. Abre solo archivos de confianza.
 
 ### Desde el código fuente
 
@@ -88,32 +111,6 @@ claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
 
 # Codex
 codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
-```
-
-Después pide una escena:
-
-```text
-Haz una escena de tres planos de un faro en una tormenta y dame el enlace del editor.
-```
-
-El código de la escena se ejecuta en tu navegador. Abre solo archivos de confianza.
-
-### Desde npm, cuando salga la 4.0
-
-```sh
-npx cozyclay
-```
-
-Abre `scene/content.js` de la carpeta actual o, si no existe, el ejemplo. Con el complemento, tu agente construye la escena mientras miras.
-
-```sh
-# Claude Code
-claude plugin marketplace add HaD0Yun/CozyClay
-claude plugin install cozyclay@cozyclay
-
-# Codex
-codex plugin marketplace add HaD0Yun/CozyClay
-codex plugin add cozyclay@cozyclay
 ```
 
 Las aplicaciones publicadas pueden diferir de esta rama. [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)

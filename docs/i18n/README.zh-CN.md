@@ -65,10 +65,33 @@
 
 ## 快速开始
 
-<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
-> **4.0 尚未发布到 npm。** 本页介绍的是 4.0。发布之前，`npx cozyclay` 安装的是 3.3.10，下面的插件也无法启动。想现在使用 4.0，请从源码运行。
-
 需要 Node.js 22.19 或更高版本，以及 Chromium 浏览器。
+
+### 从 npm 安装
+
+```sh
+npx cozyclay@4
+```
+
+这会打开当前文件夹的 `scene/content.js`，没有则打开示例。添加插件后，你可以看着智能体搭建场景。
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
+然后描述你要的场景：
+
+```text
+做一个暴风雨中灯塔的三镜头场景，并把编辑器链接给我。
+```
+
+场景代码会在浏览器中运行，请只打开你信任的文件。
 
 ### 从源码运行
 
@@ -88,32 +111,6 @@ claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
 
 # Codex
 codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
-```
-
-然后描述你要的场景：
-
-```text
-做一个暴风雨中灯塔的三镜头场景，并把编辑器链接给我。
-```
-
-场景代码会在浏览器中运行，请只打开你信任的文件。
-
-### 通过 npm 安装（4.0 发布后）
-
-```sh
-npx cozyclay
-```
-
-这会打开当前文件夹的 `scene/content.js`，没有则打开示例。添加插件后，你可以看着智能体搭建场景。
-
-```sh
-# Claude Code
-claude plugin marketplace add HaD0Yun/CozyClay
-claude plugin install cozyclay@cozyclay
-
-# Codex
-codex plugin marketplace add HaD0Yun/CozyClay
-codex plugin add cozyclay@cozyclay
 ```
 
 已发布的应用可能与此分支不同。 [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)
