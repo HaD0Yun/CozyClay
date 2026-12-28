@@ -59,7 +59,7 @@
     "test:browser": "node tools/run-qa.mjs --scene",
     "test:ik-browser": "npm run test:browser -- scene/qa-scene-ik.mjs",
     "test:camera-rail-browser": "npm run test:browser -- scene/qa-source-rails.mjs",
-    "test:editor": "node tools/run-qa.mjs --editor",
+    "test:editor": "node tools/run-qa.mjs --jobs=2 --editor",
     "test:site": "node tools/run-qa.mjs --site",
     "bench:latency": "node tools/benchmark-latency.mjs",
     "bench:static-world": "node tools/benchmark-static-world.mjs",

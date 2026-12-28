@@ -10,6 +10,13 @@ import { fileURLToPath } from "node:url";
 import { serveScene } from "../bin/scene/serve.mjs";
 
 const programs = process.argv.slice(2);
+// How many programs run at the same time. Each has its own server, browser and profile.
+const jobsAt = programs.findIndex(argument => argument.startsWith("--jobs="));
+const jobs = jobsAt < 0 ? 1 : Number(programs.splice(jobsAt, 1)[0].slice("--jobs=".length));
+if (!Number.isInteger(jobs) || jobs < 1) {
+	console.error("--jobs needs a whole number from 1");
+	process.exit(2);
+}
 const nodeOnly = programs[0] === "--node";
 if (nodeOnly) programs.shift();
 const mode = programs[0];
@@ -30,7 +37,7 @@ if (sceneQA || siteQA) {
 	}
 }
 if (!programs.length || programs.some((program) => program.startsWith("-"))) {
-	console.error("usage: node tools/run-qa.mjs [--scene|--editor|--site] [program.mjs ...] | [--node] <program.mjs> [...]");
+	console.error("usage: node tools/run-qa.mjs [--jobs=N] [--scene|--editor|--site] [program.mjs ...] | [--node] <program.mjs> [...]");
 	process.exit(2);
 }
 // Validate the entire list before opening a browser or starting a server.
@@ -54,36 +61,59 @@ const site = siteQA && !process.env.QA_URL
 	: null;
 if (site) process.env.QA_URL = site.resolvedUrls.local[0];
 
-let child, server;
+const running = new Set();
 let stopping = false;
 let failures = 0;
 const removeSignalCleanup = installSignalCleanup(() => {
 	stopping = true;
-	return child ? [child] : [];
+	return [...running];
 });
-try {
-	for (const [index, program] of programs.entries()) {
-		if (stopping) break;
-		if (scenes) {
-			server = await freshScene(index);
-			process.env.QA_URL = "http://127.0.0.1:" + server.address().port + "/scene/";
-		}
-		console.log(`\nRUNNING ${program}`);
+async function run(program, index) {
+	const server = scenes ? await freshScene(index) : null;
+	const env = server ? { ...process.env, QA_URL: "http://127.0.0.1:" + server.address().port + "/scene/" } : process.env;
+	let child;
+	try {
+		if (stopping) return;
+		// Side by side, a program's output is shown in one piece once it is over.
+		const together = jobs > 1, output = [];
+		if (!together) console.log(`\nRUNNING ${program}`);
+		const started = Date.now();
 		child = spawnOwned(process.execPath, nodeOnly
 			? [program]
-			: [fileURLToPath(new URL("./qa-browser.mjs", import.meta.url)), "--", process.execPath, program]);
+			: [fileURLToPath(new URL("./qa-browser.mjs", import.meta.url)), "--", process.execPath, program],
+		{ env, stdio: together ? ["ignore", "pipe", "pipe"] : "inherit" });
+		running.add(child);
+		const read = [child.stdout, child.stderr].filter(Boolean).map(stream => {
+			stream.on("data", chunk => output.push(chunk));
+			return new Promise(resolve => stream.once("close", resolve));
+		});
 		const { code, signal } = await waitForExit(child);
+		if (together) {
+			// A process left behind may hold the pipe open; what it says later belongs to nobody.
+			await Promise.race([Promise.all(read), new Promise(resolve => setTimeout(resolve, 1000).unref())]);
+			process.stdout.write(`\nRUNNING ${program}\n${Buffer.concat(output)}`);
+		}
 		if (code !== 0) failures += 1;
+		console.log(`${code === 0 ? "PASS" : "FAIL"} ${program} (${signal || `exit ${code}`})${together ? ` ${Math.round((Date.now() - started) / 1000)} s` : ""}`);
+	} finally {
+		await terminateOwned(child);
+		running.delete(child);
 		server?.close();
 		server?.closeAllConnections();
-		console.log(`${code === 0 ? "PASS" : "FAIL"} ${program} (${signal || `exit ${code}`})`);
 	}
+}
+try {
+	let next = 0;
+	await Promise.all(Array.from({ length: Math.min(jobs, programs.length) }, async () => {
+		while (!stopping && next < programs.length) {
+			const index = next++;
+			await run(programs[index], index);
+		}
+	}));
 	if (failures) process.exitCode = 1;
 } finally {
+	await Promise.allSettled([...running].map(child => terminateOwned(child)));
 	await site?.close();
-	server?.close();
-	server?.closeAllConnections();
-	await terminateOwned(child);
 	if (scenes) rmSync(scenes, { recursive: true, force: true });
 	removeSignalCleanup();
 }
