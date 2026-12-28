@@ -61,6 +61,8 @@ const site = siteQA && !process.env.QA_URL
 	: null;
 if (site) process.env.QA_URL = site.resolvedUrls.local[0];
 
+// These time a gesture against the clock, which a second browser on the machine would disturb: they run last, one by one.
+const ALONE = new Set(["scene/qa-wheel-number.mjs"]);
 const running = new Set();
 let stopping = false;
 let failures = 0;
@@ -103,13 +105,11 @@ async function run(program, index) {
 	}
 }
 try {
-	let next = 0;
-	await Promise.all(Array.from({ length: Math.min(jobs, programs.length) }, async () => {
-		while (!stopping && next < programs.length) {
-			const index = next++;
-			await run(programs[index], index);
-		}
-	}));
+	const all = [...programs.entries()], alone = jobs > 1 ? all.filter(([, program]) => ALONE.has(program)) : [];
+	const queue = all.filter(entry => !alone.includes(entry));
+	const work = async list => { while (!stopping && list.length) { const [index, program] = list.shift(); await run(program, index); } };
+	await Promise.all(Array.from({ length: jobs }, () => work(queue)));
+	await work(alone);
 	if (failures) process.exitCode = 1;
 } finally {
 	await Promise.allSettled([...running].map(child => terminateOwned(child)));
