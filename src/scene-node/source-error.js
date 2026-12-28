@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { noteSourceFailed } from "./telemetry.js";
 
 // Keep the browser stack private. The host owns the matching revision and
 // can show a small excerpt even if this update is about to be rolled back.
@@ -37,7 +38,7 @@ export function createRuntimeErrors(revision) {
 		const sameShown = last !== null && lastKey === key;
 		last = { ...issue, frame, text: formatSourceError(issue) };
 		lastKey = key;
-		if (!sameShown) emit();
+		if (!sameShown) { noteSourceFailed("run", error); emit(); }
 	}
 	return {
 		record,

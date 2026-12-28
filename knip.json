@@ -12,6 +12,7 @@
     "scene/qa-*.mjs",
     "scene/content.js",
     "scene/vite.config.js",
+    "src/telemetry-client.js",
     "tools/dev/unregister-sw.js"
   ],
   "project": [
@@ -30,6 +31,9 @@
   ],
   "ignoreIssues": {
     "workers/relay/src/index.js": [
+      "exports"
+    ],
+    "src/telemetry-client.js": [
       "exports"
     ]
   }

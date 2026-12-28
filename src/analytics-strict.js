@@ -19,6 +19,19 @@ export function bucketLong(ms) {
 	return "gte5m";
 }
 
+/** lt2s, 2-10s, 10-60s, gte60s: how old an edit was when it was undone. */
+export function bucketAge(ms) {
+	if (!Number.isFinite(ms) || ms < 2000) return "lt2s";
+	if (ms < 10_000) return "2-10s";
+	return ms < 60_000 ? "10-60s" : "gte60s";
+}
+
+/** The controls a click can name: the editor's own data-fid ids, else the area it stands in. */
+export const CONTROL_IDS = /*#__PURE__*/ Object.freeze(["shot_add", "shot_delete", "tl_play", "timeline_frames", "pose_key_bar", "pose_key", "camera_key_add",
+	"menu_undo", "menu_redo", "export_video", "export_video_shot", "export_depth_video", "export_ai_reference", "export_storyboard", "export_render_passes",
+	"export_otio", "export_keyframe_pack", "tool", "topbar", "toolbar", "outliner", "details", "dock", "viewport", "other"]);
+export const REFUSAL_CODES = /*#__PURE__*/ Object.freeze(["INVALID_ARGUMENT", "NOT_APPLICABLE", "SHOT_RANGE_OCCUPIED", "TIMELINE_FULL", "CAMERA_KEY_STOPS", "other"]);
+
 const oneOf = (...values) => (value) => values.includes(value);
 const inSet = (set) => (value) => set.has(value);
 const bool = (value) => typeof value === "boolean";
@@ -32,6 +45,14 @@ const SCHEMAS = /*#__PURE__*/ (() => Object.freeze({
 	"app:gl_lost": { kind: oneOf("unavailable", "context_lost") },
 	// How a lost context ended (gl-context-recovery.jsx) and how long it took, bucketed (crash-telemetry.js glWaitBucket).
 	"app:gl_recovery": { outcome: oneOf("restored", "reloaded", "left"), wait: oneOf("lt1s", "1-4s", "4-15s", "gte15s") },
+	// An action the editor did not carry out, by whom: its own action id and a code, never an argument or a message.
+	"studio:refused": { code: oneOf(...REFUSAL_CODES), origin: oneOf("ui", "agent"), phase: oneOf("commit"),
+		command: (value) => typeof value === "string" && value.length <= 48 && /^[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+){0,3}$/.test(value) },
+	// The user's own scene file failed, which is not a fault of the editor (app:error): when, and a type label.
+	"scene:source_failed": { phase: oneOf("load", "run"), error_type: inSet(ERROR_TYPE_VALUES) },
+	"edit:undone": { age: oneOf("lt2s", "2-10s", "10-60s", "gte60s"), kind: oneOf("pose", "camera", "object", "shot", "other"), via: oneOf("key", "menu"), result: oneOf("done", "noop") },
+	"ui:rage_click": { control: oneOf(...CONTROL_IDS), clicks: oneOf("3", "4-5", "gte6"), changed: bool },
+	"ui:dead_click": { control: oneOf(...CONTROL_IDS), reason: oneOf("aria_disabled", "no_effect") },
 	"studio:ready": { boot: oneOf("lt2s", "2-5s", "5-15s", "gte15s") },
 	// late_ticks (the late_tick_ratio set) is an estimate: timer ticks that caught up more than one frame,
 	// not measured render drops. measured_fps is device:profile's frame_rate_bucket set (bucketFrameRate).

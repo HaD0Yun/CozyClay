@@ -5,6 +5,7 @@ import { createDocumentStore } from "../document-store.js";
 import { shotAtFrame } from "../cuts.js";
 import { playbackFrame, setPlaybackFrame } from "../motion/playback-frame-store.js";
 import { paneView } from "./pane-view.js";
+import { noteChange, noteEdit, noteRefused, noteUndo } from "./telemetry.js";
 import { activeScene, addScene, duplicateScene, removeScene, renameScene } from "../scenes.js";
 
 export function createSession(initial) {
@@ -25,7 +26,7 @@ export function createSession(initial) {
 	function begin(id, { cancel, pointer = false, batch = false } = {}) {
 		finish();
 		const txId = crypto.randomUUID();
-		gesture = { txId, id, cancel, pointer, batch, snapshots: batch ? [] : null,
+		gesture = { txId, id, cancel, pointer, batch, before: read(), snapshots: batch ? [] : null,
 			session: store.beginAction("project", { deferPublish: batch }) };
 		return txId;
 	}
@@ -37,11 +38,15 @@ export function createSession(initial) {
 			current.session.cancel();
 			current.cancel?.();
 		} else current.session.commit(current.batch ? { historySnapshots: current.snapshots } : undefined);
+		if (!cancel) noteEdit(current.before, read());
 		return true;
 	}
 	function change(update) {
-		return gesture ? gesture.session.update("project", update)
-			: store.recordAction("project", () => store.write("project", update)).result;
+		noteChange();
+		if (gesture) return gesture.session.update("project", update);
+		const before = read(), { result } = store.recordAction("project", () => store.write("project", update));
+		noteEdit(before, read());
+		return result;
 	}
 	function edit(update) {
 		change(doc => {
@@ -113,8 +118,11 @@ export function createSession(initial) {
 		if (!action) throw new Error("Unsupported scene edit: " + id);
 		return action(args);
 	}
-	const failure = error => ({ ok: false, message: error.message, code: error.code });
 	function run(id, args = {}) {
+		const failure = error => {
+			if (error.name !== "AbortError") noteRefused(id, error.code);
+			return { ok: false, message: error.message, code: error.code };
+		};
 		function done(value) {
 			const receipt = { ok: true, affectedIds: [], ...value };
 			for (const fn of listeners) fn(receipt);
@@ -133,10 +141,12 @@ export function createSession(initial) {
 		const result = run(id, args);
 		return result?.then ? result.then(report) : report(result);
 	}
-	function history(redo) {
+	function history(redo, via) {
 		finish();
+		const before = read();
 		const shotsNow = () => scene().shotDocument?.shots ?? [], at = playbackFrame(), under = shotAtFrame(shotsNow(), at);
 		const done = redo ? store.redo() : store.undo();
+		if (!redo) noteUndo(before, read(), via);
 		// The camera goes back to what the shot says, also from a view flown by hand.
 		if (editor.view?.manualCameraOverrideRef) editor.view.manualCameraOverrideRef.current = false;
 		// The playhead stays on the shot it was on when the step moves that shot away from under it.
@@ -152,7 +162,7 @@ export function createSession(initial) {
 		startPointer: () => { pressed = true; },
 		beginPointer: () => { if (pressed && !gesture) begin(null, { pointer: true }); },
 		finishPointer: cancel => { pressed = false; if (gesture?.pointer) finish(cancel); },
-		undoScene: () => history(false), redoScene: () => history(true),
+		undoScene: via => history(false, via), redoScene: () => history(true),
 		subscribeToasts: listener => subscribe(toasts, listener),
 		app: { notify, bus: { run, subscribe: callback => subscribe(listeners, callback) }, storeDomain: name => editor.view?.[domainKeys[name]] },
 		// Inspector hooks need the cast of this render, before layout effects.

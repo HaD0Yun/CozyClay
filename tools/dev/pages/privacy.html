@@ -7,13 +7,13 @@
   "headline": "Privacy",
   "description": "What cozyclay.org, the cozyclay npm package and the Desktop app collect (anonymous usage analytics via PostHog, no cookies; account-linked diagnostics and country in the Desktop app), how to opt out, and what the hosted demo stores.",
   "published": "2026-10-25",
-  "modified": "2026-12-23"
+  "modified": "2026-12-28"
 }
 ---
       <div class="hero">
         <h1>Privacy</h1>
-        <p class="lede">The scene editor runs without analytics or session recording. The website counts visits and button clicks. The official package can count launches. The Desktop app needs an account, and its diagnostics are tied to that account until you <a href="#desktop">turn them off</a>.</p>
-        <p class="meta">Effective December 23, 2026</p>
+        <p class="lede">The website and the scene editor count anonymous usage: visits, time, which steps are reached and what fails. Never your scenes, files or prompts, and never a recording of the screen. You can turn it off. The Desktop app needs an account, and its diagnostics are tied to that account until you <a href="#desktop">turn them off</a>.</p>
+        <p class="meta">Effective December 28, 2026</p>
       </div>
 
       <section>
@@ -28,9 +28,10 @@
           location is collected.
         </p>
         <p>
-          This build serves the same editor at <code>/app/</code> and <code>/scene/</code>. Neither starts
-          the website analytics SDK or records the canvas. When you connect a separate agent or desktop
-          application, its own data settings apply.
+          The editor at <code>/app/</code> and <code>/scene/</code> sends the anonymous usage events listed below
+          with the same random identifier: that it opened, how long it was used, the first edit, exports, saves,
+          errors and actions that did not work. It never records the screen and never sends what is in your scene.
+          When you connect a separate agent or desktop application, its own data settings apply.
         </p>
       </section>
 
@@ -41,10 +42,13 @@
           <code>cli:launched</code> event with the fields listed below. The launcher keeps a random
           installation identifier in <code>~/.config/cozyclay/state.json</code> or
           <code>$XDG_CONFIG_HOME/cozyclay/state.json</code>. Independent state files receive independent
-          identifiers. The launch event contains no prompts, file names, paths or scene contents.
-          Source checkouts and unsigned copies do not send it.
+          identifiers. The editor it opens hands its usage events to that local launcher, which checks them
+          against a fixed list and sends them on; the page itself never learns the identifier. Scene tools
+          used by a coding agent are counted the same way (<code>agent:tools_used</code>). No event contains
+          prompts, code, file names, paths or scene contents.
+          Source checkouts and unsigned copies send nothing.
         </p>
-        <p>Control launch telemetry with these commands.</p>
+        <p>One setting controls all of it.</p>
         <pre><code>cclay telemetry status
 cclay telemetry off
 cclay telemetry on</code></pre>
@@ -70,16 +74,23 @@ cclay telemetry on</code></pre>
         <h2>Event reference</h2>
         <p>The table lists the events accepted by the shared analytics code. The website uses
           <code>$pageview</code> and <code>landing:cta_clicked</code>. The signed launcher uses
-          <code>cli:launched</code>. The scene editor sends none of the browser session or editing events.
+          <code>cli:launched</code> and <code>agent:tools_used</code>. The rest come from the scene editor; some
+          belonged to 3.x and are no longer sent.
           The <a href="https://github.com/HaD0Yun/CozyClay/blob/ea8f5ff4/docs/privacy.md">previous editor disclosure</a> covers older builds, including session replay.</p>
         <div class="scroller">
           <table>
             <thead><tr><th>Event</th><th>Purpose</th></tr></thead>
             <tbody>
-              <tr><td>install:first_launch, app:session_started, app:session_ended</td><td>The launcher can supply a first-launch source from an explicit --via flag. Each browser session has a random session_id. The summary reports duration_bucket, action_count_bucket and scenes_touched (capped at 20).</td></tr>
+              <tr><td>install:first_launch, app:session_started, app:session_ended</td><td>The launcher can supply a first-launch source from an explicit --via flag. Each browser session has a random session_id. The summary reports duration_bucket, engaged_bucket (time with a click, key or scroll at least every minute), action_count_bucket and scenes_touched (capped at 20).</td></tr>
               <tr><td>app:session_checkpoint</td><td>When the tab becomes hidden, a checkpoint carries session_id, checkpoint_seq (1 to 20), duration_bucket, action_count_bucket, scenes_touched and the friction fields below except active_time. The first checkpoint requires 15 seconds and subsequent changes require a 60-second gap.</td></tr>
               <tr><td>cli:launched</td><td>Once per npm run, sent by the launcher itself (not the browser) when the editor page is first served, whichever command serves it, so a run is counted even when the browser blocks analytics. Same anonymous installation id, version, install kind, launch host (installer, desktop, store or none), launch entry (studio, serve, or mcp for the server of a coding agent), OS label and internal-QA flag, plus update status (latest, outdated or unknown: the launcher's cached update check) and whether this is the installation's first launch (true or false); not sent when telemetry is off, from a source checkout or a copy that fails the package signature, or on a GitHub Actions runner.</td></tr>
-              <tr><td>app:friction_summary</td><td>Session duration (active_time), counts of errors, empty searches (search_empty) and long_tasks, the longest task (long_task_max) and share of late playback ticks (late_tick_ratio). Counts use the buckets 0, 1, 2, 3, 4-5, 6-10 and gte11.</td></tr>
+              <tr><td>app:friction_summary</td><td>Session duration (active_time), counts of refused actions (refusals_ui, refusals_agent), edits, undos, errors, rage_clicks, dead_clicks, empty searches (search_empty) and long_tasks, the longest task (long_task_max) and share of late playback ticks (late_tick_ratio). Counts use the buckets 0, 1, 2, 3, 4-5, 6-10 and gte11.</td></tr>
+              <tr><td>agent:tools_used</td><td>How coding agents use the scene tools over MCP or the command line, sent by the launcher and not the browser: surface (mcp or cli), client (one of a fixed list such as claude_code, codex or cursor, else other or unknown), the number of calls, calls per tool (tool_read, tool_edit, tool_write, tool_status, tool_capture, tool_control, tool_export), failed calls and their fixed reason (fail_stale, fail_no_match, fail_rejected, fail_offline, fail_busy, fail_syntax, fail_refused, fail_retry, fail_invalid, fail_other), and the editor steps run and those that changed nothing (steps, steps_unchanged). The first call goes out at once, the rest as counts. Never a file, code, an argument, an answer, a prompt or an error message.</td></tr>
+              <tr><td>craft:first_edit</td><td>The first change you make by hand in a page load: edit_kind (shot_edit, object_insert, object_transform, pose_edit or scene_edit) and definition_version. An agent's change is not counted.</td></tr>
+              <tr><td>edit:undone</td><td>An undo by key or menu, at most 20 per session: kind (shot, object, pose or other), age of the edit (lt2s, 2-10s, 10-60s or gte60s), via (key or menu) and result (done or noop). Never what was undone.</td></tr>
+              <tr><td>studio:refused</td><td>An action the editor did not carry out, at most three per action and code in a session: command (the editor's own name for the action, such as shot.frame), code (INVALID_ARGUMENT, NOT_APPLICABLE, SHOT_RANGE_OCCUPIED, TIMELINE_FULL, CAMERA_KEY_STOPS or other), origin (ui or agent) and phase. Never the values given or the message shown.</td></tr>
+              <tr><td>ui:rage_click, ui:dead_click</td><td>Three or more fast clicks on one control, and a click that did nothing, at most two per control in a session: control (a fixed name of the button or the area it stands in), clicks (3, 4-5 or gte6) and changed; reason (aria_disabled or no_effect). Never a position on the screen, a label or text.</td></tr>
+              <tr><td>scene:source_failed</td><td>Your scene file did not load or stopped while running, at most five each in a session: phase (load or run) and error_type (a built-in name such as TypeError, other or non_error). Never the message, the code or the file name.</td></tr>
               <tr><td>help:shortcuts_opened</td><td>Help &gt; Keyboard shortcuts was opened. No properties. At most 3 per session.</td></tr>
               <tr><td>search:no_results</td><td>A search in the Content browser (surface assets) or the Outliner (outliner) that has shown nothing for 1 second: surface and query_len (the length of the search, 1, 2-3, 4-8 or gte9 characters). At most 3 per surface per session; every one moves app:friction_summary search_empty. Never the search text.</td></tr>
               <tr><td>feature:used</td><td>One signal per feature per session: a fixed feature name such as pose_edit (a real bone or pose change), camera_fly, export_video, export_storyboard or export_render_pass</td></tr>
@@ -111,7 +122,7 @@ cclay telemetry on</code></pre>
             </tbody>
           </table>
         </div>
-        <p class="note">Website events carry distribution, origin_kind, internal_qa, a coarse operating-system label
+        <p class="note">Events carry distribution, origin_kind, internal_qa, a coarse operating-system label
           and app_version when available. Update checks are separate from analytics. The launcher can check
           the npm registry and fetch public release notes from api.github.com when a newer version is available.</p>
       </section>

@@ -4,6 +4,7 @@ import { tools, runTool } from "./tools.mjs";
 import { createEditSession } from "./changes.mjs";
 import { createParser } from "./syntax.mjs";
 import { brief } from "./brief.mjs";
+import { mcpUsage } from "../agent-usage.mjs";
 
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
@@ -13,19 +14,24 @@ const text = value => ({ type: "text", text: JSON.stringify(value) });
 async function call(options, params) {
 	try {
 		const { image, ...result } = await runTool(options, params?.name, params?.arguments);
+		options.usage?.note(params?.name, { result });
 		const content = [text(brief(params.name, result, options.session.told))];
 		if (image) content.push({ type: "image", data: image, mimeType: result.mimeType ?? "image/jpeg" });
 		return { content };
 	} catch (error) {
+		options.usage?.note(params?.name, { error });
 		return { isError: true, content: [{ type: "text", text: error.message }] };
 	}
 }
 
 export async function runSceneMcp(options) {
 	const parser = createParser();
-	const session = { receipts: new Map(), told: {} };
-	try { await serve({ ...options, validate: parser.validate, prepare: createEditSession(), session }); }
-	finally { parser.dispose(); }
+	const session = { receipts: new Map(), told: {} }, usage = options.telemetry && mcpUsage(options.telemetry);
+	try { await serve({ ...options, validate: parser.validate, prepare: createEditSession(), session, usage }); }
+	finally {
+		parser.dispose();
+		await usage?.close();
+	}
 }
 
 async function serve(options) {
@@ -44,6 +50,7 @@ async function serve(options) {
 		if (typeof id !== "number" && typeof id !== "string") { fail(null, -32600, "Invalid Request"); continue; }
 		if (method === "initialize") {
 			initialized = true;
+			options.usage?.client(params?.clientInfo?.name);
 			reply(id, {
 				protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
 				capabilities: { tools: {} }, serverInfo: { name: "cozyclay-scene", version: "1.0.0" },

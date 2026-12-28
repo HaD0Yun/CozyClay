@@ -4,6 +4,7 @@ import { sameJson } from "../same-json.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { actionTable, validateAgentStep } from "./agent-actions.js";
 import { timelineOf } from "./edit-shots.js";
+import { noteRefused } from "./telemetry.js";
 
 const moduleScene = editor => {
 	const { source } = editor.view, template = source.template.scenes[0];
@@ -131,9 +132,10 @@ export async function control(editor, steps, pause) {
 		const batchable = BATCHABLE_ACTIONS.has(action);
 		if (!batchable) await finishBatch();
 		try { validateAgentStep(action, args, validationContext(editor), kept); }
-		catch (error) { await finishBatch(); throw new Error(at + error.message, { cause: error }); }
+		catch (error) { noteRefused(action, "INVALID_ARGUMENT"); await finishBatch(); throw new Error(at + error.message, { cause: error }); }
 		const blocked = stageBlockedReason(editor, action, args);
 		if (blocked?.skip) {
+			noteRefused(action, "NOT_APPLICABLE");
 			done.push({ action, changed: false, reason: blocked.reason });
 			continue;
 		}
@@ -154,6 +156,7 @@ export async function control(editor, steps, pause) {
 		} catch (error) {
 			await failBatch(batchMark);
 			if (error.message.startsWith(at)) throw error;
+			noteRefused(action, error.code);
 			throw new Error(at + (errorCodes[error.code] ?? error.message) + kept, { cause: error });
 		}
 		const docChanged = editor.read() !== document;

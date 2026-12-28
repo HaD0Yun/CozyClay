@@ -42,7 +42,7 @@ export function useInput(editor) {
 			field?.blur(); // it shows the value of before the undo until it is left
 			if (mod && event.code === "KeyZ") {
 				if (event.shiftKey) editor.redoScene();
-				else if (!view.cancelPendingIkEdit()) editor.undoScene();
+				else if (!view.cancelPendingIkEdit()) editor.undoScene("key");
 			} else if (mod && event.code === "KeyY") editor.redoScene();
 			else if (mod && event.code === "KeyD" && view.selectedSceneObject) editor.perform("object.duplicate");
 			else if (mod || event.altKey) return;

@@ -4,6 +4,73 @@ Issue #272 adds an attempt cohort, not a second source of export success counts.
 The initiating surface owns the attempt until pipeline completion or download
 handoff. A handoff does not prove that the operating system saved the file.
 
+## 4.0: four questions
+
+The 4.0 editor keeps the 3.x event names, so each query runs across both; `app_version` tells them apart. `distribution` splits npm installs from the hosted editor. Never add the two up, nor the Desktop app's opens (`launch_host = 'desktop'`): one person can be in several. An id is an installation or a browser, not a verified person.
+
+What changed in 4.0: `craft:first_edit` has `definition_version` 3 (a hand change of the document, an agent's is left out). `studio:refused` names the 4.0 actions. `agent:turn_*` ended with the built-in agent; agents are counted with `agent:tools_used`. `$pageview` and `studio:ready` of automated browsers are not sent. Hosted visitors with Do Not Track are not counted. `cli:launched` counts starts and not people: automated starts of 3.3.7 on Windows inflated it in December 2026.
+
+### 1. How many people, how often and how long
+
+```sql
+SELECT toStartOfWeek(timestamp) AS week, properties.distribution AS dist,
+  uniqIf(distinct_id, event = 'studio:ready') AS editor_users,
+  uniqIf(distinct_id, event = 'agent:tools_used') AS agent_users,
+  uniqIf(distinct_id, event = 'install:first_launch') AS new_installs,
+  uniqIf(properties.session_id, event IN ('app:session_ended', 'app:session_checkpoint') AND properties.engaged_bucket IN ('5-15m', '15-30m', 'gte30m')) AS sessions_5m_plus
+FROM events
+WHERE timestamp > now() - INTERVAL 56 DAY AND event IN ('studio:ready', 'agent:tools_used', 'install:first_launch', 'app:session_ended', 'app:session_checkpoint')
+  AND ifNull(toString(properties.internal_qa), 'false') != 'true' AND ifNull(toString(properties.launch_host), 'none') != 'desktop'
+GROUP BY week, dist ORDER BY week, dist
+```
+
+Downloads are not here: they come from `https://api.npmjs.org/downloads/range/last-month/cozyclay` and include bots and reinstalls.
+
+### 2. Where they stop
+
+```sql
+SELECT splitByChar('.', ifNull(toString(properties.app_version), '0'))[1] AS major, properties.distribution AS dist,
+  uniqIf(distinct_id, event = 'studio:ready') AS opened, uniqIf(distinct_id, event = 'craft:first_edit') AS edited,
+  uniqIf(distinct_id, event = 'export:attempt_started') AS tried_export, uniqIf(distinct_id, event = 'export:saved') AS exported
+FROM events
+WHERE timestamp > now() - INTERVAL 30 DAY AND event IN ('studio:ready', 'craft:first_edit', 'export:attempt_started', 'export:saved')
+  AND ifNull(toString(properties.internal_qa), 'false') != 'true'
+GROUP BY major, dist ORDER BY major, dist
+```
+
+### 3. What breaks
+
+```sql
+SELECT event, coalesce(toString(properties.where), toString(properties.kind), toString(properties.reason), toString(properties.failure_code), toString(properties.phase), '') AS detail,
+  toString(properties.app_version) AS version, count() AS times, uniq(distinct_id) AS users
+FROM events
+WHERE timestamp > now() - INTERVAL 14 DAY AND ifNull(toString(properties.internal_qa), 'false') != 'true'
+  AND (event IN ('app:render_crash', 'app:gl_lost', 'project:save_failed', 'export:attempt_failed', 'scene:source_failed') OR (event = 'app:error' AND properties.error_source = 'app'))
+GROUP BY event, detail, version ORDER BY users DESC LIMIT 40
+```
+
+### 4. What costs them time
+
+```sql
+SELECT event, toString(properties.origin) AS origin, coalesce(toString(properties.command), toString(properties.control), toString(properties.kind), '') AS what,
+  coalesce(toString(properties.code), toString(properties.reason), '') AS why, count() AS times, uniq(distinct_id) AS users
+FROM events
+WHERE timestamp > now() - INTERVAL 14 DAY AND event IN ('studio:refused', 'edit:undone', 'ui:rage_click', 'ui:dead_click')
+  AND ifNull(toString(properties.internal_qa), 'false') != 'true'
+GROUP BY event, origin, what, why ORDER BY users DESC LIMIT 40
+```
+
+```sql
+SELECT toString(properties.client) AS client, uniq(distinct_id) AS users, sum(toFloat(properties.calls)) AS calls,
+  round(100 * sum(toFloat(ifNull(properties.failed, 0))) / sum(toFloat(properties.calls)), 1) AS failed_pct,
+  sum(toFloat(ifNull(properties.fail_stale, 0))) AS stale, sum(toFloat(ifNull(properties.fail_no_match, 0))) AS no_match,
+  sum(toFloat(ifNull(properties.fail_rejected, 0))) AS rejected, sum(toFloat(ifNull(properties.fail_refused, 0))) AS refused,
+  round(100 * sum(toFloat(ifNull(properties.steps_unchanged, 0))) / nullIf(sum(toFloat(ifNull(properties.steps, 0))), 0), 1) AS wasted_steps_pct
+FROM events
+WHERE timestamp > now() - INTERVAL 14 DAY AND event = 'agent:tools_used' AND ifNull(toString(properties.internal_qa), 'false') != 'true'
+GROUP BY client ORDER BY users DESC
+```
+
 ## Event contract
 
 | Event | Properties |

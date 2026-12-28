@@ -26,6 +26,14 @@ try {
 	assert.equal(clean.status, 0, clean.stderr);
 	assert.equal(clean.stdout.split(`PASS ${pass} (exit 0)`).length - 1, 2);
 	console.log("PASS clean combined programs each report success");
+	const together = run("--jobs=2", fail, pass, crash, pass);
+	assert.equal(together.status, 1, "a failure beside a success still fails the run");
+	assert.ok(together.stdout.includes(`FAIL ${fail} (exit 3)`) && together.stdout.includes(`FAIL ${crash} (exit 1)`), together.stdout);
+	assert.equal(together.stdout.split(`PASS ${pass} (exit 0)`).length - 1, 2, "every program runs once");
+	assert.ok(together.stdout.includes(`RUNNING ${fail}\nEARLIER_FAILURE\nFAIL ${fail}`), "a program's output stays in one piece");
+	assert.equal(run("--jobs=2", pass, pass).status, 0);
+	assert.equal(run("--jobs=0", pass).status, 2);
+	console.log("PASS programs side by side keep their own results and output");
 	for (const helper of ["test/camera-browser-harness.mjs", "test/english.mjs"]) {
 		const refused = run(pass, helper);
 		assert.equal(refused.status, 2, refused.stderr);
