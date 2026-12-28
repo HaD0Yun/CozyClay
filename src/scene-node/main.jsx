@@ -143,7 +143,7 @@ async function start() {
 	if (host.dataset.scene) scope = await openSceneEdits(host.dataset.scene, scope, error => { noteAutosave(error); session.current?.editor.notify(error.message); });
 	livePreview(host.content, host.dataset.scene ?? "", refresh, () => session.current?.editor, saveEdits);
 }
-void startTelemetry(!!host);
+void startTelemetry(host ? host.hasAttribute("data-counted") : null);
 start().catch(error => {
 	console.error(error);
 	if (!current) root.render(<p role="alert">{ko("Cannot open the scene.", "장면을 열 수 없습니다.", "无法打开场景。")} {error.message}</p>);

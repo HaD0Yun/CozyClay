@@ -38,7 +38,7 @@ const ownScene = file => ![bundledScene, exampleScene].includes(resolve(file));
 
 // Vite and the installed launcher must serve the exact bytes whose hash the
 // editor requested. A rename between the HTML and module requests yields 409.
-export function scenePreview(file, defaultScene = false, sceneId = null) {
+export function scenePreview(file, defaultScene = false, sceneId = null, counted = false) {
 	const channel = sceneChannel(file);
 	return {
 		close() { channel.close(); },
@@ -49,7 +49,7 @@ export function scenePreview(file, defaultScene = false, sceneId = null) {
 			return html.replace("</head>",
 				'<meta name="cozyclay-scene" content="' + revision + '" data-scope="' + storageKey + '"' +
 				(sceneId ? ' data-scene="' + attribute(sceneId) + '"' : '') +
-				(defaultScene ? ' data-default' : '') + '></head>');
+				(defaultScene ? ' data-default' : '') + (counted ? ' data-counted' : '') + '></head>');
 		},
 		handle(req, res, path) {
 			// A page of the scene before this one asks again when its channel ends. It must not take this scene for its own:
@@ -97,7 +97,7 @@ export function serveScene({ port, file, sceneId = null, defaultScene, hostSecre
 		return keys.get(id);
 	}
 	const idOf = (id, at) => id || (ownScene(at) ? at : null);
-	let preview = scenePreview(file, defaultScene, keyFor(idOf(sceneId, file), file));
+	let preview = scenePreview(file, defaultScene, keyFor(idOf(sceneId, file), file), !!relay);
 	const handleEdits = async (req, res) => {
 		const { origin, host } = req.headers;
 		if (req.headers["sec-fetch-site"] === "cross-site" || (origin && origin !== "http://" + host)) return replyJson(res, 403, { error: "Forbidden origin." });
@@ -130,7 +130,7 @@ export function serveScene({ port, file, sceneId = null, defaultScene, hostSecre
 			if (kept.error && !fresh && !kept.gone) return reply(409, { error: kept.error });
 			if (fresh) resetScene(nextFile);
 			const info = readScene(nextFile);
-			preview = scenePreview(nextFile, false, key);
+			preview = scenePreview(nextFile, false, key, !!relay);
 			prev.close();
 			reply(200, { ok: true, scope: info.scope, revision: info.revision });
 		} catch (error) { reply(400, { error: error.message }); }

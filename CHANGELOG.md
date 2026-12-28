@@ -81,7 +81,7 @@ Analytics and privacy
 
 Size
 
-- The npm download is 1.4 MB (was 93 MB) and has no dependencies. Installed,
+- The npm download is 1.5 MB (was 93 MB) and has no dependencies. Installed,
   it takes 4 MB (was 641 MB on an Apple silicon Mac).
 
 ## 3.3.10 - 2026-12-14

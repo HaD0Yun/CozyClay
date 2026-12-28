@@ -11,10 +11,11 @@ const guarded = run => (...args) => { try { return run(...args); } catch { /* Te
 // The first frame, a crash and a failed file can come before the client is set up.
 const later = (event, props) => { initAnalytics().then(() => track(event, props), () => {}); };
 
-/** Who is counted: this installation through its own server, or a visitor of the hosted editor. */
-export async function startTelemetry(served) {
+/** Who is counted: this installation when its server says so (true), nobody under any other server (false), or a visitor of the hosted editor (null). */
+export async function startTelemetry(counted) {
 	try {
-		if (served) {
+		if (counted === false) globalThis.__COZYCLAY_RUNTIME__ = { distribution: "npm", telemetryEnabled: false };
+		if (counted) {
 			const response = await fetch("/__cozyclay/analytics", { cache: "no-store" });
 			globalThis.__COZYCLAY_RUNTIME__ = response.ok ? await response.json() : { distribution: "npm", telemetryEnabled: false };
 		}

@@ -42,6 +42,7 @@ try {
 
 	const agent = (await b.evaluate("navigator.userAgent")).replace("HeadlessChrome", "Chrome");
 	await b.send("Emulation.setUserAgentOverride", { userAgent: agent });
+	await b.send("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false })" });
 	await b.navigate(url);
 	await b.waitFor(ready);
 	assert.match((await until("studio:ready")).boot, /^(lt2s|2-5s|5-15s|gte15s)$/);
