@@ -16,6 +16,7 @@
 <h3 align="center">Die 3D-Umgebung für Coding-Agents</h3>
 
 <p align="center">
+  <b>Ein Three.js-Editor mit eingebautem MCP-Server.</b><br>
   Beschreib Claude Code oder Codex eine Szene. Der Agent schreibt eine Three.js-Datei, und du siehst sie entstehen.<br>
   Verschiebe Dinge von Hand, setz Kamera und Schnitte und exportiere den Film. Kostenlos und Open Source.
 </p>
@@ -46,7 +47,7 @@
 
 ## So funktioniert es
 
-1. **Beschreib deinem Agenten die Szene.** Claude Code, Codex oder ein anderer MCP-Client schreibt sie als eine Three.js-Datei. Jedes Speichern erscheint im offenen Editor.
+1. **Beschreib deinem Agenten die Szene.** Claude Code, Codex oder ein anderer MCP-Client schreibt sie als eine Three.js-Datei. Jedes Speichern erscheint im offenen Editor. Über MCP oder die CLI kann er auch Einstellungen festlegen, Objekte bewegen und exportieren.
 2. **Mach von Hand weiter.** Verschiebe Dinge, stelle Posen ein, zeichne den Kamerapfad und setz die Schnitte. Deine Änderungen liegen neben der Datei und bleiben, wenn der Agent sie neu schreibt.
 3. **Exportiere die Referenz.** Die ganze Timeline als Video, Tiefe oder Unschärfe und Mosaik (mp4). Gib sie einem Videomodell wie Seedance.
 
