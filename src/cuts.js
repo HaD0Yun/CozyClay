@@ -2,6 +2,7 @@
 // on a timeline: gaps are valid free-camera time, overlaps are rejected.
 
 import { cameraMoveAt } from "./camera-move.js";
+import { railFromKeys, sliceKeyedRail } from "./keyed-rail.js";
 import { cloneCameraBlock, createCameraBlock } from "./camera-block.js";
 import {
 	createStableItemId,
@@ -106,6 +107,20 @@ function overlaps(shots, startFrame, endFrame, ignoredShotId = null) {
 	return shots.some((shot) => shot.id !== ignoredShotId && startFrame <= shot.endFrame && endFrame >= shot.startFrame);
 }
 
+/** "Shot N", past the count and past every name still in use (a removed shot leaves a gap in the count). */
+function nextShotName(shots) {
+	let number = shots.length + 1;
+	while (shots.some((shot) => shot.name === `Shot ${number}`)) number += 1;
+	return `Shot ${number}`;
+}
+
+function trimmedShot(source, part) {
+	const keys = sliceKeyedRail(source, part.startFrame, part.endFrame);
+	if (!keys) return part;
+	const trimmed = { ...part, cameraKeys: uniqueKeys(keys, part.startFrame, part.endFrame) };
+	return { ...trimmed, camera: createCameraBlock(railFromKeys(trimmed)) };
+}
+
 /** Split the named Shot at the frame. Gap frames remain gaps. */
 export function cutAtFrame(shots, shotId, frame, currentFraming) {
 	if (!Array.isArray(shots) || !currentFraming) return shots;
@@ -120,12 +135,12 @@ export function cutAtFrame(shots, shotId, frame, currentFraming) {
 		camera: cloneCameraBlock(source.camera),
 	};
 	const outgoingEase = source.cameraKeys.filter((key) => key.frame <= cutFrame).at(-1)?.ease;
-	const downstream = { ...createShot(`Shot ${shots.length + 1}`, cutFrame, source.endFrame, [
+	const downstream = { ...createShot(nextShotName(shots), cutFrame, source.endFrame, [
 		...source.cameraKeys.filter((key) => key.frame >= cutFrame),
 		// the cut frame's key comes last so it replaces a source key on the same frame
 		{ id: createStableItemId("camera-key"), frame: cutFrame, framing: currentFraming, ...(outgoingEase !== undefined ? { ease: outgoingEase } : {}) },
 	], rebaseRecordedAim(source.camera, cutFrame - source.startFrame)), ...shotExtras(source) };
-	return [...shots.slice(0, index), upstream, downstream, ...shots.slice(index + 1)];
+	return [...shots.slice(0, index), trimmedShot(source, upstream), trimmedShot(source, downstream), ...shots.slice(index + 1)];
 }
 
 /** Add a 2-second Shot without editing an existing one. */
@@ -140,13 +155,13 @@ export function addShotAtFrame(shots, frame, frameCount, currentFraming, duratio
 		const startFrame = freeStart(list, length, count, source.endFrame + 1);
 		if (startFrame === undefined) return list;
 		const keys = currentFraming ? [{ id: createStableItemId("camera-key"), frame: startFrame, framing: currentFraming }] : [];
-		return [...list, createShot(`Shot ${list.length + 1}`, startFrame, startFrame + length - 1, keys)].sort((a, b) => a.startFrame - b.startFrame);
+		return [...list, createShot(nextShotName(list), startFrame, startFrame + length - 1, keys)].sort((a, b) => a.startFrame - b.startFrame);
 	}
 	const nextStart = list.find((shot) => shot.startFrame > target)?.startFrame ?? count;
 	const endFrame = Math.min(count - 1, nextStart - 1, target + Math.max(1, frameNumber(duration, DEFAULT_SHOT_FRAMES)) - 1);
 	if (endFrame < target || overlaps(list, target, endFrame)) return list;
 	const keys = currentFraming ? [{ id: createStableItemId("camera-key"), frame: target, framing: currentFraming }] : [];
-	return [...list, createShot(`Shot ${list.length + 1}`, target, endFrame, keys)].sort((a, b) => a.startFrame - b.startFrame);
+	return [...list, createShot(nextShotName(list), target, endFrame, keys)].sort((a, b) => a.startFrame - b.startFrame);
 }
 
 /** Add Shot when the take has no free time left: the take grows by one default
@@ -168,7 +183,7 @@ export function resizeShot(shots, shotId, edge, rawFrame, frameCount) {
 	const startFrame = edge === "start" ? Math.min(frame, shot.endFrame) : shot.startFrame;
 	const endFrame = edge === "end" ? Math.max(frame, shot.startFrame) : shot.endFrame;
 	if ((startFrame === shot.startFrame && endFrame === shot.endFrame) || overlaps(shots, startFrame, endFrame, shotId)) return shots;
-	return updateStableItem(shots, shotId, (entry) => ({
+	return updateStableItem(shots, shotId, (entry) => trimmedShot(entry, {
 		...entry, startFrame, endFrame,
 		camera: rebaseRecordedAim(entry.camera, startFrame - entry.startFrame),
 		cameraKeys: uniqueKeys(entry.cameraKeys, startFrame, endFrame),
@@ -187,19 +202,32 @@ export function renameShot(shots, shotId, name) {
 }
 
 /** Move a named card in absolute time. Duration and local camera instruction travel together. */
-export function reorderShot(shots, shotId, rawStartFrame, frameCount) {
+export function reorderShot(shots, shotId, rawStartFrame, frameCount, passing = false) {
 	const shot = shotById(shots, shotId);
 	const count = Math.max(1, frameNumber(frameCount, 1));
 	const duration = shot.endFrame - shot.startFrame + 1;
 	const startFrame = Math.max(0, Math.min(count - duration, frameNumber(rawStartFrame, shot.startFrame)));
 	const endFrame = startFrame + duration - 1;
-	if (startFrame === shot.startFrame || overlaps(shots, startFrame, endFrame, shotId)) return shots;
-	return updateStableItem(shots, shotId, (entry) => ({
-		...entry,
-		startFrame,
-		endFrame,
-		cameraKeys: uniqueKeys(entry.cameraKeys.map((key) => ({ ...key, frame: key.frame + startFrame - entry.startFrame })), startFrame, endFrame),
-	}), "shots").sort((a, b) => a.startFrame - b.startFrame);
+	if (startFrame === shot.startFrame) return shots;
+	const starts = new Map([[shotId, startFrame]]);
+	if (overlaps(shots, startFrame, endFrame, shotId)) {
+		if (!passing) return shots;
+		// The shots whose middle it is taken past close up behind it, and it stands where the last of them stood.
+		const later = startFrame > shot.startFrame, middle = (entry) => (entry.startFrame + entry.endFrame) / 2;
+		const passed = shots.filter((entry) => entry.id !== shotId && (later
+			? entry.startFrame > shot.startFrame && middle(entry) < endFrame
+			: entry.startFrame < shot.startFrame && middle(entry) > startFrame));
+		if (!passed.length) return shots;
+		for (const entry of passed) starts.set(entry.id, entry.startFrame + (later ? -duration : duration));
+		starts.set(shotId, later ? passed.at(-1).endFrame - duration + 1 : passed[0].startFrame);
+	}
+	return shots.map((entry) => starts.has(entry.id) ? movedTo(entry, starts.get(entry.id)) : entry).sort((a, b) => a.startFrame - b.startFrame);
+}
+
+function movedTo(shot, startFrame) {
+	const delta = startFrame - shot.startFrame, endFrame = shot.endFrame + delta;
+	return { ...shot, startFrame, endFrame,
+		cameraKeys: uniqueKeys(shot.cameraKeys.map((key) => ({ ...key, frame: key.frame + delta })), startFrame, endFrame) };
 }
 
 function freeStart(shots, duration, frameCount, preferred) {
@@ -207,13 +235,17 @@ function freeStart(shots, duration, frameCount, preferred) {
 	return candidates.find((start) => start >= 0 && start + duration <= frameCount && !overlaps(shots, start, start + duration - 1));
 }
 
+export function duplicateShotStart(shots, source, frameCount) {
+	const duration = source.endFrame - source.startFrame + 1;
+	return freeStart(shots, duration, Math.max(1, frameNumber(frameCount, 1)), source.endFrame + 1);
+}
+
 export function duplicateShot(shots, shotId, frameCount) {
 	const source = shotById(shots, shotId);
-	const duration = source.endFrame - source.startFrame + 1;
-	const startFrame = freeStart(shots, duration, Math.max(1, frameNumber(frameCount, 1)), source.endFrame + 1);
+	const startFrame = duplicateShotStart(shots, source, frameCount);
 	if (startFrame === undefined) return shots;
 	const delta = startFrame - source.startFrame;
-	const duplicate = { ...createShot(`${source.name} copy`, startFrame, startFrame + duration - 1,
+	const duplicate = { ...createShot(`${source.name} copy`, startFrame, source.endFrame + delta,
 		source.cameraKeys.map((key) => ({ ...key, id: createStableItemId("camera-key"), frame: key.frame + delta })), source.camera), ...shotExtras(source) };
 	return [...shots, duplicate].sort((a, b) => a.startFrame - b.startFrame);
 }

@@ -34,6 +34,9 @@ the app and writes the signed marker; `postpack` removes the marker from the
 working tree. If a pack is interrupted before `postpack`, remove
 `dist/cozyclay-package.json` and rerun the tests before releasing.
 
+After 4.0.0 is on npm, remove the "not on npm yet" note from `README.md` and
+`docs/i18n/` and move the npm part above the source part.
+
 ## Telemetry smoke check
 
 The launcher checks the signed marker against the installed files on every

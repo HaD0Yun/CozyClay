@@ -5,6 +5,10 @@ import { cloneRailHead, craneMarkTurn } from "./camera-rail-head.js";
 // the camera card clipped to a single strip of film.
 
 const CAMERA_MODES = Object.freeze(["keys", "follow", "rail"]);
+// Blocks returned by this module are already normalized. Marking them lets
+// updateCameraBlock skip a redundant normalization pass while its final
+// create still clones every nested value for immutable caller ownership.
+const CANONICAL_CAMERA_BLOCKS = new WeakSet();
 
 const CAMERA_FOLLOW_DEFAULTS = Object.freeze({
 	distance: 3,
@@ -100,13 +104,14 @@ export function cameraRoll(value) {
 }
 
 /** The aim, head, lens and roll fields a block with a rail carries (none without one). */
-export function railShotFields(value, cameraRail) {
+export function railShotFields(value, cameraRail, follows = value.mode === "follow") {
 	const aim = cameraRail ? cloneRailAim(value.aim) : null;
 	const head = cameraRail ? cloneRailHead(value.head) : null;
-	const focalMm = cameraRail && Number.isFinite(value.focalMm) && value.focalMm > 0 ? value.focalMm : null;
+	const focalMm = (cameraRail || follows) && Number.isFinite(value.focalMm) && value.focalMm > 0 ? value.focalMm : null;
 	const rollDeg = cameraRail ? cameraRoll(value.rollDeg) : 0;
 	const aimTake = cameraRail ? cloneAimTake(value.aimTake) : null;
-	return { ...(aim ? { aim } : {}), ...(head ? { head } : {}), ...(focalMm ? { focalMm } : {}), ...(rollDeg ? { rollDeg } : {}), ...(aimTake ? { aimTake } : {}) };
+	return { ...(cameraRail && value.keyedRail === true ? { keyedRail: true } : {}),
+		...(aim ? { aim } : {}), ...(head ? { head } : {}), ...(focalMm ? { focalMm } : {}), ...(rollDeg ? { rollDeg } : {}), ...(aimTake ? { aimTake } : {}) };
 }
 
 /** Build a complete block from a partial or stored camera value. */
@@ -125,7 +130,7 @@ export function createCameraBlock(input = {}) {
 	// The dolly's speed curve along the rail — same grammar as a prop path's
 	// timing. Flat heals to null so untouched shots stay byte-stable.
 	const dollyTiming = createTiming(value.dollyTiming);
-	return {
+	const block = {
 		mode,
 		followCam,
 		cameraRail,
@@ -134,6 +139,8 @@ export function createCameraBlock(input = {}) {
 		dollyTiming: timingIsFlat(dollyTiming) ? null : dollyTiming,
 		...railShotFields(value, cameraRail),
 	};
+	CANONICAL_CAMERA_BLOCKS.add(block);
+	return block;
 }
 
 /** Camera Blocks must never share nested settings across shots. */
@@ -143,7 +150,9 @@ export function cloneCameraBlock(camera) {
 
 /** Immutable nested update used by both the sidebar and timeline inspector. */
 export function updateCameraBlock(camera, patch = {}) {
-	const current = createCameraBlock(camera);
+	const current = camera && typeof camera === "object" && CANONICAL_CAMERA_BLOCKS.has(camera)
+		? camera
+		: createCameraBlock(camera);
 	const change = patch && typeof patch === "object" ? patch : {};
 	return createCameraBlock({
 		...current,
@@ -158,13 +167,16 @@ export function updateCameraBlock(camera, patch = {}) {
 	});
 }
 
-/** Delete authored rail geometry and return rail mode to free Follow. */
+/** Removing an imported rail returns to its original camera keys. */
 export function removeCameraRail(camera) {
-	const current = createCameraBlock(camera);
+	const current = camera && typeof camera === "object" && CANONICAL_CAMERA_BLOCKS.has(camera)
+		? camera
+		: createCameraBlock(camera);
 	return updateCameraBlock(current, {
-		mode: current.mode === "rail" ? "follow" : current.mode,
+		mode: current.mode === "rail" ? current.keyedRail ? "keys" : "follow" : current.mode,
 		cameraRail: null,
-		railFollow: null,
+		railFollow: current.keyedRail ? { mode: "off" } : null,
 		craneHeight: null,
+		...(current.keyedRail ? { dollyTiming: null } : {}),
 	});
 }

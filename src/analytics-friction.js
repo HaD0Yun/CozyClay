@@ -5,26 +5,27 @@
 // elements or text: callers pass counts and durations, never content.
 import { SESSION_DURATION_BUCKETS } from "./analytics-values.js";
 
-// Counter sources: refusals_ui/refusals_agent and undos (command bus), errors
-// (app:error listener, ErrorBoundary), long_tasks (longtask observer), compiles
-// (every motion.compile draft, motion-draft-telemetry.js), rage_clicks/dead_clicks
-// (click-friction.js), shortcut_ignored (shortcut-friction.js), search_empty
-// (search-friction.js), nav_thrash/camera_thrash (thrash-friction.js).
-const COUNTERS = Object.freeze([
-	"refusals_ui", "refusals_agent", "undos", "errors", "rage_clicks", "dead_clicks",
-	"shortcut_ignored", "search_empty", "nav_thrash", "camera_thrash", "long_tasks", "compiles",
-]);
-export const FRICTION_SUMMARY_KEYS = Object.freeze(["active_time", ...COUNTERS, "long_task_max", "late_tick_ratio"]);
-const COUNT_BUCKETS = new Set(["0", "1", "2", "3", "4-5", "6-10", "gte11"]);
-const LONG_TASK_BUCKETS = new Set(["lt50", "50-150", "150-500", "500-2000", "gte2000"]);
-const LATE_TICK_BUCKETS = new Set(["0", "lt5", "5-20", "20-50", "gte50"]);
+const COUNTERS = /*#__PURE__*/ Object.freeze(["refusals_ui", "refusals_agent", "edits", "undos", "errors", "rage_clicks", "dead_clicks", "search_empty", "long_tasks"]);
+export const FRICTION_SUMMARY_KEYS = /*#__PURE__*/ Object.freeze(["active_time", ...COUNTERS, "long_task_max", "late_tick_ratio"]);
+const COUNT_BUCKETS = /*#__PURE__*/ new Set(["0", "1", "2", "3", "4-5", "6-10", "gte11"]);
+const LONG_TASK_BUCKETS = /*#__PURE__*/ new Set(["lt50", "50-150", "150-500", "500-2000", "gte2000"]);
+const LATE_TICK_BUCKETS = /*#__PURE__*/ new Set(["0", "lt5", "5-20", "20-50", "gte50"]);
 
-const counts = new Map(COUNTERS.map((name) => [name, 0]));
-const admitted = new Map();
+const counts = /*#__PURE__*/ (() => new Map(COUNTERS.map((name) => [name, 0])))();
+const admitted = /*#__PURE__*/ new Map();
 let longTaskMax = 0;
 let lateTicks = 0;
 let totalTicks = 0;
 let observing = false;
+let engaged = 0, lastInput = -Infinity;
+const INPUT_GAP_MS = 60_000;
+
+/** A click, key or wheel. Time counts as spent in the editor while the next one follows within a minute. */
+export function noteInput(at = Date.now()) {
+	if (at - lastInput <= INPUT_GAP_MS) engaged += Math.max(0, at - lastInput);
+	lastInput = at;
+}
+export const engagedMs = () => engaged;
 
 /** 0, 1, 2, 3, 4-5, 6-10, gte11: small counts stay distinguishable. */
 export function bucketFrictionCount(value) {
@@ -36,7 +37,7 @@ export function bucketFrictionCount(value) {
 }
 
 /** lt50, 50-150, 150-500, 500-2000, gte2000 ms: long tasks and compile times. */
-export function bucketShortMs(ms) {
+function bucketShortMs(ms) {
 	if (!(ms >= 50)) return "lt50";
 	if (ms < 150) return "50-150";
 	if (ms < 500) return "150-500";
@@ -121,4 +122,6 @@ export function reset() {
 	longTaskMax = 0;
 	lateTicks = 0;
 	totalTicks = 0;
+	engaged = 0;
+	lastInput = -Infinity;
 }

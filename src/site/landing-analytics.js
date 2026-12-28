@@ -1,11 +1,11 @@
 // Landing page (index.html) analytics: one $pageview and landing:cta_clicked.
-// Same hosted consent rules as /app/ (no cookies, DNT respected, no autocapture);
+// Hosted marketing pages only (no cookies, DNT respected, no autocapture);
 // the lite init skips session, error, long-task and device signals.
 import { initAnalytics, track } from "../analytics.js";
 import { LANDING_CTA_TARGETS } from "../analytics-strict.js";
 
 // the launch command ends in --via site, or --via playground when the page was opened from the Studio (src/install.js)
-const COPY_TARGETS = [["cozyclay@latest --via ", "copy_npx"], ["git clone", "copy_clone"], ["mcpServers", "copy_mcp"], ["cclay live", "copy_terminal"]];
+const COPY_TARGETS = [["cozyclay@latest --via ", "copy_npx"], ["git clone", "copy_clone"], ["cozyclay scene config", "copy_mcp"], ["cozyclay scene ", "copy_terminal"]];
 
 /** The landing:cta_clicked target for a clicked element, or null when it is not a call to action. */
 export function ctaTarget(element) {

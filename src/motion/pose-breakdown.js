@@ -6,11 +6,15 @@ export function breakdownNeighbors(keyedFrames, frame) {
 	return { before, after, weight: (frame - before) / (after - before) };
 }
 
+/** The nodes a pose turns: a skeleton's bones, or the joints found in a body made of groups (scene-node/figure-joints.js). */
+export const isPosed = node => Boolean(node.isBone || node.userData.figureJoint);
+const nameOf = node => node.userData.figureJoint ?? node.name;
+
 export function snapshotLocalRig(rig) {
 	const bones = new Map();
 	rig?.traverse(node => {
-		if (!node.isBone || bones.has(node.name)) return;
-		bones.set(node.name, {
+		if (!isPosed(node) || bones.has(nameOf(node))) return;
+		bones.set(nameOf(node), {
 			position: node.position.clone(),
 			quaternion: node.quaternion.clone(),
 		});
@@ -20,8 +24,8 @@ export function snapshotLocalRig(rig) {
 
 export function restoreLocalRig(rig, snapshot) {
 	rig?.traverse(node => {
-		const saved = snapshot?.get(node.name);
-		if (!node.isBone || !saved) return;
+		const saved = snapshot?.get(nameOf(node));
+		if (!isPosed(node) || !saved) return;
 		node.position.copy(saved.position);
 		node.quaternion.copy(saved.quaternion);
 	});
@@ -34,8 +38,8 @@ export function restoreLocalRig(rig, snapshot) {
 export function applyBreakdownPose(rig, before, after, weight) {
 	const t = Math.max(0, Math.min(1, weight));
 	rig?.traverse(node => {
-		if (!node.isBone) return;
-		const a = before.get(node.name), b = after.get(node.name);
+		if (!isPosed(node)) return;
+		const a = before.get(nameOf(node)), b = after.get(nameOf(node));
 		if (!a || !b) return;
 		node.position.lerpVectors(a.position, b.position, t);
 		node.quaternion.copy(a.quaternion).slerp(b.quaternion, t);

@@ -6,10 +6,10 @@ import { useEffect } from "react";
 import { bucketCount, track } from "./analytics.js";
 
 /** The closed properties for one open: surface, webcodecs and the shot count bucket. */
-export function exportMenuOpenedProps({ embedMode, shots }, scope = globalThis) {
+export function exportMenuOpenedProps({ shots }, scope = globalThis) {
 	const list = Array.isArray(shots) ? shots : [];
 	return {
-		surface: embedMode ? "embed" : "studio",
+		surface: "studio",
 		webcodecs: typeof scope.VideoEncoder === "function" && typeof scope.VideoFrame === "function",
 		shots: bucketCount(list.length),
 	};

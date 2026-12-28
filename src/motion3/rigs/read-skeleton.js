@@ -75,36 +75,3 @@ export function readThreeSkeleton(root, opts = {}) {
 	}
 	return rawOf(nodes, humanoid, opts);
 }
-
-/** A glTF node's translation and rotation (a matrix: column-major, its scale taken out of the columns). */
-function trs(node) {
-	const m = node.matrix;
-	if (!m) return { t: node.translation ?? [0, 0, 0], q: node.rotation ?? [0, 0, 0, 1], s: node.scale ?? [1, 1, 1] };
-	const c = [0, 4, 8].map(o => [m[o], m[o + 1], m[o + 2]]), s = c.map(v => Math.hypot(...v)), u = c.map((v, k) => v.map(x => x / s[k]));
-	return { t: [m[12], m[13], m[14]], q: quatFromMat([0, 1, 2].map(r => [u[0][r], u[1][r], u[2][r]])), s };
-}
-
-/** VRM humanoid of a glTF JSON: node index -> humanoid bone name (VRM 1.0 VRMC_vrm, else VRM 0.x). */
-function vrmHumanoid(json) {
-	const one = json.extensions?.VRMC_vrm?.humanoid?.humanBones, zero = json.extensions?.VRM?.humanoid?.humanBones;
-	const pairs = one ? Object.entries(one).map(([bone, v]) => [v?.node, bone]) : Array.isArray(zero) ? zero.map(v => [v?.node, v?.bone]) : [];
-	return new Map(pairs.filter(([node, bone]) => Number.isInteger(node) && typeof bone === "string"));
-}
-
-/**
- * readGltfSkeleton(json, opts?) -> { raw, unitsDetected, extent, template, sources, scaled }
- * json: a glTF 2.0 file's JSON (a .gltf, or a .glb's JSON chunk). opts: { units?, model?, skin? (index, default 0) }.
- */
-export function readGltfSkeleton(json, opts = {}) {
-	const list = json?.nodes;
-	if (!Array.isArray(list) || !list.length) throw new Error("readGltfSkeleton: the glTF has no nodes");
-	const parent = list.map(() => -1);
-	list.forEach((n, i) => (n.children ?? []).forEach(c => { parent[c] = i; }));
-	const skin = json.skins?.[opts.skin ?? 0], humanoid = vrmHumanoid(json);
-	const joints = new Set([...(skin?.joints ?? list.map((n, i) => (n.mesh === undefined && n.camera === undefined ? i : -1)).filter(i => i >= 0)), ...humanoid.keys()]);
-	const nodes = list.map((n, i) => {
-		const { t, q, s } = trs(n);
-		return { name: String(n.name ?? `node${i}`), parent: parent[i], t, q, joint: joints.has(i), scaled: s.some(v => Math.abs(v - 1) > 1e-6) };
-	});
-	return rawOf(nodes, humanoid, opts);
-}

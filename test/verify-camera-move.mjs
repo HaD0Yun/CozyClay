@@ -17,6 +17,7 @@ import {
 	moveSlate,
 	shortestArc,
 } from "../src/camera-move.js";
+import { classifyMoveSequence } from "../src/camera-key-moves.js";
 import {
 	DEFAULT_SENSOR_FORMAT,
 	FRAMING_PIVOT_Y,
@@ -351,6 +352,29 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 		const values = Array.from({ length: 101 }, (_, i) => EASES[name](i / 100));
 		expect(`${name} endpoints and monotonicity`, values[0] === 0 && values[100] === 1 && values.every((v, i) => i === 0 || v >= values[i - 1]));
 	}
+}
+
+/* ------------------------------------- keyed move sequences (#1518) --- */
+{
+	// A key per frame moves the lens under every still threshold; the run still reads as the move it makes.
+	const fps = 24;
+	const dense = (n, framingOf) => Array.from({ length: n }, (_, frame) => ({ frame, framing: framingOf(frame / (n - 1)) }));
+	const ids = (keys, subjectAt = () => SUBJECT) => classifyMoveSequence(keys, subjectAt, { fps }).map((seg) => seg.id).join();
+	const dolly = ids(dense(48, (t) => framingAt(6 - 3.5 * t, 20, 1.6)));
+	expect("a dense dolly is one push-in", dolly === "push-in", dolly);
+	const tilt = ids(dense(36, (t) => ({ ...framingAt(3, 20, 1.2), pitch: -0.7 + 0.7 * t })));
+	expect("a dense tilt is one tilt up", tilt === "tilt-up", tilt);
+	const head = framingAt(3, 20, 1.6);
+	const pan = ids(dense(49, (t) => ({ ...head, yaw: head.yaw + 0.5 * Math.sin(Math.PI * t) })));
+	expect("a dense pan out and back turns at its far end", pan === "pan-left,pan-right", pan);
+	const orbit = classifyMoveSequence(dense(91, (t) => framingAt(3, 270 * t, 1.6)), () => SUBJECT, { fps });
+	const arc = orbit.reduce((sum, seg) => sum + seg.deltas.dAzDeg, 0);
+	expect("a dense 270° orbit is told in arcs under half a circle", orbit.every((seg) => seg.id === "orbit") && near(arc, 270, 1), `${orbit.map((seg) => seg.id)} ${arc}`);
+	// The subject walks 3.5 m toward -z while the camera holds 3 m behind it, past where the walk began.
+	const walker = (frame) => ({ x: 0, z: (-3.5 * frame) / 47, rot: 180 });
+	const behind = (frame) => { const f = framingAt(3, 0, 1.6); return { ...f, pos: { ...f.pos, z: f.pos.z + walker(frame).z } }; };
+	const follow = ids([0, 47].map((frame) => ({ frame, framing: behind(frame) })), walker);
+	expect("a camera following a walking subject is tracking, not an orbit", follow === "tracking", follow);
 }
 
 if (failures > 0) {

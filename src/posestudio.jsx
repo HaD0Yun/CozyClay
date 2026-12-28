@@ -1,37 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Html, Line } from "@react-three/drei";
+import { Html } from "@react-three/drei";
 import * as THREE from "three";
-import { POSE_BONES, normalizeBoneName, primeBindPose } from "./poses.js";
-import { poseThumbnail, warmThumbnailModels } from "./pose-thumbs.js";
+import { poseThumbnail } from "./pose-thumbs.js";
 import { IK_TRACKS, MID_TRACKS, ikControlIsExposed } from "./motion/ik.js";
 import { pickIkHit } from "./motion/ik-pick.js";
 import { blockerDistanceTo, exposureProbe } from "./motion/ik-exposure.js";
 import { shouldRefreshIkExposure } from "./use-render-activity.js";
 import { POSER_LAYER } from "./dualview.jsx";
-import { ko } from "./locale.js";
 import { ROTATION_AXES, backFaceFade, bindQuaternionOf, handleColor as sideColor, ringAngle, rotationFromBindDeg, rotationReadout } from "./pose-gizmo.js";
 import "./pose-gizmo.css";
 
 /** Same normalised-name match rule as poses.js: equal, or one is a suffix of
  * the other, so `mixamorig:LeftArm`, `mixamorigLeftArm` and `LeftArm` all hit. */
-function matchesBone(boneName, entry) {
-	const norm = normalizeBoneName(boneName);
-	const target = normalizeBoneName(entry.bone);
-	return norm === target || norm.endsWith(target) || target.endsWith(norm);
-}
-
-const HANDLE_RADIUS = 0.05;
-
-/** Handle colour by joint group, mirroring the reference's arm/leg/torso/head
- * colour coding. */
-function handleColor(entry) {
-	const id = entry.id;
-	if (id === "hips" || id.startsWith("spine") || id === "chest" || id === "upperChest") return "#ffd23d";
-	if (id === "neck" || id === "head") return "#b98cff";
-	if (id.includes("Arm") || id.includes("ForeArm") || id.includes("Hand") || id.includes("Shoulder")) return "#ff8a3d";
-	return "#4dd2ff";
-}
 
 /**
  * Draggable joint spheres for pose mode. While `enabled`, renders one handle
@@ -42,205 +23,6 @@ function handleColor(entry) {
  * best matches the drag direction in screen space). Each move calls
  * `onChange()`.
  */
-export function PoseHandles({ root, enabled, onChange, onCommit }) {
-	const { camera, gl, raycaster } = useThree();
-	const meshRefs = useRef([]);
-	const jointsRef = useRef(new Map());
-	const dragRef = useRef(null);
-	const dragHandlersRef = useRef(null);
-	const onChangeRef = useRef(onChange);
-	onChangeRef.current = onChange;
-	// Called once when a drag that actually moved a joint ends: the pose the
-	// rig now stands in is the author's, and the host keeps it.
-	const onCommitRef = useRef(onCommit);
-	onCommitRef.current = onCommit;
-	const tmp = useRef({
-		origin: new THREE.Vector3(),
-		limb: new THREE.Vector3(),
-		dir: new THREE.Vector3(),
-		quat: new THREE.Quaternion(),
-		ndc: new THREE.Vector2(),
-		target: new THREE.Vector3(),
-		qDelta: new THREE.Quaternion(),
-		qWorld: new THREE.Quaternion(),
-		qParent: new THREE.Quaternion(),
-		qNew: new THREE.Quaternion(),
-	}).current;
-	// Late safety net only. Character primes the bind at clone time, while the
-	// rig is untouched; by the time this mounts a pose has already been applied,
-	// so a snapshot taken here would call that pose "rest". primeBindPose is a
-	// no-op when the stamp exists, which is the normal path.
-	useEffect(() => {
-		primeBindPose(root);
-	}, [root]);
-
-	// Resolve every joint to its bone instances whenever the character or pose
-	// mode changes. Mixamo FBX exports nest an identity "skinned" copy under
-	// the control bone; the first match is the control bone and dragging it
-	// carries the whole subtree, so the nested copy must not be written again.
-	// Resolution happens in an effect but is consumed during render, so a
-	// version counter is what actually re-renders the handles into the scene.
-	const [resolved, setResolved] = useState(0);
-
-	useEffect(() => {
-		jointsRef.current.clear();
-		if (!root || !enabled) {
-			setResolved((n) => n + 1);
-			return;
-		}
-		for (const entry of POSE_BONES) {
-			const found = [];
-			root.traverse((object) => {
-				if (object.isBone && matchesBone(object.name, entry)) found.push(object);
-			});
-			if (found.length) jointsRef.current.set(entry.id, found);
-		}
-		setResolved((n) => n + 1);
-	}, [root, enabled]);
-
-	useEffect(() => {
-		if (!enabled) return undefined;
-		const onMove = (ev) => {
-			const d = dragRef.current;
-			if (!d) return;
-			const rect = gl.domElement.getBoundingClientRect();
-			tmp.ndc.set(
-				((ev.clientX - rect.left) / rect.width) * 2 - 1,
-				-((ev.clientY - rect.top) / rect.height) * 2 + 1
-			);
-			raycaster.setFromCamera(tmp.ndc, camera);
-			if (!raycaster.ray.intersectPlane(d.plane, tmp.target)) return;
-			tmp.target.sub(d.origin);
-			if (tmp.target.lengthSq() < 1e-8) return;
-			tmp.target.normalize();
-			tmp.qDelta.setFromUnitVectors(d.limbDir, tmp.target);
-			const before = d.writable.map((bone) => bone.quaternion.toArray());
-			for (const bone of d.writable) {
-				bone.parent.getWorldQuaternion(tmp.qParent).invert();
-				bone.getWorldQuaternion(tmp.qWorld);
-				tmp.qNew.multiplyQuaternions(tmp.qDelta, tmp.qWorld).premultiply(tmp.qParent);
-				bone.quaternion.copy(tmp.qNew);
-				bone.updateMatrixWorld(true);
-			}
-			d.moved = true;
-			onChangeRef.current?.(before, d.writable.map((bone) => bone.quaternion.toArray()));
-		};
-		const onUp = () => {
-			// Detach this drag's listeners but KEEP the handler pair — nulling
-			// it here bricks every subsequent drag (startDrag refuses to start
-			// without it), the same failure the IK handles had. removeEventListener
-			// is idempotent.
-			window.removeEventListener("pointermove", onMove);
-			window.removeEventListener("pointerup", onUp);
-			window.removeEventListener("pointercancel", onUp);
-			const moved = dragRef.current?.moved === true;
-			dragRef.current = null;
-			if (moved) onCommitRef.current?.();
-			gl.domElement.style.cursor = "";
-		};
-		dragHandlersRef.current = { onMove, onUp };
-		return () => {
-			// Abort an in-flight drag when pose mode closes mid-drag.
-			if (dragHandlersRef.current) {
-				window.removeEventListener("pointermove", dragHandlersRef.current.onMove);
-				window.removeEventListener("pointerup", dragHandlersRef.current.onUp);
-				window.removeEventListener("pointercancel", dragHandlersRef.current.onUp);
-				dragHandlersRef.current = null;
-			}
-			dragRef.current = null;
-			gl.domElement.style.cursor = "";
-		};
-	}, [enabled, camera, gl, raycaster, tmp]);
-
-	useFrame(() => {
-		if (!enabled) return;
-		for (let i = 0; i < POSE_BONES.length; i++) {
-			const mesh = meshRefs.current[i];
-			if (!mesh) continue;
-			const instances = jointsRef.current.get(POSE_BONES[i].id);
-			if (instances?.length) mesh.position.copy(instances[0].getWorldPosition(tmp.origin));
-		}
-	});
-
-	if (!enabled || !root) return null;
-
-	const startDrag = (entry) => (ev) => {
-		ev.stopPropagation();
-		// Stop the fly-camera controls' element-level pointerdown from also
-		// firing: R3F's canvas listener was registered before theirs, so
-		// stopImmediatePropagation here keeps the camera still while posing.
-		if (ev.nativeEvent.stopImmediatePropagation) ev.nativeEvent.stopImmediatePropagation();
-		const instances = jointsRef.current.get(entry.id);
-		if (!instances?.length || !dragHandlersRef.current) return;
-		const bone = instances[0];
-		bone.getWorldPosition(tmp.origin);
-		let child = null;
-		for (const c of bone.children) {
-			if (c.isBone && normalizeBoneName(c.name) !== normalizeBoneName(bone.name)) {
-				child = c;
-				break;
-			}
-		}
-		if (child) child.getWorldPosition(tmp.limb).sub(tmp.origin);
-		else tmp.limb.set(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(tmp.quat)); // Mixamo limbs run along +Y
-		if (tmp.limb.lengthSq() < 1e-8) return;
-		tmp.limb.normalize();
-		const writable = [];
-		for (const inst of instances) {
-			let nested = false;
-			for (let p = inst.parent; p; p = p.parent) {
-				if (writable.includes(p)) {
-					nested = true;
-					break;
-				}
-			}
-			if (!nested) writable.push(inst);
-		}
-		camera.getWorldDirection(tmp.dir);
-		dragRef.current = {
-			writable,
-			origin: tmp.origin.clone(),
-			limbDir: tmp.limb.clone(),
-			plane: new THREE.Plane().setFromNormalAndCoplanarPoint(tmp.dir.clone(), tmp.origin.clone()),
-		};
-		gl.domElement.style.cursor = "grabbing";
-		window.addEventListener("pointermove", dragHandlersRef.current.onMove);
-		window.addEventListener("pointerup", dragHandlersRef.current.onUp);
-		window.addEventListener("pointercancel", dragHandlersRef.current.onUp);
-	};
-
-	return (
-		<group key={resolved}>
-			{POSE_BONES.map((entry, i) =>
-				jointsRef.current.has(entry.id) ? (
-					<mesh
-						key={entry.id}
-						ref={(m) => {
-							meshRefs.current[i] = m;
-						}}
-						renderOrder={999}
-						onPointerDown={startDrag(entry)}
-						onPointerOver={() => (gl.domElement.style.cursor = "grab")}
-						onPointerOut={() => {
-							if (!dragRef.current) gl.domElement.style.cursor = "";
-						}}
-					>
-						<sphereGeometry args={[HANDLE_RADIUS, 16, 16]} />
-						<meshStandardMaterial
-							color="#000000"
-							emissive={handleColor(entry)}
-							emissiveIntensity={1.5}
-							toneMapped={false}
-							depthTest={false}
-							transparent
-							opacity={0.95}
-						/>
-					</mesh>
-				) : null
-			)}
-		</group>
-	);
-}
 
 /** World-axis gizmo colours (Blender / Cascadeur convention), shared with the rotation rings. */
 const AXIS_DEFS = ROTATION_AXES.map(({ axis, dir, color }) => ({ axis: axis.toUpperCase(), dir, color }));
@@ -284,7 +66,7 @@ const FK_ROTATE_SPEED = 5;
  * Every drag move calls `onSolve(kind, trackId, targetWorld)`; the drag end
  * calls `onDragEnd(trackId)` so the caller can key it.
  */
-export function IkHandles({ chains, fkJoints, ikState, enabled, focus, onFocus, onSolve, onDragEnd, selectionOnly = false, onPartPick, focusToolsHidden = false, exposureProbeRef }) {
+export function IkHandles({ chains, fkJoints, ikState, enabled, focus, onFocus, onSolve, onDragEnd, selectionOnly = false, onPartPick, focusToolsHidden = false, exposureProbeRef, size = 1 }) {
 	const { camera, gl, raycaster, scene } = useThree();
 	const handleRefs = useRef({}); // id -> mesh (all sphere handles)
 	const handleMetaRef = useRef(new Map()); // id -> { track, radius }
@@ -686,7 +468,7 @@ export function IkHandles({ chains, fkJoints, ikState, enabled, focus, onFocus, 
 				// A coarse cloud of baked skin-surface spheres preserves the animated
 				// silhouette; camera-only changes test a few cached points, pose changes rebuild the cloud once.
 				const blockerDistance = blockerDistanceTo(occlusionRay, tmp.cameraPos, tmp.rayDirection, targetDistance, staticBlockers, skinnedProxies);
-				const visibilityDepth = meta?.track.visibilityDepth ?? (meta?.radius ?? JOINT_R) * 2;
+				const visibilityDepth = size * (meta?.track.visibilityDepth ?? (meta?.radius ?? JOINT_R) * 2);
 				const isExposed = ikControlIsExposed(targetDistance, blockerDistance, visibilityDepth);
 				visibilityDetailRef.current.set(id, {
 					exposed: isExposed,
@@ -779,7 +561,7 @@ export function IkHandles({ chains, fkJoints, ikState, enabled, focus, onFocus, 
 				const deg = rotationFromBindDeg(bindQuaternionOf(bone), bone.quaternion);
 				if (!rotationDeg || deg.x !== rotationDeg.x || deg.y !== rotationDeg.y || deg.z !== rotationDeg.z) setRotationDeg(deg);
 				if (readoutRef.current) {
-					readoutRef.current.position.copy(tmp.pos).add(tmp.delta.set(SWING_RING_R * 0.8, SWING_RING_R * 0.8, 0).applyQuaternion(camera.quaternion));
+					readoutRef.current.position.copy(tmp.pos).add(tmp.delta.set(size * SWING_RING_R * 0.8, size * SWING_RING_R * 0.8, 0).applyQuaternion(camera.quaternion));
 					readoutRef.current.visible = focusExposed;
 				}
 			}
@@ -1001,7 +783,7 @@ const CLICK_PX = 4;
 		const focused = focus === track.id;
 		return (
 			<mesh
-				key={track.id}
+				key={track.id} scale={size}
 				ref={(m) => {
 					handleRefs.current[track.id] = m;
 					if (m) {
@@ -1049,7 +831,7 @@ const CLICK_PX = 4;
 			{[...(fkJoints ?? [])].filter(([, joint]) => !joint.track.finger).map(([id, joint]) => sphereFor(joint.track, id === "hips" ? "body" : "fk", sideColor(id), id === "hips" ? HANDLE_R : JOINT_R))}
 
 			{gizmoTrack && (
-				<group ref={gizmoRef} renderOrder={999}>
+				<group ref={gizmoRef} renderOrder={999} scale={size}>
 					{AXIS_DEFS.map(({ axis, dir, color }) => {
 						const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 						return (
@@ -1103,7 +885,7 @@ const CLICK_PX = 4;
 			)}
 
 			{rotateTrack && (
-				<group ref={(g) => { ringRef.current = g; }} renderOrder={999}>
+				<group ref={(g) => { ringRef.current = g; }} renderOrder={999} scale={size}>
 					{ROTATION_AXES.map(({ axis, dir, color }) => {
 						const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
 						const active = rotationDrag?.axis === axis;
@@ -1159,47 +941,6 @@ function RotationReadout({ readout }) {
 /** A poser-only target marker for the active range pin. The target is supplied
  * in world space; the line is rebuilt every render frame so object travel and
  * the effector's keyed pose stay visually connected while the playhead moves. */
-export function RangePinMarker({ chains, track, target = null, enabled = false }) {
-	const markerRef = useRef(null);
-	const lineRef = useRef(null);
-	const effector = useRef(new THREE.Vector3()).current;
-	const targetVector = useRef(new THREE.Vector3()).current;
-	const markerColor = track?.endsWith("Hand") ? "#ff8a3d" : "#4dd2ff";
-
-	useFrame(() => {
-		if (!enabled || !track || !target) return;
-		const chain = chains?.get(track);
-		if (!chain || !markerRef.current || !lineRef.current) return;
-		targetVector.fromArray(target);
-		markerRef.current.position.copy(targetVector);
-		chain.bones[2].getWorldPosition(effector);
-		lineRef.current.geometry.setPositions([...effector.toArray(), ...targetVector.toArray()]);
-	});
-
-	return (
-		<group visible={enabled} renderOrder={1001}>
-			<mesh ref={(mesh) => {
-				markerRef.current = mesh;
-				if (mesh) mesh.layers.set(POSER_LAYER);
-			}}>
-				<sphereGeometry args={[0.035, 12, 8]} />
-				<meshBasicMaterial color={markerColor} transparent opacity={0.95} depthTest={false} depthWrite={false} />
-			</mesh>
-			<Line
-				ref={(line) => {
-					lineRef.current = line;
-					if (line) line.layers.set(POSER_LAYER);
-				}}
-				points={[[0, 0, 0], [0, 0, 0]]}
-				color={markerColor}
-				lineWidth={1.2}
-				transparent
-				opacity={0.72}
-				depthTest={false}
-			/>
-		</group>
-	);
-}
 
 /** Pose tile preview: generated lazily per model+pose and cached for the
  * session (see pose-thumbs.js); a pose that carries a thumb keeps it. */
@@ -1220,121 +961,6 @@ function PoseThumb({ model, pose, alt }) {
 	return url ? <img src={url} alt={alt} /> : <div className="tile-blank" />;
 }
 
-// Warm the thumbnail rigs while the studio sits idle: the first pose-studio
-// open then pays no FBX parse. Both shipped models, one idle render each.
-let thumbnailsWarmed = false;
-export function warmPoseThumbnails() {
-	if (thumbnailsWarmed) return;
-	thumbnailsWarmed = true;
-	warmThumbnailModels(["y-bot-tpose", "x-bot-tpose"]);
-}
-
-/**
- * Pose Studio overlay panel. `poses` is the list the caller owns; every pose
- * has `{ id, label, bones }`. The tile entry animation cascades with the same
- * stagger as the reference.
- */
-export function PoseStudioPanel({ subject, model, poses, selectedId, onSelect, onApply, onReset, onClose, closing, motionActive = false, ikCorrection = false, docked = false }) {
-	const poseLabelsKo = {
-		"T-pose": ko("T-pose", "T 포즈"),
-		Relaxed: ko("Relaxed", "편안한 자세"),
-		Contrapposto: ko("Contrapposto", "콘트라포스토"),
-		Walking: ko("Walking", "걷는 자세"),
-		Seated: ko("Seated", "앉은 자세"),
-		"Arms crossed": ko("Arms crossed", "팔짱"),
-		Pointing: ko("Pointing", "가리키기"),
-		"Hands on hips": ko("Hands on hips", "허리에 손"),
-		"Looking back": ko("Looking back", "뒤돌아보기"),
-		"Hands up": ko("Hands up", "손 올리기"),
-		Wave: ko("Wave", "손 흔들기"),
-		Thinking: ko("Thinking", "생각하기"),
-		Crouch: ko("Crouch", "웅크리기"),
-		Kneel: ko("Kneel", "무릎 꿇기"),
-		Run: ko("Run", "달리기"),
-		Jump: ko("Jump", "점프"),
-	};
-	const categoryLabelsKo = {
-		all: ko("All", "전체"),
-		basic: ko("Basic", "기본"),
-		gesture: ko("Gesture", "제스처"),
-		action: ko("Action", "동작"),
-		floor: ko("Floor", "바닥"),
-	};
-	const displayPoseLabel = (pose) => poseLabelsKo[pose.label] ?? pose.label;
-	const poseCategory = (pose) => pose.category ?? "basic";
-	const [category, setCategory] = useState("all");
-	// The apply button reads the ref, so a click straight after picking a tile
-	// applies that tile even before the parent re-renders with the new id.
-	const selectedIdRef = useRef(selectedId);
-	useEffect(() => {
-		selectedIdRef.current = selectedId;
-	}, [selectedId]);
-	const selectPose = (id) => {
-		selectedIdRef.current = id;
-		onSelect(id);
-	};
-	const categories = ["all", ...new Set(poses.map(poseCategory))];
-	const visiblePoses = category === "all" ? poses : poses.filter((pose) => poseCategory(pose) === category);
-	return (
-		<div className={"pose-studio" + (docked ? " docked" : "") + (closing ? " closing" : "")}>
-			<div className="studio-head">
-				<span>{ko(`Pose Studio · Character ${subject}`, `포즈 스튜디오 · 인물 ${subject}`, `姿势工作室 · 角色 ${subject}`)}</span>
-				<button type="button" className="x" onClick={onClose} aria-label={ko("Close pose studio", "포즈 스튜디오 닫기")}>
-					✕
-				</button>
-			</div>
-			{motionActive && (
-				<p className="studio-hint" data-pose-motion-warning role="status">
-					{ikCorrection
-						? ko("Pose mode is on — applying keys the pose as a full-body correction at the current frame; the motion stays.", "포즈 모드가 켜져 있어요 — 적용하면 현재 프레임에 전신 보정 키로 들어가고, 모션은 그대로 유지됩니다.")
-						: ko("A sample motion is moving the character — applying a pose clears it and returns to the blocking pose.", "현재 샘플 모션이 인물을 움직이고 있어요. 포즈를 적용하면 샘플 모션이 지워지고 블로킹 포즈로 돌아가요.")}
-				</p>
-			)}
-			<div className="studio-actions">
-				<button type="button" className="btn primary full" data-pose-apply onClick={() => onApply(selectedIdRef.current)}>
-					{motionActive
-						? (ikCorrection ? ko("Key pose as IK correction", "포즈를 IK 보정 키로 적용") : ko("Clear motion and apply pose", "모션 지우고 포즈 적용"))
-						: ko("Apply pose", "포즈 적용")}
-				</button>
-				<button type="button" className="btn ghost full" onClick={onReset}>
-					{ko("Reset pose", "포즈 초기화")}
-				</button>
-			</div>
-			{categories.length > 2 && (
-				<div className="studio-filters" aria-label={ko("Pose categories", "포즈 카테고리")}>
-					{categories.map((id) => (
-						<button
-							type="button"
-							key={id}
-							className={"btn ghost" + (id === category ? " active" : "")}
-							aria-pressed={id === category}
-							onClick={() => setCategory(id)}
-						>
-							{categoryLabelsKo[id] ?? id}
-						</button>
-					))}
-				</div>
-			)}
-			<PoseTileGrid
-				poses={visiblePoses}
-				model={model}
-				selectedId={selectedId}
-				onSelect={selectPose}
-				categoryOf={poseCategory}
-				labelOf={displayPoseLabel}
-			/>
-		</div>
-	);
-}
-
-/**
- * The pose tiles themselves, without the studio around them.
- *
- * The Inspector shows the same library as the studio panel, so choosing a pose
- * is the same act in both places: see the shape, click the shape. A dropdown
- * of names cannot do that — a pose read out of a photograph is recognisable
- * only by how the body looks.
- */
 export function PoseTileGrid({
 	poses,
 	model,

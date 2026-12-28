@@ -1,6 +1,6 @@
 {
   "name": "cozyclay",
-  "description": "CozyClay agent skills for Claude Code: browser previs and MCP-driven studio control.",
+  "description": "CozyClay for Claude Code: build one Three.js scene over MCP and review its shots in the editor.",
   "owner": {
     "name": "HaD0Yun",
     "url": "https://github.com/HaD0Yun"
@@ -10,7 +10,7 @@
       "name": "cozyclay",
       "displayName": "CozyClay",
       "source": "./plugins/cozyclay",
-      "description": "Block scenes, pose characters, author cameras and cuts, and drive CozyClay over MCP from a coding agent.",
+      "description": "Edit scene code from a coding agent, preview each save and review shots in CozyClay.",
       "category": "productivity",
       "keywords": [
         "cozyclay",

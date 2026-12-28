@@ -24,7 +24,7 @@
 import * as THREE from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { fist, mitten } from "./block.js";
-import { createJointRig, restOf, solidsOf } from "./parts.js";
+import { createJointRig, restOf } from "./parts.js";
 
 // The navy of the sole and the lines is read off the drawing.
 const WHITE = "#f4f4f2", NAVY = "#0b1c52", INK = "#0a1a50", EYE = "#050508";
@@ -41,7 +41,7 @@ const ORIGIN = [0, 0, 0], UP = [0, 1, 0], OUT = [1, 0, 0];
  *   upperArm, foreArm: the slab's [w, d] at its two ends
  *   elbowGap, wristGap: metres from the elbow / wrist joint to each part it joins; gap: the same at every other joint
  */
-export const CUBE_SHAPE = Object.freeze({
+const CUBE_SHAPE = Object.freeze({
 	head: [0.2095, 0.224, 0.2023], headBottom: 1.535,
 	neck: [1.48, 1.535],
 	chest: [0.28, 0.21, 0.2],
@@ -116,9 +116,6 @@ function layout(S) {
 	}
 	return parts;
 }
-
-/** The cube look's solids as drawn, in the proportions it draws with (CUBE_SHAPE; parts.js solidsOf). */
-export const cubeSolids = () => solidsOf(layout(CUBE_SHAPE));
 
 /** The figure is white (the owner's pick, 2026-11-19): a character's tint and colour are not used. `shape`
  * (optional): proportions to draw with instead of CUBE_SHAPE, for comparing sets side by side. */

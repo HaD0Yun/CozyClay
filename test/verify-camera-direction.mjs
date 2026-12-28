@@ -35,7 +35,9 @@ const aimed = updateCameraBlock({ mode: "rail", cameraRail: rail }, { aim: { ids
 assert.deepEqual([aimed.aim, aimed.focalMm], [{ ids: ["char-a", "char-b"] }, 35]);
 assert.deepEqual(updateCameraBlock(aimed, { aim: { point: { x: 0, y: 1, z: 0 } } }).aim, { point: { x: 0, y: 1, z: 0 } });
 assert.equal("aim" in updateCameraBlock(aimed, { aim: null, focalMm: null }), false, "null clears the aim");
-assert.equal("aim" in removeCameraRail(aimed) || "focalMm" in removeCameraRail(aimed), false, "no rail, no aim or lens");
+assert.equal("aim" in removeCameraRail(aimed), false, "no rail, no aim");
+assert.deepEqual([removeCameraRail(aimed).mode, removeCameraRail(aimed).focalMm], ["follow", 35], "a shot that follows on without its rail keeps its lens");
+assert.equal("focalMm" in updateCameraBlock(removeCameraRail(aimed), { mode: "keys" }), false, "keys hold a lens of their own");
 assert.equal("aim" in createCameraBlock({ mode: "keys" }), false);
 const stored = createShotAuthoringDocument({ frameCount: 48, shots: [{ id: "shot-1", name: "Dolly", startFrame: 0, endFrame: 47, cameraKeys: [], camera: aimed }] }).shots[0].camera;
 assert.deepEqual([stored.aim, stored.focalMm], [{ ids: ["char-a", "char-b"] }, 35], "persistence keeps the aim and the lens");

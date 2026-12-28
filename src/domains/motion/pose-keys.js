@@ -1,12 +1,14 @@
 // Pose mode's keying (the Sequencer key bar, src/shell/PoseKeyBar.jsx), for the motion owner (domains/motion.js): the rig as it
 // plays at a frame, K over the whole body with where the character stands, and the placement track (motion/placement-keys.js).
 import * as THREE from "three";
-import { REST_BONES } from "../../app-stage.jsx";
+import { REST_BONES } from "../../stage-startup-defaults.js";
 import { createIkState, ikBakeKeyframe, ikEvaluate, resolveIkRig } from "../../motion/ik.js";
 import { playTakeFrame as applyTakeFrame } from "../../character-playback.js";
 import { DEFAULT_POSE, restoreBindPositions, applyPose, applyHipsOffset } from "../../poses.js";
 import { restFingers } from "../../motion/fingers.js";
-import { StudioProtocolError } from "../../studio-agent-protocol.js";
+import { StudioProtocolError } from "../../studio-error-codes.js";
+import { proxyRefusal } from "../../character-kind.js";
+import { ko } from "../../locale.js";
 import { PLACEMENT_TRACK, placementTrackKey } from "../../motion/placement-keys.js";
 import { encodeMotionKeys } from "./motion-intent-codec.js";
 
@@ -31,7 +33,10 @@ export function createPoseKeys({ appContext, rigFor, visibleMotion, editKeys, ru
 	// Pose mode's K: every part of the body as it stands at the playhead, plus where the character stands.
 	function keyAll(id, at, placement) {
 		const rig = rigFor(id), resolved = rig && resolveIkRig(rig);
-		if (!resolved) throw new StudioProtocolError('TARGET_NOT_READY', 'The character rig is not loaded.');
+		if (!resolved) {
+			const character = appContext.storeDomain('cast').read().find(entry => entry.id === id);
+			throw new StudioProtocolError('TARGET_NOT_READY', proxyRefusal(character, 'pose') ?? ko('The character rig is not loaded.', '인물 리그가 로드되지 않았어요.', '角色的骨骼尚未加载。'));
+		}
 		const scratch = { ...createIkState(), tracked: new Set([...resolved.chains.keys(), ...resolved.fkJoints.keys()]) };
 		ikBakeKeyframe(resolved.chains, scratch, at, resolved.fkJoints);
 		const keyed = encodeMotionKeys(scratch.keys)[0]?.tracks ?? {};

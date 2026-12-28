@@ -8,6 +8,7 @@
 import { ASSET_MAX_SOURCE_BYTES, imageFilesFrom, meshIdForBytes, normalizeAsset } from "./scene-assets.js";
 import { bytesAsUint8, dataViewOf, isFbxBinaryMagic, isGlbMagic, readFbxVersion } from "./mesh-sniff.js";
 import { parseFbxBounds } from "./scene-fbx.js";
+import { ko } from "./locale.js";
 
 export { isGlbMagic, isFbxBinaryMagic, readFbxVersion, parseFbxBounds };
 
@@ -30,16 +31,17 @@ const TYPE_GLB = "model/gltf-binary";
 const TYPE_OBJ = "model/obj";
 const TYPE_FBX = "model/fbx";
 
+const MAX_MB = Math.round(ASSET_MAX_SOURCE_BYTES / (1024 * 1024));
 const MESSAGE = Object.freeze({
-	noFile: "No model file was given.",
-	tooLarge: `That model is too large to import — larger than ${Math.round(ASSET_MAX_SOURCE_BYTES / (1024 * 1024))} MB.`,
-	notGlb: "That file is not a GLB model.",
-	notObj: "That file is not an OBJ model.",
-	notFbx: "That file is not an FBX model.",
-	fbxTooOld: "That FBX file is too old to import.",
-	notModel: "That file is not a 3D model.",
-	noGeometry: "That model has no measurable geometry.",
-	notStored: "That model could not be prepared for storage.",
+	noFile: ko("No model file was given.", "모델 파일이 없어요.", "未提供模型文件。"),
+	tooLarge: ko(`That model is larger than ${MAX_MB} MB.`, `모델이 ${MAX_MB} MB보다 커서 가져올 수 없어요.`, `该模型超过 ${MAX_MB} MB，无法导入。`),
+	notGlb: ko("That file is not a GLB model.", "이 파일은 GLB 모델이 아니에요.", "该文件不是 GLB 模型。"),
+	notObj: ko("That file is not an OBJ model.", "이 파일은 OBJ 모델이 아니에요.", "该文件不是 OBJ 模型。"),
+	notFbx: ko("That file is not an FBX model.", "이 파일은 FBX 모델이 아니에요.", "该文件不是 FBX 模型。"),
+	fbxTooOld: ko("That FBX file is too old to import.", "FBX 파일 버전이 너무 오래돼서 가져올 수 없어요.", "该 FBX 文件版本过旧，无法导入。"),
+	notModel: ko("That file is not a 3D model.", "이 파일은 3D 모델이 아니에요.", "该文件不是 3D 模型。"),
+	noGeometry: ko("That model has no measurable geometry.", "모델에 크기를 잴 수 있는 형상이 없어요.", "该模型没有可测量的几何体。"),
+	notStored: ko("That model could not be prepared for storage.", "모델을 저장할 수 있게 준비하지 못했어요.", "无法准备存储该模型。"),
 });
 
 // A file counts as a model by its MIME type alone, or by its extension when
@@ -260,17 +262,15 @@ function fitOrRefuse(bounds) {
 // The loader's own errors are not sentences for a toast; map them to ours.
 function fbxFailureMessage(error) {
 	const message = String(error?.message ?? "");
-	if (/no measurable geometry|too old to import|not an FBX/i.test(message)) return message;
 	if (/unsupported.*version|FileVersion/i.test(message)) return MESSAGE.fbxTooOld;
 	return MESSAGE.notFbx;
 }
 
 function fitFbx(bytes) {
-	try {
-		return fitOrRefuse(parseFbxBounds(bytes));
-	} catch (error) {
-		throw new Error(fbxFailureMessage(error), { cause: error });
-	}
+	let bounds;
+	try { bounds = parseFbxBounds(bytes); }
+	catch (error) { throw new Error(fbxFailureMessage(error), { cause: error }); }
+	return fitOrRefuse(bounds);
 }
 
 // Stored type and standing size, from what the bytes are.

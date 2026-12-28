@@ -14,9 +14,8 @@
 //   onOpen(listener)       -> unsubscribe (optional)    the host asks the Studio to open { token, name };
 //                                                       a request made before a listener exists waits for one
 // `name` is the file name with its extension. `token` is opaque to the Studio:
-// it is kept as the project's handle (the last-project record and the recent
-// list in IndexedDB) and handed back to read and write, so it must keep naming
-// the same file across launches. Any script in the page can call the bridge,
+// the editor keeps it as the open project's handle and hands it back to
+// read and write. The host owns its recent files. Any script can call the bridge,
 // so the host accepts only tokens it issued and never reads one as a path.
 
 const METHODS = ["pickForOpen", "pickForSave", "read", "write"];
@@ -66,21 +65,13 @@ export async function writeHostProjectFile(handle, text) {
 	await requireBridge().write(handle.hostToken, text);
 }
 
-// How many projects the host asked for are still being opened. A brief for
-// one of them waits until this says false (src/host-agent-brief.js).
-let opening = 0;
-export const hostProjectOpening = () => opening > 0;
-
-// Projects the host asks the Studio to open. Returns the unsubscribe function.
-// A listener that returns a promise keeps the project "opening" until it settles.
+// The host can also deliver a project selected before the editor mounted.
 export function subscribeHostProjectOpen(listener) {
 	const files = bridge();
 	if (typeof files?.onOpen !== "function") return () => {};
 	const unsubscribe = files.onOpen((value) => {
 		try {
-			const opened = listener(hostFile(value));
-			opening += 1;
-			Promise.resolve(opened).catch(() => {}).finally(() => { opening -= 1; });
+			Promise.resolve(listener(hostFile(value))).catch(error => console.warn("cozyclay: " + error.message));
 		} catch (error) {
 			console.warn(`cozyclay: ${error.message}`);
 		}

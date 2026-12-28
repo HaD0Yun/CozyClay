@@ -11,17 +11,19 @@
 // A draw with an override material (the outline prepass, the depth and normal
 // plates) is left alone, and so is the orthographic plan.
 //
-// Per draw, at half resolution past 960 px wide: a depth-only prepass of the
+// Per draw, at half resolution past FULL_WIDTH: a depth-only prepass of the
 // opaque set, the occlusion within AO_RADIUS of each pixel from SAMPLES samples
 // (how far each sample's direction rises above the surface the depth holds,
 // weighted toward the near ones and faded with the fog), a depth-aware 5x5
 // blur, then a multiply over the frame just drawn. The prepass reuses the
-// shadow maps the draw already made. On an Apple M4 Pro it adds about 0.4 ms of
-// GPU time to a 1920x1080 export frame.
+// shadow maps the draw already made.
 import * as THREE from "three";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import { GIZMO_LAYER, POSER_LAYER } from "./dualview.jsx";
 
+// The widest picture, in pixels, that is shaded at every pixel: a high-density laptop screen and a 1440p export. At half
+// resolution the shading steps past the edges it stops at, as saw teeth along a form.
+const FULL_WIDTH = 2880;
 const AO_RADIUS = 0.4;
 const SAMPLES = 16;
 // A sample whose direction rises less than this cosine above the normal is the
@@ -146,8 +148,8 @@ export function installOcclusion(scene, settings) {
 		const shadows = renderer.shadowMap, shadowAuto = shadows.autoUpdate, shadowNeeds = shadows.needsUpdate;
 		renderer.getViewport(viewport);
 		renderer.getScissor(scissor);
-		const pixels = renderer.getCurrentViewport(new THREE.Vector4()), half = pixels.z > 960 ? 0.5 : 1;
-		const width = Math.max(1, Math.round(pixels.z * half)), height = Math.max(1, Math.round(pixels.w * half));
+		const pixels = renderer.getCurrentViewport(new THREE.Vector4()), detail = pixels.z > FULL_WIDTH ? 0.5 : 1;
+		const width = Math.max(1, Math.round(pixels.z * detail)), height = Math.max(1, Math.round(pixels.w * detail));
 		const { prepass, raw, smooth } = targetsFor(width, height), hidden = [];
 		try {
 			scene.traverse((node) => { if (node.visible && leftOut(node)) { hidden.push(node); node.visible = false; } });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import {
 	installSignalCleanup,
 	spawnOwned,
@@ -21,6 +21,8 @@ if (!command) {
 
 const chromeCandidates = [
 	process.env.CHROME_PATH,
+	...(process.platform === "win32" ? [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA]
+		.filter(Boolean).map(root => join(root, "Google", "Chrome", "Application", "chrome.exe")) : []),
 	"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 	"/usr/bin/google-chrome",
 	"/usr/bin/chromium",
@@ -37,19 +39,13 @@ const chromeFlags = [
 	...customFlags,
 ];
 
-const port = Number(process.env.CDP_PORT || 9222);
-// The studio lives at /app/; "/" is the static landing page, and a QA run
-// pointed there fails every selector before a single assertion is useful.
-const pageUrl = process.env.QA_URL || "http://127.0.0.1:5180/app/";
-// These suites own their app startup. Keep bootstrap
-// on the plain origin instead of starting an app lifetime it must replace.
-const ownsSceneStartup = commandArgs.some((arg) => ["qa-camera-record-browser.mjs", "qa-shell-narrow-browser.mjs", "qa-export-menu-browser.mjs", "qa-export-recovery-browser.mjs"].includes(basename(arg)));
-const bootstrapUrl = ownsSceneStartup ? `${new URL(pageUrl).origin}/favicon.ico` : pageUrl;
-const cdpUrl = `http://127.0.0.1:${port}/json/version`;
+let port = Number(process.env.CDP_PORT || 0);
+const pageUrl = process.env.QA_URL || "http://127.0.0.1:5180/scene/";
 const timeoutMs = Number(process.env.QA_CDP_TIMEOUT_MS || 30000);
 
-try {
-	await fetch(cdpUrl, { signal: AbortSignal.timeout(1000) });
+const cdpUrl = () => "http://127.0.0.1:" + port + "/json/version";
+if (port) try {
+	await fetch(cdpUrl(), { signal: AbortSignal.timeout(1000) });
 	throw new Error(`CDP port ${port} is already in use; stop the existing QA browser first`);
 } catch (error) {
 	if (!String(error?.message).includes("fetch failed")) throw error;
@@ -102,10 +98,11 @@ try {
 		chrome.stderr.on("data", chunk => {
 			process.stderr.write(chunk);
 			stderr = (stderr + chunk).slice(-16000);
-			if (/DevTools listening on ws:\/\//.test(stderr)) finish();
+			const ready = /DevTools listening on ws:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)\//.exec(stderr);
+			if (ready) { port = Number(ready[1]); finish(); }
 		});
 	});
-	const response = await fetch(cdpUrl, { signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
+	const response = await fetch(cdpUrl(), { signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
 	if (!response.ok) throw new Error(`QA browser CDP readiness returned HTTP ${response.status}`);
 	const version = await response.json();
 	if (!version.webSocketDebuggerUrl) throw new Error("QA browser CDP readiness omitted its websocket URL");
@@ -115,20 +112,7 @@ try {
 	leaveGuard = await acceptLeaveDialogs(version.webSocketDebuggerUrl, timeoutMs);
 	session = await browserSession(port, timeoutMs, events);
 
-	// With nothing stored the Studio makes a first open: a new project of its own, the Agent pane unfolded. The suites
-	// were written for the studio a returning author sees (a project session, the stage to themselves), so one is
-	// seeded before navigation. QA_FIRST_OPEN=1 leaves the storage empty for a run that wants the first open.
-	if (process.env.QA_FIRST_OPEN !== "1") {
-		await session.navigate(`${new URL(pageUrl).origin}/favicon.ico`);
-		await session.evaluate("(() => { const key = 'cozyclay.project-session.v1'; if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ name: 'QA', updatedAt: Date.now() })); })()");
-		// The same returning author folded the Agent pane; a suite opens it when it needs it (src/shell/agent-pane.js).
-		await session.evaluate("(() => { const key = 'cozyclay.shell.agent-pane.v1'; if (!localStorage.getItem(key)) localStorage.setItem(key, 'folded'); })()");
-		// ...and adds the characters it works with itself: no starter figure on the projects it creates (src/starter-figure.js),
-		// and no first-step card over the view (src/first-step.js).
-		await session.evaluate("(() => { const key = 'cozyclay.first-step.v1'; if (!localStorage.getItem(key)) localStorage.setItem(key, 'done'); })()");
-		await session.evaluate("(() => { const key = 'cozyclay.starter-figure.v1'; if (!localStorage.getItem(key)) localStorage.setItem(key, 'off'); })()");
-	}
-	await session.navigate(bootstrapUrl);
+	await session.navigate(pageUrl);
 
 	phase = "runner";
 	runnerMs = Date.now() - started;
@@ -153,7 +137,7 @@ try {
 			const diagnostic = {
 				phase, failure, elapsedMs: Date.now() - started,
 				chrome: { pid: chrome?.pid, exitCode: chrome?.exitCode, signalCode: chrome?.signalCode, stderr },
-				cdp: { url: cdpUrl, ready: cdpReady, cdpMs, runnerMs }, events,
+				cdp: { url: cdpUrl(), ready: cdpReady, cdpMs, runnerMs }, events,
 			};
 			if (session) {
 				try {

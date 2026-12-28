@@ -3,32 +3,48 @@
 	inset: 0;
 	width: 100%;
 	height: 100%;
-	z-index: 12;
+	z-index: 6;
 	pointer-events: none;
 	touch-action: none;
 }
 .review-overlay.active { pointer-events: auto; cursor: crosshair; }
-.viewport-measure-status {
+:root[data-pencil-armed] .viewport canvas,
+.app[data-plan-draw] .viewport canvas { cursor: crosshair; }
+/* The same strip as the mode tabs above it, in the middle of the view and level with the Top-View. */
+.review-pencil-bar {
 	position: absolute;
-	left: 50%;
-	bottom: 18px;
+	top: calc(var(--shell-stage-top) + 6px);
+	left: calc((100vw - var(--shell-center-right)) / 2);
+	z-index: 10;
+	display: flex;
+	gap: 1px;
+	padding: 2px;
 	transform: translateX(-50%);
-	z-index: 14;
-	pointer-events: none;
-	padding: 5px 8px;
 	border-radius: 5px;
-	background: rgba(7, 7, 8, .86);
-	color: #ffbf47;
-	font: 600 12px/1.2 ui-monospace, monospace;
-}
-.viewport-measure-readout {
-	display: block;
-	padding: 4px 7px;
-	border-radius: 5px;
-	background: rgba(7, 7, 8, .86);
-	color: #ffbf47;
-	font: 600 12px/1.2 ui-monospace, monospace;
-	white-space: nowrap;
+	background: var(--surface-bar);
+	& button {
+		height: 22px;
+		padding: 0 12px;
+		border: 0;
+		border-radius: 3px;
+		background: none;
+		color: var(--text-2);
+		font: 400 11.5px var(--sans);
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	& button:hover:not(:disabled) { background: rgb(255 255 255 / 8%); color: var(--text-1); }
+	& button:disabled { color: var(--text-off); cursor: default; }
+	& button:last-child { background: var(--surface-active); color: var(--text-1); }
+	/* A dot in a square of the strip's height; the ring says which one draws. */
+	& .review-pencil-swatch {
+		display: grid;
+		place-items: center;
+		width: 22px;
+		padding: 0;
+		&::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+		&[aria-pressed="true"]::before { outline: 1.5px solid var(--text-1); outline-offset: 2px; }
+	}
 }
 .review-toggle {
 	display: flex;

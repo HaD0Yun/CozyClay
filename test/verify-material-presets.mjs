@@ -6,14 +6,10 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { normalizeSculptRecipe, patchSculptRecipe, expandSculptParts } from "../src/sculpt-recipe.js";
 import { buildSculptGroup, disposeSculptGroup } from "../src/sculpt-geometry.js";
-import { FINISH_ROUGHNESS, MATERIAL_FINISHES, MATERIAL_LOOKS, MATERIAL_PRESETS, lookTint } from "../src/material-presets.js";
+import { FINISH_ROUGHNESS, MATERIAL_LOOKS, MATERIAL_PRESETS, lookTint } from "../src/material-presets.js";
 import { lookMaterial } from "../src/material-look.js";
 import { PATTERN_NAMES, PATTERN_SIZE, patternPixels } from "../src/material-textures.js";
 import { normalizeSceneObject, updateSceneObject, objectPatchFields, serializeScene, loadScene } from "../src/scene-objects.js";
-import { elementByPath } from "../src/studio-elements.js";
-import { elementReadback, elementSetSchema } from "../src/commands/elements.js";
-import { validateStudioSchema } from "../src/studio-agent-protocol.js";
-import "../src/commands/elements/object.js";
 
 let failures = 0;
 async function check(name, fn) {
@@ -101,17 +97,6 @@ await check("object.update sets, clears and ignores; its field list names the ke
 	assert.equal(objectPatchFields({ renderer: "light" }).includes("material"), false);
 });
 
-await check("object.set refuses an unknown preset with its path, reads a set one back; the declaration mirrors the table", () => {
-	assert.throws(() => validateStudioSchema(elementSetSchema("object"), { id: "box-1", set: { material: "marble" } }), /\$\.set\.material: "marble" is not one of: clay, wood/);
-	validateStudioSchema(elementSetSchema("object"), { id: "box-1", set: { material: "straw", finish: "satin" } });
-	assert.deepEqual(elementReadback("object", cube({ material: "wood" })).filter((row) => /material|finish/.test(row.path)), [{ path: "object.material", text: "wood" }]);
-	assert.equal(elementReadback("object", cube()).some((row) => /material|finish/.test(row.path)), false, "a plain object's receipt stays as short as before");
-	assert.deepEqual(elementByPath("object.material").enum, [...MATERIAL_PRESETS]);
-	assert.deepEqual(elementByPath("object.finish").enum, [...MATERIAL_FINISHES]);
-});
-
-/* ----------------------------------------------------------- factory ---- */
-
 await check("the factory returns the right material class per preset, in Node, with no texture", () => {
 	const clay = lookMaterial({ color: "#336699" });
 	assert.equal(clay.type, "MeshStandardMaterial");
@@ -142,16 +127,25 @@ await check("a blockout-grey part takes the preset's own colour; an authored col
 });
 
 await check("the pattern patch lands in three's own shader sources and shares one texture per pattern", () => {
-	const a = compileShader(lookMaterial({ material: "wood" }));
-	const b = compileShader(lookMaterial({ material: "wood", color: "#ffffff" }));
+	const woodA = lookMaterial({ material: "wood" });
+	const woodB = lookMaterial({ material: "wood", color: "#ffffff" });
+	const a = compileShader(woodA);
+	const b = compileShader(woodB);
 	const c = compileShader(lookMaterial({ material: "brick" }));
+	const differentSize = compileShader(lookMaterial({ material: "wood", size: [0.3, 1, 0.3] }));
 	for (const name of ["vLookPos = lookP", "uniform float lookGrain"]) assert.ok(a.vertexShader.includes(name), name);
 	for (const name of ["lookTriplanar( vLookPos, lookW )", "roughnessFactor = clamp( roughnessFactor + ( lookTex.b", "normal = lookPerturb("]) assert.ok(a.fragmentShader.includes(name), name);
 	assert.ok(a.uniforms.lookMap.value.isDataTexture);
 	assert.deepEqual([a.uniforms.lookMap.value.image.width, a.uniforms.lookMap.value.image.height], [PATTERN_SIZE, PATTERN_SIZE]);
 	assert.equal(a.uniforms.lookMap.value, b.uniforms.lookMap.value, "one texture per pattern");
 	assert.notEqual(a.uniforms.lookMap.value, c.uniforms.lookMap.value);
-	assert.notEqual(a.uniforms.lookAmount, b.uniforms.lookAmount, "uniform values stay per material");
+	assert.equal(woodA.onBeforeCompile, woodB.onBeforeCompile, "identical preset/size pairs share the compile hook");
+	assert.equal(woodA.customProgramCacheKey, woodB.customProgramCacheKey, "identical preset/size pairs share the program key hook");
+	assert.equal(a.uniforms.lookAmount, b.uniforms.lookAmount, "identical preset/size pairs share immutable uniforms");
+	assert.equal(a.uniforms.lookExtent, b.uniforms.lookExtent, "identical preset/size pairs share extent uniforms");
+	assert.notEqual(a.uniforms.lookExtent, differentSize.uniforms.lookExtent, "different sizes keep independent extent uniforms");
+	assert.notEqual(lookMaterial({ material: "wood" }).color, lookMaterial({ material: "wood", color: "#ffffff" }).color, "colour stays per material");
+	assert.notEqual(lookMaterial({ material: "wood" }).roughness, lookMaterial({ material: "wood", finish: "gloss" }).roughness, "finish roughness stays per material");
 	for (const name of MATERIAL_PRESETS) {
 		const pattern = MATERIAL_LOOKS[name].pattern;
 		if (pattern) assert.ok(PATTERN_NAMES.includes(pattern), `${name} draws a known pattern`);

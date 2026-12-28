@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import "./details.css";
 
+/** Without a `title` it is the panel's only section, and the panel's own head names it. */
 export default function Foldout({ title, hidden, defaultOpen = true, openSignal = 0, children }) {
 	const [open, setOpen] = useState(defaultOpen);
 	const cardRef = useRef(null);
@@ -20,12 +21,12 @@ export default function Foldout({ title, hidden, defaultOpen = true, openSignal 
 	}, [openSignal]);
 	return (
 		<section ref={cardRef} className={"card foldout v2-details-section" + (open ? " open" : "")} hidden={hidden}>
-			<h3>
+			{title && <h3>
 				<button type="button" className="foldout-head v2-details-foldout-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
 					<span className="foldout-arrow v2-details-foldout-arrow" data-open={open ? "true" : "false"} aria-hidden="true" />
 					<span className="foldout-title v2-details-foldout-title">{title}</span>
 				</button>
-			</h3>
+			</h3>}
 			{open && <div className="foldout-body v2-details-foldout-body">{children}</div>}
 		</section>
 	);

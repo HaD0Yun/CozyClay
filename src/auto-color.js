@@ -41,23 +41,15 @@ export function autoColorHex(id) {
 		.join("")}`;
 }
 
-/** Persistence: same contract as the locale choice — a plain flag, own key,
- * and storage failures mean "default", never a crash. Default is OFF, like
- * Blender's shading color defaulting to Material rather than Random. */
-export const AUTO_COLOR_KEY = "cozyclay.auto-color.v1";
+/** Kept with the scene. Off unless it was turned on there, like Blender's shading colour defaulting to Material. */
+const AUTO_COLOR_KEY = "cozyclay.auto-color.v1";
 
-export function loadAutoColor() {
-	try {
-		return localStorage.getItem(AUTO_COLOR_KEY) === "1";
-	} catch {
-		return false;
-	}
+export function readAutoColor(storage) {
+	try { return storage.getItem(AUTO_COLOR_KEY) === "1"; }
+	catch { return false; }
 }
 
-export function saveAutoColor(on) {
-	try {
-		localStorage.setItem(AUTO_COLOR_KEY, on ? "1" : "0");
-	} catch {
-		/* a blocked storage is not a reason to lose the toggle */
-	}
+export function writeAutoColor(storage, on) {
+	try { storage.setItem(AUTO_COLOR_KEY, on ? "1" : "0"); }
+	catch { /* a blocked storage is not a reason to lose the toggle */ }
 }

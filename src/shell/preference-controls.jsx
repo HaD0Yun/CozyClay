@@ -1,18 +1,5 @@
-import { useState } from "react";
 import { ko, LOCALE, setLocale } from "../locale.js";
-import { readTheme, saveTheme } from "../theme.js";
 import { WORLD_SCALE, setWorldScale } from "../world-scale.js";
-
-const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "") ? "⌘" : "Ctrl ";
-
-const HOTKEYS = [
-	["Move", "W", "이동"],
-	["Rotate", "E", "회전"],
-	["Scale", "R", "크기 조절"],
-	["Frame selection", "F", "선택 프레임"],
-	["Duplicate", `${MOD}D`, "복제"],
-	["Drop to floor", "End", "바닥에 놓기"],
-];
 
 export function PreferenceRow({ title, description, children, testid, full = false }) {
 	return (
@@ -50,30 +37,6 @@ export function ToggleControl({ pressed, onChange, label, testid }) {
 		>
 			<span className="v2-preferences__toggle-thumb" aria-hidden="true" />
 		</button>
-	);
-}
-
-export function ThemeControls() {
-	const [theme, setTheme] = useState(readTheme);
-	const options = [
-		{ id: "dark", label: ko("Dark", "다크") },
-		{ id: "light", label: ko("Light", "라이트", "浅色") },
-	];
-	return (
-		<div className="v2-preferences__language-controls" role="group" aria-label={ko("Theme", "테마")}>
-			{options.map((option) => (
-				<button
-					type="button"
-					key={option.id}
-					className={"v2-preferences__language" + (theme === option.id ? " is-selected" : "")}
-					data-testid={`settings-theme-${option.id}`}
-					aria-pressed={theme === option.id}
-					onClick={() => setTheme(saveTheme(option.id))}
-				>
-					{option.label}
-				</button>
-			))}
-		</div>
 	);
 }
 
@@ -120,19 +83,6 @@ export function WorldScaleControls() {
 				>
 					{option.label}
 				</button>
-			))}
-		</div>
-	);
-}
-
-export function ReadonlyHotkeys() {
-	return (
-		<div className="v2-preferences__hotkeys" data-testid="preferences-hotkeys">
-			{HOTKEYS.map(([english, key, korean]) => (
-				<div className="v2-preferences__hotkey" key={english}>
-					<span>{ko(english, korean)}</span>
-					<kbd>{key}</kbd>
-				</div>
 			))}
 		</div>
 	);

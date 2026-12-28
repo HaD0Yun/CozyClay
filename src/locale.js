@@ -1,7 +1,5 @@
-// CozyClay UI locale: English by default, Korean and Simplified Chinese on request.
-//
-// An explicit choice saved in localStorage wins. Without one, the UI always
-// starts in English regardless of browser or operating-system language.
+// The editor opens in English unless a language has already been chosen,
+// whatever language the browser or the operating system is set to.
 // The locale is fixed for the lifetime of the page — every label goes through
 // ko() at render time, so switching saves the choice and reloads.
 //
@@ -25,25 +23,12 @@ function stored() {
 export const LOCALE = stored() ?? "en";
 export const isKo = LOCALE === "ko";
 export const isZh = LOCALE === "zh";
-// Whether the operator has ever picked a language. A Korean browser that has
-// not chosen yet still gets the English default, so the Settings trigger wears
-// "한국어" as its first-run cue until a choice is stored (#193).
-export const localeChosen = stored() !== null;
 
 /** The label for the active locale: Korean text, the Chinese override or dictionary entry, or the English default. */
 export function ko(en, koText, zhText) {
 	if (isKo) return koText;
 	if (isZh) return zhText ?? ZH[en] ?? en;
 	return en;
-}
-
-/** Save the language the page is already in as the visitor's choice. Nothing changes on screen, so no reload. */
-export function keepLocale() {
-	try {
-		localStorage.setItem(KEY, LOCALE);
-	} catch {
-		// Private mode without storage: the page stays in this language for this load.
-	}
 }
 
 export function setLocale(next) {

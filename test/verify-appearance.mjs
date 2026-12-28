@@ -7,7 +7,7 @@ function expect(name, condition, detail = "") {
 	if (!condition) failures += 1;
 }
 
-const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+const app = readFileSync(new URL("../src/scene-node/SceneViewport.jsx", import.meta.url), "utf8");
 const props = readFileSync(new URL("../src/props.jsx", import.meta.url), "utf8");
 const room = readFileSync(new URL("../src/room.jsx", import.meta.url), "utf8");
 const dualview = readFileSync(new URL("../src/dualview.jsx", import.meta.url), "utf8");

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import * as THREE from "three";
+import { createWheelGlide, glideCamera } from "../src/scene-node/wheel-glide.js";
 
 const source = readFileSync(new URL("../src/controls.jsx", import.meta.url), "utf8")
 	.replace(/^import .*;\n/gm, "")
@@ -39,6 +40,8 @@ for (const name of ["InvalidStateError", "NotFoundError"]) {
 		THREE, window, document,
 		CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
 		useRef: (current) => ({ current }),
+		useState: (first) => [first()],
+		createWheelGlide, glideCamera,
 		useEffect: (effect) => effects.push(effect),
 		useFrame: () => {},
 		useThree: () => ({ gl: { domElement: canvas }, invalidate: () => {} }),

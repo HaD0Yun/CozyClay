@@ -23,10 +23,9 @@ console.error = () => {};
 
 const server = await createServer({ configFile: false, logLevel: "silent", root: fileURLToPath(new URL("../", import.meta.url)),
 	server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true, include: [] }, appType: "custom",
-	// drei's and three's barrels and app-stage.jsx (the whole app) pull modules Node cannot load (https imports);
+	// drei's and three's barrels pull modules Node cannot load (https imports);
 	// point each at the one module the stage uses.
 	plugins: [{ name: "stage-barrels", enforce: "pre",
-		load(id) { return id.endsWith("/src/app-stage.jsx") ? 'export { defaultCharacterTint } from "./stage-startup-defaults.js";' : null; },
 		transform(code, id) {
 			if (!id.includes("/src/")) return null;
 			return code

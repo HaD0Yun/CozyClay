@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { usePlaybackEffects } from "./motion/playback-frame-store.js";
+import { RENDER_ACTIVITY_EVENT } from "./render-scheduler.js";
 
 export const RENDER_ACTIVITY_KEYS = new Set([
 	"KeyW",
@@ -9,7 +10,6 @@ export const RENDER_ACTIVITY_KEYS = new Set([
 	"KeyQ",
 	"KeyE",
 ]);
-export const RENDER_ACTIVITY_EVENT = "cozyclay-render-activity";
 
 export function hasContinuousRenderActivity(pointerIds, keyCodes, transient) {
 	return pointerIds.size > 0 || keyCodes.size > 0 || transient;

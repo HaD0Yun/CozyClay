@@ -77,8 +77,6 @@
 	--spring: cubic-bezier(.34, 1.4, .5, 1);
 	--fast: .14s;
 	--med: .26s;
-	/* How long an agent receipt keeps the rows it changed lit. */
-	--agent-touch: 2s;
 }
 
 * {
@@ -143,14 +141,6 @@ select {
 
 /* ------------------------------------------------------------ app shell --- */
 
-.app {
-	display: flex;
-	flex-direction: column;
-	height: 100vh;
-	width: 100%;
-	overflow: hidden;
-}
-
 .topbar {
 	position: relative;
 	height: 48px;
@@ -170,34 +160,6 @@ select {
 	animation-play-state: paused;
 }
 
-.topbar-action {
-	min-height: 28px;
-	padding: 3px 10px;
-	border: 1px solid var(--line2);
-	border-radius: 5px;
-	background: var(--card2);
-	color: var(--fg);
-	font-size: 12px;
-	font-weight: 650;
-	cursor: pointer;
-}
-
-.workflow-topbar-link {
-	display: inline-flex;
-	align-items: center;
-	text-decoration: none;
-}
-
-.topbar-action:hover:not(:disabled) {
-	border-color: var(--accent);
-	background: var(--hover);
-}
-
-.topbar-action:disabled {
-	opacity: .55;
-	cursor: not-allowed;
-}
-
 .project-save-status {
 	min-width: 74px;
 	color: var(--muted2);
@@ -214,363 +176,12 @@ select {
 	color: #79c0ff;
 }
 
-/* Project menu (game-engine file workflow) */
-.project-menu-wrap {
-	position: relative;
-	margin-left: 14px;
-	align-self: center;
-}
-
-.project-menu-trigger {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 4px 10px;
-	border-radius: 8px;
-	border: 1px solid var(--line2);
-	background: var(--card2);
-	color: var(--fg);
-	font-size: 12px;
-	font-weight: 600;
-	cursor: pointer;
-	max-width: 300px;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.project-menu-trigger:hover {
-	border-color: var(--accent);
-}
-
-.project-menu-trigger .caret {
-	color: var(--muted2);
-	font-size: 10px;
-}
-
 .project-dirty-dot {
 	width: 8px;
 	height: 8px;
 	border-radius: 50%;
 	background: #f5b453;
 	flex: none;
-}
-
-.project-menu {
-	position: absolute;
-	top: calc(100% + 6px);
-	left: 0;
-	z-index: 60;
-	display: flex;
-	flex-direction: column;
-	min-width: 200px;
-	padding: 4px;
-	background: var(--panel);
-	border: 1px solid var(--line2);
-	border-radius: 10px;
-	box-shadow: 0 8px 30px rgba(0, 0, 0, .5);
-}
-
-.project-menu button {
-	text-align: left;
-	padding: 8px 10px;
-	border: none;
-	border-radius: 7px;
-	background: none;
-	color: var(--fg);
-	font-size: 12px;
-	cursor: pointer;
-}
-
-.project-menu button:hover {
-	background: var(--hover);
-}
-
-/* Project browser modal */
-.project-browser-backdrop {
-	position: fixed;
-	inset: 0;
-	z-index: 200;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	background: rgba(0, 0, 0, .55);
-}
-
-/* The chooser File > New opens is intentionally non-blocking around the studio: the
- * author can inspect the scene while deciding, and the topbar remains usable
- * for browser automation and keyboard users. The dialog itself remains fully
- * interactive. */
-.project-browser-backdrop.startup {
-	pointer-events: none;
-	background: linear-gradient(180deg, rgba(10, 12, 16, .78), rgba(10, 12, 16, .38));
-}
-
-.project-browser {
-	width: min(560px, 92vw);
-	max-height: 80vh;
-	display: flex;
-	flex-direction: column;
-	gap: 14px;
-	padding: 16px;
-	background: var(--panel);
-	border: 1px solid var(--line2);
-	border-radius: 14px;
-	box-shadow: 0 16px 60px rgba(0, 0, 0, .6);
-	overflow-y: auto;
-}
-
-.project-browser.startup {
-	pointer-events: auto;
-	width: min(620px, 92vw);
-	box-shadow: 0 22px 80px rgba(0, 0, 0, .7);
-}
-
-.project-name-dialog-backdrop {
-	position: fixed;
-	inset: 0;
-	z-index: 260;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	background: rgba(0, 0, 0, .62);
-}
-
-.project-name-dialog {
-	width: min(360px, 88vw);
-	display: flex;
-	flex-direction: column;
-	gap: 14px;
-	padding: 18px;
-	background: var(--panel);
-	border: 1px solid var(--line2);
-	border-radius: 12px;
-	box-shadow: 0 20px 70px rgba(0, 0, 0, .7);
-}
-
-.project-name-dialog label {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	font-size: 11px;
-	color: var(--muted);
-}
-
-.project-name-dialog input {
-	width: 100%;
-	box-sizing: border-box;
-	padding: 9px 10px;
-	border: 1px solid var(--line2);
-	border-radius: 7px;
-	background: var(--card2);
-	color: var(--fg);
-	font: inherit;
-	font-size: 13px;
-}
-
-.project-name-dialog input:focus {
-	border-color: var(--accent);
-	outline: 2px solid var(--accent-soft);
-}
-
-.project-name-dialog-actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: 8px;
-}
-
-/* ------------------------------------------------ first success guide ----- */
-
-.first-success-guide {
-	position: fixed;
-	right: 18px;
-	bottom: 208px;
-	z-index: 70;
-	width: min(330px, calc(100vw - 36px));
-	padding: 16px;
-	background: color-mix(in srgb, var(--panel) 96%, #101218);
-	border: 1px solid var(--accent);
-	border-radius: 14px;
-	box-shadow: 0 18px 58px rgba(0, 0, 0, .58), 0 0 0 1px rgba(var(--lg-ink-rgb, 255,255,255), .04);
-	animation: rise .28s var(--ease) both;
-}
-
-.first-success-guide-head {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: 12px;
-}
-
-.first-success-guide-head > div {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-}
-
-.first-success-guide-head strong {
-	font-size: 15px;
-	letter-spacing: -.01em;
-}
-
-.first-success-guide-head span {
-	font-size: 10px;
-	color: var(--accent);
-	font-weight: 700;
-	letter-spacing: .07em;
-	text-transform: uppercase;
-}
-
-.first-success-guide-close {
-	padding: 0 3px;
-	border: 0;
-	background: transparent;
-	color: var(--muted);
-	font-size: 19px;
-	line-height: 1;
-	cursor: pointer;
-}
-
-.first-success-guide-close:hover,
-.first-success-guide-close:focus-visible {
-	color: var(--fg);
-}
-
-.first-success-guide-intro {
-	margin: 12px 0 10px;
-	color: var(--muted);
-	font-size: 11.5px;
-	line-height: 1.45;
-}
-
-.first-success-guide-steps {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	margin: 0 0 14px;
-	padding: 0;
-	list-style: none;
-}
-
-.first-success-guide-steps li {
-	display: flex;
-	align-items: flex-start;
-	gap: 9px;
-	padding: 8px;
-	border: 1px solid transparent;
-	border-radius: 8px;
-	color: var(--muted);
-	font-size: 11.5px;
-	line-height: 1.35;
-}
-
-.first-success-guide-steps li.current {
-	background: color-mix(in srgb, var(--accent) 10%, transparent);
-	border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-	color: var(--fg);
-}
-
-.first-success-guide-steps li.done {
-	color: var(--fg);
-	opacity: .72;
-}
-
-.first-success-guide-steps li strong,
-.first-success-guide-steps li span {
-	display: block;
-}
-
-.first-success-guide-steps li span {
-	margin-top: 3px;
-	color: var(--muted);
-	font-size: 10.5px;
-}
-
-.first-success-guide-step-mark {
-	display: inline-flex !important;
-	align-items: center;
-	justify-content: center;
-	width: 18px;
-	height: 18px;
-	flex: 0 0 18px;
-	margin-top: 1px;
-	border: 1px solid var(--line2);
-	border-radius: 50%;
-	font-size: 10px !important;
-	font-weight: 700;
-}
-
-.first-success-guide-steps li.current .first-success-guide-step-mark {
-	border-color: var(--accent);
-	color: var(--accent);
-}
-
-.first-success-guide-steps li.done .first-success-guide-step-mark {
-	border-color: #65c18c;
-	color: #65c18c;
-}
-
-.first-success-guide-next {
-	width: 100%;
-}
-
-.first-success-guide-skip {
-	display: block;
-	width: 100%;
-	margin-top: 9px;
-	padding: 3px;
-	border: 0;
-	background: transparent;
-	color: var(--muted);
-	font-size: 10px;
-	cursor: pointer;
-}
-
-.first-success-guide-skip:hover,
-.first-success-guide-skip:focus-visible {
-	color: var(--fg);
-}
-
-.first-success-guide-complete {
-	display: flex;
-	align-items: center;
-	flex-direction: column;
-	gap: 8px;
-	padding-top: 18px;
-	text-align: center;
-}
-
-.first-success-guide-check {
-	display: grid;
-	place-items: center;
-	width: 38px;
-	height: 38px;
-	border-radius: 50%;
-	background: #65c18c22;
-	color: #65c18c;
-	font-size: 22px;
-	font-weight: 700;
-}
-
-.first-success-guide-complete p {
-	margin: 0 0 6px;
-	color: var(--muted);
-	font-size: 11.5px;
-	line-height: 1.5;
-}
-
-@media (max-width: 700px) {
-	.first-success-guide {
-		right: 10px;
-		bottom: 202px;
-		width: min(330px, calc(100vw - 20px));
-	}
-}
-
-.project-browser section {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
 }
 
 .auto-color-hex {
@@ -677,98 +288,6 @@ select {
 	cursor: grabbing;
 }
 
-/* The workflow Scene node embeds this same Studio surface so its preview is
-   the real active scene, with Studio chrome removed for a clean viewport. */
-.app[data-embed-mode="playview"] {
-	width: 100vw;
-	height: 100vh;
-	min-width: 0;
-	overflow: hidden;
-}
-.app[data-embed-mode="playview"] .topbar,
-.app[data-embed-mode="playview"] .brandbar,
-.app[data-embed-mode="playview"] .asset-delete-toast,
-.app[data-embed-mode="playview"] .hierarchy-left,
-.app[data-embed-mode="playview"] .hierarchy-sidebar,
-.app[data-embed-mode="playview"] .workspace-splitter,
-.app[data-embed-mode="playview"] .viewport-titlebar,
-.app[data-embed-mode="playview"] .bottom-window {
-	display: none;
-}
-.app[data-embed-mode="playview"] .agent-panel {
-	display: none;
-}
-.app[data-embed-mode="playview"] .main,
-.app[data-embed-mode="playview"] .workspace,
-.app[data-embed-mode="playview"] .viewport {
-	width: 100%;
-	height: 100%;
-	min-height: 0;
-}
-.app[data-embed-mode="playview"] .workspace {
-	display: block;
-}
-.app[data-embed-mode="playview"] .stage {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-}
-
-/* The playground iframe an external page hosts: the viewport, a one-row transport,
-   the Shots lane (a shot and its rail) and the shot monitor stay; project chrome, hierarchy, inspector and the other lanes go. */
-.app[data-embed-mode="playground"] {
-	width: 100vw;
-	height: 100vh;
-	min-width: 0;
-	overflow: hidden;
-}
-.app[data-embed-mode="playground"] .topbar,
-.app[data-embed-mode="playground"] .brandbar,
-.app[data-embed-mode="playground"] .asset-delete-toast,
-.app[data-embed-mode="playground"] .hierarchy-left,
-.app[data-embed-mode="playground"] .hierarchy-sidebar,
-.app[data-embed-mode="playground"] .workspace-splitter,
-.app[data-embed-mode="playground"] .tl-pose-tools,
-.app[data-embed-mode="playground"] .tl-motion-tools,
-.app[data-embed-mode="playground"] .tl-badge,
-.app[data-embed-mode="playground"] .tl-toggle,
-.app[data-embed-mode="playground"] .tl-track:not(.shots),
-.app[data-embed-mode="playground"] .vp-inset-tag:not(.vp-shot-preview-tag) {
-	display: none;
-}
-.app[data-embed-mode="playground"] .tl-view-tools { display: none !important; }
-/* The v2 Sequencer styles sit outside the legacy layer, so the lane rule above
-   needs !important to keep only the Shots lane. */
-.app[data-embed-mode="playground"] .tl-track:not(.shots) { display: none !important; }
-/* The plan inset only matters while a rail is being drawn into it. */
-.app[data-embed-mode="playground"]:not([data-rail-draw="1"]) .vp-inset.plan { display: none !important; }
-.app[data-embed-mode="playground"][data-rail-draw="1"] .vp-inset.plan { width: 44% !important; height: 62% !important; }
-/* The shot monitor would sit over the map's corner while the rail is drawn. */
-.app[data-embed-mode="playground"][data-rail-draw="1"] .vp-shot-preview { display: none !important; }
-.app[data-embed-mode="playground"] .bottom-window,
-.app[data-embed-mode="playground"] .bottom-timeline {
-	flex: 0 0 auto;
-	height: auto !important;
-	min-height: 0;
-}
-.app[data-embed-mode="playground"] .timeline,
-.app[data-embed-mode="playground"] .timeline.empty-shots { height: auto !important; min-height: 0 !important; max-height: none; }
-.app[data-embed-mode="playground"] .tl-body { flex: 0 0 auto; overflow: hidden; }
-.app[data-embed-mode="playground"] .tl-body { min-height: 0 !important; height: auto !important; }
-.app[data-embed-mode="playground"] .tl-surface { height: auto !important; min-height: 0 !important; grid-template-rows: auto auto !important; }
-/* The Shots lane keeps its full-studio height so the block's hover actions
-   (Duplicate / Delete) sit in a strip above the clickable body instead of
-   covering it. */
-.app[data-embed-mode="playground"] .tl-track.shots { height: 68px; min-height: 68px; }
-.app[data-embed-mode="playground"] .tl-head { padding: 6px 10px; }
-.app[data-embed-mode="playground"] .viewport { flex: 1 1 auto; }
-/* Keep the shot monitor small. */
-.app[data-embed-mode="playground"] .vp-shot-preview { width: 22% !important; height: auto !important; aspect-ratio: 16 / 9; right: 12px; bottom: 12px; }
-.app[data-embed-mode="playground"] .vp-shot-preview-tag { font-size: 12px; }
-/* The look-through button carries its label now; keep it on one line. */
-.app[data-embed-mode="playground"] .vp-look-through { height: 24px; padding: 0 8px; white-space: nowrap; }
-.app[data-embed-mode="playground"] .vp-look-through svg { width: 15px; height: 15px; }
 /* ------------------------------------------------------- dual viewport ---- */
 
 /* Both panes render every frame out of one canvas; these divs only supply the
@@ -814,7 +333,6 @@ select {
 .vp-shot-preview-tag {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
 	cursor: default;
 }
 /* the live-recording cue: one static red dot, no motion */
@@ -1033,212 +551,7 @@ select {
 	color: #ffc9cb;
 }
 
-/* ------------------------------------------------------- pose studio ----- */
-
-.pose-studio {
-	position: absolute;
-	top: 14px;
-	right: 14px;
-	bottom: 14px;
-	width: 344px;
-	z-index: 12;
-	display: flex;
-	flex-direction: column;
-	gap: 11px;
-	padding: 16px;
-	background: #16161adb;
-	border: 1px solid var(--line2);
-	border-radius: 18px;
-	box-shadow: var(--shadow-lg);
-	backdrop-filter: blur(16px) saturate(1.2);
-	-webkit-backdrop-filter: blur(16px) saturate(1.2);
-	font-family: var(--sans);
-	animation: studioIn .34s var(--spring) both;
-}
-.pose-studio.closing {
-	animation: studioOut .2s var(--ease) both;
-}
-
-/* Compact pass: tighter chrome so more of the panel is pose tiles. Scoped
-   to the studio so global buttons elsewhere keep their rhythm. */
-.pose-studio {
-	gap: 8px;
-	padding: 10px;
-}
-
-.pose-studio .studio-head span {
-	font-size: 13px;
-	font-weight: 650;
-}
-
-.pose-studio .studio-actions {
-	flex-direction: row;
-	gap: 6px;
-}
-
-.pose-studio .studio-actions .btn {
-	flex: 1;
-	width: auto;
-	height: 28px;
-	padding: 0 8px;
-	font-size: 11px;
-	font-weight: 600;
-}
-
-.pose-studio .studio-hint {
-	font-size: 10px;
-	margin: 0;
-	line-height: 1.35;
-}
-
-.pose-studio .studio-filters {
-	flex-wrap: nowrap;
-	overflow-x: auto;
-	gap: 4px;
-	scrollbar-width: none;
-}
-
-.pose-studio .studio-filters::-webkit-scrollbar {
-	display: none;
-}
-
-.pose-studio .studio-filters .btn {
-	flex: 0 0 auto;
-	width: auto;
-	min-width: 0;
-	height: 24px;
-	padding: 0 10px;
-	font-size: 10px;
-}
-
-.pose-studio .pose-grid {
-	gap: 6px;
-}
-
-/* Ghost (other characters') clips and pins on the timeline lanes: visible
-   for schedule awareness, never interactive. */
-.tl-marker.wp.ghost {
-	opacity: 0.42;
-	pointer-events: none;
-}
-
-/* Timeline track owner chip: which character's layer a Prompts/2D Root
-   track belongs to. */
-.tl-track-owner {
-	font-style: normal;
-	font-size: 9px;
-	font-weight: 700;
-	color: var(--cyan, #5a9bd4);
-	border: 1px solid var(--cyan, #5a9bd4);
-	border-radius: 4px;
-	padding: 0 3px;
-	margin-left: 4px;
-	vertical-align: 1px;
-}
-
-/* 2D Root leg speed readout: green-ish in the natural gait band, amber
-   outside it so a bad path is caught before generation. */
-.tl-path-speed {
-	font-style: normal;
-	font-size: 9px;
-	font-weight: 600;
-	color: #7bc98b;
-	margin-left: 6px;
-	vertical-align: 1px;
-}
-
-.tl-path-speed.warn {
-	color: #f5b453;
-}
-
-/* Docked variant: the panel lives in-flow at the bottom of the inspector
-   sidebar instead of floating over the shot pane. */
-.pose-studio.docked {
-	position: relative;
-	top: auto;
-	right: auto;
-	bottom: auto;
-	left: auto;
-	width: auto;
-	flex: none;
-	height: min(52vh, 560px);
-	z-index: 1;
-	margin: 8px 10px 10px;
-	border-radius: 10px;
-	box-shadow: none;
-}
-.pose-studio:before {
-	content: "";
-	position: absolute;
-	left: 0;
-	right: 0;
-	top: 0;
-	height: 2px;
-	border-radius: 18px 18px 0 0;
-	background: linear-gradient(90deg, #2b3cf5, #4d7bff 50%, #79c9ff);
-	background-size: 200% 100%;
-	animation: stripeShift 6s linear infinite;
-	opacity: .9;
-}
-
-.studio-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-}
-.studio-head span {
-	font-family: var(--display);
-	font-weight: 720;
-	font-size: 18px;
-	letter-spacing: -.025em;
-	color: var(--fg);
-}
-.studio-head .x {
-	background: none;
-	border: none;
-	color: var(--muted);
-	font-size: 17px;
-	cursor: pointer;
-	padding: 3px 8px;
-	border-radius: 8px;
-	transition: color var(--fast), background var(--fast);
-}
-.studio-head .x:hover {
-	color: var(--fg);
-	background: var(--card2);
-}
-
-.studio-hint {
-	font-size: 11.5px;
-	color: var(--muted);
-	margin: -2px 0 0;
-	line-height: 1.45;
-}
-.studio-hint.error {
-	color: var(--warn, #ff9c6e);
-}
-
-.studio-actions {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
-.studio-actions .btn.full {
-	margin-top: 0;
-}
-
-.studio-filters {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-.studio-filters .btn {
-	flex: 1 1 calc(33.333% - 4px);
-	min-width: 0;
-	padding: 6px 7px;
-	font-size: 10px;
-}
+/* ------------------------------------------------------- pose tiles ----- */
 
 .pose-grid {
 	flex: 1;
@@ -1353,10 +666,6 @@ select {
 	font-weight: 300;
 	line-height: 1;
 }
-.pose-tile.add .add-text {
-	font-size: 11px;
-	font-weight: 700;
-}
 /* ------------------------------------------------------------ panel ------- */
 
 .panel {
@@ -1453,7 +762,7 @@ select {
 	border-radius: 6px;
 }
 
-.object-colors-pop[open] > summary { outline: 2px solid #7e9aff; outline-offset: 1px; }
+.object-colors-pop[open] > summary { outline: 1px solid var(--select); outline-offset: 1px; }
 
 .object-colors-pop .object-colors {
 	position: absolute;
@@ -1470,10 +779,10 @@ select {
 	max-width: 176px;
 	gap: 4px;
 	padding: 5px;
-	border: 1px solid rgba(126, 154, 255, .28);
+	border: 1px solid var(--popover-border);
 	border-radius: 8px;
-	background: #161c2b;
-	box-shadow: 0 8px 18px rgba(0, 0, 0, .45);
+	background: var(--popover-surface);
+	box-shadow: var(--popover-shadow);
 }
 
 /* The author's own colours are a different kind of thing from the palette, so
@@ -1482,7 +791,7 @@ select {
 	flex: 1 0 100%;
 	height: 1px;
 	margin: 1px 0;
-	background: rgba(126, 154, 255, .28);
+	background: var(--divider-strong);
 }
 
 /* The native picker, dressed as one more swatch: same box as .object-color so
@@ -1713,10 +1022,6 @@ select {
 }
 
 .inspector-scroll > [hidden] { display: none !important; }
-.trail-falloff-value {
-	font-variant-numeric: tabular-nums;
-	opacity: 0.8;
-}
 
 .inspector-hint {
 	margin: -1px 0 11px;
@@ -2287,34 +1592,6 @@ input[type=range]::-moz-range-thumb {
 	display: block;
 }
 
-.add-subject {
-	width: 100%;
-	margin-top: 12px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 8px;
-	background: transparent;
-	border: 1.5px dashed var(--line2);
-	border-radius: 12px;
-	padding: 12px;
-	color: var(--muted);
-	font-size: 12.5px;
-	font-weight: 600;
-	cursor: pointer;
-	transition: border-color var(--fast), color var(--fast), background var(--fast);
-}
-.add-subject:hover {
-	border-color: var(--accent);
-	color: var(--cyan);
-	background: var(--accent-soft);
-}
-.add-subject .as-plus {
-	font-size: 17px;
-	font-weight: 300;
-	line-height: 1;
-}
-
 /* ----------------------------------------------------------- dropdown ----- */
 
 .dropdown {
@@ -2492,32 +1769,6 @@ input[type=range]::-moz-range-thumb {
 	display: block;
 }
 
-.modal-label {
-	display: block;
-	font-size: 10.5px;
-	text-transform: uppercase;
-	letter-spacing: .13em;
-	color: var(--muted);
-	margin: 16px 0 7px;
-}
-.modal-label em {
-	color: var(--cyan);
-	font-style: normal;
-	text-transform: none;
-	letter-spacing: 0;
-	font-weight: 600;
-}
-
-.promptbox {
-	background: var(--card2);
-	border: 1px solid var(--line);
-	border-radius: 11px;
-	padding: 14px;
-	font-size: 12px;
-	line-height: 1.6;
-	color: #dcdce2;
-}
-
 .modal-actions {
 	display: flex;
 	gap: 9px;
@@ -2578,8 +1829,7 @@ input[type=range]::-moz-range-thumb {
 .friction-hint-fix:hover, .friction-hint-fix:focus-visible { filter: brightness(1.12); }
 
 /* ------------------------------------------------------------ timeline ---- */
-/* The animation timeline (src/motion/timeline.jsx): frame ruler, playback,
-   waypoints and the motion badge. */
+/* Playback, shot cuts, IK keys and object paths share a frame ruler. */
 
 .timeline {
 	flex: none;
@@ -2629,142 +1879,9 @@ input[type=range]::-moz-range-thumb {
 	font-size: 10px;
 }
 
-/* A prop's travel loads into the strip in place of the performer's lanes, so
-   it uses the same track grid and wears the route's green to say whose row
-   this is. These rows carry controls rather than clips, so they set their own
-   sizing: the camera bar's input rules do not reach inside a lane. */
-.tl-track.objmo.sg-row .tl-track-label {
-	align-items: flex-start;
-	padding-top: 8px;
-}
-
-.tl-track.objmo .tl-track-label {
-	color: #9fe0bb;
-	gap: 6px;
-	/* A pasted-image prop is named after its file and runs long; clip it with
-	   an ellipsis instead of letting it collide with the lane edge. */
-	min-width: 0;
-}
-
-.tl-track.objmo .tl-track-label .objmo-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.tl-track.objmo .tl-lane {
-	background: #151d19;
-	border-bottom: 1px solid rgba(111, 207, 151, .16);
-}
-
-.objmo-tools {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex-wrap: wrap;
-	padding: 5px 8px;
-	color: #d3e7dc;
-	font-size: 10px;
-}
-
-/* Speed reads as one unit: the word, the slider, the value — no drifting. */
-.objmo-speed {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 0 8px 0 6px;
-	border: 1px solid rgba(111, 207, 151, .24);
-	border-radius: 4px;
-	background: #101714;
-	white-space: nowrap;
-}
-
-/* The track must be drawn, not inherited: a transparent range on a dark lane
-   renders as a lone floating thumb that reads as a broken control. */
-.objmo-speed input[type="range"] {
-	-webkit-appearance: none;
-	appearance: none;
-	width: 96px;
-	height: 16px;
-	margin: 0;
-	background: transparent;
-	cursor: pointer;
-}
-
-.objmo-speed input[type="range"]::-webkit-slider-runnable-track {
-	height: 4px;
-	border-radius: 2px;
-	background: rgba(111, 207, 151, .28);
-}
-
-.objmo-speed input[type="range"]::-moz-range-track {
-	height: 4px;
-	border-radius: 2px;
-	background: rgba(111, 207, 151, .28);
-}
-
-.objmo-speed input[type="range"]::-webkit-slider-thumb {
-	-webkit-appearance: none;
-	appearance: none;
-	width: 11px;
-	height: 11px;
-	margin-top: -3.5px;
-	border: 0;
-	border-radius: 50%;
-	background: #6fcf97;
-}
-
-.objmo-speed input[type="range"]::-moz-range-thumb {
-	width: 11px;
-	height: 11px;
-	border: 0;
-	border-radius: 50%;
-	background: #6fcf97;
-}
-
-.objmo-speed input[type="range"]:focus-visible { outline: 1px solid #6fcf97; outline-offset: 2px; }
-
-.objmo-speed .objmo-speed-value {
-	min-width: 46px;
-	color: #9fe0bb;
-	font-variant-numeric: tabular-nums;
-	text-align: right;
-}
-
-.objmo-tools .tl-camera-tool.active {
-	background: #2f6b4d;
-	border-color: #6fcf97;
-	color: #eafff3;
-}
-
-/* The selected dot's lean: two small scrub fields, the word as their badge. */
-.objmo-lean {
-	display: inline-flex;
-	align-items: stretch;
-	gap: 6px;
-}
-
-.objmo-lean .number-field {
-	flex: none;
-	width: 104px;
-}
-
-.objmo-lean .number-field .axis {
-	width: auto;
-	padding: 0 6px;
-	font-size: 10px;
-}
-
 .number-field.disabled { opacity: .45; }
 .number-field.disabled .axis,
 .number-field.disabled input { cursor: not-allowed; }
-
-.tl-path-hint {
-	margin-left: auto;
-	color: #7fae95;
-	font-size: 9px;
-	white-space: nowrap;
-}
 
 /* Filling the take is the default, so it whispers rather than shouts. */
 /* The speed editor: a real instrument — header with facts and actions above,
@@ -2789,11 +1906,6 @@ input[type=range]::-moz-range-thumb {
 }
 
 .sg-head .sg-facts { font-variant-numeric: tabular-nums; }
-
-.sg-head .tl-path-hint {
-	margin-left: 0;
-	opacity: .8;
-}
 
 .sg-head .tl-camera-tool {
 	margin-left: auto;
@@ -2953,13 +2065,6 @@ input[type=range]::-moz-range-thumb {
 	pointer-events: auto;
 }
 
-.cam-mode-switch {
-	flex: none;
-	display: flex;
-	gap: 2px;
-}
-
-
 .tl-crane-editor-svg {
 	position: absolute;
 	inset: 0;
@@ -3063,11 +2168,8 @@ input[type=range]::-moz-range-thumb {
    pixels tall, three marks would sit on top of one another. */
 .sg-bare .sg-scale-top, .sg-bare .sg-scale-avg, .sg-bare .sg-scale-zero { display: none; }
 
-
-
 /* Filling the take is the default, so it whispers rather than shouts. */
 /* The speed graph: a real editing surface, so it gets real height. */
-
 
 .sg-fill { fill: rgba(111, 207, 151, .18); }
 
@@ -3288,68 +2390,10 @@ input[type=range]::-moz-range-thumb {
 	text-transform: uppercase;
 }
 
-.tl-camera-blocked {
-	min-height: 28px;
-	display: inline-flex;
-	align-items: center;
-	padding: 0 10px;
-	border: 1px solid rgba(231, 181, 87, .38);
-	border-radius: 3px;
-	background: rgba(231, 181, 87, .08);
-	color: #d8bd83;
-	font-size: 10px;
-	white-space: nowrap;
-}
-
 .tl-transport {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-}
-
-.tl-motion-speed-editor {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	min-width: 220px;
-	padding: 2px 7px;
-	border: 1px solid rgba(126, 208, 143, .32);
-	border-radius: 5px;
-	background: rgba(23, 29, 25, .92);
-	color: #b9efc0;
-	font-size: 9px;
-	white-space: nowrap;
-}
-
-.tl-motion-speed-editor > span {
-	font-weight: 600;
-}
-
-.tl-motion-speed-editor input[type="range"] {
-	width: 90px;
-	accent-color: #7ed08f;
-	cursor: ew-resize;
-}
-
-.tl-motion-speed-editor input[type="number"] {
-	width: 44px;
-	height: 18px;
-	padding: 0 3px;
-	border: 1px solid rgba(159, 224, 167, .42);
-	border-radius: 3px;
-	background: #101713;
-	color: #d3f5d8;
-	font: inherit;
-	font-variant-numeric: tabular-nums;
-}
-
-.tl-motion-speed-editor input:focus-visible {
-	outline: 2px solid #fff;
-	outline-offset: 1px;
-}
-
-.tl-motion-speed-editor small {
-	color: #7ed08f;
 }
 
 .tl-btn {
@@ -3388,7 +2432,6 @@ input[type=range]::-moz-range-thumb {
 	background: var(--accent-2);
 }
 
-
 .tl-readout {
 	margin-left: 6px;
 	padding: 3px 9px;
@@ -3404,19 +2447,6 @@ input[type=range]::-moz-range-thumb {
 .tl-readout b {
 	color: var(--cyan);
 	font-weight: 600;
-}
-
-.tl-badge {
-	font-size: 10px;
-	font-weight: 700;
-	letter-spacing: .08em;
-	text-transform: uppercase;
-	white-space: nowrap;
-	color: #ffd166;
-	background: rgba(255, 209, 102, .08);
-	border: 1px solid rgba(255, 209, 102, .4);
-	border-radius: 999px;
-	padding: 3px 10px;
 }
 
 .tl-toggle {
@@ -3598,10 +2628,6 @@ input[type=range]::-moz-range-thumb {
 	background-color: rgba(99, 124, 255, .05);
 }
 
-.tl-lane.root {
-	cursor: crosshair;
-}
-
 .tl-track-label {
 	gap: 7px;
 }
@@ -3632,96 +2658,10 @@ input[type=range]::-moz-range-thumb {
 	border-color: rgba(154, 123, 212, .38);
 }
 
-
-.tl-motion-clip {
-	box-sizing: border-box;
-	position: absolute;
-	top: 50%;
-	height: min(20px, calc(100% - 6px));
-	transform: translateY(-50%);
-	left: calc(var(--tl-f-start) * 100%);
-	width: calc((var(--tl-f-end) - var(--tl-f-start)) * 100%);
-	display: flex;
-	align-items: center;
-	padding: 0 8px;
-	background: linear-gradient(103deg, rgba(126, 208, 143, .28), rgba(126, 208, 143, .14));
-	border: 1px solid rgba(126, 208, 143, .45);
-	border-radius: 5px;
-	color: #9fe0a7;
-	font-size: 9px;
-	font-weight: 600;
-	letter-spacing: .02em;
-	white-space: nowrap;
-	overflow: hidden;
-	pointer-events: auto;
-	container-type: inline-size;
-}
-
-.tl-motion-clip.trimming {
-	background: linear-gradient(103deg, rgba(126, 208, 143, .45), rgba(126, 208, 143, .25));
-	border-color: rgba(126, 208, 143, .8);
-}
-
-.tl-motion-clip.selected {
-	border-color: rgba(159, 224, 167, .95);
-	box-shadow: 0 0 10px rgba(126, 208, 143, .28);
-}
-
-.tl-motion-clip-label {
-	flex: 1;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	text-align: center;
-}
-
-.tl-track-add.motion-cut {
-	width: auto;
-	min-width: 34px;
-	padding: 0 6px;
-	color: #9fe0a7;
-	border-color: rgba(126, 208, 143, .38);
-	font-size: 9px;
-}
-
-.tl-track-add.motion-cut:disabled {
-	opacity: .35;
-	cursor: default;
-}
-
 /* the strip body stays click-through (IK markers live on this lane); only
    the trim handles take the pointer */
-.tl-motion-clip-handle {
-	pointer-events: auto;
-	flex: none;
-	width: 8px;
-	align-self: stretch;
-	margin: 0;
-	padding: 0;
-	border: none;
-	background: rgba(126, 208, 143, .55);
-	border-radius: 3px;
-	cursor: ew-resize;
-	touch-action: none;
-}
-
-.tl-motion-clip-handle:hover {
-	background: rgba(126, 208, 143, .95);
-}
 
 /* the retime grip: amber, so stretch-for-speed never reads as a trim */
-.tl-motion-clip-handle.speed {
-	background: rgba(235, 190, 96, .55);
-	margin-left: auto;
-}
-
-.tl-motion-clip-handle.speed:hover {
-	background: rgba(235, 190, 96, .95);
-}
-
-.tl-motion-clip.retiming {
-	border-color: rgba(235, 190, 96, .8);
-	box-shadow: 0 0 10px rgba(235, 190, 96, .25);
-}
 
 /* Editorial strips sit edge-to-edge. Their seams are hard cut points, so the
    boundary handle is a narrow splice line instead of a transition control. */
@@ -3818,29 +2758,6 @@ input[type=range]::-moz-range-thumb {
 	font-variant-numeric: tabular-nums;
 }
 
-.tl-shot-camera-summary {
-	min-width: 0;
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	white-space: nowrap;
-	padding-top: 1px;
-}
-
-.tl-shot-camera-summary > b {
-	font-size: 9px;
-	letter-spacing: .04em;
-}
-
-.tl-shot-camera-summary > small {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: #d0c3e5;
-	font-size: 8px;
-	font-variant-numeric: tabular-nums;
-}
-
 .tl-shot-key-surface {
 	position: absolute;
 	left: 12px;
@@ -3899,73 +2816,6 @@ input[type=range]::-moz-range-thumb {
 	border-right: 2px solid var(--select);
 }
 
-.tl-shot-actions {
-	display: none;
-	gap: 2px;
-	position: absolute;
-	top: 3px;
-	right: 15px;
-	z-index: 6;
-	padding: 2px;
-	border-radius: 3px;
-	background: rgba(29, 21, 42, .92);
-}
-
-.tl-shot-block:hover .tl-shot-actions,
-.tl-shot-block:focus-within .tl-shot-actions {
-	display: flex;
-}
-
-.tl-shot-actions button {
-	width: auto;
-	min-width: 30px;
-	height: 20px;
-	padding: 0 4px;
-	border: 0;
-	border-radius: 2px;
-	background: rgba(var(--lg-ink-rgb, 255,255,255), .12);
-	color: inherit;
-	font-size: 9px;
-	line-height: 1;
-	cursor: pointer;
-}
-
-.tl-shot-actions button:disabled {
-	opacity: .35;
-	cursor: default;
-}
-
-/* The shot outruns (or out-crops) the video model it is aimed at. Advisory
-   only — same amber the timeline already uses for an over-speed path, sized
-   like the state chip beside it so the strip keeps one type scale. */
-.tl-shot-warn {
-	flex: 0 0 auto;
-	padding: 1px 3px;
-	border: 1px solid rgba(245, 180, 83, .5);
-	border-radius: 2px;
-	background: rgba(245, 180, 83, .16);
-	color: var(--warn, #f5b453);
-	font-size: 7.5px;
-	font-weight: 700;
-	letter-spacing: .06em;
-	white-space: nowrap;
-	cursor: help;
-}
-
-.tl-camera-block-state {
-	padding: 1px 3px;
-	border: 1px solid rgba(var(--lg-ink-rgb, 255,255,255), .22);
-	border-radius: 2px;
-	background: rgba(0, 0, 0, .16);
-	color: #d8ccef;
-	font-size: 7.5px;
-	font-weight: 700;
-	letter-spacing: .06em;
-}
-
-/* Camera keyframes: violet dots, so they read as neither root waypoints
-   (cyan) nor IK keys (orange diamonds). Click jumps the playhead, drag
-   re-times, right-click removes; the lane itself keys on click. */
 .tl-marker.cam {
 	top: auto;
 	bottom: 2px;
@@ -3985,18 +2835,6 @@ input[type=range]::-moz-range-thumb {
 .tl-lane.cam {
 	cursor: crosshair;
 }
-@container (max-width: 320px) {
-	.tl-shot-camera-summary > small,
-	.tl-camera-block-state {
-		display: none;
-	}
-}
-
-@container (max-width: 240px) {
-	.tl-shot-camera-summary {
-		display: none;
-	}
-}
 
 .tl-marker {
 	position: absolute;
@@ -4013,24 +2851,6 @@ input[type=range]::-moz-range-thumb {
 	z-index: 2;
 }
 
-/* Root lane click authors time; markers select/remove authored keyframes. */
-.tl-marker.wp.pending {
-	background: transparent;
-	border-color: #ffd76c;
-	box-shadow: 0 0 10px rgba(255, 215, 108, .9);
-}
-
-.tl-marker.wp {
-	pointer-events: auto;
-	cursor: pointer;
-}
-
-.tl-marker.wp:hover {
-	box-shadow: 0 0 10px rgba(121, 201, 255, 1), 0 0 0 2px rgba(121, 201, 255, .35);
-}
-
-/* IK keyframes: diamonds, not dots, so they read as a different kind of
-   key than the root waypoints. Click jumps the playhead; right-click removes. */
 .tl-marker.ik {
 	pointer-events: auto;
 	cursor: pointer;
@@ -4123,93 +2943,6 @@ input[type=range]::-moz-range-thumb {
 	border-color: #4a382a;
 }
 
-.tl-btn.ik:disabled {
-	opacity: .4;
-	cursor: not-allowed;
-}
-
-/* IK and foot snap are text controls, not 26px transport icons. Keep their
-   labels on one line and size the button around the text. */
-.tl-btn.ik {
-	width: auto;
-	min-width: 48px;
-	padding: 0 7px;
-	white-space: nowrap;
-}
-
-/* foot snap toggle sits next to the IK button and shares its accent */
-.tl-btn.ik.snap {
-	border-color: #4a382a;
-}
-.tl-btn.ik.snap.on {
-	color: #ffc79a;
-	border-color: #ff8a3d;
-	box-shadow: 0 0 8px rgba(255, 138, 61, .35);
-}
-
-/* Transport extras: the waypoint mode toggle, the zoom indicator and the
-   Clear motion button. */
-.tl-btn.wp {
-	width: auto;
-	padding: 0 9px;
-	font-size: 11px;
-	font-weight: 600;
-	letter-spacing: .02em;
-	color: var(--muted);
-}
-
-
-.tl-btn.wp.on {
-	color: #7ee787;
-	background: rgba(46, 160, 67, .12);
-	border-color: rgba(46, 160, 67, .5);
-}
-
-/* Compact live zoom readout: wheel over the FRAME ruler zooms the time
-   surface, clicking the indicator resets to 1×. */
-.tl-btn.zoom {
-	width: auto;
-	padding: 0 7px;
-	font-size: 11px;
-	font-variant-numeric: tabular-nums;
-	letter-spacing: .02em;
-	color: var(--muted);
-}
-
-.tl-btn.zoom.on {
-	color: #79c0ff;
-	background: rgba(56, 139, 253, .1);
-	border-color: rgba(121, 192, 255, .45);
-}
-
-.tl-btn.clear {
-	width: auto;
-	padding: 0 8px;
-	font-size: 11px;
-	color: #ff9b9b;
-}
-
-/* Plain guidance for the path-constrained flow, in the timeline head. */
-.tl-wp-hint {
-	font-size: 10.5px;
-	color: var(--muted);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.tl-wp-hint.warn {
-	color: #ffd166;
-}
-
-/* A tool group with nothing to offer yet says why, in the same quiet voice
-   the timeline head uses for its other hints. */
-.tl-pose-hint {
-	font-size: 10.5px;
-	color: var(--muted);
-	white-space: nowrap;
-}
-
 .tl-playhead {
 	position: absolute;
 	top: 0;
@@ -4233,12 +2966,6 @@ input[type=range]::-moz-range-thumb {
 /* ------------------------------------------------------- responsive ------ */
 
 @media (max-width: 1040px) {
-	.app {
-		height: auto;
-		min-height: 100vh;
-		overflow-x: hidden;
-		width: 100%;
-	}
 	html,
 	body,
 	#root {
@@ -4276,14 +3003,6 @@ input[type=range]::-moz-range-thumb {
 		max-width: 100%;
 		aspect-ratio: auto;
 		max-height: none;
-	}
-	.pose-studio {
-		top: 15%;
-		right: 8px;
-		left: 8px;
-		bottom: 8px;
-		width: auto;
-		height: auto;
 	}
 	.pose-grid {
 		grid-template-columns: 1fr 1fr 1fr;
@@ -4393,28 +3112,6 @@ input[type=range]::-moz-range-thumb {
 	to {
 		opacity: 1;
 		transform: translateY(0) scale(1);
-	}
-}
-
-@keyframes studioIn {
-	0% {
-		opacity: 0;
-		transform: translate(26px) scale(.96);
-	}
-	to {
-		opacity: 1;
-		transform: translate(0) scale(1);
-	}
-}
-
-@keyframes studioOut {
-	0% {
-		opacity: 1;
-		transform: translate(0) scale(1);
-	}
-	to {
-		opacity: 0;
-		transform: translate(26px) scale(.96);
 	}
 }
 
@@ -4622,8 +3319,6 @@ input[type=range]::-moz-range-thumb {
 		user-select: none !important;
 	}
 
-	body.resize-hierarchy,
-	body.resize-hierarchy *,
 	body.resize-timeline,
 	body.resize-timeline * {
 		cursor: row-resize !important;
@@ -4918,8 +3613,7 @@ input[type=range]::-moz-range-thumb {
 }
 
 .toast,
-.modal,
-.promptbox {
+.modal {
 	background: var(--lg-2c2c2c, #2c2c2c);
 	border-color: rgba(var(--lg-ink-rgb, 255,255,255), .24);
 	color: var(--lg-d2d2d2, #d2d2d2);
@@ -4978,12 +3672,6 @@ input[type=range]::-moz-range-thumb {
 
 .tl-readout b {
 	color: #5a9bd4;
-}
-
-.tl-badge {
-	color: var(--select);
-	background: rgba(231, 181, 87, .14);
-	border-color: rgba(190, 134, 31, .46);
 }
 
 .tl-toggle:hover {
@@ -5053,15 +3741,6 @@ input[type=range]::-moz-range-thumb {
 	box-shadow: 0 0 0 1px #5d8a73;
 }
 
-.tl-marker.wp.pending {
-	border-color: #d69a31;
-	box-shadow: 0 0 0 2px rgba(231, 181, 87, .25);
-}
-
-.tl-marker.wp:hover {
-	box-shadow: 0 0 0 3px rgba(111, 159, 134, .2);
-}
-
 .tl-marker.ik {
 	background: var(--danger);
 	border-color: var(--lg-2c2c2c, #2c2c2c);
@@ -5113,33 +3792,9 @@ input[type=range]::-moz-range-thumb {
 	box-shadow: 0 0 0 3px rgba(154, 123, 212, .25);
 }
 
-.tl-track-add.ik,
-.tl-btn.ik.snap {
+.tl-track-add.ik {
 	color: #e58a80;
 	border-color: rgba(214, 95, 85, .34);
-}
-
-.tl-btn.ik.snap.on {
-	color: #e58a80;
-	background: rgba(214, 95, 85, .09);
-	border-color: var(--danger);
-	box-shadow: none;
-}
-
-.tl-btn.wp.on {
-	color: #8fc7a5;
-	background: rgba(111, 159, 134, .12);
-	border-color: rgba(111, 159, 134, .55);
-}
-
-.tl-btn.zoom.on {
-	color: #5a9bd4;
-	background: rgba(58, 124, 191, .1);
-	border-color: rgba(58, 124, 191, .46);
-}
-
-.tl-wp-hint.warn {
-	color: var(--select);
 }
 
 .tl-playhead {
@@ -5184,8 +3839,7 @@ input[type=range]::-moz-range-thumb {
 	letter-spacing: .105em;
 }
 
-.inspector-hint,
-.studio-hint {
+.inspector-hint {
 	font-size: 10.5px;
 	line-height: 1.55;
 	letter-spacing: 0;
@@ -5225,11 +3879,9 @@ input[type=range]::-moz-range-thumb {
 .readout,
 .caption,
 .tl-readout,
-.tl-badge,
 .tl-frame-box,
 .tl-tick,
-.tl-ruler-label,
-.tl-wp-hint {
+.tl-ruler-label {
 	font-family: var(--mono);
 	font-variant-numeric: tabular-nums;
 }
@@ -5286,32 +3938,6 @@ input[type=range]::-moz-range-thumb {
 	font-size: 10.5px;
 	font-weight: 720;
 	letter-spacing: -.02em;
-}
-
-.modal-label {
-	font-size: 9.5px;
-	font-weight: 700;
-	letter-spacing: .1em;
-}
-
-.promptbox {
-	font-size: 11.5px;
-	line-height: 1.6;
-}
-
-.pose-studio {
-	background: rgba(255, 250, 241, .96);
-	border-color: rgba(var(--lg-ink-rgb, 255,255,255), .24);
-	border-radius: 8px;
-	box-shadow: var(--shadow-lg);
-	backdrop-filter: blur(12px);
-	-webkit-backdrop-filter: blur(12px);
-}
-
-.pose-studio:before {
-	background: #3a7cbf;
-	border-radius: 8px 8px 0 0;
-	animation: none;
 }
 
 @media (min-width: 1041px) {
@@ -5648,25 +4274,6 @@ input[type=range]::-moz-range-thumb {
 	color: var(--muted);
 }
 
-.move-frames {
-	display: flex;
-	gap: 10px;
-}
-
-.move-frames figure {
-	flex: 1;
-	margin: 0;
-	min-width: 0;
-}
-
-.move-frames figcaption {
-	margin-top: 4px;
-	font-size: 10.5px;
-	letter-spacing: .06em;
-	color: var(--muted);
-	text-align: center;
-}
-
 .move-head {
 	margin-top: 18px;
 }
@@ -5768,327 +4375,6 @@ input[type=range]::-moz-range-thumb {
 	display: none !important;
 }
 
-/* The bottom window never grows. Selecting a camera (or drawing a rail, or a
-   prop path) loads extra rows into the SAME fixed height — the lane workspace
-   scrolls internally instead of pushing the whole window taller and dropping
-   the transport out from under the hand. */
-
-.assets-pane {
-	height: var(--timeline-height);
-	min-height: 110px;
-	max-height: 58vh;
-	overflow-y: auto;
-	padding: 7px 10px;
-	background: var(--panel);
-}
-
-.asset-storage-undo,
-.asset-storage-cancel,
-.asset-storage-delete {
-	border: 1px solid var(--line2);
-	border-radius: 6px;
-	background: var(--card2);
-	color: var(--fg);
-	font-size: 11px;
-	font-weight: 600;
-	cursor: pointer;
-}
-
-.asset-storage-undo {
-	padding: 4px 8px;
-}
-
-.asset-storage-undo:hover,
-.asset-storage-cancel:hover {
-	border-color: var(--accent);
-}
-
-.asset-storage-manager {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	min-height: 0;
-}
-
-.asset-storage-section {
-	--storage-group: 222, 159, 74;
-	display: flex;
-	flex-direction: column;
-	gap: 5px;
-	padding: 5px;
-	border: 1px solid var(--line2);
-	border-radius: 6px;
-	background: linear-gradient(180deg, rgba(var(--storage-group), .06), transparent 38px);
-}
-
-.asset-storage-section.is-used {
-	--storage-group: 90, 155, 212;
-}
-
-.asset-storage-section h4 {
-	margin: 0;
-	font-size: 10px;
-	font-weight: 600;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	color: var(--muted2);
-}
-
-.asset-storage-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	padding-bottom: 6px;
-	border-bottom: 1px solid var(--line);
-}
-
-.asset-storage-head > div {
-	display: flex;
-	flex: 1;
-	min-width: 0;
-	align-items: baseline;
-	gap: 10px;
-}
-
-.asset-storage-head h3 {
-	flex: none;
-	margin: 0;
-	font-size: 13px;
-}
-
-.asset-storage-head p {
-	max-width: none;
-	margin: 0;
-	color: var(--muted2);
-	font-size: 11px;
-	line-height: 1.3;
-}
-
-.asset-storage-undo {
-	flex: none;
-}
-
-.asset-storage-list {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(280px, 360px));
-	gap: 5px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.asset-storage-row {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	min-height: 46px;
-	padding: 5px 6px;
-	border: 1px solid var(--line);
-	border-radius: 5px;
-	background: var(--panel2, #1d1d1f);
-}
-
-.asset-storage-row-skeleton {
-	height: 46px;
-	animation: asset-skeleton 1.1s ease-in-out infinite alternate;
-}
-
-.asset-storage-thumb {
-	width: 34px;
-	height: 34px;
-	flex: none;
-	border-radius: 4px;
-	object-fit: contain;
-	background: var(--card2, #161618);
-}
-
-.asset-storage-details {
-	display: flex;
-	flex: 1;
-	min-width: 0;
-	flex-direction: column;
-	gap: 1px;
-}
-
-.asset-storage-details strong,
-.asset-storage-details span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.asset-storage-details strong {
-	font-size: 11px;
-}
-
-.asset-storage-details span {
-	color: var(--muted2);
-	font-size: 10px;
-}
-
-.asset-storage-details .asset-storage-usage {
-	color: var(--accent);
-	font-weight: 600;
-}
-
-.asset-storage-delete {
-	flex: none;
-	padding: 4px 6px;
-	border-color: rgba(201, 91, 84, .7);
-	color: #efaaa4;
-}
-
-.asset-storage-delete:hover:not(:disabled) {
-	background: rgba(201, 91, 84, .14);
-}
-
-.asset-storage-confirm {
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 6px;
-	flex-wrap: wrap;
-	max-width: 300px;
-	color: #efc4a1;
-	font-size: 10px;
-}
-
-.asset-storage-cancel {
-	padding: 4px 6px;
-}
-
-.asset-storage-delete:disabled,
-.asset-storage-cancel:disabled,
-.asset-storage-undo:disabled {
-	opacity: .55;
-	cursor: wait;
-}
-
-.asset-delete-toast {
-	position: fixed;
-	z-index: 41;
-	bottom: 76px;
-	left: 50%;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	max-width: min(520px, calc(100vw - 32px));
-	padding: 9px 12px;
-	transform: translateX(-50%);
-	border: 1px solid var(--line2);
-	border-radius: 7px;
-	background: var(--panel);
-	box-shadow: var(--shadow-md);
-	font-size: 12px;
-}
-
-.asset-delete-toast button {
-	flex: none;
-	padding: 4px 8px;
-	border: 1px solid var(--accent);
-	border-radius: 5px;
-	background: var(--accent-soft);
-	color: var(--fg);
-	font-size: 11px;
-	font-weight: 700;
-	cursor: pointer;
-}
-
-.asset-card-swatch {
-	width: 30px;
-	height: 30px;
-	border-radius: 7px;
-	background: #f2eee6;
-}
-
-.asset-card-preview {
-	width: 34px;
-	height: 34px;
-	overflow: visible;
-	color: #bbc1c5;
-	filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45));
-}
-
-.asset-card-preview .preview-limb {
-	fill: none;
-	stroke: #cdd2d5;
-	stroke-width: 4;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-.asset-card-swatch[data-model="x-bot-tpose"] {
-	background: #faf8f2;
-	border: 1px solid #d8d2c4;
-}
-
-/* Placeholders while a scan or a decode is in flight — the grid never blocks
-   on a thumbnail, and the empty message never races the scan. */
-.asset-card-thumb-skeleton {
-	animation: asset-skeleton 1.1s ease-in-out infinite alternate;
-}
-
-@keyframes asset-skeleton {
-	from {
-		opacity: 0.35;
-	}
-	to {
-		opacity: 0.7;
-	}
-}
-
-/* The imports region's empty state REPLACES its grid; it points at the real
-   import controls (Props inspector / drop / paste) — the shelf has none. */
-.assets-empty {
-	margin: 0;
-	max-width: none;
-	padding: 7px 9px;
-	border: 1px dashed var(--line2);
-	border-radius: 5px;
-	color: var(--muted2);
-	font-size: 10px;
-	line-height: 1.4;
-}
-
-@media (max-width: 760px) {
-
-	.asset-storage-list {
-		grid-template-columns: 1fr;
-	}
-}
-
-.asset-drag-ghost {
-	position: fixed;
-	z-index: 1000;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 8px 12px;
-	border-radius: 8px;
-	background: var(--panel2, #1d1d1f);
-	border: 1px solid var(--accent, #d8a24a);
-	color: var(--fg);
-	font-size: 12px;
-	pointer-events: none;
-	transform: translate(-50%, -120%);
-	opacity: 0.92;
-}
-
-.asset-drag-ghost .asset-card-swatch {
-	width: 22px;
-	height: 22px;
-	border-radius: 6px;
-}
-
-.asset-drag-ghost-thumb {
-	width: 22px;
-	height: 22px;
-	border-radius: 6px;
-	object-fit: contain;
-	background: var(--card2, #161618);
-}
-
 @media (min-width: 1041px) {
 	.panel.hierarchy-left {
 		width: var(--hierarchy-width);
@@ -6172,14 +4458,6 @@ input[type=range]::-moz-range-thumb {
 /* The shot preview stays in Motion: it fills the dock's Shot Camera frame. */
 .app[data-workflow-mode="motion"] .vp-inset { display: none !important; }
 
-/* Keep the timeline focused on the selected workflow.  Pose-correction and
-   take-generation controls are useful while authoring motion, but they are
-   noise during blocking and camera work.  The motion clear action stays
-   visible in Stage so a loaded take is always reversible. */
-.app[data-workflow-mode="scene"] .tl-pose-tools,
-.app[data-workflow-mode="camera"] .tl-pose-tools,
-.app[data-workflow-mode="camera"] .tl-motion-tools { display: none !important; }
-
 /* ------------------------------------------- Unity widget material -------- */
 /* Flat editor widgets: 1px borders, 2px radius, no gradients, no glow. This
    section replaces the remaining clay-widget treatments; layout untouched. */
@@ -6194,8 +4472,6 @@ input[type=range]::-moz-range-thumb {
 .dropdown-menu,
 .modal,
 .toast,
-.promptbox,
-.add-subject,
 .tl-btn,
 .add-object-trigger,
 .hierarchy-context-menu,
@@ -6374,20 +4650,6 @@ input[type=range]::-moz-range-thumb {
 	background: var(--lg-2c2c2c, #2c2c2c);
 	border: 1px solid var(--lg-1a1a1a, #1a1a1a);
 	box-shadow: 0 4px 12px rgba(0, 0, 0, .5);
-}
-
-/* pose studio: flat docked window */
-.pose-studio {
-	background: rgba(44, 44, 44, .97);
-	border: 1px solid var(--lg-1a1a1a, #1a1a1a);
-	border-radius: 2px;
-	box-shadow: 0 8px 30px rgba(0, 0, 0, .6);
-	backdrop-filter: none;
-	-webkit-backdrop-filter: none;
-}
-
-.pose-studio:before {
-	display: none;
 }
 
 /* hierarchy rows: Unity density (19px) */
@@ -6656,14 +4918,6 @@ input[type=range] {
 	margin-bottom: 3px;
 }
 
-.add-subject {
-	margin-top: 6px;
-	padding: 6px;
-	font-size: 11px;
-	border-radius: 2px;
-	border-width: 1px;
-}
-
 /* hints/status: smaller, quieter */
 .inspector-hint,
 .hint {
@@ -6708,8 +4962,6 @@ input[type=range] {
 	white-space: nowrap;
 }
 
-.viewport-toolbar-field > span { display: none; }
-
 .viewport-toolbar-field select {
 	height: 21px;
 	min-width: 0;
@@ -6721,9 +4973,6 @@ input[type=range] {
 	font: inherit;
 	font-size: 10px;
 }
-
-.viewport-toolbar-field.shot-field select { width: 92px; }
-.viewport-toolbar-field.ratio-field select { width: 64px; }
 
 .viewport-fov-control input {
 	width: 54px;
@@ -6742,28 +4991,11 @@ input[type=range] {
 	font-size: 9px;
 }
 
-/* The studio's one Export menu (#165, moved to the topbar in #193). It reuses
-   the project menu's popover so the studio has a single dropdown language;
-   the trigger is a plain .topbar-action. The panel stays fixed to the viewport
-   and anchored to the trigger in JS, hanging from the right because the topbar
-   actions are right-aligned. */
 .export-menu-wrap {
 	position: relative;
 	flex: none;
 	display: flex;
 	align-items: center;
-}
-
-.export-menu-wrap .topbar-action {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	white-space: nowrap;
-}
-
-.export-menu-wrap .topbar-action .caret {
-	color: var(--muted2);
-	font-size: 10px;
 }
 
 .export-menu {
@@ -6802,23 +5034,6 @@ input[type=range] {
 	height: 6px;
 	margin-top: 8px;
 	accent-color: var(--cyan);
-}
-
-.export-status-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-.export-status-actions button {
-	min-height: 36px;
-	padding: 7px 10px;
-	border: 1px solid var(--line);
-	border-radius: 6px;
-	background: var(--panel);
-	color: var(--fg);
-	font: inherit;
-	cursor: pointer;
 }
 
 .result-modal .export-status {
@@ -6865,20 +5080,31 @@ input[type=range] {
 .export-aspect {
 	margin: 4px 2px 0;
 	padding: 7px 8px 4px;
-	border-top: 1px solid var(--line);
+	border-top: 1px solid var(--row-divider);
 }
 
 .export-aspect-head {
 	display: flex;
+	align-items: baseline;
 	justify-content: space-between;
 	gap: 12px;
 	color: var(--muted2);
-	font-size: 10px;
+	font-size: 11px;
+}
+.export-aspect-head small { font-size: inherit; }
+
+.export-reference-size,
+.export-reference:is(:hover, :focus-visible) + .export-aspect small:first-of-type {
+	display: none;
+}
+
+.export-reference:is(:hover, :focus-visible) + .export-aspect .export-reference-size {
+	display: inline;
 }
 
 .export-aspect-options {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 2px;
 	margin-top: 6px;
 }
@@ -6900,33 +5126,19 @@ input[type=range] {
 	cursor: pointer;
 }
 
-.export-menu .export-aspect-options button[aria-checked="true"] {
-	border-color: var(--line);
-	background: var(--panel);
-	color: var(--fg);
-	font-weight: 700;
+.export-menu .export-aspect-options button:hover:enabled {
+	background: var(--surface-raised);
+	color: var(--text-1);
 }
 
-/* Settings menu (#193): app preferences — language, analytics — under one
-   labelled topbar trigger. Same popover as the project menu, anchored to its
-   own wrap because the topbar does not clip its overflow. */
-.settings-menu-wrap {
-	position: relative;
-	flex: none;
-	display: flex;
-	align-items: center;
+.export-menu .export-aspect-options button[aria-checked="true"] {
+	background: var(--seg-on);
+	color: var(--seg-on-text);
+	font-weight: 700;
 }
 
 /* Keep the live workspace identity on one topbar line. It may shrink to the
    space left beside the project actions, while title carries the full handle. */
-.live-workspace-handle {
-	min-width: 0;
-	max-width: min(180px, 6.5vw);
-	flex: 1 1 auto;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
 
 /* View ▾ (#194): the viewport bar's own menu of look toggles. It borrows the
    export menu's trigger and the project menu's popover so the studio keeps one
@@ -6939,51 +5151,6 @@ input[type=range] {
 	align-self: stretch;
 	display: flex;
 	align-items: center;
-}
-
-.settings-menu-trigger {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	white-space: nowrap;
-}
-
-.settings-menu-trigger .caret {
-	color: var(--muted2);
-	font-size: 10px;
-}
-
-.settings-menu {
-	top: calc(100% + 6px);
-	left: auto;
-	right: 0;
-	min-width: 210px;
-	z-index: 80;
-}
-
-.settings-menu h4 {
-	margin: 6px 10px 2px;
-	color: var(--muted2);
-	font-size: 10px;
-	font-weight: 650;
-	letter-spacing: .06em;
-	text-transform: uppercase;
-}
-
-.settings-menu button {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 12px;
-}
-
-.settings-menu button .mark {
-	color: var(--muted2);
-	font-size: 10px;
-}
-
-.settings-menu button[aria-pressed="true"] .mark {
-	color: var(--cyan);
 }
 
 .view-menu-trigger {
@@ -7367,51 +5534,6 @@ input[type=range] {
 	min-height: 0;
 }
 
-/* inspector footer: the destructive action pinned to the pane's bottom edge,
-   so the space above it reads as intentional */
-.inspector-footer {
-	flex: none;
-	margin-top: auto;
-	display: flex;
-	justify-content: flex-end;
-	padding: 6px 12px;
-	border-top: 1px solid var(--lg-1a1a1a, #1a1a1a);
-	background: var(--surface-panel);
-}
-
-.inspector-footer span {
-	color: var(--muted2);
-	font-size: 10px;
-}
-
-.scene-delete-toast {
-	position: fixed;
-	z-index: 42;
-	bottom: 76px;
-	left: 50%;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: 8px 10px;
-	transform: translateX(-50%);
-	border: 1px solid var(--line2);
-	border-radius: 6px;
-	background: var(--panel);
-	box-shadow: var(--shadow-md);
-	font-size: 11px;
-}
-
-.scene-delete-toast button {
-	padding: 4px 8px;
-	border: 1px solid var(--accent);
-	border-radius: 4px;
-	background: var(--accent-soft);
-	color: var(--fg);
-	font-size: 11px;
-	font-weight: 700;
-	cursor: pointer;
-}
-
 /* ------------------------------------------- quiet Unity tree ------------- */
 /* The tree stays quiet — no guide lines, no pill badges — but every icon
    being the same empty gray square read as a dead checkbox. Kinds keep one
@@ -7491,123 +5613,9 @@ input[type=range] {
 	opacity: .45;
 }
 
-
-
-
-
-
-.result-move-slate {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 12px;
-}
-
-.result-move-slate small {
-	color: var(--cyan);
-	font-family: var(--sans);
-	font-size: 9.5px;
-	font-weight: 600;
-	letter-spacing: 0;
-	text-align: right;
-}
-
 .result-modal {
 	width: 560px;
 }
-
-.result-modal .promptbox {
-	max-height: 100px;
-	overflow-y: auto;
-}
-
-.result-next-intro {
-	margin: 0 0 10px;
-}
-
-.result-handoff-steps {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	border-top: 1px solid var(--line2);
-}
-
-.result-handoff-steps li {
-	display: grid;
-	grid-template-columns: 128px minmax(0, 1fr);
-	gap: 10px;
-	padding: 9px 0;
-	border-bottom: 1px solid var(--line2);
-	font-size: 10.5px;
-	line-height: 1.45;
-}
-
-.result-handoff-steps strong {
-	color: var(--fg);
-	font-weight: 700;
-}
-
-.result-handoff-steps span {
-	color: var(--muted);
-}
-
-.result-handoff-note {
-	margin: 10px 0 0;
-	color: var(--cyan);
-	font-size: 10px;
-	line-height: 1.45;
-}
-
-.result-next {
-	margin-top: 16px;
-	padding: 12px 13px;
-	border: 1px solid var(--line2);
-	border-left: 3px solid var(--accent);
-	background: var(--surface-panel);
-}
-
-.result-next h4 {
-	margin: 0 0 5px;
-	font-size: 12px;
-	font-weight: 650;
-}
-
-.result-next p {
-	margin: 0;
-	color: var(--muted);
-	font-size: 11px;
-	line-height: 1.5;
-}
-
-.result-next code {
-	color: var(--fg);
-	font-family: var(--mono);
-	font-size: 10px;
-}
-
-.result-reference-video {
-	display: block;
-	margin-top: 10px !important;
-	padding-top: 9px;
-	border-top: 1px solid var(--line2);
-}
-
-.result-reference-video strong {
-	display: block;
-	color: var(--cyan);
-	font-size: 10px;
-	font-weight: 650;
-	text-transform: uppercase;
-	letter-spacing: .07em;
-}
-
-.result-reference-video code {
-	display: block;
-	margin: 3px 0 2px;
-	overflow-wrap: anywhere;
-	line-height: 1.35;
-}
-
 
 @media (prefers-reduced-motion: reduce) {
 	.modal-overlay,
@@ -7729,7 +5737,7 @@ input[type=range] {
 .props-drop[data-drop="over"],
 .hierarchy-row-wrap[data-drop="over"] {
 	border-color: var(--accent, var(--select));
-	background: rgba(231, 181, 87, .1);
+	background: rgb(255 255 255 / 7%);
 }
 
 .hierarchy-row-wrap[data-drop="over"] {
@@ -7752,14 +5760,16 @@ input[type=range] {
    so each gets a real row: its name, a full-width track and a box to type an
    exact number. Tolerance values such as 0.18 and 0.22 must be readable. */
 
-/* Who a shot follows: several may be picked, so each pick shows its own state. */
-.camera-follow-pick {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 4px;
+/* What a shot follows: a list for each, and the way to one more after the last. */
+.camera-follow-row { position: relative; }
+.camera-follow-row .camera-follow-add {
+	position: absolute;
+	right: 0;
+	width: 24px;
+	padding: 0;
 }
+.camera-follow-row:has(.camera-follow-add) select { margin-right: 28px; }
 
-.camera-follow-pick .btn[aria-pressed="true"],
 .btn.camera-head-follow[aria-pressed="true"] {
 	border-color: var(--accent);
 	box-shadow: inset 0 0 0 1px var(--accent);
@@ -7811,7 +5821,6 @@ input[type=range] {
 	background: var(--card2);
 	border-radius: 0 3px 3px 0;
 }
-
 
 /* The matte tools read as two groups: what the brush does on the left, what to
    do about it on the right. Clear sits under Undo/Redo because it is the same
@@ -7981,13 +5990,6 @@ input[type=range] {
    The editor is normally used full-screen on a 16:9 monitor. Keep the scene
    pane dominant while preserving every existing control and resize gesture. */
 @media (min-width: 1041px) {
-	/* The two auxiliary renders are references, not the work surface. Capping
-	   their footprint leaves the subject and gizmo unobscured at 1920x1080;
-	   the inline layout variables still allow a user to shrink them further. */
-	.vp-inset:not(.collapsed) {
-		width: min(var(--inset-width), 280px) !important;
-		height: min(var(--inset-height), 240px) !important;
-	}
 	.vp-shot-preview {
 		width: clamp(180px, 17vw, 270px);
 		max-width: 270px;
@@ -8037,7 +6039,7 @@ input[type=range] {
 .inspector-heading,
 .inspector-hint,
 .foldout-head,
-.settings-menu {
+.v2-preferences__dialog {
 	word-break: keep-all;
 	overflow-wrap: anywhere;
 }
@@ -8152,12 +6154,6 @@ input[type=range] {
 .reference-slot-error {
 	margin: 0;
 	color: #e08a7a;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	/* The agent's receipt highlight still appears and is still cleared by the
-	   host's own timer; only the fade is dropped. */
-	.hierarchy-row.agent-touched::after { animation: none; opacity: 1; }
 }
 
 /* ------------------------------------------------------------------------
@@ -8277,145 +6273,11 @@ input[type=range] {
 	.resource-status-totals { flex-direction: column; gap: 4px; }
 }
 
-/* Studio Agent shares the Inspector footprint. */
-.studio-agent-inspector { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-.studio-agent-inspector > .agent-panel { flex: 1 1 auto; min-height: 0; width: 100%; }
-.studio-agent-inspector[hidden], .inspector-sidebar .inspector-pane[hidden] { display: none; }
-/* A receipt points at the rows it changed: the hierarchy row glows for one
-   beat (--agent-touch, paired with AGENT_RECEIPT_HIGHLIGHT_MS in App.jsx) and
-   fades out. It is drawn on an overlay so only opacity animates, and it uses
-   the accent tokens WITHOUT the selected row's inset bar — an agent edit
-   reports itself, it does not take the selection. */
-.hierarchy-row.agent-touched { position: relative; }
-.hierarchy-row.agent-touched::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: var(--radius);
-	/* A bright outline, not another blue fill: the selected row already owns a
-	   blue gradient and a left bar, so an accent-coloured wash would be
-	   invisible on exactly the row an agent edit most often names. */
-	background: var(--hover);
-	box-shadow: inset 0 0 0 1px var(--on-accent), inset 0 0 14px var(--accent-soft);
-	pointer-events: none;
-	animation: hierarchy-agent-touch var(--agent-touch) var(--ease) forwards;
-}
-@keyframes hierarchy-agent-touch {
-	0% { opacity: 0; }
-	8% { opacity: 1; }
-	65% { opacity: 1; }
-	100% { opacity: 0; }
-}
-
-@media (max-width: 700px) {
-	.studio-agent-inspector { min-height: 540px; max-height: 80vh; }
-}
-
-/* Studio Agent session history popover (#368). */
-.agent-history-wrap { position: relative; }
-.agent-history-popover {
-	position: absolute;
-	top: calc(100% + 6px);
-	right: 0;
-	z-index: 30;
-	display: flex;
-	flex-direction: column;
-	width: min(300px, 72vw);
-	max-height: 280px;
-	overflow-y: auto;
-	padding: 4px;
-	border: 1px solid var(--line2);
-	border-radius: 5px;
-	background: var(--panel);
-	box-shadow: var(--shadow-lg);
-}
-.agent-history-item {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	border: 0;
-	border-radius: 3px;
-	padding: 8px 10px;
-	background: transparent;
-	color: var(--fg);
-	text-align: left;
-	cursor: pointer;
-}
-.agent-history-item:hover { background: var(--hover); }
-.agent-history-time { color: var(--muted2); font-size: 10px; }
-.agent-history-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-history-empty { padding: 10px; color: var(--muted); }
-.agent-toast { padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--accent-soft); color: var(--fg); font-size: 11px; }
+.inspector-sidebar .inspector-pane[hidden] { display: none; }
 
 /* ------------------------------------------- use-case question (#466) ----- */
 /* One optional, non-modal question after the first successful export. Same
    surface as the bottom toasts, parked bottom-right so it never covers them. */
-.use-case-ask {
-	position: fixed;
-	z-index: 42;
-	right: 16px;
-	bottom: 76px;
-	width: min(300px, calc(100vw - 32px));
-	padding: 10px 12px;
-	border: 1px solid var(--line2);
-	border-radius: 6px;
-	background: var(--panel);
-	box-shadow: var(--shadow-md);
-	color: var(--fg);
-	font-size: 11px;
-}
-
-.use-case-ask-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-}
-
-.use-case-ask-prompt {
-	margin: 6px 0 8px;
-}
-
-.use-case-ask-choices {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-.use-case-ask-choices button {
-	padding: 4px 8px;
-	border: 1px solid var(--line2);
-	border-radius: 4px;
-	background: transparent;
-	color: var(--fg);
-	font-size: 11px;
-	cursor: pointer;
-}
-
-.use-case-ask-choices button:hover {
-	border-color: var(--accent);
-	background: var(--accent-soft);
-}
-
-.use-case-ask-close {
-	padding: 0 4px;
-	border: 0;
-	background: transparent;
-	color: var(--muted);
-	font-size: 14px;
-	line-height: 1;
-	cursor: pointer;
-}
-
-.use-case-ask button:focus-visible {
-	outline: 2px solid var(--cyan);
-	outline-offset: 1px;
-}
-
-.use-case-ask .use-case-ask-note {
-	margin: 8px 0 0;
-	color: var(--muted);
-}
 
 /* Sculpt mode (#739): the turntable owns the main pane and the shot preview
    shows the scene, so the Top-View inset has nothing to add. */
@@ -8424,84 +6286,5 @@ input[type=range] {
 /* The empty turntable says what the mode is waiting for, under the mode pill
    (the dock floats over the pane's foot). Overlay chrome, like the viewport
    pills: it never takes the pointer from the orbit. */
-.vp-sculpt-hint {
-	position: absolute;
-	left: 50%;
-	top: calc(2 * var(--sp-2, 12px) + var(--h-control, 28px));
-	z-index: 7;
-	display: grid;
-	gap: var(--sp-1, 4px);
-	max-width: min(420px, calc(100% - 2 * var(--sp-3, 16px)));
-	padding: var(--sp-2, 8px) var(--sp-3, 16px);
-	border-radius: var(--r-2, 6px);
-	background: var(--overlay);
-	color: var(--text-2);
-	font-size: 11px;
-	line-height: 1.45;
-	text-align: center;
-	transform: translateX(-50%);
-	pointer-events: none;
-}
 
-.vp-sculpt-hint strong {
-	color: var(--text-1);
-	font-size: 12px;
-	font-weight: 600;
 }
-}
-
-/* #1048: a Pose tab that cannot open looks it (it used to read as clickable),
-   and its click lights up what to do next for one beat (pose-entry.js). The
-   first-success guide's step 1 lights its target the same way (#1047). */
-.vp-mode-key[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
-.pose-point,
-.guide-target { position: relative; }
-.pose-point::after,
-.guide-target::after {
-	content: "";
-	position: absolute;
-	inset: -3px;
-	border-radius: inherit;
-	box-shadow: 0 0 0 2px var(--accent), 0 0 14px var(--accent-soft);
-	pointer-events: none;
-	animation: pose-point-pulse 800ms var(--ease) 2 alternate;
-}
-.guide-target::after { animation-iteration-count: infinite; }
-@keyframes pose-point-pulse {
-	from { opacity: .35; }
-	to { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-	.pose-point::after,
-	.guide-target::after { animation: none; }
-}
-
-/* Export → AI video reference: the one optional question before it renders. */
-.ai-reference-ask {
-	position: fixed;
-	z-index: 42;
-	left: 50%;
-	top: 72px;
-	transform: translateX(-50%);
-	width: min(440px, calc(100vw - 32px));
-	padding: 12px 14px;
-	border: 1px solid var(--line2);
-	border-radius: 6px;
-	background: var(--panel);
-	box-shadow: var(--shadow-md);
-	color: var(--fg);
-	font-size: 12px;
-}
-.ai-reference-ask-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.ai-reference-ask-close { border: 0; background: transparent; color: var(--fg); font-size: 16px; cursor: pointer; }
-.ai-reference-ask-label { display: block; margin-bottom: 4px; color: var(--fg); }
-.ai-reference-ask textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 6px 8px; border: 1px solid var(--line2); border-radius: 4px; background: transparent; color: var(--fg); font: inherit; }
-.ai-reference-ask-note { margin: 8px 0; opacity: 0.75; line-height: 1.4; }
-.ai-reference-ask-beats { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; max-height: 40vh; overflow-y: auto; }
-.ai-reference-ask-beats-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ai-reference-ask-beats-head .ai-reference-ask-label { margin-bottom: 0; }
-.ai-reference-ask-beats-head button { padding: 3px 8px; border: 1px solid var(--line2); border-radius: 4px; background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
-.ai-reference-ask-beats-head button:disabled { opacity: 0.6; cursor: progress; }
-.ai-reference-ask-actions { display: flex; justify-content: flex-end; gap: 6px; }
-.ai-reference-ask-actions button { padding: 4px 10px; border: 1px solid var(--line2); border-radius: 4px; background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
-.ai-reference-ask-actions button.primary { background: var(--fg); color: var(--panel); border-color: var(--fg); }

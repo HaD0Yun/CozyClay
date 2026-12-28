@@ -10,7 +10,7 @@ export default [
 			"node_modules/**",
 			"**/node_modules/**",
 			"public/**",
-			"mcp/runtime/**",
+			"artifacts/**",
 		],
 	},
 	{

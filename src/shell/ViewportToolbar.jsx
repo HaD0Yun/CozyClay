@@ -1,30 +1,18 @@
-import { useEffect, useState } from "react";
+import { MenuItem, ShadingMenu, useOverlayMenu } from "./ViewportMenu.jsx";
 import { useStudioPlaybackFrame, useStudioShell } from "./studio-shell-context.js";
 import ShotPreviewHeader from "./ShotPreviewHeader.jsx";
 import RailIcon from "./RailIcon.jsx"; import FlySpeedPill from "./FlySpeedPill.jsx";
 import { ko } from "../locale.js";
-import { PRESETS, SHOT_ASPECT_PRESETS } from "../app-stage.jsx";
+import { PRESETS, SHOT_ASPECT_PRESETS } from "../stage-startup-defaults.js";
 import { CAMERA_PRESETS } from "../camera-move.js";
-import { PRIME_SET } from "../shot.js";
+import { PRIME_SET, focalMmToFovOnGate, formatLens } from "../shot.js";
 import { CatalogueEntries } from "../object-catalog.jsx";
-import { saveAutoColor } from "../auto-color.js";
 import { trackFeature } from "../analytics.js";
 import { poseTools } from "./pose-tools.js"; import { clickTool } from "../control-hints.js";
 import { GUIDE_LABELS, nextGuideMode } from "../shot-guides.js";
-import GhostsMenuGroup from "./GhostsMenuGroup.jsx"; import AddSceneEntries from "./AddSceneEntries.jsx";
-import { toggleViewportTool, useViewportTools } from "../viewport-tools.js"; import AnnotateCell from "./AnnotateCell.jsx";
+import AddSceneEntries from "./AddSceneEntries.jsx";
+import { toggleViewportTool, useViewportTools } from "../viewport-tools.js"; import PencilCell from "./PencilCell.jsx"; import { leavePencil } from "./leave-pencil.js";
 import "./viewport.css";
-
-// G1: the single mode+tool pill. Keys 1-5 and W/E/R are bound in App's
-// keydown handler; these buttons are the same doors for the pointer.
-const MODES = [
-	{ id: "scene", key: "1", label: ko("Stage", "배치") },
-	{ id: "pose", key: "2", label: ko("Pose", "포즈") },
-	{ id: "camera", key: "3", label: ko("Camera", "카메라") },
-	{ id: "motion", key: "4", label: ko("Motion", "모션") },
-	// #739: an isolated turntable for one sculpt.
-	{ id: "sculpt", key: "5", label: ko("Sculpt", "조형") },
-];
 
 // The gizmo's snap increments (TRANSLATE_SNAP / ROTATE_SNAP in
 // src/scene-objects.js). They are fixed, so the value group names them.
@@ -33,64 +21,21 @@ const SNAP_MOVE = "5cm", SNAP_TURN = "5°";
 // Editor lens range: shotsDomain.changeLens and the FOV slider take 14-90°.
 const FOV_MIN = 14, FOV_MAX = 90;
 
-// "+ Add › Character" stands the new body one metre along X per existing
-// character, inside the same stage clamp the Content drag applies.
-
-/** One open overlay menu at a time; outside pointerdown or Escape closes it. */
-function useOverlayMenu() {
-	const [open, setOpen] = useState(null);
-	useEffect(() => {
-		if (!open) return undefined;
-		const onPointerDown = (event) => {
-			if (event.target instanceof Element && event.target.closest(`[data-vp-menu="${open}"]`)) return;
-			setOpen(null);
-		};
-		const onKeyDown = (event) => {
-			if (event.key !== "Escape") return;
-			document.querySelector(`[data-vp-menu="${open}"] > button`)?.focus();
-			setOpen(null);
-		};
-		document.addEventListener("pointerdown", onPointerDown);
-		window.addEventListener("keydown", onKeyDown);
-		return () => {
-			document.removeEventListener("pointerdown", onPointerDown);
-			window.removeEventListener("keydown", onKeyDown);
-		};
-	}, [open]);
-	return {
-		open,
-		close: () => setOpen(null),
-		toggle: (id) => setOpen((current) => (current === id ? null : id)),
-	};
-}
-
-function MenuItem({ checked, role = "menuitemradio", className = "", children, ...props }) {
-	return (
-		<button type="button" role={role} aria-checked={checked} className={"vp-menu-item " + className} {...props}>
-			<span className="vp-menu-mark" aria-hidden="true">{checked ? "✓" : ""}</span>
-			{children}
-		</button>
-	);
-}
-
 export default function ViewportToolbar() {
 	const {
-		workflowMode, selectWorkflowMode, poseRefusal, gizmoMode, setGizmoMode, snapEnabled,
-		setSnapEnabled, preset, applyPreset, cameraPresetId,
-		runStudioAction, shotAspectKey, fovDeg, shotsDomain, shot: sceneShot, shots, activeShot,
-		setNonce, workspaceLayout, viewMenuTriggerRef, viewMenuOpen,
-		setViewMenuOpen, viewLooksActive, gridView, setGridView, guideMode, toonLook, setToonLook,
-		autoColor, setAutoColor, isCharacterSelection, partColoursChoice, embedMode,
-		agentCollapsed, addSceneObject, flySpeed, setFlySpeed, frameAll, setAxisView,
-		ikEditTool, setIkEditTool, motion, setRangePinPartPick,
-		sculptView, requestSculptView, sculptParts,
+		workflowMode, gizmoMode, setGizmoMode, snapEnabled,
+		setSnapEnabled, preset, applyPreset, cameraPresetId, runStudioAction, shotAspectKey, fovDeg,
+		shotsDomain, shot: sceneShot, shots, activeShot, recenterShot, workspaceLayout,
+		viewLooksActive, gridView, setGridView, guideMode,
+		autoColor, setAutoColor, isCharacterSelection, partColoursChoice,
+		addSceneObject, flySpeed, setFlySpeed, frameAll, setAxisView,
+		ikEditTool, setIkEditTool,
 		cameraReadoutAt,
 	} = useStudioShell();
-	const menu = useOverlayMenu(), viewportTools = useViewportTools(), shot = cameraReadoutAt(useStudioPlaybackFrame()).shot ?? sceneShot;
+	const menu = useOverlayMenu(), viewportTools = useViewportTools(), { annotate } = viewportTools, readout = cameraReadoutAt(useStudioPlaybackFrame()), shot = readout.shot ?? sceneShot, lensFov = readout.camera?.fovDeg ?? fovDeg;
 
 	const setAutoColorOn = (next) => {
 		if (next === autoColor) return;
-		saveAutoColor(next);
 		trackFeature("auto_color");
 		setAutoColor(next);
 	};
@@ -101,25 +46,17 @@ export default function ViewportToolbar() {
 			{ key: "E", id: "rotate", name: ko("Rotate", "회전"), active: gizmoMode === "rotate", pick: () => setGizmoMode("rotate") },
 			{ key: "R", id: "scale", name: ko("Scale", "크기"), active: gizmoMode === "scale", pick: () => setGizmoMode("scale") },
 		],
-		pose: poseTools({ ikEditTool, setIkEditTool, motion, setRangePinPartPick }),
+		pose: poseTools({ ikEditTool, setIkEditTool }),
 		camera: [
-			{ key: "W", id: "move", name: ko("Move camera", "카메라 이동"), active: gizmoMode === "move", pick: () => setGizmoMode("move") },
-			{ key: "E", id: "rotate", name: ko("Rotate camera", "카메라 회전"), active: gizmoMode === "rotate", pick: () => setGizmoMode("rotate") },
-		],
-		// Motion is compiled by the agent (motion.compile); the department has no tools of its own.
-		motion: [],
-		// Sculpt mode's W/E/R swing the turntable camera to a reference view; with a part selected they drive its gizmo.
-		sculpt: sculptParts?.selected ? sculptParts.tools : [
-			{ key: "W", id: "front", name: ko("Front view (with a part selected, W moves it)", "정면 보기 (부품을 선택하면 W는 이동)"), active: sculptView?.view === "front", pick: () => requestSculptView("front") },
-			{ key: "E", id: "side", name: ko("Side view (with a part selected, E rotates it)", "측면 보기 (부품을 선택하면 E는 회전)"), active: sculptView?.view === "side", pick: () => requestSculptView("side") },
-			{ key: "R", id: "back", name: ko("Back view (with a part selected, R scales it)", "뒷면 보기 (부품을 선택하면 R은 크기)"), active: sculptView?.view === "back", pick: () => requestSculptView("back") },
+			{ key: "W", id: "move", name: ko("Move camera", "카메라 이동"), label: ko("Move", "이동"), active: gizmoMode === "move", pick: () => setGizmoMode("move") },
+			{ key: "E", id: "rotate", name: ko("Rotate camera", "카메라 회전"), label: ko("Rotate", "회전"), active: gizmoMode === "rotate", pick: () => setGizmoMode("rotate") },
 		],
 	}[workflowMode] ?? [];
 
 	// Lens choices are the real primes that fit the editor's FOV range, turned
 	// into a vertical FOV on the current filmback (the shot.js lens relation).
 	const lensChoices = PRIME_SET
-		.map((mm) => ({ mm, fov: (2 * Math.atan(shot.usedSensorHeightMm / (2 * mm)) * 180) / Math.PI }))
+		.map((mm) => ({ mm, fov: (focalMmToFovOnGate(mm, shot.usedSensorHeightMm) * 180) / Math.PI }))
 		.filter(({ fov }) => fov >= FOV_MIN && fov <= FOV_MAX);
 	const aspectLabel = SHOT_ASPECT_PRESETS[shotAspectKey]?.label ?? shotAspectKey;
 
@@ -135,8 +72,7 @@ export default function ViewportToolbar() {
 			)}
 			onClick={() => setSnapEnabled((value) => !value)}
 		>
-			<span className="vp-value-part"><RailIcon name="grid" size={14} />{SNAP_MOVE}</span>
-			<span className="vp-value-part"><RailIcon name="angle" size={14} />{SNAP_TURN}</span>
+			<RailIcon name="grid" size={14} /><span className="vp-label">{ko("Snap", "스냅", "吸附")}</span>
 		</button>
 	) : workflowMode === "camera" ? (
 		<>
@@ -147,10 +83,11 @@ export default function ViewportToolbar() {
 					data-testid="lens-value"
 					aria-haspopup="menu"
 					aria-expanded={menu.open === "lens"}
-					title={ko("Lens — pick a prime or set the field of view", "렌즈 — 단렌즈를 고르거나 화각을 조절")}
+					title={ko("Lens — pick a prime or set the field of view", "렌즈 — 초점 거리를 고르거나 화각을 조절")}
 					onClick={() => menu.toggle("lens")}
 				>
-					{Math.round(shot.focalMm)}mm
+					{formatLens(shot.focalMm)}
+					<span className="vp-label">{ko("Lens", "렌즈")}</span>
 				</button>
 				{menu.open === "lens" && (
 					<div className="vp-menu" role="menu" aria-label={ko("Lens", "렌즈")}>
@@ -161,7 +98,7 @@ export default function ViewportToolbar() {
 								checked={shot.focalMm === mm}
 								onClick={() => { shotsDomain.changeLens(fov); menu.close(); }}
 							>
-								{mm}mm
+								{formatLens(mm)}
 							</MenuItem>
 						))}
 						<label className="viewport-fov-control">
@@ -171,10 +108,10 @@ export default function ViewportToolbar() {
 								min={FOV_MIN}
 								max={FOV_MAX}
 								step="1"
-								value={fovDeg}
+								value={lensFov}
 								onChange={(event) => shotsDomain.changeLens(Number(event.target.value))}
 							/>
-							<output>{Math.round(fovDeg)}°</output>
+							<output>{Math.round(lensFov)}°</output>
 						</label>
 					</div>
 				)}
@@ -189,7 +126,8 @@ export default function ViewportToolbar() {
 					title={ko("Output aspect ratio", "출력 화면 비율")}
 					onClick={() => menu.toggle("ratio")}
 				>
-					{aspectLabel.replace(/:1$/, "")}
+					{aspectLabel.replace(/^(\d+\.\d+):1$/, "$1")}
+					<span className="vp-label">{ko("Ratio", "비율", "比例")}</span>
 				</button>
 				{menu.open === "ratio" && (
 					<div className="vp-menu" role="menu" aria-label={ko("Output aspect ratio", "출력 화면 비율")}>
@@ -212,35 +150,6 @@ export default function ViewportToolbar() {
 
 	return (
 		<div className="viewport-titlebar" data-testid="viewport-overlays">
-			<div className="vp-mode-toolbar" role="toolbar" data-testid="mode-toolbar" aria-label={ko("Mode and tools", "모드와 도구")}>
-				<div className="vp-mode-keys" role="tablist" aria-label={ko("Mode", "모드", "模式")}>
-					{MODES.map((mode) => {
-						const active = workflowMode === mode.id;
-						const refused = mode.id === "pose" ? poseRefusal : null;
-						return (
-							<button
-								type="button"
-								role="tab"
-								key={mode.id}
-								data-mode-key={mode.key}
-								data-mode={mode.id} data-fid={`mode_${mode.id}`}
-								className={"vp-mode-key" + (active ? " active" : "")}
-								aria-selected={active}
-								aria-disabled={refused ? true : undefined}
-								data-disabled-reason={refused || undefined}
-								aria-label={mode.label}
-								title={refused || `${mode.label} (${mode.key})`}
-								onClick={(event) => selectWorkflowMode(mode.id, { hinted: event.detail > 0 })}
-							>
-								<RailIcon name={mode.id} />
-								<span className="vp-key-digit">{mode.key}</span>
-								<span className="vp-mode-name">{mode.label}</span>
-							</button>
-						);
-					})}
-				</div>
-			</div>
-
 			<div className="vp-overlay-rail"><div className="vp-overlay-left">
 				<div className="vp-menu-wrap" data-vp-menu="add">
 					<button
@@ -262,7 +171,6 @@ export default function ViewportToolbar() {
 						</div>
 					)}
 				</div>
-
 				{tools.length > 0 && <span className="vp-toolbar-divider" aria-hidden="true" />}
 				<div className="vp-tool-keys" role="group" aria-label={ko("Tools", "도구")} data-transform-controls>
 					{tools.map((tool) => (
@@ -271,19 +179,20 @@ export default function ViewportToolbar() {
 							key={tool.key}
 							data-tool-key={tool.key}
 							data-tool={tool.id} data-fid={`tool_${tool.id}`}
-							className={"vp-tool-key" + (tool.active ? " active" : "")}
-							aria-pressed={tool.active}
+							className={"vp-tool-key" + (tool.active && !annotate ? " active" : "")}
+							aria-pressed={tool.active && !annotate}
 							aria-disabled={tool.refused ? true : undefined}
 							aria-label={tool.name}
 							title={tool.refused || `${tool.name} (${tool.key})`}
-							onClick={(event) => clickTool(tool, event.currentTarget, workflowMode)}
+							onClick={(event) => leavePencil(tool.active) || clickTool(tool, event.currentTarget, workflowMode)}
 						>
 							<RailIcon name={tool.id} />
+							<span className="vp-label">{tool.label ?? tool.name}</span>
 							<span className="vp-tool-letter">{tool.key}</span>
 						</button>
-					))}
+					))}<PencilCell />
 				</div>
-				<AnnotateCell />{valueGroup && (
+				{valueGroup && (
 					<>
 						<span className="vp-toolbar-divider" aria-hidden="true" />
 						<div className="vp-values">{valueGroup}</div>
@@ -304,23 +213,23 @@ export default function ViewportToolbar() {
 							onClick={() => menu.toggle("camera-view")}
 						>
 							<RailIcon name="view" />
-							<span className="vp-label">{ko("Perspective", "원근")}</span>
+							<span className="vp-label">{ko("View", "보기")}</span>
 						</button>
 						{menu.open === "camera-view" && (
 							<div className="vp-menu" role="menu" aria-label={ko("Views and shot cameras", "보기와 샷 카메라")}>
 								<span className="vp-menu-label">{ko("View", "보기")}</span>
 								<MenuItem checked onClick={menu.close}>{ko("Perspective", "원근")}</MenuItem>
-								<MenuItem role="menuitem" data-testid="view-frame-all" onClick={() => { frameAll(); menu.close(); }}>{ko("Frame all (Home)", "전체 프레임 (Home)")}</MenuItem>
-								<MenuItem role="menuitem" data-testid="view-front" onClick={() => { setAxisView("front"); menu.close(); }}>{ko("Front", "정면")}</MenuItem>
-								<MenuItem role="menuitem" data-testid="view-side" onClick={() => { setAxisView("side"); menu.close(); }}>{ko("Side", "측면")}</MenuItem>
-								<MenuItem role="menuitem" data-testid="view-top-axis" onClick={() => { setAxisView("top"); menu.close(); }}>{ko("Top view", "상면")}</MenuItem>
+								<MenuItem role="menuitem" data-testid="view-frame-all" onClick={() => { frameAll(); menu.close(); }}>{ko("Frame all (Home)", "전체 보기 (Home)")}</MenuItem>
+								<MenuItem role="menuitem" data-testid="view-front" onClick={() => { setAxisView("front"); menu.close(); }}>{ko("Front", "앞에서")}</MenuItem>
+								<MenuItem role="menuitem" data-testid="view-side" onClick={() => { setAxisView("side"); menu.close(); }}>{ko("Side", "옆에서")}</MenuItem>
+								<MenuItem role="menuitem" data-testid="view-top-axis" onClick={() => { setAxisView("top"); menu.close(); }}>{ko("Top view", "위에서")}</MenuItem>
 								<MenuItem
 									role="menuitemcheckbox"
 									checked={!workspaceLayout.insetCollapsed}
-									title={ko("Show the Top-View inset", "탑뷰 인셋 표시")}
+									title={ko("Show the Top-View inset", "위에서 본 작은 창을 띄웁니다")}
 									onClick={() => runStudioAction("view.setInset", { collapsed: !workspaceLayout.insetCollapsed })}
 								>
-									{ko("Top", "탑")}
+									{ko("Top-View inset", "탑뷰 작은 창", "顶视小窗")}
 								</MenuItem>
 								{shots.length > 0 && <span className="vp-menu-label">{ko("Shot cameras", "샷 카메라")}</span>}
 								{shots.map((entry) => (
@@ -369,7 +278,7 @@ export default function ViewportToolbar() {
 									className="vp-menu-item"
 									title={ko("Recenter on subject", "피사체 다시 맞추기")}
 									aria-label={ko("Recenter on subject", "피사체 다시 맞추기")}
-									onClick={() => { setNonce((n) => n + 1); menu.close(); }}
+									onClick={() => { recenterShot(); menu.close(); }}
 								>
 									<span className="vp-menu-mark" aria-hidden="true">◎</span>
 									{ko("Recenter on subject", "피사체 다시 맞추기")}
@@ -378,47 +287,26 @@ export default function ViewportToolbar() {
 						)}
 					</div>
 					<span className="vp-pill-divider" aria-hidden="true" />
-					<div className="vp-menu-wrap" data-vp-menu="shading">
-						<button
-							type="button"
-							className="vp-pill-segment"
-							data-testid="shading-trigger"
-							aria-haspopup="menu"
-							aria-expanded={menu.open === "shading"}
-							title={ko("Shading", "셰이딩")}
-							onClick={() => menu.toggle("shading")}
-						>
-							<RailIcon name="shading" />
-							<span className="vp-label">{ko("Clay Lit", "클레이 조명")}</span>
-						</button>
-						{menu.open === "shading" && (
-							<div className="vp-menu" role="menu" aria-label={ko("Shading", "셰이딩")}>
-								<MenuItem checked={!autoColor} onClick={() => { setAutoColorOn(false); menu.close(); }}>
-									{ko("Clay Lit", "클레이 조명")}
-								</MenuItem>
-							</div>
-						)}
-					</div>
+					<ShadingMenu menu={menu} resetAutoColor={() => setAutoColorOn(false)} />
 					<span className="vp-pill-divider" aria-hidden="true" />
 					{/* G8 "Show" = the View menu: every what-is-on-screen toggle, in
 					    every mode. Items keep the menu open: these are toggles you
 					    compare, not commands you fire. */}
-					<div className="view-menu-wrap">
+					<div className="view-menu-wrap" data-vp-menu="view">
 						<button
 							type="button"
 							className="vp-pill-segment view-menu-trigger"
 							data-testid="view-menu-trigger"
-							ref={viewMenuTriggerRef}
 							aria-haspopup="menu"
-							aria-expanded={viewMenuOpen}
+							aria-expanded={menu.open === "view"}
 							title={ko("Viewport display toggles", "뷰포트 표시 토글")}
-							onClick={() => setViewMenuOpen((open) => !open)}
+							onClick={() => menu.toggle("view")}
 						>
 							<RailIcon name="show" />
 							<span className="vp-label">{ko("Show", "표시")}</span>
 							{viewLooksActive && <span className="view-menu-dot" data-testid="view-menu-dot" aria-hidden="true" />}
 						</button>
-						{viewMenuOpen && (
+						{menu.open === "view" && (
 							<div
 								className="vp-menu view-menu"
 								role="menu"
@@ -433,16 +321,11 @@ export default function ViewportToolbar() {
 									className={"view-menu-item grid-view-switch" + (gridView ? " active" : "")}
 									aria-checked={gridView}
 									aria-pressed={gridView}
-									title={ko("Blender-style viewport — themed background with a reference grid instead of the deck", "Blender식 뷰포트 — 데크 대신 테마 배경과 기준 그리드")}
+									title={ko("Blender-style viewport — themed background with a reference grid instead of the deck", "바닥에 기준 격자를 그립니다")}
 									onClick={() => setGridView((v) => !v)}
 								>
 									<span className="view-menu-mark" aria-hidden="true">{gridView ? "✓" : ""}</span>
 									{ko("Reference grid", "기준 그리드")}
-								</button>
-								<button type="button" role="menuitemcheckbox" className={"view-menu-item toon-look-switch" + (toonLook ? " active" : "")} aria-checked={toonLook} aria-pressed={toonLook}
-									title={ko("Flat two-tone shading with black lines, in the viewport and in every capture and export", "검은 선과 2단 명암의 평평한 그림 — 뷰포트와 모든 캡처·내보내기에 적용")} onClick={() => setToonLook((v) => !v)}>
-									<span className="view-menu-mark" aria-hidden="true">{toonLook ? "✓" : ""}</span>
-									{ko("Toon look", "툰 룩")}
 								</button>
 								<button
 									type="button"
@@ -472,7 +355,6 @@ export default function ViewportToolbar() {
 									{ko("Composition guides", "구도 가이드")}
 									<small>{ko(GUIDE_LABELS[guideMode].en, GUIDE_LABELS[guideMode].ko, GUIDE_LABELS[guideMode].zh)}</small>
 								</button>
-								<GhostsMenuGroup />
 								<MenuItem role="menuitemcheckbox" data-testid="view-xray" checked={viewportTools.xray} onClick={() => toggleViewportTool("xray")}>{ko("X-Ray", "X-Ray")}</MenuItem>
 								<MenuItem role="menuitemcheckbox" data-testid="surface-snap" checked={viewportTools.surfaceSnap} onClick={() => toggleViewportTool("surfaceSnap")}>{ko("Surface snap", "표면 스냅")}</MenuItem>
 								<MenuItem role="menuitemcheckbox" data-testid="measure-tool" checked={viewportTools.measure} onClick={() => toggleViewportTool("measure")}>{ko("Ruler — pick two surface points", "룰러 — 표면 두 점 선택")}</MenuItem>
@@ -504,26 +386,6 @@ export default function ViewportToolbar() {
 										})}
 									</div>
 								)}
-								{/* Panel visibility belongs to the same menu (R4): the
-								    agent column is something you show, not a mode, so it
-								    gets a checkmark here instead of a topbar button. */}
-								{!embedMode && (
-									<div className="view-menu-group" role="group" aria-label={ko("Panels", "패널")}>
-										<span className="view-menu-label" aria-hidden="true">{ko("Panels", "패널")}</span>
-										<button
-											type="button"
-											role="menuitemcheckbox"
-											className={"view-menu-item agent-panel-toggle" + (agentCollapsed ? "" : " active")}
-											aria-checked={!agentCollapsed}
-											aria-pressed={!agentCollapsed}
-											title={ko("Show the agent chat column (Cmd/Ctrl+B)", "에이전트 채팅 열 표시 (Cmd/Ctrl+B)")}
-											onClick={() => window.dispatchEvent(new CustomEvent("cozyclay:agent-panel-toggle"))}
-										>
-											<span className="view-menu-mark" aria-hidden="true">{agentCollapsed ? "" : "✓"}</span>
-											{ko("Agent panel", "에이전트 패널")}
-										</button>
-									</div>
-								)}
 							</div>
 						)}
 					</div>
@@ -532,7 +394,7 @@ export default function ViewportToolbar() {
 				<FlySpeedPill flySpeed={flySpeed} setFlySpeed={setFlySpeed} />
 			</div></div>
 
-			<ShotPreviewHeader name={activeShot?.name ?? ko("Shot", "샷")} lens={`${shot.focalMm}mm`} />
+			<ShotPreviewHeader name={activeShot?.name ?? ko("Shot", "샷")} lens={formatLens(shot.focalMm)} />
 		</div>
 	);
 }

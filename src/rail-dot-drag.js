@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { prepareRailBend, railPoint } from "./camera-follow.js";
 
-const FLOOR = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+export const FLOOR = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 /**
  * The drag a free press on crane mark `index` starts, shaped like an arrow drag (axis "floor"), or null when it

@@ -1,0 +1,360 @@
+/* The timeline is a list of rows: the ruler, the body, the cuts, and under the cuts how high and how fast the camera
+   rides. Each row has its name and its number on the left and its marks on the same line on the right. */
+/* Measured once against the timeline: a shot in it is a container of its own, with other heights. */
+@property --ride-height { syntax: "<length>"; initial-value: 52px; inherits: true; }
+@property --body-height { syntax: "<length>"; initial-value: 0px; inherits: true; }
+
+.app[data-shell="glass"]:has(.v2-dock) { --shell-dock-default: clamp(168px, 25dvh, 252px); }
+.app[data-shell="glass"]:has(.v2-dock[data-body-lane]) { --shell-dock-default: clamp(194px, 25dvh, 252px); }
+
+.app[data-shell="glass"] .v2-sequencer {
+	--tl-track-tree-width: 153px; /* the numbers end where the frame counter above them does */
+	--lane-row: 26px;
+	--part-row: 23px;
+}
+.app[data-shell="glass"] .v2-sequencer .tl-body:has(> .tl-surface.tl-surface) {
+	min-height: 0;
+	overflow-y: auto;
+}
+.app[data-shell="glass"] .v2-sequencer .tl-surface.tl-surface:not(#_):not(#_) {
+	--body-height: 0px;
+	--ride-height: var(--lane-row);
+	--tl-track-row-height: var(--lane-row);
+	--tl-track-group-height: max(var(--lane-row) + var(--ride-height), min(100cqh, var(--shot-end, 100cqh)) - var(--tl-ruler-height) - var(--body-height));
+	--tl-surface-height: calc(var(--tl-ruler-height) + var(--body-height) + var(--tl-track-group-height));
+	grid-template-rows: var(--tl-ruler-height) var(--tl-track-group-height);
+	&[data-ride] { --ride-height: calc(2 * clamp(var(--lane-row), 15cqh, 44px)); }
+	&:is([data-body="folded"], [data-body="open"]) { grid-template-rows: var(--tl-ruler-height) var(--body-height) var(--tl-track-group-height); }
+	&[data-body="folded"] { --body-height: var(--lane-row); }
+	&[data-body="open"] { --body-height: calc(var(--lane-row) + var(--part-rows, 1) * var(--part-row)); }
+}
+
+/* The cut ends where the shot camera's picture beside it ends (shell.css), and its keys follow. */
+@media (width > 600px) {
+	.app[data-shell="glass"] .v2-dock:not([data-cuts-collapsed]) .tl-surface:not([data-ride]) {
+		--shot-end: calc(var(--shot-above) - 28px + var(--shot-screen-h) + var(--shot-below));
+	}
+}
+/* Without its pictures the cut has no such height, and the camera's takes what the dock has. */
+.app[data-shell="glass"]:has(.v2-dock[data-cuts-collapsed]) { --shot-above: 32px; --shot-below: 8px; }
+
+/* The rows scroll under the ruler when there are more of them than fit. */
+.app[data-shell="glass"] .v2-sequencer .tl-surface.tl-surface > .tl-ruler {
+	position: sticky;
+	z-index: 11;
+	top: 0;
+	background: var(--surface-bar);
+}
+
+/* One line across the whole width between what belongs to the body and what belongs to the camera. */
+.app[data-shell="glass"] .v2-sequencer .tl-track.ik:not(#_) {
+	height: var(--body-height);
+	min-height: 0;
+	border-bottom: 1px solid var(--divider);
+	& .tl-track-label-stack { grid-template-rows: var(--lane-row); grid-auto-rows: var(--part-row); }
+	& :is(.tl-marker.ik, .tl-ik-run) { top: calc(var(--body-height) - var(--part-row) / 2); }
+	& .tl-lane:hover { background: none; }
+}
+.app[data-shell="glass"] .v2-sequencer .tl-surface:not([data-body="open"]) .tl-track.ik .tl-lane { opacity: .75; & :is(.tl-marker.ik, .tl-ik-run):not(#_):not(#_) { top: 50%; } }
+
+.app[data-shell="glass"] .v2-sequencer .tl-track-subrow { padding: 0 8px 0 10px; }
+.app[data-shell="glass"] .v2-sequencer .tl-track-subrow.indent { padding-left: 27px; }
+.v2-sequencer :is(.scene-lane-toggle, .tl-track.shots .scene-cuts-toggle) {
+	flex: none;
+	align-self: center;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	height: 100%;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	&::before { display: none; }
+	& .scene-tool-icon { width: 13px; height: 13px; color: var(--text-2); stroke-width: 1.7; }
+	&[aria-expanded="true"] .scene-tool-icon { transform: rotate(90deg); }
+	&:is(:hover, :focus-visible) { background: none; color: var(--text-0, #fff); }
+	&:focus-visible { outline: 1px solid var(--select); outline-offset: 0; } /* its label reaches its edges */
+}
+.v2-sequencer .tl-shot-block { user-select: none; }
+.v2-sequencer .tl-body-name {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100px;
+	height: 18px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text-3);
+	font: 400 11px / 18px var(--sans);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.v2-sequencer .tl-track-label .tl-track-add:not(#_):not(#_) {
+	right: 8px;
+	width: 20px;
+	min-width: 0;
+	height: 20px;
+	min-height: 0;
+	border-radius: var(--r-1);
+	background: none;
+	color: var(--text-2);
+	&:hover:not(:disabled) { background: var(--field-fill); color: var(--text-1); }
+}
+.v2-sequencer .tl-track.ik .tl-track-add { top: calc(var(--lane-row) + var(--part-row) / 2); transform: translateY(-50%); }
+
+/* Where the scene's code moves the body: a box on the body's own row. Folded, the pose keys lie over it. */
+.v2-sequencer .tl-body-clip {
+	position: absolute;
+	top: 3px;
+	left: calc(var(--tl-f) * 100%);
+	width: calc((var(--tl-f2) - var(--tl-f)) * 100%);
+	height: calc(var(--lane-row) - 6px);
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	box-sizing: border-box;
+	padding: 0 8px 0 14px;
+	border-radius: 3px;
+	background: var(--surface-active);
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 7%);
+	color: var(--text-1);
+	font: 400 11px var(--sans);
+	white-space: nowrap;
+	overflow: hidden;
+	container-type: inline-size;
+	cursor: pointer;
+	&:hover { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%); }
+	& b { font-weight: 500; }
+	& small { color: var(--text-3); font: 400 10px var(--sans); font-variant-numeric: tabular-nums; }
+	& i { font-style: normal; }
+}
+
+@container (max-width: 110px) { .v2-sequencer .tl-body-clip small { display: none; } }
+@container (max-width: 40px) { .v2-sequencer .tl-body-clip b { display: none; } }
+
+/* What was merged into the movement is a line along the foot of its box. */
+.v2-sequencer .tl-body-clip em {
+	position: absolute;
+	bottom: 0;
+	left: calc(var(--tl-f) * 100%);
+	width: calc((var(--tl-f2) - var(--tl-f)) * 100%);
+	height: 2px;
+	background: var(--text-2);
+}
+
+/* The keys of one part of the body: filled where it is posed, hollow where it moves by itself again. */
+.v2-sequencer .tl-part-row {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: calc(var(--lane-row) + var(--row) * var(--part-row));
+	height: var(--part-row);
+	cursor: default;
+	&::before { content: ""; position: absolute; inset: 50% 0 auto; height: 1px; background: var(--divider); pointer-events: none; }
+}
+.v2-sequencer .tl-part-span {
+	position: absolute;
+	top: calc(50% - 1.5px);
+	left: calc(var(--tl-f) * 100%);
+	width: calc((var(--tl-f2) - var(--tl-f)) * 100%);
+	height: 3px;
+	background: var(--text-2);
+	pointer-events: none;
+	&[data-ease] { top: 50%; height: 1px; }
+	& small { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); color: var(--text-1); font: 500 9px var(--sans); }
+}
+.v2-sequencer .tl-part-key {
+	position: absolute;
+	z-index: 2;
+	top: 50%;
+	left: calc(var(--tl-f) * 100%);
+	width: 14px;
+	height: 18px;
+	transform: translate(-50%, -50%);
+	cursor: ew-resize;
+	touch-action: none;
+	&::before { content: ""; position: absolute; top: 5px; left: 3px; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; background: var(--text-1); }
+	&[data-rest]::before { border: 1.5px solid var(--text-2); background: var(--surface-0); }
+	&:hover::before { box-shadow: 0 0 0 2px rgb(255 255 255 / 25%); }
+}
+.v2-sequencer .tl-part-label { position: relative; top: -2px; }
+.v2-sequencer .tl-part-merge {
+	flex: none;
+	height: 17px;
+	margin-left: auto;
+	padding: 0 7px;
+	border: 0;
+	border-radius: var(--r-1);
+	background: var(--field-fill);
+	color: var(--text-2);
+	font: 400 10px var(--sans);
+	white-space: nowrap;
+	cursor: pointer;
+	&:hover { background: var(--surface-active); color: var(--text-1); }
+}
+
+/* The cuts' own name stands on the line of their titles, and the two rides on the lines of their curves. */
+.v2-sequencer .tl-track.shots .tl-track-label-stack { grid-template-rows: var(--cut-head); grid-auto-rows: 1fr; }
+.v2-sequencer .tl-track.shots .tl-track-subrow:first-child:not(#_) { align-items: flex-start; & > .tl-track-chip { align-self: flex-start; height: calc(var(--tl-clip-inset) * 2 + var(--cut-title)); } }
+/* Without the pictures the two rides share what is left. */
+.app[data-shell="glass"] .v2-dock[data-cuts-collapsed] .v2-sequencer .tl-surface[data-ride].tl-surface:not(#_):not(#_):not(#_) {
+	--tl-track-group-height: max(82px, 100cqh - var(--tl-ruler-height) - var(--body-height));
+	--ride-height: calc(var(--tl-track-group-height) - 30px);
+}
+.v2-sequencer .tl-lane-number {
+	display: flex;
+	align-items: center;
+	margin-left: auto;
+	height: 20px;
+	padding-right: 6px;
+	border-radius: var(--r-1);
+	background: var(--field-fill);
+	color: var(--text-3);
+	&:hover { background: var(--surface-active); }
+	&:focus-within { outline: 1px solid var(--select); }
+	& input {
+		appearance: textfield;
+		width: 40px;
+		height: 100%;
+		padding: 0 4px 0 6px;
+		border: 0;
+		background: none;
+		outline: none;
+		color: var(--text-1);
+		font: 400 11px var(--sans);
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+	& input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+	& small { width: 20px; font: 400 10px var(--sans); }
+}
+.v2-sequencer .tl-lane-action {
+	display: grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	margin-left: auto;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-1);
+	background: none;
+	color: var(--text-3);
+	&:hover { background: var(--field-fill); color: var(--text-1); }
+	& + .tl-lane-number { margin-left: 0; }
+}
+/* The name, a button and the number fit side by side. */
+.app[data-shell="glass"] .v2-sequencer .tl-track-subrow.tl-ride-row { gap: 2px; & .tl-lane-action { width: 16px; } }
+
+/* The curves lie in their own rows of the shot, on one quiet ground, with nothing drawn but the line and its points. */
+.v2-sequencer :is(.tl-shot-block.has-dolly, .tl-object-ride.tl-object-ride) {
+	& .sg-shot { left: 0; right: 0; height: calc(var(--ride-height) / 2 - 3px); padding: 0; border-radius: 2px; background: var(--ride-ground, rgba(255, 255, 255, .035)); }
+	& .sg-shot.height { top: auto; bottom: calc(var(--ride-height) / 2 - var(--tl-clip-inset) + 1px); }
+	& .sg-shot.speed { top: auto; bottom: calc(1px - var(--tl-clip-inset) + 1px); }
+	& .sg-shot:hover { background: rgba(255, 255, 255, .06); }
+	& .tl-shot-key-surface { display: none; }
+	& :is(.sg-line, .tl-crane-line) { stroke: var(--text-2); stroke-width: 1.5px; opacity: 1; }
+	& .sg-shot:hover :is(.sg-line, .tl-crane-line) { stroke: var(--text-1); stroke-width: 1.5px; }
+	& :is(.tl-crane-grid, .tl-crane-time-pick, .sg-average, .sg-scale-top, .sg-scale-avg, .sg-scale-zero) { display: none; }
+	& .sg-outside { fill: rgba(0, 0, 0, .25); }
+}
+.v2-sequencer .tl-shot-block.has-dolly.active :is(.sg-line, .tl-crane-line) { stroke: var(--text-1); }
+
+/* The picked object's own ride takes the place of the camera's, line for line, in the colour its path has on the map. */
+.v2-sequencer .tl-object-ride {
+	--object-ride: #6fcf97;
+	position: absolute;
+	z-index: 3;
+	left: 0;
+	bottom: var(--tl-clip-inset);
+	height: calc(var(--ride-height) - var(--tl-clip-inset));
+	& :is(.sg-line, .tl-crane-line):not(#_) { stroke: var(--object-ride); }
+	& .tl-ride-of { position: absolute; top: 3px; right: 8px; color: var(--text-3); font: 400 10px var(--sans); pointer-events: none; }
+}
+.v2-sequencer .tl-surface[data-ride-of="object"] :is(.tl-shot-block .sg-shot, .tl-shot-block .tl-shot-key-surface, .tl-marker.cam):not(#_) { display: none; }
+.v2-sequencer .tl-ride-row[data-ride-of="object"] .tl-track-chip:not(#_) { color: #6fcf97; }
+.v2-sequencer .sg-shot .sg-readout { background: var(--surface-0); color: var(--text-1); font: 500 10px var(--sans); }
+
+.v2-sequencer .tl-shot-label small i { font-style: normal; color: var(--text-3); }
+@container (max-width: 190px) { .v2-sequencer .tl-shot-label small i { display: none; } }
+
+/* The head reads left to right: play, then the camera's tools; what adds and cuts stands at the far end. */
+.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head {
+	gap: 4px 14px;
+	& .tl-sequencer-actions { margin-left: auto; }
+}
+
+/* The timeline's length stands beside the ruler. */
+.v2-dock .timeline-length {
+	position: absolute;
+	z-index: 12;
+	top: calc(var(--area-head) + 1px);
+	left: 10px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 22px;
+	color: var(--text-2);
+	font: 400 11px var(--sans);
+	& input {
+		box-sizing: border-box;
+		width: 64px;
+		height: 18px;
+		padding: 0 6px;
+		border: 0;
+		border-radius: var(--r-1);
+		background: var(--field-fill);
+		color: var(--text-1);
+		font: inherit;
+		font-variant-numeric: tabular-nums;
+	}
+}
+
+/* Posing: everything in the head's one row, beside play. What is on is bright. */
+.v2-dock .pose-tools {
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	gap: 14px;
+	min-width: 0;
+	overflow: auto hidden;
+	scrollbar-width: none;
+	& button {
+		flex: none;
+		height: 21px;
+		padding: 0 9px;
+		border: 0;
+		border-radius: var(--r-1);
+		background: var(--field-fill);
+		color: var(--text-1);
+		font: 400 11px var(--sans);
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	& button:hover { background: var(--surface-active); }
+	& button:focus-visible { outline: 1px solid var(--select); outline-offset: -1px; }
+	& .pose-key { display: flex; align-items: center; gap: 7px; }
+	& .pose-key b { font-weight: 400; }
+	& .pose-key i { width: 7px; height: 7px; border: 1px solid var(--text-1); transform: rotate(45deg); }
+	& .pose-key i[data-keyed] { background: var(--text-1); }
+	& .pose-toggles { display: flex; flex: none; gap: 1px; border-radius: var(--r-1); overflow: hidden; }
+	& .pose-toggles button { border-radius: 0; color: var(--text-3); }
+	& .pose-toggles button[aria-pressed="true"] { background: var(--surface-active); color: var(--text-1); }
+	& .pose-between { display: flex; flex: none; align-items: center; gap: 8px; }
+	& input[type="range"] { width: 56px; min-width: 0; background: var(--grip-hover); }
+	& input[type="range"]::-webkit-slider-thumb { border: 0; border-radius: 50%; background: var(--text-1); }
+	& input[type="range"]::-moz-range-thumb { border: 0; border-radius: 50%; background: var(--text-1); }
+}
+@container scene-dock (width < 1000px) {
+	.v2-dock .pose-tools {
+		gap: 8px;
+		& button { padding: 0 6px; }
+		& .pose-key b, & input[type="range"] { display: none; }
+		& .pose-key { padding: 0 8px; }
+	}
+}
+/* The two that hold the body can be switched in Details as well. */
+@container scene-dock (width < 850px) {
+	.v2-dock .pose-tools :is([data-testid="pose-foot-snap"], [data-testid="pose-contact"]) { display: none; }
+}

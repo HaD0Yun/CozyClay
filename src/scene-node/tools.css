@@ -1,0 +1,111 @@
+.scene-tool-icon {
+	display: block;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.3;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	pointer-events: none;
+}
+.scene-tool-name {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+@container (min-width: 360px) {
+	.app[data-shell="glass"] .v2-sequencer .tl-head .tl-sequencer-actions:not(:empty) { display: flex; }
+	.app[data-shell="glass"] .v2-sequencer .tl-head .tl-seq-action.cut { display: inline-grid; }
+}
+
+.app[data-shell="glass"] .move-slate.v2-details-value-box {
+	color: var(--text-2);
+	background: none;
+	padding: 0;
+	letter-spacing: normal;
+	line-height: 1.5;
+	font-family: inherit;
+}
+
+/* Let each transform use the whole column, including its sign and decimals. */
+.app[data-shell="glass"] .studio-right-column .v2-details-section .vec3-row.v2-details-transform-row {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	height: auto;
+	padding-bottom: 4px;
+}
+.app[data-shell="glass"] .studio-right-column .vec3-row .vec3-label {
+	grid-column: 1 / -1;
+}
+.app[data-shell="glass"] .studio-right-column .vec3-row .number-field.v2-details-number-field {
+	--details-axis-width: 7px;
+	gap: 2px;
+	padding: 0 4px;
+}
+
+/* Align the three camera readings, keeping units beside their numbers. */
+.studio-right-column .foldout-body:has([data-testid="camera-performance-record"]) .v2-details-readout {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	white-space: nowrap;
+}
+.studio-right-column .foldout-body:has([data-testid="camera-performance-record"]) .v2-details-readout small {
+	display: block;
+	margin-bottom: 2px;
+}
+
+.app[data-shell="glass"] .studio-right-column .v2-details-section {
+	& .btn.scene-edit-rail,
+	& .scene-camera-record .btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		padding: 0;
+	}
+	& .btn.scene-edit-rail,
+	& .scene-camera-record .btn[aria-expanded="true"] {
+		color: var(--seg-on-text);
+		background: var(--seg-on);
+	}
+	& .btn.scene-edit-rail:is(:focus-visible, :hover, [aria-pressed="true"]) {
+		background: var(--primary);
+	}
+	& [data-testid="camera-head-angle"] { margin-top: 4px; }
+	& [data-testid="camera-head-angle"] .vec3-row:not(#_) { padding-bottom: 0; }
+	& [data-testid="camera-head-angle"] .vec3-row .vec3-label { grid-column: 1; }
+	& .scene-camera-record {
+		display: grid;
+		grid-template-columns: 1fr 30px;
+		gap: 4px;
+	}
+	& .scene-camera-record .btn.full { margin: 0; }
+	& .scene-camera-record .btn.full::before {
+		content: "";
+		width: 8px;
+		height: 8px;
+		border: 1.5px solid currentColor;
+		border-radius: 50%;
+	}
+	& .scene-camera-record .btn[aria-pressed="true"]::before {
+		border-radius: 1px;
+		background: currentColor;
+	}
+}
+/* A fold or submenu mark, smaller than a tool's own icon. */
+:is(.menubar-item-sub, .vp-inset-tag) .scene-tool-icon { display: inline-block; width: 11px; height: 11px; vertical-align: -1px; }
+/* The shapes stand in two short rows, each as its own outline over its name. */
+.add-object-group.add-object-group[data-group="Primitives"] {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	& .add-object-heading { grid-column: 1 / -1; }
+	& .add-object-item { flex-direction: column; justify-content: center; gap: 4px; height: 46px; padding: 0; }
+	& .add-object-item small { display: none; }
+	& .add-object-swatch { width: 18px; height: 18px; border: 0; border-radius: 0; }
+	& .sphere { border-radius: 50%; }
+	& .capsule { width: 10px; border-radius: 5px; }
+	& .cylinder { width: 14px; border-radius: 7px / 3px; }
+	& .cone { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+	& .plane { clip-path: polygon(28% 30%, 100% 30%, 72% 70%, 0 70%); }
+}

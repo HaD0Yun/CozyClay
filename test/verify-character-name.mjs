@@ -4,8 +4,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createCharacterEntry, createSceneStage, readSceneDocument } from "../src/scenes.js";
-import { validateStudioCommand } from "../src/studio-agent-protocol.js";
-import { arrangement } from "../src/studio-agent-commands.js";
 
 const PLACEHOLDERS = ["a young woman in a tan coat", "a man in a dark coat", "a person"];
 
@@ -30,20 +28,6 @@ test("a stored scene whose character subject is a placeholder loads with no subj
 	] } }] });
 	const loaded = readSceneDocument(raw).document.scenes[0].stage.characters;
 	assert.deepEqual(loaded.map((entry) => entry.subject), ["", "", "", "Mina, the courier"]);
-});
-
-const state = (characters) => ({ host: { workspaceId: "w", documentEpoch: "d", sceneId: "s", sceneEpoch: "e" }, frame: 0, frameCount: 24, floorY: 0, activeCharacterId: characters[0].id,
-	selectedShotId: null, objects: [], characters, shotDocument: { shots: [] }, camera: null, filmback: null, manual: false });
-const ports = { bounds: ({ entity }) => ({ min: { x: entity.x - 0.25, y: entity.y ?? 0, z: entity.z - 0.15 }, max: { x: entity.x + 0.25, y: (entity.y ?? 0) + 1.8, z: entity.z + 0.15 } }) };
-
-test("a reference by a model-built name resolves to that character", () => {
-	const cast = [createCharacterEntry({ id: "char-1", model: "y-bot-tpose", x: 0, z: 0 }, 0), createCharacterEntry({ id: "char-2", model: "y-bot-tpose", x: 3, z: 0 }, 1)];
-	const place = (relativeTo) => arrangement(validateStudioCommand({ name: "arrange_objects", args: { ops: [
-		{ op: "create", source: { kind: "cube" }, name: "Crate", position: { relativeTo, basis: "world", side: "left", gapM: 0.5, support: "floor" } },
-	] } }), state(cast), ports).draft.find((row) => row.name === "Crate");
-	const nearOne = place("Y Bot (old) 1"), nearTwo = place("Y Bot (old) 2");
-	assert.ok(nearOne.x < 0, `"Y Bot (old) 1" resolves to char-1 at x 0 (crate x ${nearOne.x})`);
-	assert.ok(nearTwo.x > 1, `"Y Bot (old) 2" resolves to char-2 at x 3 (crate x ${nearTwo.x})`);
 });
 
 test("the name helper is a leaf module, so Node-side callers such as the MCP handlers can import it", async () => {

@@ -18,7 +18,7 @@ const body = JSON.parse(calls[0].init.body);
 assert.equal(body.event, "cli:launched");
 assert.equal(body.distinct_id, runtime.installationId);
 assert.deepEqual({ ...body.properties }, { distribution: "npm", app_version: "3.3.6", origin_kind: "local", os: "macos", install_kind: "npx",
-	launch_host: "desktop", internal_qa: false, first_launch: true, update_status: "unknown", $process_person_profile: false });
+	launch_host: "desktop", launch_entry: "studio", internal_qa: false, first_launch: true, update_status: "unknown", $process_person_profile: false });
 
 assert.equal(sendCliLaunch(runtime, { fetchImpl }), null, "once per run");
 resetCliLaunchForTests();
@@ -40,6 +40,15 @@ for (const [given, sent] of [["latest", "latest"], ["outdated", "outdated"], ["u
 	assert.equal(seen[0].properties.update_status, sent, `update_status ${given}`);
 }
 console.log("PASS cli:launched carries update_status");
+
+// launch_entry: what served the page, a closed value.
+for (const [given, sent] of [["studio", "studio"], ["serve", "serve"], ["mcp", "mcp"], ["elsewhere", "studio"], [undefined, "studio"]]) {
+	resetCliLaunchForTests();
+	const seen = [];
+	await sendCliLaunch({ ...runtime, entry: given }, { fetchImpl: async (url, init) => { seen.push(JSON.parse(init.body)); return { ok: true }; }, env: {} });
+	assert.equal(seen[0].properties.launch_entry, sent, `launch_entry ${given}`);
+}
+console.log("PASS cli:launched says what served the page");
 
 // first_launch: true until one cli:launched saying so was accepted, even when the page never acknowledges
 // install:first_launch (a blocked browser), so it cannot stay true on every launch.

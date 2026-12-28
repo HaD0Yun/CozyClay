@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
-import { useThree } from "@react-three/fiber";
-import { WORLD } from "./world-scale.js";
+import { useFrame, useThree } from "@react-three/fiber";
+import { applyPlanView, clampZoom, openingPlanView, pannedPlanView, planContentBounds, planFocusBoxes, roundZoom, zoomedPlanView } from "./plan-view.js";
+import { createWheelGlide } from "./scene-node/wheel-glide.js";
 
 // Where the Top-View looks and how far it reaches: a centre on the floor and
 // a zoom, on the bindings of the Studio's other views. The left button stays
@@ -20,100 +21,8 @@ import { WORLD } from "./world-scale.js";
 // (an opening, Home) is shown in the tag and not kept, so a long scene's
 // framing is not the zoom the next small scene opens with.
 
-/** Half the plan's height at zoom 1, in metres. */
-export const PLAN_EXTENT = 12.4;
-const ZOOM_MAX = 4;
-// Zoomed all the way out the plan holds the whole floor and a margin.
-const ZOOM_MIN = PLAN_EXTENT / (WORLD.position * 1.1);
 const WHEEL_RATE = 1.0015;
-const FRAME_MARGIN = 2; // metres around the content when the view frames it
-
-const clampZoom = (zoom) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number.isFinite(zoom) ? zoom : 1));
-const clampCentre = (value) => Math.max(-WORLD.position, Math.min(WORLD.position, value));
-/** Three significant digits for the stored zoom (the tag's readout); the live view keeps its own. */
-const roundZoom = (zoom) => Number(clampZoom(zoom).toPrecision(3));
-/** The tag's readout: two decimals as before, two significant digits below 0.1 (a whole large floor is 0.0041). */
-export const planZoomLabel = (zoom) => (zoom >= 0.1 ? zoom.toFixed(2).replace(/\.?0+$/, "") : String(Number(zoom.toPrecision(2))));
 const isTyping = (target) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || !!target?.isContentEditable;
-
-/** Set the orthographic plan camera to a view, for a pane of this aspect. */
-export function applyPlanView(camera, view, aspect) {
-	const extent = PLAN_EXTENT / clampZoom(view.zoom);
-	camera.top = extent;
-	camera.bottom = -extent;
-	camera.left = -extent * aspect;
-	camera.right = extent * aspect;
-	camera.position.x = view.x;
-	camera.position.z = view.z;
-	camera.updateProjectionMatrix();
-	camera.updateMatrixWorld();
-}
-
-/** The floor box the board's content covers, or null when there is none. */
-export function planContentBounds({ points = [], boxes = [] }) {
-	let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-	const add = (x, z) => {
-		if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-		minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-		minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
-	};
-	for (const point of points) if (point) add(point.x, point.z);
-	for (const box of boxes) {
-		const cos = Math.cos(box.yaw ?? 0), sin = Math.sin(box.yaw ?? 0);
-		for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-			const lx = (u * box.width) / 2, lz = (v * box.depth) / 2;
-			add(box.x + lx * cos + lz * sin, box.z - lx * sin + lz * cos);
-		}
-	}
-	return minX <= maxX ? { minX, maxX, minZ, maxZ } : null;
-}
-
-/** Where bodies are over the timeline (`at(id, frame)`: a take, a carrier), every few frames and at the last one. */
-export function travelPoints(ids, frameCount, at, step = 6) {
-	const points = [];
-	for (const id of ids) {
-		for (let frame = 0; frame < frameCount; frame += step) points.push(at(id, frame));
-		points.push(at(id, Math.max(0, frameCount - 1)));
-	}
-	return points.filter(Boolean);
-}
-
-/**
- * The framing the plan opens with. When the content already sits inside the
- * view the plan has always opened with (the stage centre at `zoom`), that view
- * stays, so the same clicks land on the same floor points as before. Otherwise
- * the view frames all of it, as far out as the zoom limit allows.
- */
-export function openingPlanView(bounds, aspect, zoom) {
-	const kept = { x: 0, z: 0, zoom: clampZoom(zoom) };
-	if (!bounds) return kept;
-	const half = PLAN_EXTENT / kept.zoom;
-	const inside = Math.max(Math.abs(bounds.minX), Math.abs(bounds.maxX)) <= half * aspect && Math.max(Math.abs(bounds.minZ), Math.abs(bounds.maxZ)) <= half;
-	if (inside) return kept;
-	const needHalf = Math.max((bounds.maxZ - bounds.minZ) / 2, (bounds.maxX - bounds.minX) / 2 / aspect) + FRAME_MARGIN;
-	return {
-		x: clampCentre((bounds.minX + bounds.maxX) / 2),
-		z: clampCentre((bounds.minZ + bounds.maxZ) / 2),
-		zoom: clampZoom(Math.min(kept.zoom, PLAN_EXTENT / needHalf)),
-	};
-}
-
-/** Pan by a pointer movement in CSS pixels: the floor under the pointer follows it. */
-export function pannedPlanView(view, dx, dy, paneHeight) {
-	const perPixel = (2 * PLAN_EXTENT) / clampZoom(view.zoom) / Math.max(1, paneHeight);
-	return { ...view, x: clampCentre(view.x - dx * perPixel), z: clampCentre(view.z - dy * perPixel) };
-}
-
-/** Zoom by a factor about a pane point (u, v in -1..1, v down), keeping the floor point there. */
-export function zoomedPlanView(view, factor, u, v, aspect) {
-	const zoom = clampZoom(view.zoom * factor);
-	const before = PLAN_EXTENT / clampZoom(view.zoom), after = PLAN_EXTENT / zoom;
-	return {
-		x: clampCentre(view.x + u * aspect * (before - after)),
-		z: clampCentre(view.z + v * (before - after)),
-		zoom,
-	};
-}
 
 /**
  * Wire the view gestures onto the Top-View host. The live view rides on the
@@ -132,7 +41,9 @@ export function usePlanNavigation({ hostRef, planCamRef, planZoom = 1, onPlanZoo
 	const keptZoom = useRef(planZoom);
 	const home = useRef(null);
 	const pan = useRef(null);
+	const settling = useRef(0); // frames until the opening framing is final: on a reload the camera and the set take their places after it
 	const latest = useRef({});
+	const wheel = useRef(null); // { glide, u, v }: the zoom still to come, in powers of e, and the pane point it is about
 	// Declared first, so the effects below read this render's callbacks.
 	useEffect(() => {
 		latest.current = { onPlanZoom, invalidate, content };
@@ -140,10 +51,9 @@ export function usePlanNavigation({ hostRef, planCamRef, planZoom = 1, onPlanZoo
 	const contentBounds = () => {
 		const board = latest.current.content?.();
 		if (!board) return null;
-		return planContentBounds({
-			points: [...board.targets, ...(board.waypoints ?? []), ...(board.track ?? []), ...(board.travel ?? []), ...(board.rail ?? []), ...(board.objects ?? []).flatMap((object) => object.path?.points ?? [])],
-			boxes: board.targets.filter((entry) => entry.footprint).map((entry) => ({ x: entry.x, z: entry.z, yaw: entry.yaw, ...entry.footprint })),
-		});
+		const points = [...board.targets.filter((entry) => !entry.objectId), ...(board.waypoints ?? []), ...(board.track ?? []), ...(board.travel ?? []), ...(board.rail ?? []), ...(board.objects ?? []).flatMap((object) => object.path?.points ?? [])];
+		const boxes = board.targets.filter((entry) => entry.footprint).map((entry) => ({ x: entry.x, z: entry.z, yaw: entry.yaw, ...entry.footprint }));
+		return planContentBounds({ points, boxes: planFocusBoxes(points, boxes) });
 	};
 
 	const aspectOf = (host) => {
@@ -167,6 +77,30 @@ export function usePlanNavigation({ hostRef, planCamRef, planZoom = 1, onPlanZoo
 		latest.current.invalidate?.();
 	};
 
+	/** While the plan alone moves, the renderer draws the plan alone (dualview.jsx); the frame after it draws everything. */
+	const setMoving = (moving) => {
+		if (planCamRef.current) planCamRef.current.userData.moving = moving;
+		latest.current.invalidate?.();
+	};
+	// Before the marks measure the board (plan-marks.jsx), so they are the size of this frame's view.
+	useFrame((_, delta) => {
+		const host = hostRef.current, turn = wheel.current;
+		if (host && settling.current > 0) {
+			if (pan.current || turn?.glide.moving() || view.current !== home.current) settling.current = 0;
+			else if (--settling.current === 0) {
+				home.current = openingView(host);
+				publish(home.current, "shown");
+			} else latest.current.invalidate?.();
+		}
+		if (!host || !turn?.glide.moving()) return;
+		const factor = Math.exp(turn.glide.step(delta)), before = view.current.zoom;
+		publish(host.classList.contains("plan") ? zoomedPlanView(view.current, factor, turn.u, turn.v, aspectOf(host)) : { ...view.current, zoom: clampZoom(before * factor) });
+		if (view.current.zoom === before) turn.glide.stop();
+		if (turn.glide.moving()) { setMoving(true); return; }
+		publish(view.current, "kept");
+		setMoving(!!pan.current);
+	}, -1);
+
 	// A zoom set elsewhere (a restored layout) is the view's zoom too.
 	useEffect(() => {
 		if (planZoom !== keptZoom.current) {
@@ -176,12 +110,13 @@ export function usePlanNavigation({ hostRef, planCamRef, planZoom = 1, onPlanZoo
 	}, [planZoom]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// Each time the Top-View comes up for a drawing it frames what matters; Home returns there.
-	const openingView = (host) => openingPlanView(contentBounds(), aspectOf(host), keptZoom.current);
+	function openingView(host) { return openingPlanView(contentBounds(), aspectOf(host), keptZoom.current); }
 	useEffect(() => {
 		const host = hostRef.current;
 		if (!open || !host) return;
 		home.current = openingView(host);
 		publish(home.current, "shown");
+		settling.current = 6;
 	}, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	useEffect(() => {
@@ -214,12 +149,13 @@ export function usePlanNavigation({ hostRef, planCamRef, planZoom = 1, onPlanZoo
 			const dx = event.clientX - pan.current.x, dy = event.clientY - pan.current.y;
 			pan.current.x = event.clientX;
 			pan.current.y = event.clientY;
-			if (dx || dy) publish(pannedPlanView(view.current, dx, dy, host.getBoundingClientRect().height));
+			if (dx || dy) { setMoving(!chord); publish(pannedPlanView(view.current, dx, dy, host.getBoundingClientRect().height)); }
 		};
 		const endPan = () => {
 			stroke = false;
 			if (!pan.current) return;
 			pan.current = null;
+			setMoving(false);
 			host.style.cursor = "";
 		};
 		const onWheel = (event) => {
@@ -232,8 +168,9 @@ export function usePlanNavigation({ hostRef, planCamRef, planZoom = 1, onPlanZoo
 			}
 			const u = rect.width > 1 ? ((event.clientX - rect.left) / rect.width) * 2 - 1 : 0;
 			const v = rect.height > 1 ? ((event.clientY - rect.top) / rect.height) * 2 - 1 : 0;
-			const factor = Math.pow(WHEEL_RATE, -event.deltaY);
-			publish(isPlan() ? zoomedPlanView(view.current, factor, u, v, aspectOf(host)) : { ...view.current, zoom: clampZoom(view.current.zoom * factor) }, "kept");
+			wheel.current ??= { glide: createWheelGlide(0.001) };
+			Object.assign(wheel.current, { u, v }).glide.push(Math.log(WHEEL_RATE) * -event.deltaY);
+			latest.current.invalidate?.();
 		};
 		const onKey = (event) => {
 			// In a text field Home is the caret's, wherever the pointer rests.
@@ -268,6 +205,8 @@ export function usePlanNavigation({ hostRef, planCamRef, planZoom = 1, onPlanZoo
 			window.removeEventListener("blur", endPan);
 			window.removeEventListener("keydown", onKey, true);
 			pan.current = null;
+			wheel.current?.glide.stop();
+			setMoving(false);
 		};
 	}, [hostRef, planCamRef]); // eslint-disable-line react-hooks/exhaustive-deps
 

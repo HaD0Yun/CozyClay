@@ -59,6 +59,10 @@ const ok = (name, cond, detail = "") => {
 		const clone = createCameraBlock(craned);
 		return clone.craneHeight !== craned.craneHeight && clone.craneHeight.points !== craned.craneHeight.points && clone.craneHeight.points[0].height === 3;
 	})());
+	const updatedCanonical = updateCameraBlock(craned, { craneHeight: { points: [{ t: 0, height: 2 }, { t: 1, height: 4 }] } });
+	ok("canonical updates still own nested values", updatedCanonical.craneHeight !== craned.craneHeight
+		&& updatedCanonical.craneHeight.points !== craned.craneHeight.points
+		&& updatedCanonical.followCam !== craned.followCam);
 }
 
 console.log(failures === 0 ? "all camera-block checks PASS" : `${failures} FAILURES`);

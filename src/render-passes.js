@@ -13,37 +13,40 @@
 import * as THREE from "three";
 import { GLASS_PANE_OPACITY } from "./material-presets.js";
 import { authoredOpacity } from "./pose-fade.js";
+import { WORLD } from "./world-scale.js";
 
 export const PASS_KINDS = Object.freeze(["depth", "normal"]);
 
-// How far the grey ramp reaches, in metres. The shot camera's far plane sits
-// at 100 m and its near plane at 0.1 m; normalising across that whole range
-// would push every blocking distance a previs shot actually uses into the
-// darkest few percent of the ramp. 40 m is the working depth of the stage (the
-// viewport's own fog dissolves the deck by ~54 m), so the subject and the deck
-// under it spread across the full range instead of collapsing to black.
-export const DEPTH_RANGE_M = 40;
+// Survey the same frustum as the colour pass, including distant sets. The
+// plate then fits its contrast to the surfaces in that frustum.
+export function cameraDepthRange(camera) {
+	const near = Number.isFinite(camera?.near) && camera.near > 0 ? camera.near : 0.1;
+	const far = Number.isFinite(camera?.far) && camera.far > near ? camera.far : Math.max(WORLD.cameraFar, near * 2);
+	return { near, far };
+}
 
-// How the greys are shared out over the distance. "linear": equal metres, equal greys. "inverse": by nearness (1 / d).
-// "log": by ratio, so 1 m to 2 m takes as many greys as 4 m to 8 m; a previs frame holds a body two metres away and a
-// horizon forty metres away, and only the ratio gives both their steps. The first two write linear light into the sRGB
-// target (the stored byte is the encoded grey); "log" writes so that the stored byte is the grey itself. "ratio" is the
-// same share-out written as it is, for a read-back that keeps its precision (options.precise; depth-plate.js).
+// Reserve black for sky. Even a small, distant silhouette outside the fitted
+// percentiles needs to survive 8-bit rounding and video compression.
+export const DEPTH_FLOOR = 12;
+
+// "linear" and "inverse" write linear light into the sRGB target. "log"
+// encodes the log distance directly in bytes above the sky. "ratio" leaves
+// the same log distance in half floats for the plate to fit before encoding.
 const CURVES = Object.freeze({ linear: 0, inverse: 1, log: 2, ratio: 3 });
 /** The distance a pre-pass byte stands for, drawn with `curve` over near..far. */
 export function greyDistance(grey, near, far, curve) {
 	const encoded = Math.max(0, Math.min(255, grey)) / 255;
-	if (curve === "log") return near * (far / near) ** (1 - encoded);
+	if (curve === "log") return near * (far / near) ** Math.min(1, (1 - encoded) / (1 - DEPTH_FLOOR / 255));
 	// CaptureRig reads an sRGB target, not the shader's linear grey.
 	const linear = new THREE.Color().setRGB(encoded, encoded, encoded, THREE.SRGBColorSpace).r;
 	if (curve === "inverse") return 1 / (linear * (1 / near - 1 / far) + 1 / far);
 	return near + (far - near) * (1 - linear);
 }
 
-/** The grey (0 far .. 1 near) the pass draws for distance `d` over near..far: the shader's ramp (DEPTH_RAMP) in JS.
+/** The grey the pass draws for distance `d` over near..far: the shader's ramp (DEPTH_RAMP) in JS.
  * greyDistance reads the distance back from the byte the target stores for it. */
 export function depthGrey(d, near, far, curve = "linear") {
- if (curve === "log") return 1 - Math.max(0, Math.min(1, Math.log(Math.max(d, near) / near) / Math.log(far / near)));
+	if (curve === "log") return 1 - (1 - DEPTH_FLOOR / 255) * Math.min(1, Math.log(Math.max(d, near) / near) / Math.log(far / near));
 	if (curve === "inverse") return Math.max(0, Math.min(1, (1 / Math.max(d, near) - 1 / far) / (1 / near - 1 / far)));
 	return 1 - Math.max(0, Math.min(1, (d - near) / Math.max(far - near, 0.0001)));
 }
@@ -59,8 +62,7 @@ export function passFileName(kind) {
 // most of its range in the first metre, so a blocking frame comes out as a
 // near-black plate with no readable falloff (RGBADepthPacking is worse again —
 // it spreads the value over four channels and reads as colour noise). This
-// shader is the plain depth-to-grey the deliverable wants, and the range it
-// normalises over is the stage's, not the projection's.
+// shader measures view distance before fitting it to the requested ramp.
 // An InstancedMesh (a sculpt's scatter) draws every instance through its
 // instanceMatrix; without it all of them would land on the mesh's origin.
 const DEPTH_VERTEX = /* glsl */ `
@@ -86,7 +88,11 @@ export const DEPTH_RAMP = /* glsl */ `
 float depthRamp(float d, float near, float far, float curve) {
 	if (curve > 1.5) {
 		float grey = 1.0 - clamp(log(max(d, near) / near) / log(far / near), 0.0, 1.0);
-		return curve > 2.5 || grey <= 0.04045 ? (curve > 2.5 ? grey : grey / 12.92) : pow((grey + 0.055) / 1.055, 2.4);
+		// The precise plate applies the floor after its survey. Keep even
+		// the last visible fragments above the cleared half-float zero.
+		if (curve > 2.5) return max(grey, 1.0 / 16384.0);
+		grey = mix(${DEPTH_FLOOR}.0 / 255.0, 1.0, grey);
+		return grey <= 0.04045 ? grey / 12.92 : pow((grey + 0.055) / 1.055, 2.4);
 	}
 	if (curve > 0.5) return clamp((1.0 / max(d, near) - 1.0 / far) / (1.0 / near - 1.0 / far), 0.0, 1.0);
 	return 1.0 - clamp((d - near) / max(far - near, 0.0001), 0.0, 1.0);
@@ -109,14 +115,15 @@ const BACKGROUND_FAR = new THREE.Color(0x000000);
 
 function passMaterial(kind, camera, depthRange = null, depthCurve = "linear") {
 	if (kind === "depth") {
+		const { near, far } = cameraDepthRange(camera);
 		return new THREE.ShaderMaterial({
 			vertexShader: DEPTH_VERTEX,
 			fragmentShader: DEPTH_FRAGMENT,
 			uniforms: {
 				uCurve: { value: CURVES[depthCurve] ?? 0 },
 				uCover: { value: 1 },
-				uNear: { value: Number.isFinite(depthRange?.near) ? depthRange.near : (Number.isFinite(camera?.near) ? camera.near : 0.1) },
-				uRange: { value: Number.isFinite(depthRange?.far) ? depthRange.far : DEPTH_RANGE_M },
+				uNear: { value: Number.isFinite(depthRange?.near) ? depthRange.near : near },
+				uRange: { value: Number.isFinite(depthRange?.far) ? depthRange.far : far },
 			},
 			// The stage's fog is a viewport look, not geometry: a depth plate that
 			// faded into the fog colour would report the horizon as near.
@@ -142,13 +149,12 @@ function surfaceCover(mesh) {
  *
  * @param {{ render: () => (Uint8Array|null) }} capture the offscreen capture rig
  * @param {{ overrideMaterial: unknown }} scene the scene the rig draws
- * @param {{ near?: number }} camera the shot camera the rig renders through
- *   (the rig clones it itself; the depth ramp reads its near plane)
+ * @param {{ near?: number, far?: number }} camera the shot camera the rig renders through
  * @param {"depth"|"normal"} kind
  * @param {(buffer: Uint8Array) => string} [toDataUrl] converts the rig's RGBA
  *   read-back into a PNG data URL; omitted, the raw buffer comes back
  * @param {{ depthRange?: { near: number, far: number }, depthCurve?: "linear"|"inverse"|"log"|"ratio", precise?: boolean }} [options]
- *   the depth ramp's range (default: the camera's near plane to DEPTH_RANGE_M) and curve (default "linear");
+ *   the depth ramp's range (defaults to the camera clipping planes) and curve (default "linear");
  *   precise asks the rig for a half-float read-back (a capture whose `precise` is true)
  * @returns {string|Uint8Array|Uint16Array|null} the PNG data URL, or the raw buffer (RGBA bytes; RGBA half floats when precise)
  */

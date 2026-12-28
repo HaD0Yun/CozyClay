@@ -24,3 +24,6 @@ export function samplePlacement(rows, frame) {
 	const a = rows[next - 1], b = rows[next], t = (frame - a.frame) / (b.frame - a.frame);
 	return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, rot: a.rot + wrap(b.rot - a.rot) * t };
 }
+
+/** Where the character stands at `frame` (its placement keys, else its stage spot). */
+export const placementOf = (entry, ikKeys, frame) => samplePlacement(placementRows(ikKeys), frame) ?? { x: entry.x ?? 0, z: entry.z ?? 0, rot: entry.rot ?? 0 };

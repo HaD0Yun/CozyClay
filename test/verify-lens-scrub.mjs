@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { clampMm, dragMm, fovDegToMm, formatMm, lensRange, mmToFovDeg, nextPrime, previousPrime } from "../src/shell/lens-scrub-math.js";
-import { usedSensorHeightMm } from "../src/shot.js";
+import { formatLens, usedSensorHeightMm } from "../src/shot.js";
 
 const sensor = usedSensorHeightMm("fullFrame", 16 / 9);
 const range = lensRange(sensor);
@@ -15,8 +15,10 @@ assert.ok(mmToFovDeg(range.min, sensor) < 90 && mmToFovDeg(range.max, sensor) > 
 assert.ok(range.min > 9 && range.max < 90, JSON.stringify(range));
 // mm and FOV are inverse on the cropped filmback.
 for (const mm of [12, 24, 35, 50, 80]) assert.ok(Math.abs(fovDegToMm(mmToFovDeg(mm, sensor), sensor) - mm) < 1e-9);
-assert.equal(formatMm(fovDegToMm(45, sensor)), "24.4 mm");
-assert.equal(formatMm(35), "35 mm");
+assert.equal(formatMm(fovDegToMm(45, sensor)), "24.4mm");
+assert.equal(formatMm(35), "35mm");
+assert.equal(formatLens(28.000000000000004), "28mm");
+assert.equal(formatLens(26.376), "26.4mm");
 
 // Drag: ~1 mm per 4 px, Shift fine (0.1×), Alt coarse, clamped.
 assert.equal(dragMm(24, 40, {}, range), 34);
@@ -44,6 +46,7 @@ assert.match(scrub, /shotsDomain\.beginGesture\(\)/, "a drag is one undo step");
 assert.match(scrub, /shotsDomain\.changeLens\(/, "it writes through the toolbar's lens path");
 assert.match(scrub, /Focal length — drag to change/);
 const dock = readFileSync(new URL("../src/shell/BottomDock.jsx", import.meta.url), "utf8");
-assert.match(dock, /<LensScrub [^>]*disabled=\{!shot\}/);
+assert.match(dock, /<LensScrub [^>]*fovDeg=\{readout\.camera\?\.fovDeg \?\? fovDeg\}[^>]*disabled=\{!shot\}/);
+assert.doesNotMatch(dock, /Math\.atan/, "the dock passes the unrounded camera fov instead of rebuilding it from a rounded lens");
 assert.doesNotMatch(dock, /focalMm\} mm · \{ratio\}/, "the header no longer repeats the aspect");
 console.log("PASS verify-lens-scrub");

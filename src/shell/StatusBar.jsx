@@ -1,45 +1,29 @@
 import { useEffect, useRef, useState } from "react";
-import SourceOffer from "../source-offer.jsx";
 import { useStudioShell } from "./studio-shell-context.js";
 import { ko } from "../locale.js";
+import ToolLabel from "../scene-node/ToolLabel.jsx";
 import "./topbar.css";
 
 const BUSY = ["preparing", "encoding", "finalizing"];
+const PASSING = ["completed", "cancelled"], PASSING_MS = 6000;
 
-// 2a status bar: status text on the left (export progress, retry and cancel
-// take that slot while an export runs, G7); fps and the source offer on the
-// right. #570: the save state sits under the project name (ProjectHead).
-// In the studio shell there is no standing row: a fixed "Ready", the fps the
-// Sequencer already shows and a source link Help › About already carries were
-// a band of noise under the dock. Only a live export status shows, as a
-// capsule floating in the viewport's bottom-left corner.
-// Embeds have no menu bar, so they keep the full row and its source offer.
-export default function StatusBar({ embedded = false }) {
-	const { exportStatus, exportPhaseLabel, resultOpen, recState, tlFps } = useStudioShell();
+export default function StatusBar() {
+	const { exportStatus, exportPhaseLabel, resultOpen, recState } = useStudioShell();
 	// A frame export's status is already shown inside its result dialog.
-	const exportShown = exportStatus && !(resultOpen && exportStatus.kind === "frame");
-	if (!embedded) {
-		if (!exportShown) return null;
-		return (
-			<footer className="brandbar v2-statusbar statusbar-float">
-				<ExportStatus status={exportStatus} label={exportPhaseLabel} recording={recState === "recording"} />
-			</footer>
-		);
-	}
-	return (
-		<footer className="brandbar v2-statusbar">
-			<div className="statusbar-left">
-				{exportShown
-					? <ExportStatus status={exportStatus} label={exportPhaseLabel} recording={recState === "recording"} />
-					: <span className="statusbar-text">{ko("Ready", "준비")}</span>}
-			</div>
-			<span className="statusbar-fps" title={ko("Timeline frame rate", "타임라인 프레임 레이트")}>{tlFps} fps</span>
-			<SourceOffer />
+	const [closed, setClosed] = useState(false), phase = exportStatus?.phase;
+	const exportShown = exportStatus && !closed && !(resultOpen && exportStatus.kind === "frame");
+	useEffect(() => {
+		const timer = PASSING.includes(phase) ? setTimeout(() => setClosed(true), PASSING_MS) : null;
+		return () => { clearTimeout(timer); setClosed(false); };
+	}, [phase]);
+	return exportShown && (
+		<footer className="brandbar v2-statusbar statusbar-float">
+			<ExportStatus status={exportStatus} label={exportPhaseLabel} recording={recState === "recording"} onClose={() => setClosed(true)} />
 		</footer>
 	);
 }
 
-function ExportStatus({ status, label, recording }) {
+function ExportStatus({ status, label, recording, onClose }) {
 	const { phase, kind, message, completedFrames, frameCount, stage, cancellable, retryable, handedOff, cancel, retry } = status;
 	const busy = BUSY.includes(phase);
 	const detail = [
@@ -75,6 +59,11 @@ function ExportStatus({ status, label, recording }) {
 			{retryable && (
 				<button type="button" className="statusbar-action" data-testid="export-retry" disabled={recording} onClick={() => void retry()}>
 					{ko("Retry", "재시도")}
+				</button>
+			)}
+			{!busy && (
+				<button type="button" className="statusbar-action statusbar-close" data-testid="export-status-close" aria-label={ko("Close", "닫기")} title={ko("Close", "닫기")} onClick={onClose}>
+					<ToolLabel icon="cancel" />
 				</button>
 			)}
 		</section>

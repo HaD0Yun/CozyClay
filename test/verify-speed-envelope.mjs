@@ -4,12 +4,15 @@ import {
 	createTiming,
 	flatTiming,
 	timingProgress,
+	createTimingSchedule,
 	envelopeDrag,
 	insertCut,
 	removeCut,
 	ENVELOPE_POINTS,
 } from "../src/speed-envelope.js";
 import { createObjectPath, objectTransformAt } from "../src/object-path.js";
+
+const scheduleTiming = createTiming({ cuts: [{ t: 0.25, d: 0.2 }], envelopes: [] });
 
 let failures = 0;
 const ok = (name, pass, detail = "") => {
@@ -80,6 +83,15 @@ ok("a pull past the whole budget shrinks itself to fit", (() => {
 /* --- progress: time → distance --------------------------------------------- */
 
 ok("no timing is the identity", timingProgress(null, 0.3) === 0.3);
+ok("fixed rail schedule samples match timing progress", (() => {
+	const schedule = createTimingSchedule(scheduleTiming, 97);
+	return schedule.frameCount === 97 && Object.isFrozen(schedule) && Object.isFrozen(schedule.progress) &&
+		schedule.progress.every((value, frame) => value === timingProgress(scheduleTiming, frame / 96));
+})());
+ok("fixed rail schedule handles empty and one-frame clips", (() => {
+	const empty = createTimingSchedule(scheduleTiming, 0), one = createTimingSchedule(scheduleTiming, 1);
+	return empty.progress.length === 0 && one.progress.length === 1 && one.progress[0] === 0;
+})());
 ok("progress is pinned at both ends", (() => {
 	const timing = createTiming({ cuts: [], envelopes: [envelopeDrag(flat, 0.2, 4)] });
 	return near(timingProgress(timing, 0), 0) && near(timingProgress(timing, 1), 1, 1e-9);

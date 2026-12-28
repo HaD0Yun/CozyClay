@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { BLURMOVE, blurRgba, blurmoveRefSize, createBlurmoveDecorator, gridRows, isMosaicFrame, mosaicRgba, segmentIndex } from "../src/blurmove-ref.js";
-import { AI_REFERENCE_VIDEO, AI_REFERENCE_ZIP, REFERENCE_MAX_SECONDS, aiReferenceEntries, buildAiReferencePack } from "../src/ai-reference-pack.js";
 
 // The setting is locked: 1 light mosaic frame in 4, 96 cells across, blur 32 cells and sigma 25 at 1280 wide.
 assert.ok(Object.isFrozen(BLURMOVE), "the blurmove setting cannot be changed at runtime");
@@ -109,18 +108,4 @@ assert.deepEqual(Uint8ClampedArray.from(decorate(6, frame)), at0, "a new shot at
 assert.deepEqual(Uint8ClampedArray.from(decorate(1, frame)), at1, "the same frame decorates to the same pixels");
 assert.equal(decorate(2, frame).length, W * H * 4);
 
-// Pack: the video, a README, the fixed names.
-const video = new Uint8Array([1, 2, 3]);
-const entries = aiReferenceEntries({ video, fps: 24, frameCount: 720, shotCount: 4, size: { width: 1280, height: 720 } });
-assert.deepEqual(entries.map((entry) => entry.name), [AI_REFERENCE_VIDEO, "README.txt"]);
-assert.equal(entries[0].data, video);
-assert.match(entries[1].data, /4 shots, 30\.00 s, 1280x720/);
-assert.doesNotMatch(entries[1].data, /longer than/, "30 s fits the Seedance reference limit");
-const long = aiReferenceEntries({ video, fps: 24, frameCount: 24 * (REFERENCE_MAX_SECONDS + 1), shotCount: 1, size: { width: 1280, height: 720 } });
-assert.match(long.at(-1).data, /longer than 30 s/, "a timeline over 30 s is flagged");
-const withExtra = aiReferenceEntries({ video, fps: 24, frameCount: 24, shotCount: 1, size: { width: 1280, height: 720 }, extra: [{ name: "prompt.txt", data: "x\n" }] });
-assert.deepEqual(withExtra.map((entry) => entry.name), [AI_REFERENCE_VIDEO, "prompt.txt", "README.txt"]);
-assert.ok(buildAiReferencePack({ video, fps: 24, frameCount: 24, shotCount: 1, size: { width: 1280, height: 720 } }) instanceof Uint8Array);
-assert.equal(AI_REFERENCE_ZIP, "cozyclay-ai-reference.zip");
-
-console.log("blurmove reference verified");
+console.log("PASS blur and mosaic reference frames");

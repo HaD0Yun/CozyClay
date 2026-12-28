@@ -2,8 +2,8 @@ import { bucketCount, bucketMs, exportFailureCode, sanitizeProps, track } from "
 
 // Retry re-runs the identical frozen export request, so a request seen before
 // is a retry of the attempt it last started. Weak: requests are never kept.
-const lastAttemptOf = new WeakMap();
-const PROGRESS_STAGES = new Set(["preparing", "encoding", "finalizing"]);
+const lastAttemptOf = /*#__PURE__*/ new WeakMap();
+const PROGRESS_STAGES = /*#__PURE__*/ new Set(["preparing", "encoding", "finalizing"]);
 
 /** Completed frames of the counted step as a closed percent bucket. */
 function bucketProgress(done, total) {

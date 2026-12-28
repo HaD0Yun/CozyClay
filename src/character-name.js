@@ -24,7 +24,3 @@ export function characterName(character) {
 	// char-3 -> "3", char-a -> "a", character-mf2k-4 -> "mf2k-4"; any other id (actor-a) is kept whole.
 	return `${label} ${id.replace(/^(char|character)-/, "")}`.trim();
 }
-
-/** Prompt text for a character's description: its subject, else a neutral phrase.
- * The phrase exists only in prompts; it is never stored or used as a name. */
-export const promptDescription = (subject) => (typeof subject === "string" && subject.trim() ? subject : "a person");

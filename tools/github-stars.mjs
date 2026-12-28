@@ -33,7 +33,7 @@ async function fetchStars() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-	const dist = resolve(import.meta.dirname, "..", "dist");
+	const dist = resolve(import.meta.dirname, "..", "dist", "site");
 	try {
 		const label = formatStars(await fetchStars());
 		for (const page of ["index.html", "studio/index.html"]) {

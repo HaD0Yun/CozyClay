@@ -7,7 +7,10 @@
 import * as THREE from "three";
 import { normalizeBoneName } from "../../poses.js";
 import { JOINTS, JOINT_COUNT, SOURCE_REST_QUAT } from "../rig17.js";
-import { MIDDLE_BIND } from "./take.js";
+import xBot from "../../motion3/rigs/x-bot-tpose.json" with { type: "json" };
+
+/** The bind turn (local) of each hand's middle finger's first joint, which handsClosed reads the curl against. */
+const MIDDLE_BIND = Object.fromEntries(["Left", "Right"].map(side => [side, xBot.bones.find(bone => bone.name === `${side}HandMiddle1`).localQuat]));
 
 /** The rig's control bone of each lowvis joint (the first bone of that name, as motion3/playback.js picks them). */
 export function jointBones(rig) {

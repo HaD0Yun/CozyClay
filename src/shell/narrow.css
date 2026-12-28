@@ -3,29 +3,29 @@
 .shell-panel-tabs { display: none; }
 
 @media (max-width: 1280px) {
-	.app[data-shell="glass"]:not([data-embed-mode]) .vp-look-through-exit { top: 80px; }
+	.app[data-shell="glass"] .vp-look-through-exit { top: 80px; }
 }
 
 @media (max-width: 1000px) {
-	.app[data-shell="glass"]:not([data-embed-mode]) {
+	.app[data-shell="glass"] {
 		--shell-left: 0px;
 		--shell-right: 0px;
 		--shell-center-left: var(--shell-gap);
 		--shell-center-right: var(--shell-gap);
 		--shell-stage-top: 100px;
-		--shell-panel-height: min(240px, 28dvh);
+		--shell-panel-height: min(240px, 32dvh);
 		--shell-panel-space: 0px;
 		--shell-center-bottom: calc(var(--shell-dock) + var(--shell-dock-bottom) + var(--shell-gap) + var(--shell-panel-space));
 		height: 100dvh;
 	}
-	.app[data-shell="glass"][data-narrow-panel]:not([data-embed-mode]) {
+	.app[data-shell="glass"][data-narrow-panel] {
 		--shell-panel-space: calc(var(--shell-panel-height) + var(--shell-gap));
 	}
-	.app[data-shell="glass"]:not([data-embed-mode]) .topbar {
+	.app[data-shell="glass"] .topbar {
 		left: var(--shell-gap);
 		right: var(--shell-gap);
 	}
-	.app[data-shell="glass"]:not([data-embed-mode]) .shell-panel-tabs {
+	.app[data-shell="glass"] .shell-panel-tabs {
 		position: absolute;
 		z-index: 22;
 		top: 64px;
@@ -33,77 +33,163 @@
 		display: flex;
 		gap: 4px;
 	}
+	.app[data-shell="glass"]:has(.vp-overlay-rail [aria-expanded="true"]) .shell-panel-tabs { z-index: 1; } /* a menu of the rail lies over them */
+	/* The Top-View opens under the panel tabs, not beneath them. */
+	.app[data-shell="glass"] .vp-inset { top: var(--shell-stage-top); }
 	.shell-panel-tabs button {
 		min-height: 28px;
 		padding: 0 12px;
 		border: 0;
 		border-radius: var(--capsule-radius);
 		background: var(--glass-capsule);
-		color: var(--text-1);
+		color: var(--text-2);
 		font: 500 12px var(--sans);
 		cursor: pointer;
 	}
-	.shell-panel-tabs button[aria-expanded="true"] { background: var(--surface-active); }
+	.shell-panel-tabs button[aria-expanded="true"] { background: var(--seg-on); color: var(--seg-on-text); }
 	.shell-panel-tabs button:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
-	.app[data-shell="glass"]:not([data-embed-mode]) :is(.studio-left-column, .studio-right-column) {
+	.app[data-shell="glass"] :is(.studio-left-column, .studio-right-column) {
 		display: none;
+		flex-direction: column;
 		top: auto;
 		left: var(--shell-gap);
 		right: var(--shell-gap);
 		bottom: calc(var(--shell-dock) + var(--shell-dock-bottom) + var(--shell-gap));
 		width: auto;
 		height: var(--shell-panel-height);
+		min-height: 0;
+		overflow: hidden;
 	}
-	.app[data-shell="glass"][data-narrow-panel="outliner"]:not([data-embed-mode]) .studio-left-column,
-	.app[data-shell="glass"][data-narrow-panel="details"]:not([data-embed-mode]) .studio-right-column { display: flex; }
-	.app[data-shell="glass"]:not([data-embed-mode]) .studio-right-column:has(.studio-agent-inspector:not([hidden])) .inspector-pane { display: none; }
-	.app[data-shell="glass"]:not([data-embed-mode]) .studio-right-column .studio-agent-inspector { height: 100%; flex: 1 1 auto; }
-	.app[data-shell="glass"][data-left-collapsed]:not([data-embed-mode]) .studio-left-column {
+	.app[data-shell="glass"][data-narrow-panel="outliner"] .studio-left-column,
+	.app[data-shell="glass"][data-narrow-panel="details"] .studio-right-column {
+		display: flex;
+		overflow: hidden;
+	}
+	.app[data-shell="glass"] .studio-right-column > .inspector-sidebar,
+	.app[data-shell="glass"] .studio-right-column .inspector-pane,
+	.app[data-shell="glass"] .studio-left-column .shell-left-body {
+		min-height: 0;
+		overflow: hidden;
+	}
+	.app[data-shell="glass"] .studio-right-column .inspector-scroll,
+	.app[data-shell="glass"] .studio-left-column .hierarchy-list {
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-color: var(--text-3, #636369) transparent;
+	}
+	/* Compact the narrow Details header and lay Pose sections across the wide bottom sheet
+	   so primary controls sit in view above the timeline and scrolling stays clearly above the dock. */
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .details-panel-head {
+		height: 30px;
+		min-height: 30px;
+	}
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .inspector-scroll { padding-bottom: 8px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .v2-details-section.v2-details-section { padding-bottom: 2px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .v2-details-section.v2-details-section .foldout-head { height: 22px; padding: 0 12px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .v2-details-section.v2-details-section .foldout-body { padding: 2px 12px 6px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .pose-details {
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+		align-items: start;
+		gap: 6px;
+		padding: 2px 0 4px;
+	}
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .pose-details .pose-section { gap: 2px; padding: 5px 8px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .pose-details .pose-row { min-height: 18px; font-size: 11px; }
+	.app[data-shell="glass"][data-narrow-panel] .studio-right-column .pose-details .pose-actions .btn { min-height: 24px; height: 24px; line-height: 24px; }
+	.app[data-shell="glass"][data-left-collapsed] .studio-left-column {
 		background: var(--glass-panel);
 		box-shadow: var(--panel-shadow);
 		pointer-events: auto;
 	}
-	.app[data-shell="glass"]:not([data-embed-mode]) .shell-left-body[hidden] { display: flex; }
-	.app[data-shell="glass"]:not([data-embed-mode]) :is(.shell-left-toggle, .shell-splitter, .timeline-splitter) { display: none; }
-	.app[data-shell="glass"]:not([data-embed-mode]) .brandbar {
+	.app[data-shell="glass"] .shell-left-body[hidden] { display: flex; }
+	.app[data-shell="glass"] :is(.shell-left-toggle, .shell-splitter, .timeline-splitter) { display: none; }
+	.app[data-shell="glass"] .brandbar {
 		left: var(--shell-gap);
-		right: var(--shell-gap);
+		right: calc(var(--shell-gap) + 56px); /* clear of the tool rail */
 		max-width: none;
 	}
-	.app[data-shell="glass"]:not([data-embed-mode]) .v2-statusbar .export-status strong {
+	.app[data-shell="glass"] .v2-statusbar .export-status strong {
 		flex-shrink: 0;
 		max-width: 50%;
 	}
-	.app[data-shell="glass"]:not([data-embed-mode]) .vp-look-through-exit { top: calc(var(--shell-stage-top) + 8px); }
-	.app[data-shell="glass"]:not([data-embed-mode]) .vp-overlay-rail {
-		max-height: calc(100dvh - var(--shell-center-bottom) - 6px);
+	/* What came of an export is said here alone, so it wraps instead of ending in dots. */
+	.app[data-shell="glass"] .v2-statusbar:has(.statusbar-export-message) { height: auto; padding-block: 7px; }
+	.app[data-shell="glass"] .v2-statusbar .statusbar-export-message { overflow: visible; white-space: normal; }
+	.app[data-shell="glass"] .vp-look-through-exit { top: calc(var(--shell-stage-top) + 8px); }
+	/* A scrolling rail clips the menus that open beside it, so it scrolls only while none is open.
+	   Keep a visible thin scrollbar whenever the rail overflows so scrollability is never hidden. */
+	.app[data-shell="glass"] .vp-overlay-rail:not(:has([aria-expanded="true"])) {
+		max-height: calc(100dvh - var(--shell-center-bottom) - var(--tool-top, 11px) - 4px);
 		overflow-y: auto;
 		overflow-x: hidden;
-		scrollbar-width: none;
+		scrollbar-width: thin;
+		scrollbar-color: var(--text-3, #636369) transparent;
+	}
+	/* With a narrow panel open, split the two tool groups into two compact columns
+	   so every control stays visible and clickable without guessing a hidden scroll. */
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail {
+		flex-direction: row;
+		align-items: flex-start;
+		width: auto;
+		padding: 2px 3px;
+		gap: 2px;
+	}
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail > .vp-overlay-right {
+		margin-top: 0;
+		padding-left: 2px;
+		border-top: 0;
+		border-left: 1px solid var(--row-divider, rgba(127, 127, 127, .2));
+	}
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail :is(.vp-pill:not(.vp-view-pill), .vp-tool-key, .vp-value, .vp-pill-segment, .vp-speed),
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail button:not(:where(.vp-menu *)),
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-overlay-right .view-menu-wrap > button,
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-overlay-right .vp-view-pill .vp-pill-segment {
+		width: 21px;
+		min-width: 21px;
+		height: 21px;
+		min-height: 21px;
+	}
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-label:not(#_):not(#_):not(#_) { display: none; }
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail > .vp-overlay-left,
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail > .vp-overlay-right {
+		width: 23px;
+		gap: 1px;
+	}
+	/* The lens and the ratio are words: they stand under both columns. */
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-values { align-self: flex-start; width: 48px; margin-top: 4px; }
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-values > .vp-menu-wrap,
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-values > .vp-menu-wrap > .vp-value { width: 100%; }
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-toolbar-divider {
+		margin: 1px 0;
+	}
+	.app[data-shell="glass"][data-narrow-panel] .vp-overlay-rail .vp-overlay-right .vp-menu {
+		right: calc(100% + 32px);
 	}
 }
 
 @media (max-width: 600px) {
-	.app[data-shell="glass"]:not([data-embed-mode]) {
+	.app[data-shell="glass"] {
 		--shell-dock: min(340px, 43dvh);
 		--shell-panel-height: min(180px, 22dvh);
 		--shot-pic-w: 0px;
 		--shot-pic-h: 0px;
 	}
-	.app[data-shell="glass"]:not([data-embed-mode]) .vp-shot-preview { display: none; }
-	.app[data-shell="glass"]:not([data-embed-mode]) .bottom-window.v2-dock {
+	.app[data-shell="glass"] .vp-shot-preview { display: none; }
+	/* A phone's Top-View leaves the middle of the view free, except while a line is drawn on it. */
+	.app[data-shell="glass"]:not([data-plan-draw]) .vp-inset:not(.collapsed) { width: 130px; min-width: 0; height: 130px; min-height: 0; }
+	.app[data-shell="glass"]:not([data-plan-draw]) .vp-inset:not(.collapsed) .vp-inset-tag { left: 0; top: 0; padding-inline: 4px; white-space: nowrap; letter-spacing: 0; }
+	.app[data-shell="glass"] .bottom-window.v2-dock {
 		box-sizing: border-box;
-		padding-top: 36px;
+		padding-top: 0;
 		padding-bottom: 80px;
 	}
-	.app[data-shell="glass"][data-dock-tab="assets"]:not([data-embed-mode]) .bottom-window.v2-dock { padding-bottom: 0; }
-	.app[data-shell="glass"]:not([data-embed-mode]) .v2-dock > .bottom-timeline { position: relative; margin-right: 0; }
-	.app[data-shell="glass"]:not([data-embed-mode]) .dock-tabs { top: 3px; left: 8px; }
-	.app[data-shell="glass"]:not([data-embed-mode]) .v2-dock .v2-sequencer .tl-head {
+	.app[data-shell="glass"] .v2-dock > .bottom-timeline { position: relative; margin-right: 0; }
+	.app[data-shell="glass"] .v2-dock .v2-sequencer .tl-head {
 		padding-left: 8px;
 		overflow-x: auto;
 	}
-	.app[data-shell="glass"]:not([data-embed-mode]) .dock-shot-card {
+	.app[data-shell="glass"] .dock-shot-card {
 		top: auto;
 		width: 100%;
 		height: 80px;
@@ -114,8 +200,9 @@
 		padding: 8px;
 		box-shadow: inset 0 .5px 0 var(--divider-strong);
 	}
-	.app[data-shell="glass"]:not([data-embed-mode]) .dock-shot-frame { display: none; }
-	.app[data-shell="glass"]:not([data-embed-mode]) .dock-shot-head { grid-column: 1; grid-row: 1; height: 32px; min-width: 0; }
-	.app[data-shell="glass"]:not([data-embed-mode]) .dock-shot-foot { grid-column: 2; grid-row: 1; height: 32px; margin: 0; min-width: 0; }
-	.app[data-shell="glass"]:not([data-embed-mode]) .dock-shot-ratios { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+	.app[data-shell="glass"] .dock-shot-frame { display: none; }
+	.app[data-shell="glass"] .dock-shot-look:not([data-active="true"]) { justify-content: center; gap: 0; width: 28px; padding: 0; }
+	.app[data-shell="glass"] .dock-shot-look:not([data-active="true"]):not(#_):not(#_) { font-size: 0; }
+	.app[data-shell="glass"] .dock-shot-head { height: 32px; min-width: 0; }
+	.app[data-shell="glass"] .dock-shot-ratios { height: auto; grid: 1fr / repeat(5, minmax(0, 1fr)); grid-area: 2 / 1 / auto / -1; }
 }

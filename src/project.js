@@ -3,8 +3,8 @@
  *
  * A project is ONE file (`.cclayproject`, JSON) holding the full authoring
  * state: the scene document (scenes + cast + animation layers), the
-  * workspace layout, the workflow graph, and the
- * embedded resources (images and meshes) the scenes point at. A compiled
+ * workspace layout, the workflow graph, and embedded resources (scene
+ * module, images and meshes). A compiled
  * take travels inside the scene document as its motion spec. Editor
  * preferences (theme, locale) deliberately stay OUT — they belong to the
  * operator, not the project.
@@ -15,12 +15,15 @@
  * still grants access.
  */
 
+import { asArrayBuffer, bytesToBase64, base64ToBytes } from "./project-bytes.js";
+import { normalizeSceneSource } from "./project-source.js";
 import { SCENES_VERSION } from "./scenes.js";
 import { ASSET_MAX_SOURCE_BYTES, assetIdForBytes, isAssetId, isImageAssetId, isMeshAssetId, meshIdForBytes, normalizeAsset, referencedAssetIds } from "./scene-assets.js";
 import { ko } from "./locale.js"; import { hdrIdForBytes, isHdrAssetId } from "./stage-hdr.js";
 import { hasHostProjectFiles, hostProjectFilePermission, isHostProjectFile, pickHostProjectFile, readHostProjectFile, writeHostProjectFile } from "./host-project-files.js";
 
-export const PROJECT_VERSION = 5;
+export const PROJECT_VERSION = 6;
+const DATA_VERSION = 5; // Plain projects remain readable in older editors.
 // Every project is an animation project. A v5 file written by an older build
 // may say `previsMode: "storyboard"`: it is read as `wasStoryboard` and opened
 // as an unsaved animation copy (animationCopyOfStoryboard).
@@ -31,15 +34,12 @@ export const CAST_STYLES = Object.freeze(["rig", "capsule", "hybrid"]), DEFAULT_
 export const normalizeCastStyle = (value) => (CAST_STYLES.includes(value) ? value : DEFAULT_CAST_STYLE);
 export const PROJECT_EXTENSION = ".cclayproject";
 const WORKFLOW_VERSION = 1;
-export const WORKFLOW_STORAGE_KEY = "cozyclay.workflow.v1";
 const IDB_NAME = "cozyclay.project-handle.v1";
 const IDB_STORE = "kv";
-const IDB_KEY = "lastProjectHandle";
 
 // Embedded resources are bounded: the file is JSON, so every raw byte costs
 // 4/3 on disk and the whole file has to fit in one string on the way in.
-export const PROJECT_MAX_RESOURCE_BYTES = 256 * 1024 * 1024;
-
+const PROJECT_MAX_RESOURCE_BYTES = 256 * 1024 * 1024;
 
 function plainRecord(value) {
 	if (!value || typeof value !== "object") return false;
@@ -139,80 +139,6 @@ export function normalizeWorkflowGraph(value) {
 	return { version: WORKFLOW_VERSION, nodes, edges };
 }
 
-/** Read the browser-local workflow draft used by the standalone canvas.
- * A corrupt draft reads as an empty graph unless `strict`, which rethrows the
- * parse error so a caller about to write can refuse to overwrite it. */
-export function loadWorkflowGraph(storage = globalThis.localStorage, { strict = false } = {}) {
-	try {
-		return normalizeWorkflowGraph(JSON.parse(storage?.getItem(WORKFLOW_STORAGE_KEY) || "null"));
-	} catch (error) {
-		if (strict) throw error;
-		return createWorkflowGraph();
-	}
-}
-
-/** Persist a sanitized workflow draft without allowing storage failures to
- * take down the Studio (private browsing and full quotas are both common). */
-export function storeWorkflowGraph(graph, storage = globalThis.localStorage) {
-	const normalized = normalizeWorkflowGraph(graph);
-	try {
-		storage?.setItem(WORKFLOW_STORAGE_KEY, JSON.stringify(normalized));
-	} catch {
-		// localStorage is an optional session cache; the project file remains the
-		// durable source of truth.
-	}
-	try { globalThis.dispatchEvent?.(new CustomEvent("cozyclay:workflow-change")); } catch { /* non-browser runtime */ }
-	return normalized;
-}
-
-function asArrayBuffer(bytes) {
-	if (bytes instanceof ArrayBuffer) return bytes;
-	if (ArrayBuffer.isView(bytes)) return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-	return null;
-}
-
-function bytesToBase64(bytes) {
-	const view = new Uint8Array(bytes);
-	let binary = "";
-	for (let offset = 0; offset < view.length; offset += 0x8000) {
-		binary += String.fromCharCode(...view.subarray(offset, offset + 0x8000));
-	}
-	return btoa(binary);
-}
-
-/**
- * Structural check of a base64 payload without decoding it: character set,
- * padding, and the byte length the string implies. Returns `{ bytes }` or
- * `{ code }` with a problem code.
- */
-function base64Shape(value, limit) {
-	if (typeof value !== "string" || value.length < 4 || value.length % 4) return { code: "bad-base64" };
-	if (value.length > Math.ceil(limit / 3) * 4) return { code: "too-large" };
-	const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
-	for (let index = 0; index < value.length - padding; index += 1) {
-		const code = value.charCodeAt(index);
-		const base64Character = (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 43 || code === 47;
-		if (!base64Character) return { code: "bad-base64" };
-	}
-	const bytes = (value.length / 4) * 3 - padding;
-	return bytes > limit ? { code: "too-large" } : { bytes };
-}
-
-/** Decode a base64 payload. Returns `{ buffer }` or `{ code }`. */
-function base64ToBytes(value, limit) {
-	const shape = base64Shape(value, limit);
-	if (shape.code) return shape;
-	try {
-		const binary = atob(value);
-		const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-		// Only the canonical encoding is accepted so a payload has one spelling.
-		if (bytesToBase64(bytes) !== value) return { code: "bad-base64" };
-		return { buffer: bytes.buffer };
-	} catch {
-		return { code: "bad-base64" };
-	}
-}
-
 function resourcesTooLarge(bytes, limit, what) {
 	const error = new Error(`${what} (${bytes} bytes) exceeds the ${limit}-byte limit.`);
 	error.code = "resources-too-large";
@@ -302,14 +228,16 @@ function readEmbeddedAssets(value, report) {
  * assetRef references them. Throws `resources-too-large` when the whole
  * manifest exceeds its budget.
  */
-export function createProjectDocument({ scenesDocument, workspaceLayout, name, castStyle, assets, savedAt, workflow }) {
+export function createProjectDocument({ scenesDocument, workspaceLayout, name, castStyle, assets, savedAt, workflow, sceneSource }) {
+	const embeddedSource = normalizeSceneSource(sceneSource);
+	if (sceneSource != null && !embeddedSource) throw new Error("Invalid scene source.");
 	const assetRecords = new Map();
 	for (const record of Array.isArray(assets) ? assets : []) {
 		const asset = embeddedAsset(record);
 		if (asset) assetRecords.set(asset.record.id, asset);
 	}
 	const embeddedAssets = [];
-	let resourceBytes = 0;
+	let resourceBytes = embeddedSource ? new TextEncoder().encode(embeddedSource.code).length : 0;
 	const referencedIds = referencedAssetIds(scenesDocument?.scenes);
 	for (const id of workflowAssetIds(workflow)) referencedIds.add(id);
 	for (const id of referencedIds) {
@@ -318,18 +246,18 @@ export function createProjectDocument({ scenesDocument, workspaceLayout, name, c
 		embeddedAssets.push(asset.record);
 		resourceBytes += asset.bytes;
 	}
-		if (resourceBytes > PROJECT_MAX_RESOURCE_BYTES) throw resourcesTooLarge(resourceBytes, PROJECT_MAX_RESOURCE_BYTES, "Embedded resources");
+	if (resourceBytes > PROJECT_MAX_RESOURCE_BYTES) throw resourcesTooLarge(resourceBytes, PROJECT_MAX_RESOURCE_BYTES, "Embedded resources");
 	return {
 		app: "cozyclay",
 		kind: "project",
-		version: PROJECT_VERSION,
+		version: embeddedSource ? PROJECT_VERSION : DATA_VERSION,
 		name: typeof name === "string" && name.trim() ? name.trim() : "Untitled",
 		castStyle: normalizeCastStyle(castStyle),
 		...(Number.isFinite(savedAt) && savedAt > 0 ? { savedAt } : {}),
 		scenes: scenesDocument,
 		workspace: workspaceLayout ?? null,
 		workflow: normalizeWorkflowGraph(workflow),
-		resources: { assets: embeddedAssets },
+		resources: { assets: embeddedAssets, ...(embeddedSource && { sceneSource: embeddedSource }) },
 	};
 }
 
@@ -354,7 +282,7 @@ export function animationCopyOfStoryboard(project) {
  * v2/v3 files carry images at the top-level `assets`; v4 moves everything
  * under `resources`; v5 adds the top-level `castStyle` (absent or unknown reads
  * as the default). A v5 file that says `previsMode: "storyboard"` reads with
- * `wasStoryboard: true`. Older files are read as-is, never rewritten.
+ * `wasStoryboard: true`. v6 requires its scene module. Older files are read as-is.
  */
 export function readProjectDocument(raw) {
 	let parsed;
@@ -367,6 +295,8 @@ export function readProjectDocument(raw) {
 	if (parsed.app !== "cozyclay" || parsed.kind !== "project") return { ok: false, reason: "not-a-project" };
 	if (typeof parsed.version !== "number") return { ok: false, reason: "corrupt" };
 	if (parsed.version > PROJECT_VERSION) return { ok: false, reason: "future" };
+	const sceneSource = normalizeSceneSource(parsed.resources?.sceneSource);
+	if (parsed.version === 6 ? !sceneSource : parsed.resources?.sceneSource != null) return { ok: false, reason: "scene-source-invalid" };
 	const scenes = parsed.scenes;
 	if (!scenes || typeof scenes !== "object" || scenes.version > SCENES_VERSION || !Array.isArray(scenes.scenes)) {
 		return { ok: false, reason: "scenes-invalid" };
@@ -393,7 +323,8 @@ export function readProjectDocument(raw) {
 			savedAt: Number.isFinite(parsed.savedAt) && parsed.savedAt > 0 ? parsed.savedAt : null,
 			scenesDocument: { version: scenes.version, activeSceneId: scenes.activeSceneId ?? null, scenes: scenes.scenes, ...(scenes.version < 3 && plainRecord(scenes.stage) ? { stage: scenes.stage } : {}) },
 			workspaceLayout: parsed.workspace && typeof parsed.workspace === "object" ? parsed.workspace : null,
-						assets,
+			assets,
+			...(sceneSource && { sceneSource }),
 			workflow,
 		},
 	};
@@ -467,65 +398,14 @@ function openIdb() {
 	});
 }
 
-async function storeProjectHandle(handle, name) {
-	try {
-		const db = await openIdb();
-		await new Promise((resolve, reject) => {
-			const tx = db.transaction(IDB_STORE, "readwrite");
-			tx.objectStore(IDB_STORE).put({ handle, name }, IDB_KEY);
-			tx.oncomplete = resolve;
-			tx.onerror = () => reject(tx.error);
-		});
-		db.close();
-	} catch {
-		/* private mode etc.: the session just won't remember the handle */
-	}
-}
-
-export async function loadStoredProjectHandle() {
-	try {
-		const db = await openIdb();
-		const record = await new Promise((resolve, reject) => {
-			const tx = db.transaction(IDB_STORE, "readonly");
-			const request = tx.objectStore(IDB_STORE).get(IDB_KEY);
-			request.onsuccess = () => resolve(request.result ?? null);
-			request.onerror = () => reject(request.error);
-		});
-		db.close();
-		return record;
-	} catch {
-		return null;
-	}
-}
-
-export async function clearStoredProjectHandle() {
-	try {
-		const db = await openIdb();
-		await new Promise((resolve, reject) => {
-			const tx = db.transaction(IDB_STORE, "readwrite");
-			tx.objectStore(IDB_STORE).delete(IDB_KEY);
-			tx.oncomplete = resolve;
-			tx.onerror = () => reject(tx.error);
-		});
-	db.close();
-	} catch {
-		/* ignore */
-	}
-}
-
-/* --------------------- recent projects + projects folder ---------------------
- * The browser (game-engine style project picker) needs two things the File
- * System Access API cannot give for free: a HISTORY of what was opened
- * (stored here), and an optional directory handle it can enumerate. */
-
+// Only the standalone editor keeps a list of file handles.
 const RECENTS_KEY = "recentProjects";
-const FOLDER_KEY = "projectsDirectory";
 const RECENTS_MAX = 8;
 // The portable .cclayproject file is the durable source of truth, while this
 // tiny browser-local record keeps an in-progress project identifiable between
 // launches before the user has chosen a file location. Scene data itself is
 // already autosaved by App through its scene document store.
-export const PROJECT_SESSION_KEY = "cozyclay.project-session.v1";
+const PROJECT_SESSION_KEY = "cozyclay.project-session.v1";
 
 export function loadProjectSession(storage = globalThis.localStorage) {
 	try {
@@ -581,58 +461,21 @@ async function idbGet(key) {
 	}
 }
 
-/** Record a project open/save in the recents list (most recent first), with its projectSummary when known. */
-export async function rememberRecentProject(handle, name, summary = null) {
-	const list = (await idbGet(RECENTS_KEY)) ?? [];
-	const next = [
-		{ handle, name, openedAt: Date.now(), ...summary },
-		...list.filter((entry) => entry.name !== name),
-	].slice(0, RECENTS_MAX);
-	await idbSet(RECENTS_KEY, next);
-	await storeProjectHandle(handle, name);
+export async function rememberRecentProject(handle, name) {
+	if (!handle || isHostProjectFile(handle)) return;
+	const list = await loadRecentProjects();
+	await idbSet(RECENTS_KEY, [{ handle, name }, ...list.filter(entry => entry.name !== name)].slice(0, RECENTS_MAX));
 }
 
 export async function loadRecentProjects() {
-	return (await idbGet(RECENTS_KEY)) ?? [];
+	const list = await idbGet(RECENTS_KEY);
+	return Array.isArray(list) ? list.filter(entry => typeof entry?.name === "string" && entry.name &&
+		entry.handle && !isHostProjectFile(entry.handle)) : [];
 }
 
 export async function removeRecentProject(name) {
-	const list = (await idbGet(RECENTS_KEY)) ?? [];
+	const list = await loadRecentProjects();
 	await idbSet(RECENTS_KEY, list.filter((entry) => entry.name !== name));
-}
-
-/* Projects directory: optional; when set, the browser can LIST the folder. */
-
-export function hasDirectoryPicker() {
-	return typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
-}
-
-export async function pickProjectsDirectory() {
-	return window.showDirectoryPicker({ mode: "readwrite" });
-}
-
-export async function storeProjectsDirectory(handle) {
-	await idbSet(FOLDER_KEY, { handle });
-}
-
-export async function loadProjectsDirectory() {
-	const record = await idbGet(FOLDER_KEY);
-	return record?.handle ?? null;
-}
-
-/** Enumerate `.cclayproject` files in a directory handle, newest first. */
-export async function listProjectsInDirectory(dirHandle) {
-	const out = [];
-	try {
-		for await (const [name, handle] of dirHandle.entries()) {
-			if (handle.kind !== "file" || !name.endsWith(PROJECT_EXTENSION)) continue;
-			const file = await handle.getFile();
-			out.push({ name: name.slice(0, -PROJECT_EXTENSION.length), handle, lastModified: file.lastModified });
-		}
-	} catch {
-		return [];
-	}
-	return out.sort((a, b) => b.lastModified - a.lastModified);
 }
 
 /** "granted" | "prompt" | "denied" — never throws. */

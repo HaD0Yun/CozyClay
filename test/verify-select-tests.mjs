@@ -47,16 +47,18 @@ assert.deepEqual(select(["test/verify-m5.mjs"]).files, ["test/verify-dynamic.mjs
 assert.deepEqual(select(["test/verify-x-browser.mjs", "docs/notes.md", "README.md"]).files, ["test/verify-dynamic.mjs"], "browser suites and docs need no Node shard");
 console.log("PASS (a) a changed file selects only the tests that reach it");
 
-// (b) a hub reaches most of the real suite: 50% or more runs everything.
+// (b) a broad change selects much of the suite: 50% or more runs everything.
 const real = readManifest();
-result = selectTests(["src/object-colors.js"], { manifest: real });
+const disclosure = selectTests(["docs/privacy.md"], { manifest: real });
+assert.ok(disclosure.files.includes("test/verify-analytics.mjs"), "a change to the event reference runs the contract test");
+result = select(tests.slice(0, 6));
 assert.equal(result.mode, "full");
 assert.match(result.reason, /50% or more/);
 assert.equal(result.selected, result.total);
-console.log(`PASS (b) the src/object-colors.js hub falls back to full (${result.reason})`);
+console.log(`PASS (b) a broad change falls back to full (${result.reason})`);
 
 // (c) package, workflow and runner files always force a full run.
-for (const file of ["package.json", ".github/workflows/ci.yml", "tools/run-tests.mjs", "tools/loc-baseline.json", "test/bus/app-fixture.mjs", "test/motion3/fixtures/a.json"]) {
+for (const file of ["package.json", "scene/vite.config.js", ".github/workflows/ci.yml", "tools/run-tests.mjs", "tools/loc-baseline.json", "test/bus/app-fixture.mjs", "test/motion3/fixtures/a.json"]) {
 	result = selectTests(["src/m0.js", file], { root, manifest });
 	assert.equal(result.mode, "full", file);
 	assert.equal(result.reason, `full-run trigger: ${file}`);
@@ -116,8 +118,8 @@ assert.deepEqual(pick(["src/r5.js"]).files, ["test/verify-concat.mjs", "test/ver
 console.log("PASS (h) non-literal readFileSync/new URL paths: always run, directory prefix, or literal call sites");
 
 // The smoke set stays small and runnable; the CI summary carries every field.
-assert.ok(ALWAYS_RUN.length <= 10 && ALWAYS_RUN.includes("test/bus/verify-manifest.mjs"));
-const runnableReal = new Set(real.filter(({ kind }) => kind === "node" || kind === "mcp-deps").map(({ file }) => file));
+assert.ok(ALWAYS_RUN.length <= 10 && ALWAYS_RUN.includes("test/verify-host-contract.mjs"));
+const runnableReal = new Set(real.filter(({ kind }) => kind === "node").map(({ file }) => file));
 for (const file of ALWAYS_RUN) assert.ok(runnableReal.has(file), file);
 assert.match(summaryTable({ changed: 2, mode: "selected", reason: "", selected: 5, total: 9, alwaysRun: 3 }), /\| 2 \| selected \| - \| 5 \/ 9 \| 3 \|/);
 
@@ -128,7 +130,7 @@ const listed = (args) => {
 	assert.equal(run.status, 0, run.stderr);
 	return [...run.stdout.matchAll(/^RUN node (\S+)/gm)].map((match) => match[1]);
 };
-const picked = ["test/bus/verify-manifest.mjs", "test/verify-root-path.mjs"];
+const picked = ["test/verify-host-contract.mjs", "test/verify-root-path.mjs"];
 write("selected.json", JSON.stringify({ mode: "selected", files: picked }));
 const shards = [1, 2, 3, 4].map((index) => listed(["--only-from", join(root, "selected.json"), "--shard", `${index}/4`]));
 assert.deepEqual(shards.flat().sort(), picked);

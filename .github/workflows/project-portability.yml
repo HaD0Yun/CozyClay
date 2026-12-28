@@ -1,0 +1,98 @@
+name: Project portability
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [Dev]
+    paths:
+      - '.github/workflows/project-portability.yml'
+      - 'src/project*.js'
+      - 'src/host-project-files.js'
+      - 'src/scene-node/**'
+      - 'bin/scene/**'
+      - 'scene/qa-project-portable.mjs'
+      - 'test/fixtures/portable-source.mjs'
+      - 'test/verify-scene-portable.mjs'
+      - 'tools/qa-browser.mjs'
+
+permissions:
+  contents: read
+
+env:
+  QA_CHROME_FLAGS: --no-first-run --disable-background-networking --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader
+  QA_SCENE_FILE: test/fixtures/editor-scene.mjs
+  QA_PORTABLE_OUT: project-output
+
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin
+          - os: windows-latest
+            platform: win32
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      QA_EXPECT_PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:scene
+      - run: node test/verify-scene-identities.mjs
+      - run: node test/verify-scene-portable.mjs
+      - run: npm run test:browser -- scene/qa-project-portable.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: project-${{ matrix.platform }}
+          path: project-output/
+          if-no-files-found: error
+          retention-days: 7
+
+  exchange:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin
+            from: win32
+          - os: windows-latest
+            platform: win32
+            from: darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      QA_EXPECT_PLATFORM: ${{ matrix.platform }}
+      QA_PORTABLE_IN: incoming
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:scene
+      - uses: actions/download-artifact@v4
+        with:
+          name: project-${{ matrix.from }}
+          path: incoming
+      - run: node test/verify-scene-portable.mjs
+      - run: npm run test:browser -- scene/qa-project-portable.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: restored-${{ matrix.from }}-on-${{ matrix.platform }}
+          path: project-output/restored.png
+          if-no-files-found: error
+          retention-days: 7

@@ -15,7 +15,7 @@ export function setPlaybackFrame(next) {
 	const frame = typeof next === "function" ? next(currentFrame) : next;
 	if (!Number.isFinite(frame) || frame === currentFrame) return currentFrame;
 	currentFrame = frame;
-	for (const listener of listeners) listener();
+	for (const listener of listeners) listener(currentFrame);
 	return currentFrame;
 }
 
@@ -65,14 +65,14 @@ export function usePlaybackEffects({ playing = false, commit = () => {}, onStop 
 
 /** The shots domain's timeline frame: React state (owned by the caller) for edits, the store for playback.
  * activeShotIdx subscribes to the store, so it re-renders only when playback crosses a cut. */
-export function usePlaybackFrameState({ frameCount, setReactFrame, shots }) {
-	const setTlFrame = createPlaybackFrameSetter({ getFrameCount: () => frameCount, setReactFrame });
+export function usePlaybackFrameState({ getFrameCount, setReactFrame, shots }) {
+	const setTlFrame = createPlaybackFrameSetter({ getFrameCount, setReactFrame });
 	const activeShotIdx = usePlaybackSnapshot(() => shotIndexAtFrame(shots, playbackFrame()));
 	const activeShot = shots[activeShotIdx] ?? null;
 	return { setTlFrame, commitPlaybackFrame: () => commitPlaybackFrame(setReactFrame), activeShotIdx, activeShot };
 }
 
-function subscribePlaybackFrame(listener) {
+export function subscribePlaybackFrame(listener) {
 	listeners.add(listener);
 	return () => listeners.delete(listener);
 }

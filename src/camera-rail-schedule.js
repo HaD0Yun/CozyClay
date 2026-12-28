@@ -155,6 +155,26 @@ export function resolveRailSchedule({ railFollow, cameraRail, frameCount }) {
 	return { kind: RAIL_SCHEDULE_OFF };
 }
 
+/**
+ * How fast the dolly rides, in m/s on average: on the rail's head at the first frame of the ride and on its end at the
+ * last, whatever the speed curve does between. Null without a rail or while it is not ridden.
+ */
+export function railSpeed(camera, frameCount, railLength, fps) {
+	const ride = resolveRailSchedule({ railFollow: camera?.railFollow, cameraRail: camera?.cameraRail, frameCount });
+	const frames = ride.endFrame - ride.startFrame;
+	return railLength != null && frames > 0 ? railLength / (frames / fps) : null;
+}
+
+/** The ride that starts where this one does and covers the rail at `speed`: a faster one arrives earlier and the
+ * camera stays there, a slower one takes at most the rest of the shot. */
+export function rideAtSpeed(camera, frameCount, railLength, fps, speed) {
+	const { startFrame, endFrame } = resolveRailSchedule({ railFollow: camera?.railFollow, cameraRail: camera?.cameraRail, frameCount });
+	const now = railSpeed(camera, frameCount, railLength, fps), end = startFrame + railLength / speed * fps;
+	// A ride is whole frames: a small step still moves it by one.
+	const range = resizeRailRange({ startFrame, endFrame }, "end", speed > now ? Math.min(end, endFrame - 1) : Math.max(end, endFrame + 1), frameCount);
+	return range && { mode: RAIL_SCHEDULE_RANGE, ...range };
+}
+
 /** is `frame` inside the clip? Both ends are inclusive. */
 export function activeAt(schedule, frame) {
 	if (!schedule || !finite(frame)) return false;

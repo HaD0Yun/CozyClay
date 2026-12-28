@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { SCENE_ATTACH_BONES } from "./scene-objects.js";
 
-import { normalizeBoneName } from "./poses.js";
+import { findBone } from "./motion/find-bone.js";
 
 /** The rig rows that ARE an attach frame: `rig.<track id>`, the same camel
  * spellings SCENE_ATTACH_BONES uses. The group rows above them (rig.torso,
@@ -25,7 +25,6 @@ const attachScale = new THREE.Vector3();
 const attachRootPos = new THREE.Vector3();
 const attachRootQuat = new THREE.Quaternion();
 const ATTACH_UNIT_SCALE = new THREE.Vector3(1, 1, 1);
-export const attachWorldMatrix = new THREE.Matrix4();
 const attachLocalMatrix = new THREE.Matrix4();
 const attachToMatrix = new THREE.Matrix4();
 const attachInverseMatrix = new THREE.Matrix4();
@@ -43,13 +42,7 @@ function attachBoneOf(rig, mixamoName) {
 	let byName = attachBoneCache.get(rig);
 	if (!byName) attachBoneCache.set(rig, (byName = new Map()));
 	if (byName.has(mixamoName)) return byName.get(mixamoName);
-	const target = normalizeBoneName(mixamoName);
-	let found = null;
-	rig.traverse((node) => {
-		if (found || !node.isBone) return;
-		const norm = normalizeBoneName(node.name);
-		if (norm === target || norm.endsWith(target)) found = node;
-	});
+	const found = findBone(rig, mixamoName);
 	byName.set(mixamoName, found);
 	return found;
 }

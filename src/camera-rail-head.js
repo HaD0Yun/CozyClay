@@ -56,9 +56,9 @@ export function railViewAt(track, shot, rail, t) {
 		const sample = track[frame];
 		if (!sample || !Number.isFinite(sample.s)) continue;
 		const d = Math.abs(sample.s / rail.length - t);
-		if (!best || d < best.d) best = { d, yaw: sample.yaw, pitch: sample.pitch };
+		if (!best || d < best.d) best = { d, frame, yaw: sample.yaw, pitch: sample.pitch };
 	}
-	return best && { yaw: best.yaw, pitch: best.pitch };
+	return best && { frame: best.frame, yaw: best.yaw, pitch: best.pitch };
 }
 
 /** The sample's angles after the head: an offset from the aim when it follows, its own angle when not; then a mark's turn. */

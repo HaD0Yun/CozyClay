@@ -9,7 +9,6 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds } from "../src/sculpt-recipe.js";
 import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
-import { sculptViewPolygons } from "../src/sculpt-compare.js";
 import { earClip, monotoneCurve } from "../src/sculpt-curve.js";
 import { createSculptObject, loadScene, serializeScene } from "../src/scene-objects.js";
 
@@ -329,32 +328,6 @@ await check("the built group with the new shapes fits the stored bounds", () => 
 });
 
 /* ----------------------------------------------------------- compare ---- */
-
-const inside = (polygon, [x, y]) => {
-	let result = false;
-	for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
-		const [xi, yi] = polygon[i], [xj, yj] = polygon[j];
-		if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) result = !result;
-	}
-	return result;
-};
-const covered = (polygons, point) => polygons.some(({ polygon, hole }) => inside(polygon, point) && !(hole && inside(hole, point)));
-
-await check("the silhouette keeps a vase's neck, a rope's U, an arrow's notch and a board's hole", () => {
-	const at = (part) => sculptViewPolygons(accepted([part]));
-	const neck = at(vase);
-	assert.ok(covered(neck, [0, 0.12]) && covered(neck, [0.18, -0.05]), "the belly is solid");
-	assert.equal(covered(neck, [0.15, 0.17]), false, "beside the neck is open");
-	const u = at(rope);
-	assert.equal(u.length, 3, "one hull per segment");
-	assert.ok(covered(u, [0, -0.24]) && covered(u, [-0.29, 0.2]), "the rope itself is solid");
-	assert.equal(covered(u, [0, 0.1]), false, "inside the U is open");
-	const arrow = at({ id: "arrow", shape: "extrude", size: [1, 1, 0.05], outline: [[-0.5, -0.2], [0.1, -0.2], [0.1, -0.5], [0.5, 0], [0.1, 0.5], [0.1, 0.2], [-0.5, 0.2]] });
-	assert.ok(covered(arrow, [-0.4, 0]) && covered(arrow, [0.3, 0]));
-	assert.equal(covered(arrow, [-0.2, 0.35]), false, "the notch beside the shaft is open");
-	const board = at(sign);
-	assert.ok(covered(board, [0.2, 0]) && !covered(board, [0, 0]), "the largest hole is cut");
-});
 
 await check("ear clipping covers a simple loop of either winding exactly", () => {
 	const random = lcg(11);

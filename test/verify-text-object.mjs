@@ -1,14 +1,9 @@
 #!/usr/bin/env node
-// A text record: words in one object (a sign, a logo on a truck's side), sized by
-// the words themselves. Session 9240db36 built "CozyClay" from 76 thin cubes
-// because there was no such object; the agent now writes it with one object.add.
+// Text bounds and persistence are calculated from the authored words.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { objectsFixture } from "./bus/objects-fixture.mjs";
 import { OBJECT_MENU_ENTRIES, createSceneObject, loadScene, normalizeSceneObject, objectPatchFields, serializeScene, updateSceneObject } from "../src/scene-objects.js";
 import { TEXT_FONT, TEXT_FLAT_DEPTH, TEXT_LINE_PITCH, normalizeText, textIsSolid, textLayout } from "../src/text/text-record.js";
-import { elementByPath } from "../src/studio-elements.js";
-import { STUDIO_PATCH_SET_SCHEMAS } from "../src/studio-agent-protocol.js";
 
 let failures = 0;
 async function check(name, fn) {
@@ -20,10 +15,6 @@ async function check(name, fn) {
 		console.log(`FAIL ${name} - ${error.stack?.split("\n").slice(0, 3).join(" | ") ?? error.message}`);
 	}
 }
-const ok = (receipt) => {
-	assert.equal(receipt.ok, true, JSON.stringify(receipt));
-	return receipt;
-};
 const near = (a, b, tol = 1e-4) => Math.abs(a - b) <= tol;
 const font = JSON.parse(readFileSync(new URL("../src/text/fonts/helvetiker-bold.typeface.json", import.meta.url), "utf8"));
 const advance = (words) => [...words].reduce((sum, char) => sum + font.glyphs[char].ha, 0) / font.resolution;
@@ -55,8 +46,7 @@ await check("a text is creatable, and its box is measured from the words", () =>
 	assert.ok(near(text.footprint.width, advance("CozyClay") * 0.4), `${text.footprint.width}`);
 	assert.equal(text.footprint.depth, TEXT_FLAT_DEPTH);
 	assert.ok(near(text.height, ((TEXT_FONT.ascent + TEXT_FONT.descent) / TEXT_FONT.resolution) * 0.4));
-	assert.ok(OBJECT_MENU_ENTRIES.some((entry) => entry.kind === "text"), "the create menu and the agent's catalogue list it");
-	assert.ok(elementByPath("object.renderer").enum.includes("text"));
+	assert.ok(OBJECT_MENU_ENTRIES.some((entry) => entry.kind === "text"), "the create menu lists it");
 	assert.ok(objectPatchFields(text).includes("text"));
 	const plain = createSceneObject("text", [text]);
 	assert.equal(plain.text.value, "Text");
@@ -98,38 +88,7 @@ await check("a text survives the scene document round trip and re-measures on up
 	assert.equal(updateSceneObject([text], text.id, { text: { value: "Hello" } })[0], text, "the same words change nothing");
 });
 
-await check("the agent writes words with one object.add, and edits them with object.set (one undo each)", () => {
-	const f = objectsFixture([]);
-	try {
-		const receipt = ok(f.run("object.add", { kind: "text", name: "Logo", text: { value: "CozyClay", size: 0.5 }, placement: { x: 1.2, y: 1.4, z: -2, rot: 90 } }, "agent"));
-		const id = receipt.affectedIds[0];
-		const row = f.objects.read().find((entry) => entry.id === id);
-		assert.equal(row.renderer, "text");
-		assert.equal(row.text.value, "CozyClay");
-		assert.ok(near(row.x, 1.2) && near(row.y, 1.4) && near(row.z, -2) && near(row.rot, 90));
-		assert.ok(near(row.footprint.width, advance("CozyClay") * 0.5));
-		const set = ok(f.run("object.set", { ops: [{ id, set: { text: { value: "CozyClay 3", depth: 0.05 } } }] }, "agent"));
-		const after = f.objects.read().find((entry) => entry.id === id);
-		assert.equal(after.text.value, "CozyClay 3");
-		assert.equal(after.text.size, 0.5);
-		assert.ok(after.footprint.width > row.footprint.width);
-		assert.equal(after.footprint.depth, 0.05);
-		assert.equal(f.run("edit.undo", { receiptId: set.receiptId }).status, "undone");
-		assert.deepEqual(f.objects.read().find((entry) => entry.id === id).text, row.text);
-		const bad = f.run("object.set", { ops: [{ id, set: { text: { value: "x", size: 50 } } }] }, "agent");
-		assert.equal(bad.ok, false, "a size past the schema is refused, not clamped silently");
-	} finally {
-		f.dispose();
-	}
-});
-
-await check("the agent's set schema carries object.text", () => {
-	const schema = STUDIO_PATCH_SET_SCHEMAS.object.properties.text;
-	assert.deepEqual(Object.keys(schema.properties).sort(), ["align", "depth", "size", "value"]);
-	assert.match(elementByPath("object.text").note, /object\.add \{ kind: "text"/);
-});
-
-if (failures > 0) {
+if (failures) {
 	console.log(`${failures} check(s) failed`);
 	process.exit(1);
 }

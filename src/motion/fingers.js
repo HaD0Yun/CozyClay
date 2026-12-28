@@ -36,11 +36,13 @@ function palmNormal(hand, index1, pinky1, middle1, thumb2) {
 	return normal;
 }
 
-/** The bone's hinge axis in its own local frame, measured once per bone (a hinge turn leaves it fixed). */
-function hingeAxis(bone, child, normal) {
+/** The bone's hinge axis in its own local frame, measured once per bone (a hinge turn leaves it fixed). A fingertip with
+ * no bone past it (Unreal's _03) points on from the joint before it. */
+function hingeAxis(bone, child, before, normal) {
 	let axis = hingeCache.get(bone);
 	if (axis) return axis;
-	const dir = child.getWorldPosition(tmp.a).sub(bone.getWorldPosition(tmp.b)).normalize();
+	const [from, to] = child ? [bone, child] : [before, bone];
+	const dir = to.getWorldPosition(tmp.a).sub(from.getWorldPosition(tmp.b)).normalize();
 	const world = dir.clone().cross(normal);
 	if (world.lengthSq() < 1e-8) return null;
 	axis = world.normalize().applyQuaternion(bone.getWorldQuaternion(tmp.q).invert());
@@ -65,7 +67,7 @@ export function resolveFingers(rig, fkJoints) {
 			const bones = [1, 2, 3].map((joint) => bone(`Hand${name}${joint}`));
 			if (bones.some((entry) => !entry)) continue;
 			const tip = bone(`Hand${name}4`);
-			const axes = bones.map((entry, i) => hingeAxis(entry, bones[i + 1] ?? tip ?? entry.children[0], normal));
+			const axes = bones.map((entry, i) => hingeAxis(entry, bones[i + 1] ?? tip ?? entry.children[0], bones[i - 1], normal));
 			if (axes.some((axis) => !axis)) continue;
 			const id = `${side.toLowerCase()}${name}`, trackIds = [1, 2, 3].map((joint) => fingerTrackId(side, name, joint));
 			const finger = { id, side, name, bones, tip, axes, bindQuats: bones.map((entry) => bindQuatOf(rig, entry)), limits: limitsOf(name), trackIds };
@@ -116,7 +118,7 @@ export function fingerTip(finger, out = new THREE.Vector3()) {
  * already bent keeps its shape: each joint moves the same fraction of the way to straight (less curl) or to its maximum
  * (more), so reading the curl and setting it back moves nothing, and 0 and 1 stay straight and fully bent.
  */
-export function solveFingerCurl(finger, amount) {
+function solveFingerCurl(finger, amount) {
 	const t = Math.min(1, Math.max(0, amount)), now = fingerCurl(finger);
 	const share = (i) => Math.max(0, jointAngle(finger, i)) / (finger.limits[i][1] * DEG);
 	const shares = finger.bones.map((_, i) => (t <= now ? share(i) * (now > 1e-6 ? t / now : 0) : share(i) + (1 - share(i)) * ((t - now) / (1 - now))));
@@ -136,7 +138,7 @@ export function fingerCurl(finger) {
 }
 
 /** Fingertip IK: cyclic coordinate descent over the three hinges toward `target`, inside each joint's limits. */
-export function solveFingerReach(finger, target, iterations = 20) {
+function solveFingerReach(finger, target, iterations = 20) {
 	const joint = new THREE.Vector3(), tip = new THREE.Vector3(), axis = new THREE.Vector3(), toTip = new THREE.Vector3(), toTarget = new THREE.Vector3();
 	for (let pass = 0; pass < iterations; pass += 1) {
 		for (let i = 2; i >= 0; i -= 1) {

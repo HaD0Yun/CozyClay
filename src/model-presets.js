@@ -1,7 +1,8 @@
 // Pure data + validation helpers for the video models CozyClay can target.
 // No DOM, no imports: everything here runs in node tests and in the browser.
 
-export const VIDEO_MODEL_PRESETS = [
+// Scene editor never writes shot.targetModel; keep the list out of its bundle.
+export const VIDEO_MODEL_PRESETS = import.meta.env?.VITE_THREE_NODE === "1" ? [] : [
 	{
 		id: "seedance-2.5",
 		name: "Seedance 2.5",

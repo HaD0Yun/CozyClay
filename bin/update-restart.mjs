@@ -3,12 +3,11 @@
  *
  * After a one-click install the running launcher still holds the old code.
  * restart() closes the HTTP server (closeAllConnections first, so an open SSE
- * stream cannot hold close() forever) and the live hub, then runs the new
+ * stream cannot hold close() forever), then runs the new
  * global bin/cozyclay.mjs as a child on the same port with the same argv and
  * env and inherited stdio. This process stays the terminal's foreground job
  * and exits with the child's exit code. A child that has not bound the port
- * within 30 s, as long as the Studio page waits for it
- * (src/update/update-client.js RESTART_WAIT_MS), gets the fallback line and
+ * within 30 s gets the fallback line and
  * exit 1. A first start of a new version can spend a while setting up.
  *
  * Everything with an effect is injected, so a test runs it without exiting.
@@ -21,7 +20,6 @@ import { join } from "node:path";
 import { globalLauncherPath } from "./update-install.mjs";
 
 export const BIND_TIMEOUT_MS = 30_000;
-const HUB_CLOSE_MS = 3000;
 const PROBE_MS = 150;
 export const RESTART_FALLBACK = "cozyclay: the updated CozyClay did not start. Quit any CozyClay still running, then run `cclay` again.";
 
@@ -55,7 +53,6 @@ async function waitForBind(port, timeoutMs, gone) {
  * @param {object} options
  * @param {number} options.port the launcher's port, which the child binds again
  * @param {() => import("node:http").Server|null} options.getServer
- * @param {() => Promise<void>} [options.closeHub] closes the live hub (the agent handler's close)
  * @returns {{ target(): Promise<string|null>, restart(): Promise<void> }}
  */
 function secretFile(secret) {
@@ -65,7 +62,7 @@ function secretFile(secret) {
 }
 
 export function createRestarter({
-	port, getServer, closeHub = async () => {}, launcherPath = globalLauncherPath, argv = process.argv.slice(2), env = process.env,
+	port, getServer, launcherPath = globalLauncherPath, argv = process.argv.slice(2), env = process.env,
 	spawn = nodeSpawn, exit = (code) => process.exit(code), log = (line) => console.error(line), signals = process, bindTimeoutMs = BIND_TIMEOUT_MS,
 	hostSecret = null,
 }) {
@@ -80,8 +77,7 @@ export function createRestarter({
 		const bin = await resolveTarget();
 		if (!bin) { log(RESTART_FALLBACK); return; }
 		await closeServer(getServer());
-		await Promise.race([Promise.resolve().then(closeHub).catch(() => {}), sleep(HUB_CLOSE_MS)]);
-		// The Studio tab reloads itself; a second browser tab would be noise.
+		// Keep the existing browser tab on restart.
 		const args = argv.includes("--no-open") ? argv : [...argv, "--no-open"];
 		// A Studio its host locked (bin/host-secret.mjs) stays locked: the secret goes to the child in a new private file.
 		const child = spawn(process.execPath, [bin, ...args], { stdio: "inherit", env: hostSecret ? { ...env, COZYCLAY_HOST_SECRET_FILE: secretFile(hostSecret) } : env });

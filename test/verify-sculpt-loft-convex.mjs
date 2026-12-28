@@ -7,8 +7,6 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { expandSculptParts, normalizeSculptRecipe, patchSculptRecipe, sculptBounds } from "../src/sculpt-recipe.js";
 import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
-import { SCULPT_SHAPE_SPECS } from "../src/sculpt-shapes.js";
-import { sculptViewPolygons } from "../src/sculpt-compare.js";
 import { loftRings } from "../src/sculpt-loft-rings.js";
 
 let failures = 0;
@@ -247,26 +245,6 @@ await check("a mirrored loft and a mirrored rock are reflections, not copies", (
 });
 
 /* ------------------------------------------------------------- compare ---- */
-
-await check("compare samples: one hull per loft span keeps a waist; a convex hulls its points", () => {
-	const hourglass = onePart(loft({ size: [1, 1, 1], sections: [{ y: 0, w: 1, d: 1 }, { y: 0.5, w: 0.2, d: 0.2 }, { y: 1, w: 1, d: 1 }] }));
-	assert.equal(SCULPT_SHAPE_SPECS.loft.samples(hourglass).length, 2);
-	assert.equal(SCULPT_SHAPE_SPECS.convex.samples(onePart(rock({ seed: undefined, points: octahedron })))[0].length, 6);
-	const polygons = sculptViewPolygons(accepted({ parts: [{ ...hourglass, position: [0, 0.5, 0] }] }));
-	const inside = (polygon, x, y) => {
-		let hit = false;
-		for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-			const [xi, yi] = polygon[i], [xj, yj] = polygon[j];
-			if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-		}
-		return hit;
-	};
-	const covered = (x, y) => polygons.some(({ polygon }) => inside(polygon, x, y));
-	assert.ok(covered(0.4, 0.05) && covered(0.4, 0.95), "the wide ends are in the silhouette");
-	assert.ok(!covered(0.4, 0.5), "the waist is not filled in");
-});
-
-/* ------------------------------------------------------- patch + build ---- */
 
 await check("a patch can swap a seeded rock for points, and a blob for a loft", () => {
 	const base = accepted({ parts: [rock(), { id: "b", shape: "blob", size: [1, 1, 1] }] });

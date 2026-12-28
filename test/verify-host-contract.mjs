@@ -7,15 +7,11 @@
 // - the launch flags a host passes are all still accepted;
 // - with COZYCLAY_DESKTOP=1 the JSON ready line comes before the unchanged
 //   human line, and GET /__cozyclay/contract answers the same contract;
-// - the contract version is pinned together with the agent-route fields hosts
-//   read. Adding a field is fine. If a pinned field had to go or change type,
-//   prefer keeping the old field; otherwise bump HOST_CONTRACT_VERSION and
-//   update the pin in the same change.
+// - contract 2 replaces agent endpoints with the live scene preview.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,19 +26,19 @@ const HOST_FLAGS = ["--no-open", "--no-star", "--no-update-check", "--via", "ins
 const LEGACY_READY = /CozyClay is running at (https?:\/\/\S+)/;
 
 // A package root with the launcher and a stub build: the launcher serves
-// dist/ and needs nothing else to start. Without mcp/ it starts no live hub.
+// only its scene build and needs no installed dependencies.
 const packageRoot = join(scratch, "package");
 cpSync(new URL("../bin", import.meta.url), join(packageRoot, "bin"), { recursive: true });
 cpSync(new URL("../package.json", import.meta.url), join(packageRoot, "package.json"));
-mkdirSync(join(packageRoot, "dist", "app"), { recursive: true });
-writeFileSync(join(packageRoot, "dist", "app", "index.html"), "<!doctype html><head></head><body>stub</body>");
+mkdirSync(join(packageRoot, "dist", "scene-node", "scene"), { recursive: true });
+writeFileSync(join(packageRoot, "dist", "scene-node", "scene", "index.html"), "<!doctype html><head></head><body>stub</body>");
+
+writeFileSync(join(packageRoot, "dist", "scene-node", "scene", "content.js"), "export default () => ({});");
 
 const env = {
 	...process.env,
 	CI: "",
 	XDG_CONFIG_HOME: join(scratch, "config"),
-	COZYCLAY_CONFIG_DIR: join(scratch, "agent-config"),
-	COZYCLAY_AGENT_SESSIONS_DIR: join(scratch, "launcher-sessions"),
 };
 delete env.COZYCLAY_DESKTOP;
 
@@ -99,14 +95,14 @@ try {
 	}
 
 	// --- ready lines and the contract route -------------------------------------
-	assert.equal(HOST_CONTRACT_VERSION, 1, "contract version pinned; see the header of this file before changing it");
+	assert.equal(HOST_CONTRACT_VERSION, 2, "contract version pinned; see the header of this file before changing it");
 	// A capability may be added; a name that is here stays, because installed hosts look for it.
-	assert.deepEqual(HOST_CAPABILITIES, ["project-files", "agent-brief", "agent-usage", "telemetry-setting", "host-secret", "agent-bare-turn"]);
+	assert.deepEqual(HOST_CAPABILITIES, ["project-files", "telemetry-setting", "host-secret", "scene-preview"]);
 	const contract = { contract: HOST_CONTRACT_VERSION, version, capabilities: [...HOST_CAPABILITIES] };
 	{
 		const port = await freePort();
-		const url = `http://127.0.0.1:${port}/app/`;
-		const { child, out } = launch(["--port", String(port), ...HOST_FLAGS], { COZYCLAY_DESKTOP: "1", COZYCLAY_LIVE_PORT: String(await freePort()) });
+		const url = `http://127.0.0.1:${port}/scene/`;
+		const { child, out } = launch(["--port", String(port), ...HOST_FLAGS], { COZYCLAY_DESKTOP: "1" });
 		try {
 			const deadline = Date.now() + 15_000;
 			while (!LEGACY_READY.test(out.stdout)) {
@@ -131,7 +127,16 @@ try {
 			assert.equal((await fetch(contractUrl, { headers: { origin: `http://127.0.0.1:${port}` } })).status, 200, "the Studio page may read it");
 			assert.equal((await fetch(contractUrl, { headers: { origin: "http://example.com" } })).status, 403, "another site may not");
 			assert.equal((await fetch(contractUrl, { method: "POST" })).status, 405);
-			console.log("PASS GET /__cozyclay/contract answers the contract");
+			const html = await (await fetch(url)).text();
+			assert.match(html, /name="cozyclay-scene" content="[0-9a-f]{64}" data-scope="bundled"/);
+			const legacy = await fetch(new URL("/app/?mode=test", url), { redirect: "manual" });
+			assert.equal(legacy.status, 302);
+			assert.equal(legacy.headers.get("location"), "/scene/?mode=test");
+			for (const path of ["/agent/providers", "/oauth/status", "/workflow/", "/src/App.jsx"]) {
+				assert.equal((await fetch(new URL(path, url))).status, 404);
+			}
+			assert.equal((await fetch(url + "content.js?revision=stale")).status, 409);
+			console.log("PASS Desktop opens a live scene and exposes no old agent routes");
 
 			// "telemetry-setting": the host reads the privacy setting the way it reads the contract, and sets it with
 			// the Studio's own origin. A source copy never sends, so it is never active here.
@@ -163,7 +168,7 @@ try {
 		const secretFile = join(scratch, "host-secret");
 		writeFileSync(secretFile, `${secret}\n`, { mode: 0o600 });
 		const port = await freePort();
-		const { child, out } = launch(["--port", String(port), ...HOST_FLAGS], { COZYCLAY_DESKTOP: "1", COZYCLAY_LIVE_PORT: String(await freePort()), COZYCLAY_HOST_SECRET_FILE: secretFile });
+		const { child, out } = launch(["--port", String(port), ...HOST_FLAGS], { COZYCLAY_DESKTOP: "1", COZYCLAY_HOST_SECRET_FILE: secretFile });
 		try {
 			const deadline = Date.now() + 15_000;
 			while (!LEGACY_READY.test(out.stdout)) {
@@ -173,14 +178,14 @@ try {
 			assert.equal(existsSync(secretFile), false, "the Studio deleted the secret file");
 			const at = (path, headers = {}) => fetch(`http://127.0.0.1:${port}${path}`, { headers });
 			const own = { origin: `http://127.0.0.1:${port}` };
-			for (const path of ["/__cozyclay/contract", "/agent/providers", "/app/", "/oauth/status"]) {
+			for (const path of ["/__cozyclay/contract", "/agent/providers", "/app/", "/scene/", "/scene/content.js", "/scene/events", "/scene/query", "/scene/reply", "/oauth/status"]) {
 				assert.equal((await at(path)).status, 403, `${path} without the secret`);
 				assert.equal((await at(path, own)).status, 403, `${path} with the Studio's own Origin but no secret`);
 				assert.equal((await at(path, { "x-cozyclay-host": `${secret}x` })).status, 403, `${path} with a wrong secret`);
 			}
 			assert.equal((await at("/__cozyclay/contract", { "x-cozyclay-host": secret })).status, 200, "the host's header");
 			assert.equal((await at("/app/", { cookie: `other=1; cozyclay_host=${secret}` })).status, 200, "the host's cookie in its Studio view");
-			assert.equal((await at("/agent/providers", { cookie: `cozyclay_host=${secret}`, ...own })).status, 200, "the page's own reads");
+			assert.equal((await at("/scene/content.js", { cookie: `cozyclay_host=${secret}`, ...own })).status, 200, "the page's own reads");
 			console.log("PASS COZYCLAY_HOST_SECRET_FILE locks the Studio to its host: header or cookie, nothing else");
 		} finally {
 			await terminateOwned(child);
@@ -196,93 +201,6 @@ try {
 		const missing = launch(["--port", String(await freePort()), ...HOST_FLAGS], { COZYCLAY_HOST_SECRET_FILE: join(scratch, "no-such-file") });
 		assert.equal((await once(missing.child, "exit"))[0], 1, "a missing file stops the launch");
 		console.log("PASS an unusable or missing secret file stops the launch");
-	}
-
-	// --- agent-route fields hosts read, pinned with the contract version -----------
-	{
-		const configDir = join(scratch, "routes-config");
-		const sessionsDir = join(scratch, "routes-sessions");
-		process.env.COZYCLAY_CONFIG_DIR = configDir;
-		process.env.COZYCLAY_CODEX_AUTH_FILE = join(configDir, "codex-auth.json");
-		process.env.COZYCLAY_AGENT_SESSIONS_DIR = sessionsDir;
-		for (const name of ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "CLIPROXY_API_KEY", "CLIPROXY_BASE_URL", "FAL_KEY", "FAL_MODEL"]) delete process.env[name];
-		const [{ createAgentHandler }, { createSessionStore }] = await Promise.all([import("../bin/agent/agent-routes.mjs"), import("../bin/agent/session-store.mjs")]);
-		createSessionStore(sessionsDir).append("host-contract", [{ role: "user", content: "block the chase" }], { surface: "studio", sceneName: "Chase" });
-
-		// A stand-in for the local video provider ("comfy"), so POST /agent/video answers with a real result.
-		const comfy = createServer((req, res) => {
-			const send = (body) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
-			if (req.url.startsWith("/upload/image")) { req.resume(); req.on("end", () => send({ name: "cozyclay-frame.png" })); return; }
-			if (req.url === "/prompt") { req.resume(); req.on("end", () => send({ prompt_id: "p1" })); return; }
-			if (req.url.startsWith("/history/")) { send({ p1: { outputs: { 7: { videos: [{ filename: "c.mp4", subfolder: "", type: "output" }] } } } }); return; }
-			res.writeHead(200, { "content-type": "video/mp4" }); res.end(Buffer.from("000000206674797069736f6d", "hex"));
-		});
-		comfy.listen(0, "127.0.0.1");
-		await once(comfy, "listening");
-		writeFileSync(join(scratch, "workflow.json"), JSON.stringify({ 1: { class_type: "LoadImage", inputs: { image: "x.png" } } }));
-		process.env.COZYCLAY_COMFY_URL = `http://127.0.0.1:${comfy.address().port}`;
-		process.env.COZYCLAY_COMFY_WORKFLOW = join(scratch, "workflow.json");
-
-		const auth = { readStored() {}, writeStored() {}, logout() {}, status: () => ({ signedIn: false }), getAccessToken: async () => null };
-		let server;
-		const handler = createAgentHandler({ auth, codex: { listModels: async () => [], parseQuotaHeaders: () => ({ primary: {} }) }, liveHub: {}, port: () => server.address().port });
-		server = createServer((req, res) => handler(req, res).catch((error) => { res.writeHead(500); res.end(error.message); }));
-		server.listen(0, "127.0.0.1");
-		await once(server, "listening");
-		const origin = `http://127.0.0.1:${server.address().port}`;
-		try {
-			const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
-			const video = { provider: "comfy", prompt: "slow push in", imageDataUrl: png, durationSeconds: 5, aspect: "16:9" };
-			// One ChatGPT answer's usage headers, so GET /agent/usage has a report to answer with.
-			(await import("../bin/agent/subscription-usage.mjs")).recordCodexUsage({ "x-codex-plan-type": "plus", "x-codex-primary-used-percent": "42", "x-codex-primary-window-minutes": "300", "x-codex-primary-reset-after-seconds": "600" });
-			// Each value is a JSON type, "a|b" for either; a one-item array means every item has that shape.
-			const pinned = [
-				["GET", "/agent/usage", null, 200, { providers: [{ provider: "string", plan: "string|null", status: "string", updatedAt: "string|null", windows: [{ window: "string", usedPercent: "number|null", resetAt: "string|null", status: "string" }] }] }],
-				["GET", "/agent/providers", null, 200, { providers: [{ id: "string", label: "string", signedIn: "boolean" }] }],
-				["GET", "/agent/models", null, 200, {
-					providers: [{ id: "string", label: "string", signedIn: "boolean", models: [{ id: "string", key: "string", label: "string" }] }],
-					models: [{ id: "string", label: "string" }],
-				}],
-				["GET", "/agent/sessions", null, 200, { sessions: [{ sessionId: "string", surface: "string", updatedAt: "string", sceneName: "string|null", firstText: "string" }] }],
-				["GET", "/agent/video/providers", null, 200, { providers: [{ id: "string", name: "string", configured: "boolean" }] }],
-				["POST", "/agent/video", video, 200, { dataUrl: "string", width: "number", height: "number", seconds: "number" }],
-				["POST", "/agent/video", { ...video, prompt: "" }, 400, { error: "string" }],
-				["POST", "/agent/video", { ...video, provider: "fal" }, 409, { error: "string" }],
-			];
-			const typeOf = (value) => (value === null ? "null" : Array.isArray(value) ? "array" : typeof value);
-			// A list may be empty (a provider with no models), so every pinned field
-			// must also turn up at least once, or the pin would check nothing.
-			const seen = new Set();
-			const leaves = (shape, key) => (Array.isArray(shape) ? leaves(shape[0], `${key}[]`)
-				: typeof shape === "object" ? Object.entries(shape).flatMap(([name, inner]) => leaves(inner, `${key}.${name}`)) : [key]);
-			const assertShape = (value, shape, where, key) => {
-				if (Array.isArray(shape)) {
-					assert.ok(Array.isArray(value), `${where} is a list`);
-					value.forEach((item, index) => assertShape(item, shape[0], `${where}[${index}]`, `${key}[]`));
-				} else if (typeof shape === "object") {
-					assert.equal(typeOf(value), "object", `${where} is an object`);
-					for (const [name, inner] of Object.entries(shape)) {
-						assert.ok(Object.hasOwn(value, name), `${where}.${name} is gone: installed hosts read it`);
-						assertShape(value[name], inner, `${where}.${name}`, `${key}.${name}`);
-					}
-				} else {
-					assert.ok(shape.split("|").includes(typeOf(value)), `${where} is ${typeOf(value)}, hosts read ${shape}`);
-					seen.add(key);
-				}
-			};
-			for (const [method, path, body, status, shape] of pinned) {
-				const response = await fetch(`${origin}${path}`, body ? { method, headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) } : { method });
-				assert.equal(response.status, status, `${method} ${path} answers ${status}`);
-				const route = `${method} ${path}`;
-				assertShape(await response.json(), shape, route, route);
-				for (const leaf of leaves(shape, route)) assert.ok(seen.has(leaf), `${leaf} never appeared, so the pin checked nothing`);
-			}
-			console.log(`PASS contract ${HOST_CONTRACT_VERSION}: the agent-route fields hosts read are all still there`);
-		} finally {
-			server.close();
-			comfy.close();
-			await handler.close?.();
-		}
 	}
 } finally {
 	rmSync(scratch, { recursive: true, force: true });

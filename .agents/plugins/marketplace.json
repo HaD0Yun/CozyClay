@@ -4,14 +4,14 @@
     "name": "HaD0Yun",
     "url": "https://github.com/HaD0Yun"
   },
-  "description": "Agent skills for CozyClay: block scenes, pose cast, frame cameras and cuts, and drive the studio over MCP.",
+  "description": "CozyClay tools for live Three.js scene editing and camera review.",
   "interface": {
     "displayName": "CozyClay"
   },
   "plugins": [
     {
       "name": "cozyclay",
-      "description": "Browser previs and MCP control for CozyClay — stage, pose, shoot, and export reference for AI video.",
+      "description": "Edit scene code from an external agent, preview each save and review shots in CozyClay.",
       "source": {
         "source": "local",
         "path": "./plugins/cozyclay"

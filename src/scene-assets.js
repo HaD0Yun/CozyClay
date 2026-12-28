@@ -16,7 +16,7 @@
  *
  * Everything above the storage adapter is pure and runs in node.
  */
-import { isHdrAssetId, normalizeHdrAsset } from "./stage-hdr.js";
+import { ko } from "./locale.js"; import { isHdrAssetId, normalizeHdrAsset } from "./stage-hdr.js";
 // A `sculpt-` id is a sculpt card on the shelf: the user's own library, never swept.
 import { isSculptAssetId, normalizeSculptAsset } from "./sculpt-shelf-file.js";
 // A `made-` id is a card of an object the agent made (made-card-file.js): kept like a sculpt card, and the ids its records point at are held (asset-holders.js).
@@ -250,10 +250,10 @@ export async function importImageFile(file, options = {}) {
 	if (!file || typeof file.arrayBuffer !== "function") throw new TypeError("importImageFile needs a File or Blob.");
 	const sourceType = typeof file.type === "string" ? file.type.toLowerCase() : "";
 	if (!isSupportedImageType(sourceType)) {
-		throw new Error("This file is not an image CozyClay can import. Use PNG, WebP, JPEG or GIF.");
+		throw new Error(ko("This file is not an image CozyClay can import. Use PNG, WebP, JPEG or GIF.", "가져올 수 없는 사진 형식이에요. PNG, WebP, JPEG, GIF를 쓰세요.", "不支持的图片格式。请使用 PNG、WebP、JPEG 或 GIF。"));
 	}
 	if (Number(file.size) > maxSourceBytes) {
-		throw new Error(`This image is larger than ${Math.round(maxSourceBytes / (1024 * 1024))} MB.`);
+		throw new Error(ko(`This image is larger than ${maxSourceBytes / 1048576} MB.`, `사진이 ${maxSourceBytes / 1048576} MB보다 커요.`, `图片超过 ${maxSourceBytes / 1048576} MB。`));
 	}
 	if (typeof createBitmap !== "function") throw new Error("This browser cannot decode images.");
 	const bitmap = await createBitmap(file);

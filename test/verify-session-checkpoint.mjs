@@ -64,21 +64,22 @@ try {
 		page.hide();
 		page.show();
 		clock += CHECKPOINT_GAP_MS;
-		friction.bump("undos");
+		friction.bump("search_empty");
 		page.hide();
 		const checkpoints = (await page.sent()).filter(({ event }) => event === "app:session_checkpoint");
 		assert.deepEqual(checkpoints.map(({ properties }) => properties.checkpoint_seq), [1, 2], "hidden, visible, hidden: two checkpoints with rising numbers");
 		for (const { properties } of checkpoints) assert.equal(properties.session_id, started.properties.session_id, "every checkpoint carries the start's id");
 		assert.equal(checkpoints[0].properties.scenes_touched, 1);
-		assert.equal(checkpoints[0].properties.undos, "0");
-		assert.equal(checkpoints[1].properties.undos, "1", "the second checkpoint carries the friction counters at that moment");
+		assert.equal(checkpoints[0].properties.search_empty, "0");
+		assert.equal(checkpoints[1].properties.search_empty, "1", "the second checkpoint carries the friction counters at that moment");
 		assert.equal(checkpoints[1].properties.duration_bucket, "1-5m");
 		assert.equal(checkpoints[1].properties.distinct_id, page.runtime.installationId, "the checkpoint carries the installation id");
 		assert.equal(checkpoints[1].properties.distribution, started.properties.distribution, "and the same global properties as the start row");
 		assert.equal(checkpoints[1].properties.update_status, "latest");
 		assert.equal(Object.hasOwn(checkpoints[1].properties, "active_time"), false, "duration_bucket is the session length; active_time would repeat it");
 		const keys = Object.keys(checkpoints[1].properties);
-		for (const key of [...friction.FRICTION_SUMMARY_KEYS.filter((key) => key !== "active_time"), "action_count_bucket", "pose_edit_bucket", "prompt_edit_bucket"]) {
+		assert.equal(keys.some(key => key.endsWith("_edit_bucket")), false, "the old command bus no longer supplies edit counts");
+		for (const key of [...friction.FRICTION_SUMMARY_KEYS.filter((key) => key !== "active_time"), "action_count_bucket"]) {
 			assert.ok(keys.includes(key), `the checkpoint carries ${key}`);
 		}
 		page.unload();
@@ -100,7 +101,7 @@ try {
 		clock += CHECKPOINT_MIN_AGE_MS;
 		page.hide();
 		clock += CHECKPOINT_GAP_MS / 2;
-		friction.bump("undos");
+		friction.bump("search_empty");
 		page.hide();
 		assert.equal((await page.sent()).length, 1, "no second checkpoint within the minimum gap");
 		clock += CHECKPOINT_GAP_MS;
@@ -126,7 +127,7 @@ try {
 		const page = await pageLoad();
 		clock += CHECKPOINT_MIN_AGE_MS;
 		for (let i = 0; i < CHECKPOINT_CAP + 5; i += 1) {
-			friction.bump("compiles");
+			friction.bump("errors");
 			page.module.track("scene:created", { scene_source: "startup" });
 			clock += CHECKPOINT_GAP_MS;
 			page.hide();
@@ -149,7 +150,7 @@ try {
 		const page = await pageLoad();
 		clock += CHECKPOINT_MIN_AGE_MS;
 		page.runtime.telemetryEnabled = false; // the user opts out during the session
-		friction.bump("undos");
+		friction.bump("search_empty");
 		page.hide();
 		page.unload();
 		assert.equal((await page.sent()).length, 0, "opted out during the session: no checkpoint and no end row");
@@ -157,9 +158,9 @@ try {
 	}
 	{
 		const id = "0192f0d6-3a4b-4c2d-8e9f-abcdefabcdef";
-		const props = { session_id: id, checkpoint_seq: 3, duration_bucket: "5-15m", action_count_bucket: "4-10", scenes_touched: 2, pose_edit_bucket: "1-3", undos: "4-5", long_task_max: "150-500", late_tick_ratio: "lt5" };
-		assert.deepEqual(sanitizeProps("app:session_checkpoint", { ...props, active_time: "5-15m", prompt: "private" }), props, "only the closed summary crosses");
-		for (const [key, value] of [["checkpoint_seq", 0], ["checkpoint_seq", CHECKPOINT_CAP + 1], ["checkpoint_seq", "1"], ["session_id", "private"], ["undos", "1-3"], ["duration_bucket", "2m"], ["scenes_touched", 21]]) {
+		const props = { session_id: id, checkpoint_seq: 3, duration_bucket: "5-15m", action_count_bucket: "4-10", scenes_touched: 2, search_empty: "4-5", long_task_max: "150-500", late_tick_ratio: "lt5" };
+		assert.deepEqual(sanitizeProps("app:session_checkpoint", { ...props, active_time: "5-15m", pose_edit_bucket: "1-3", prompt: "private" }), props, "only the closed summary crosses");
+		for (const [key, value] of [["checkpoint_seq", 0], ["checkpoint_seq", CHECKPOINT_CAP + 1], ["checkpoint_seq", "1"], ["session_id", "private"], ["search_empty", "1-3"], ["duration_bucket", "2m"], ["scenes_touched", 21]]) {
 			assert.deepEqual(sanitizeProps("app:session_checkpoint", { [key]: value }), {}, `${key} = ${JSON.stringify(value)} is dropped`);
 		}
 		assert.deepEqual(sanitizeProps("app:session_started", { session_id: id, duration_bucket: "lt1m" }), { session_id: id }, "app:session_started carries only the id");

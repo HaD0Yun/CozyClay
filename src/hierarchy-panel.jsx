@@ -8,6 +8,7 @@ import { Dropdown } from "./ui.jsx";
 import { usePopover } from "./popover.js";
 import { isImeComposing } from "./ime.js";
 import { SearchEmpty } from "./search-friction.js";
+import { useRenameFocus } from "./hierarchy-rename-focus.js";
 import "./hierarchy-panel.css";
 
 const HIERARCHY_LABELS_KO = {
@@ -116,12 +117,12 @@ function displayHierarchyLabel(node) {
 }
 
 const OUTLINER_TYPES = {
-	empty: "Empty",
-	folder: "Folder",
-	mesh: "Mesh",
-	cast: "Cast",
-	cam: "Cam",
-	light: "Light",
+	empty: ko("Empty", "빈 오브젝트"),
+	folder: ko("Folder", "폴더"),
+	mesh: ko("Mesh", "메시"),
+	cast: ko("Cast", "캐스트"),
+	cam: ko("Cam", "카메라"),
+	light: ko("Light", "조명"),
 };
 
 function outlinerTypeFor(node) {
@@ -134,18 +135,7 @@ function outlinerTypeFor(node) {
 				: node.kind === "light"
 					? "light"
 					: "folder";
-	const label = key === "empty"
-		? ko(OUTLINER_TYPES[key], "빈 오브젝트")
-		: key === "folder"
-		? ko(OUTLINER_TYPES[key], "폴더")
-		: key === "mesh"
-			? ko(OUTLINER_TYPES[key], "메시")
-			: key === "cast"
-				? ko(OUTLINER_TYPES[key], "캐스트")
-				: key === "cam"
-					? ko(OUTLINER_TYPES[key], "카메라")
-					: ko(OUTLINER_TYPES[key], "조명");
-	return { key, label };
+	return { key, label: OUTLINER_TYPES[key] };
 }
 
 function OutlinerChip({ type }) {
@@ -160,7 +150,8 @@ function filterHierarchyNodes(nodes, query) {
 	const normalized = query.trim().toLocaleLowerCase();
 	const filterNode = (node) => {
 		if (!normalized) return node;
-		const label = displayHierarchyLabel(node).toLocaleLowerCase();
+		// By the name on the row or the name it has in Details and for the agent.
+		const label = `${displayHierarchyLabel(node)}\n${node.label}`.toLocaleLowerCase();
 		const children = (node.children ?? []).map(filterNode).filter(Boolean);
 		if (!label.includes(normalized) && children.length === 0) return null;
 		return children.length ? { ...node, children } : { ...node, children: undefined };
@@ -179,7 +170,7 @@ function indexParents(nodes, parent = null, parents = new Map()) {
 /** Fixed-position menu at the pointer: the object-row actions
  * (Rename / Duplicate / Delete / Frame) or the create catalogue, matching
  * Unity's Hierarchy right-click menu (docs/unity-reference.md §9.7).
- * Closes on Escape, on any outside mousedown, and after a pick. */
+ * Closes on Escape, on any outside pointer press, and after a pick. */
 function findHierarchyNode(nodes, id) {
 	for (const node of nodes ?? []) {
 		if (node.id === id) return node;
@@ -314,9 +305,6 @@ function TreeRow({
 	// The scene root row hands its name to the pill in `rowExtra`; printing it
 	// twice on one row is the duplication this panel just removed.
 	showLabel = true,
-	// An agent receipt named this row as something it just changed; the row
-	// says so for a beat without becoming the selection.
-	touched = false,
 	// A row that owns children still does not always earn a fold caret: the
 	// scene ROOT would fold the whole scene away, which no workflow needs
 	// (docs/studio-ui-ia.md R6).
@@ -426,23 +414,22 @@ function TreeRow({
 	// row: the row outlives its renames, and a flag left standing would make
 	// every later rename on that row uncommittable.
 	const doneRef = useRef(false);
-	useEffect(() => {
-		if (editing) doneRef.current = false;
-	}, [editing]);
+	useEffect(() => { if (editing) doneRef.current = false; }, [editing]);
 
 	const finish = () => {
 		if (doneRef.current) return;
 		doneRef.current = true;
-		const name = (inputRef.current?.value ?? "").trim();
-		if (name) onRenameCommit(name);
-		else onRenameCancel(); // an empty name is a cancel, like Unity
-		rowWrapRef.current?.focus();
+		// Enter hands the caret back to the row. A click elsewhere has given it to what was clicked.
+		const own = document.activeElement === inputRef.current, name = (inputRef.current?.value ?? "").trim();
+		if (name) onRenameCommit(name); else onRenameCancel();
+		if (own) rowWrapRef.current?.focus();
 	};
 	const cancel = () => {
 		if (doneRef.current) return;
 		doneRef.current = true;
 		onRenameCancel();
 	};
+	useRenameFocus({ editing, inputRef, onCommit: finish, onCancel: cancel });
 
 	return (
 		<div
@@ -478,7 +465,7 @@ function TreeRow({
 				// In-place rename, Unity-style: Enter commits, Escape reverts,
 				// blur commits (docs/unity-reference.md §9.7). A div, not the
 				// row button — an input inside a button is invalid HTML.
-				<div className={"hierarchy-row" + (touched ? " agent-touched" : "")}>
+				<div className="hierarchy-row">
 					<OutlinerChip type={outlinerType.key} />
 					<input
 						ref={inputRef}
@@ -503,7 +490,7 @@ function TreeRow({
 			) : (
 				<button
 					type="button" data-kind={node.kind}
-					className={"hierarchy-row" + (showLabel ? "" : " icon-only") + (touched ? " agent-touched" : "")}
+					className={"hierarchy-row" + (showLabel ? "" : " icon-only")}
 					aria-label={showLabel ? undefined : label}
 					onClick={() => onSelect(node.id)}
 					onDoubleClick={onRenameStart ?? undefined}
@@ -559,9 +546,6 @@ export default function HierarchyPanel({
 	onToggleHidden,
 	propsDrop = null,
 	reparent = null,
-	// Hierarchy ids an agent receipt just changed. The host owns how long they
-	// stay lit; the panel only draws them and brings the first one into view.
-	touchedIds = [],
 	scenes,
 	activeSceneId,
 	onSceneSelect,
@@ -570,7 +554,7 @@ export default function HierarchyPanel({
 	onSceneRename,
 	onSceneDelete,
 }) {
-	const [expanded, setExpanded] = useState(() => new Set(["shot", ...(ikRowId ? [ikRowId] : [])]));
+	const [expanded, setExpanded] = useState(() => new Set(["shot", "props", ...(ikRowId ? [ikRowId] : [])]));
 	const [search, setSearch] = useState("");
 	const [contextMenu, setContextMenu] = useState(null);
 	// Row currently in in-place rename. The panel owns it: F2/Return and the
@@ -677,20 +661,9 @@ export default function HierarchyPanel({
 	};
 
 	const handleSelect = (id) => {
-		lastTreeSelectRef.current = id;
-		onSelect(id);
+		if (editingId && editingId !== id && treeRef.current?.offsetParent !== null) setEditingId(null);
+		lastTreeSelectRef.current = id; onSelect(id);
 	};
-
-	const touched = useMemo(() => new Set(touchedIds), [touchedIds]);
-	// A highlight nobody can see is not a receipt: the first row an agent edit
-	// touched is brought into view, exactly like a selection made outside the
-	// tree. Scrolling a hidden tree would do nothing, so it waits for the tab.
-	useEffect(() => {
-		const first = touchedIds[0];
-		const tree = treeRef.current;
-		if (!first || !tree || tree.offsetParent === null) return;
-		tree.querySelector(`[data-node-id="${CSS.escape(first)}"]`)?.scrollIntoView({ block: "nearest" });
-	}, [touchedIds]);
 
 	const openRowMenu = (event, id) => {
 		event.preventDefault();
@@ -722,13 +695,13 @@ export default function HierarchyPanel({
 				canDelete: availableScenes.length > 1,
 			});
 		} else {
-			setContextMenu({ x: event.clientX, y: event.clientY, height: 376, kind: "create" });
+			setContextMenu({ x: event.clientX, y: event.clientY, height: 500, kind: "create" });
 		}
 	};
 
 	const openCreateMenu = (event) => {
 		event.preventDefault(); // suppress the browser menu on the tree only
-		setContextMenu({ x: event.clientX, y: event.clientY, height: 376, kind: "create" });
+		setContextMenu({ x: event.clientX, y: event.clientY, height: 500, kind: "create" });
 	};
 
 	const deleteActiveScene = () => {
@@ -823,7 +796,6 @@ export default function HierarchyPanel({
 					onToggle={toggle}
 					badge={badgeFor(node.id)}
 					status={statusFor(node.id)}
-					touched={touched.has(node.id)}
 					editing={editing}
 					onRenameCommit={(name) => commitRename(node.id, name)}
 					onRenameCancel={cancelRename}

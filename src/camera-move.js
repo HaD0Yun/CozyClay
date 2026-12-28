@@ -77,7 +77,7 @@ export const EASES = Object.freeze(
  * lens is aimed at (sampled at the subject's range, so an interpolated orbit
  * keeps looking where the framing did instead of at empty air).
  */
-function decompose(framing, anchor, filmback = {}) {
+export function decompose(framing, anchor, filmback = {}) {
 	const dx = framing.pos.x - anchor.x;
 	const dz = framing.pos.z - anchor.z;
 	const r = Math.max(Math.hypot(dx, dz), 1e-6);
@@ -145,12 +145,12 @@ export function interpolateFraming(a, b, anchor, t, ease = easeInOut, filmback =
 const DEG = 180 / Math.PI;
 
 // Below these deltas the camera is, cinematically speaking, not doing that.
-const STILL_POS_M = 0.12;
-const STILL_ANGLE_DEG = 6;
+export const STILL_POS_M = 0.12;
+export const STILL_ANGLE_DEG = 6;
 const DOLLY_M = 0.3;
 const CRANE_M = 0.4;
 const ORBIT_DEG = 20;
-const ZOOM_MM = 10;
+export const ZOOM_MM = 10;
 const VERTIGO_MM = 8;
 const VERTIGO_SIZE_DRIFT = 0.15; // dolly-zoom = distance changes, subject size does not
 
@@ -161,7 +161,7 @@ const VERTIGO_SIZE_DRIFT = 0.15; // dolly-zoom = distance changes, subject size 
  *
  * @param {object} a  start framing
  * @param {object} b  end framing
- * @param {{x:number,z:number,rot:number}} subject
+ * @param {{x:number,z:number,rot:number}|{from:object,to:object}} subject  the subject, or where it stands at A and at B
  * @param {{durationS?:number, height?:number, sensorId?:string, aspectRatio?:number}} [opts]
  */
 export function classifyMove(
@@ -170,12 +170,12 @@ export function classifyMove(
 	subject,
 	{ durationS = 3, height = SUBJECT_HEIGHT_M, sensorId, aspectRatio } = {},
 ) {
-	const anchor = { x: subject.x, z: subject.z };
+	const from = subject.from ?? subject, to = subject.to ?? subject; // { from, to }: a moving subject is measured where it stands at each key (#1518)
 	const filmback = { sensorId, aspectRatio };
-	const A = decompose(a, anchor, filmback);
-	const B = decompose(b, anchor, filmback);
-	const shotA = deriveShot(a.pos, subject, (a.fovDeg * Math.PI) / 180, height, filmback);
-	const shotB = deriveShot(b.pos, subject, (b.fovDeg * Math.PI) / 180, height, filmback);
+	const A = decompose(a, from, filmback);
+	const B = decompose(b, to, filmback);
+	const shotA = deriveShot(a.pos, from, (a.fovDeg * Math.PI) / 180, height, filmback);
+	const shotB = deriveShot(b.pos, to, (b.fovDeg * Math.PI) / 180, height, filmback);
 
 	const dr = B.r - A.r;
 	const dAzDeg = shortestArc(A.azimuth, B.azimuth) * DEG;

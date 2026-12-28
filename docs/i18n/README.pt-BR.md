@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="../../docs/images/cozyclay-banner-readme.jpg" alt="CozyClay" width="100%">
-</p>
-
-<p align="center">
   <a href="../../README.md">English</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -15,11 +11,14 @@
   <a href="README.ru.md">Русский</a>
 </p>
 
-<h1 align="center">Monte a cena em 3D, depois gere o vídeo</h1>
+<h1 align="center">CozyClay</h1>
+
+<h3 align="center">O ambiente 3D feito para agentes de código</h3>
 
 <p align="center">
-  Previs grátis e de código aberto. Conte a cena ao agente, defina a câmera e os cortes<br>
-  e exporte uma referência que o modelo de vídeo de IA segue.
+  <b>Um editor Three.js com servidor MCP integrado.</b><br>
+  Conte uma cena ao Claude Code ou ao Codex. Ele escreve um único arquivo Three.js e você vê a cena aparecer.<br>
+  Mova objetos à mão, defina a câmera e os cortes e exporte o filme. Grátis e de código aberto.
 </p>
 
 <p align="center">
@@ -29,10 +28,6 @@
   <a href="../../CHANGELOG.md">Changelog</a>
 </p>
 
-> **Este repositório é o 3D Studio de código aberto** (blocking, poses, câmera e cortes no navegador).
-> **CozyClay Desktop** (o app para Mac com canvas, agente e contas de vídeo com IA) é um produto separado e não é desenvolvido aqui.
-> Dúvidas, bugs e Early Access do Desktop: **[entre no Discord](https://discord.gg/CDKmnABgMk)**.
-
 <p align="center">
   <a href="../../LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <a href="https://www.npmjs.com/package/cozyclay"><img alt="npm" src="https://img.shields.io/npm/v/cozyclay"></a>
@@ -41,158 +36,87 @@
 </p>
 
 <p align="center">
-  <a href="https://cozyclay.org"><img src="../../docs/images/readme-hero.gif" alt="À esquerda: uma perseguição noturna montada no CozyClay 3.3. À direita: o take do Seedance 2.5 feito a partir dela." width="100%"></a>
+  <img src="../../docs/images/readme/agent-builds.webp" alt="Um agente de código constrói um farol na tempestade, um salvamento de cada vez." width="100%">
   <br>
-  <sub><b>À esquerda:</b> previs no CozyClay 3.3. <b>À direita:</b> o take do Seedance 2.5 feito a partir dela.</sub>
+  <sub>Um agente de código constrói um farol na tempestade, um salvamento de cada vez.</sub>
 </p>
 
-<table>
-  <tr>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-stones.gif" alt="Pedras no caminho: previs em cima, take do Seedance 2.5 embaixo" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-wheelbarrow.gif" alt="Carrinho de mão na rampa: previs em cima, take do Seedance 2.5 embaixo" width="100%"></a></td>
-    <td width="33%"><a href="https://cozyclay.org"><img src="../../docs/images/readme/scene-subway.gif" alt="Breakdance no metrô: previs em cima, take do Seedance 2.5 embaixo" width="100%"></a></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Pedras no caminho</sub></td>
-    <td align="center"><sub>Carrinho de mão na rampa</sub></td>
-    <td align="center"><sub>Breakdance no metrô</sub></td>
-  </tr>
-</table>
+> **Este repositório é o 3D Studio de código aberto** (blocking, poses, câmera e cortes no navegador).
+> **CozyClay Desktop** (o app para Mac com canvas, agente e contas de vídeo com IA) é um produto separado e não é desenvolvido aqui.
+> Dúvidas, bugs e Early Access do Desktop: **[entre no Discord](https://discord.gg/CDKmnABgMk)**.
 
-<p align="center"><sub>Em cima: previs. Embaixo: o take. Clipes completos em <a href="https://cozyclay.org">cozyclay.org</a>.</sub></p>
+## Como funciona
 
-## Por quê: um prompt de texto não consegue conter uma cena inteira
-
-Cada take de vídeo com IA custa dinheiro, e um erro significa pagar de novo.
-
-Tome essas decisões antes, em 3D, onde mudar sai barato. Depois o modelo de vídeo recebe o
-plano como um vídeo de referência e um prompt lido da cena. Ele segue a sua marcação em vez de adivinhar.
-
-| O que um prompt não consegue dizer | Onde você define |
-| --- | --- |
-| Onde cada um fica | **Stage** |
-| Como se movem | **Move** |
-| Onde está a câmera | **Shoot** |
-| Quando corta | **Shoot** |
-
-## Como funciona: stage, move, shoot, export
-
-Uma cena, do início ao fim, na ordem em que uma equipe de filmagem trabalha: construir o lugar, encenar,
-posicionar a câmera e entregar ao modelo de vídeo.
-
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <img src="../../docs/images/readme/step-stage.gif" alt="Stage: uma praça construída pelo agente" width="100%"><br>
-      <b>1. Stage</b><br>
-      Construa o lugar e o elenco. Diga ao agente o que tem ali, ou coloque os blocos você mesmo: prédios, objetos de cena, luzes e atores em figura de cubos.
-    </td>
-    <td width="33%" valign="top">
-      <img src="../../docs/images/readme/step-move.gif" alt="Move: o entregador passa o pacote para o padeiro" width="100%"><br>
-      <b>2. Move</b><br>
-      Diga o que acontece, em uma frase. O agente transforma isso em movimento, confere que os pés ficam apoiados e as mãos ficam no que seguram, e coloca na timeline. Os objetos de cena se movem com os atores.
-    </td>
-    <td width="33%" valign="top">
-      <img src="../../docs/images/readme/step-shoot.gif" alt="Shoot: três planos em uma timeline" width="100%"><br>
-      <b>3. Shoot</b><br>
-      Decida o que o público vê. Adicione planos na timeline, trace um trilho para a câmera percorrer ou siga um ator, e olhe pela lente para enquadrar cada um.
-    </td>
-  </tr>
-</table>
-
-**4. Export.** Entregue o plano ao modelo de vídeo. **File › Export** gera três arquivos. Segure Alt
-(⌥ Option no Mac) para o pacote de quadros-chave, imagens de profundidade e normais, uma folha de storyboard e uma lista de cortes OTIO.
-
-| Exportação | O que você recebe |
-| --- | --- |
-| **AI video reference** | Um vídeo de referência com mosaico e desfoque e um prompt com a ação de cada plano, em um zip |
-| **Depth** | A timeline inteira como vídeo de profundidade, fumaça e vidro incluídos |
-| **Video** | A timeline inteira como mp4 |
-
-## Novidades do 3.3: sua câmera e seus cortes, o movimento natural de uma pessoa
-
-Um modelo de vídeo copia tudo o que a referência mostra, inclusive as poses rígidas da figura de cubos. A exportação
-AI video reference esconde a figura e mantém a câmera, os cortes e a marcação, para que o modelo interprete
-a cena com o seu próprio movimento natural.
+1. **Conte a cena ao seu agente.** Claude Code, Codex ou qualquer cliente MCP escreve a cena em um único arquivo Three.js. Cada salvamento aparece no editor aberto. Por MCP ou pela CLI, ele também pode definir planos, mover objetos e exportar.
+2. **Assuma o controle.** Mova objetos, faça poses, desenhe o trajeto da câmera e marque os cortes. Suas mudanças ficam ao lado do arquivo e continuam lá quando o agente o reescreve.
+3. **Exporte a referência.** A linha do tempo inteira em vídeo, profundidade ou desfoque e mosaico (mp4). Entregue a um modelo de vídeo como o Seedance.
 
 <p align="center">
-  <img src="../../docs/images/readme/ref-3way.gif" alt="Previs, AI video reference e take do Seedance 2.5 do mesmo plano" width="100%">
+  <img src="../../docs/images/readme/hand-edit.webp" alt="Mova o barco à mão e deixe o agente reescrever o código. O barco fica onde você o colocou." width="100%">
   <br>
-  <sub><b>Previs</b> montada, animada e filmada no CozyClay · <b>AI video reference</b> um quadro com mosaico leve a cada quatro, com desfoque de movimento entre eles · <b>Take do Seedance 2.5</b> mesma câmera, mesmos cortes, uma pessoa no lugar de um manequim</sub>
+  <sub>Mova o barco à mão e deixe o agente reescrever o código. O barco fica onde você o colocou.</sub>
 </p>
 
-- **AI video reference (zip).** O vídeo de referência, um `prompt.txt` com o movimento de câmera e os cortes de cada plano, e a cena como dados. O agente que construiu a cena escreve o que acontece em cada plano e quando.
-- **Desfaça qualquer coisa.** Cada edição, incluindo cada mudança que o agente faz, é um passo de desfazer.
-
-Tudo do 3.3 está no [changelog](../../CHANGELOG.md).
-
-## Dirija com IA: seu agente constrói a cena enquanto você assiste
-
-A mesma cena pode ser controlada de três lugares, ao vivo no viewport. Use ChatGPT, Anthropic,
-OpenAI, Gemini, MiniMax, OpenRouter ou CLIProxyAPI.
-
-| Interface | Início | Para |
-| --- | --- | --- |
-| **Agent panel** | `Cmd/Ctrl+B` no estúdio | Converse ao lado do viewport e veja cada mudança aparecer. Entre com o ChatGPT ou use sua própria chave; o movimento do corpo roda no mesmo login. |
-| **MCP server** | `npx -y cozyclay mcp` | Claude Desktop, Claude Code, Cursor ou qualquer cliente MCP. O agente edita a cena no estúdio que você tem aberto. |
-| **Terminal** | `cclay live status --wait` | Agentes de programação que controlam um estúdio em execução pelo shell, com entrada e saída em JSON. |
-
-```json
-{ "mcpServers": { "cozyclay": { "command": "npx", "args": ["-y", "cozyclay", "mcp"] } } }
-```
+<p align="center">
+  <img src="../../docs/images/readme/agent-scenes.webp" alt="Cenas que um agente de código escreveu no CozyClay 4.0. Cada uma é um único arquivo Three.js." width="100%">
+  <br>
+  <sub>Cenas que um agente de código escreveu no CozyClay 4.0. Cada uma é um único arquivo Three.js.</sub>
+</p>
 
 ## Início rápido
 
-```bash
+<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
+> **A 4.0 ainda não está no npm.** Esta página descreve a 4.0. Até o lançamento, `npx cozyclay` instala a 3.3.10 e os plugins abaixo não iniciam. Para usar a 4.0 hoje, rode a partir do código-fonte.
+
+Você precisa do Node.js 22.19 ou mais novo e de um navegador Chromium.
+
+### A partir do código-fonte
+
+```sh
+git clone https://github.com/HaD0Yun/CozyClay.git
+cd CozyClay
+npm ci
+npm run build:scene
+node bin/cozyclay.mjs
+```
+
+Isso abre a cena de exemplo. Para criar a sua, vá até a pasta do seu projeto e conecte seu agente.
+
+```sh
+# Claude Code
+claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
+
+# Codex
+codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
+```
+
+Depois peça uma cena:
+
+```text
+Faça uma cena de três planos de um farol na tempestade e me passe o link do editor.
+```
+
+O código da cena roda no seu navegador. Abra só arquivos em que você confia.
+
+### Pelo npm, quando a 4.0 sair
+
+```sh
 npx cozyclay
 ```
 
-Essa é toda a instalação. Você precisa do Node.js 22.19 ou mais recente e de um navegador Chromium. Não precisa
-de GPU, Python nem de baixar modelos. O estúdio abre em `http://127.0.0.1:5180/app/`.
+Abre o `scene/content.js` da pasta atual ou, se não houver, o exemplo. Com o plugin, seu agente monta a cena enquanto você acompanha.
 
-**Nunca usou um terminal?** Baixe o app. A primeira inicialização baixa o CozyClay e pode levar alguns minutos.
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
 
-- [CozyClay para macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) (Apple silicon e Intel, macOS 12 ou mais recente)
-- [CozyClay para Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) (se o Windows mostrar "O Windows protegeu o computador", escolha Mais informações e depois Executar assim mesmo)
-
-> **Vai pedir para um agente de IA instalar?** Passe o link deste repositório. As instruções dele estão em
-> [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md).
-
-<details>
-<summary><b>Atualização</b></summary>
-
-- Quando sai uma versão, o terminal mostra uma linha e o estúdio mostra um chip **Update** na barra superior (um clone do código-fonte recebe só a linha). Eles indicam o passo certo para o jeito como você instalou e iniciou o CozyClay:
-
-  | Instalado com | Passo |
-  |---|---|
-  | `npx cozyclay` | Feche e rode `npx cozyclay@latest` |
-  | `npm install -g cozyclay` | **Update now** no chip, ou `npm install -g cozyclay@latest` |
-  | `npm install cozyclay` em um projeto | `npm update cozyclay` nesse projeto |
-  | o instalador ou o app de desktop | Feche o CozyClay e abra de novo |
-  | o pacote da loja | Atualize na loja |
-  | um clone do código-fonte | `git pull` |
-  | qualquer outro jeito | Inicie de novo do jeito que instalou, com `cozyclay@latest` |
-
-- Depois de `npm install -g cozyclay`, **Update now** consulta o registro pela versão mais recente e a instala. **Restart now** inicia a nova versão no mesmo terminal. Se o CozyClay não conseguir reiniciar pelo estúdio, o chip avisa e mostra o comando.
-- No Windows o chip mostra o comando para copiar. A atualização com um clique fica desligada lá de propósito.
-- `cclay update` instala a versão mais recente globalmente pelo terminal.
-- Desligue a verificação por uma inicialização com `--no-update-check` ou `COZYCLAY_NO_UPDATE_CHECK=1`. Desligue de vez com `cclay update --off`, e ligue de novo com `cclay update --on`.
-
-</details>
-
-<details>
-<summary><b>A partir do código-fonte</b></summary>
-
-```bash
-git clone https://github.com/HaD0Yun/CozyClay.git && cd CozyClay
-npm install
-npm run dev     # http://127.0.0.1:5180/app/
-npm test
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
 ```
 
-As regras de contribuição estão em [`AGENTS.md`](../../AGENTS.md). Abra pull requests para `main`. Quem contribui pela primeira vez assina o [CLA](../../CLA.md) comentando no próprio pull request.
-
-</details>
+Os aplicativos publicados podem ser diferentes desta versão. [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)
 
 ## Guias
 
@@ -208,16 +132,12 @@ As regras de contribuição estão em [`AGENTS.md`](../../AGENTS.md). Abra pull 
 | Leia | Para |
 | --- | --- |
 | [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md) | Instalar, rodar e conectar, escrito para agentes de IA |
-| [`docs/agent-cli.md`](../../docs/agent-cli.md) | `cclay live`, provedores de modelo, sessões |
+| [`docs/agent-cli.md`](../agent-cli.md) | `cclay scene` |
 | [`mcp/README.md`](../../mcp/README.md) | Ferramentas MCP e o protocolo ao vivo |
-| [`docs/studio-ui-ia.md`](../../docs/studio-ui-ia.md) | Cada controle e onde ele fica |
-| [`docs/privacy.md`](../../docs/privacy.md) | Telemetria anônima e como desligar (`cclay telemetry off`) |
+| [`scene/README.md`](../../scene/README.md) | `cclay-scene` |
+| [`docs/privacy.md`](../privacy.md) | Telemetria anônima e como desligar (`cclay telemetry off`) |
 
-## Skills para agentes
-
-Este repositório traz um marketplace de plugins independente de agente em [`.agents/plugins/`](../../.agents/plugins/marketplace.json): skills para previs no navegador (marcação, poses, câmeras, cortes) e para controlar o MCP do CozyClay a partir de um agente de programação, além de um `.mcp.json` incluído que roda `npx -y cozyclay mcp`.
-
-Nos agentes que suportam `.agents/plugins`, adicione este repositório como marketplace e instale dele o plugin `cozyclay`. O mesmo plugin fica em [`plugins/cozyclay`](../../plugins/cozyclay) para hosts que leem manifestos do Claude Code ou do Codex (por exemplo `/plugin install cozyclay --marketplace HaD0Yun/CozyClay`). As notas detalhadas de instalação e execução para qualquer agente continuam em [`INSTALL_FOR_AGENTS.md`](../../INSTALL_FOR_AGENTS.md).
+As regras de contribuição estão em [`AGENTS.md`](../../AGENTS.md). Abra pull requests para `main`. Quem contribui pela primeira vez assina o [CLA](../../CLA.md) comentando no próprio pull request.
 
 ## Licença
 

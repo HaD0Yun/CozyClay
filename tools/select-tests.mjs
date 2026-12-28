@@ -13,29 +13,28 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 // Changes that can alter any test's outcome, or the selection itself.
 const FULL_TRIGGERS = [
-	/^package(-lock)?\.json$/, /^mcp\/package(-lock)?\.json$/, /^(vite|eslint)\.config\.js$/, /^knip\.json$/,
-	/^tools\/(run-tests|test-shards|select-tests|test-graph|qa-browser)\.mjs$/, /^tools\/[^/]+-baseline\.json$/,
+	/^package(-lock)?\.json$/, /^(?:scene\/)?(vite|eslint)\.config\.js$/, /^knip\.json$/,
+	/^tools\/(run-tests|test-shards|select-tests|test-graph|run-qa|qa-browser|qa-scene)\.mjs$/, /^tools\/[^/]+-baseline\.json$/,
 	/^\.github\/workflows\/[^/]+\.ya?ml$/,
-	/^test\/bus\/[^/]+-fixture\.mjs$/, /^test\/fixtures\//, /^test\/motion3\/fixtures\//, /^test\/camera-browser-harness\.mjs$/,
+	/^test\/bus\/[^/]+-fixture\.mjs$/, /^test\/(?:[^/]+\/)*fixtures\//, /^test\/camera-browser-harness\.mjs$/,
 ];
 // The paths ci.yml's `changes` job already treats as not needing tests.
-const IGNORED = (file) => file.startsWith(".metrics/") || /^docs\/.*\.md$/.test(file) || /^[^/]+\.md$/.test(file);
+const IGNORED = (file) => file.startsWith(".metrics/") || /^docs\/(?!privacy\.md$).*\.md$/.test(file) || /^[^/]+\.md$/.test(file);
 // Browser suites run in their own CI lanes, never on the Node shards.
-const BROWSER_ONLY = (file) => file.startsWith("test/") && /(?:^|\/)qa-[^/]*\.mjs$|-browser\.mjs$/.test(file);
+const BROWSER_ONLY = (file) => /^(test|scene|mcp)\//.test(file) && /(?:^|\/)qa-[^/]*\.mjs$|-browser\.mjs$/.test(file);
 
 // Cheap boot checks that run on every selected PR (at most 10).
 export const ALWAYS_RUN = [
-	"test/bus/verify-manifest.mjs",
-	"test/verify-mcp-invariants.mjs",
-	"test/verify-package-agent-imports.mjs",
+	"test/verify-host-contract.mjs",
+	"test/verify-scene-node.mjs",
+	"test/verify-scene-rails.mjs",
+	"test/verify-scene-source-update.mjs",
 	"test/verify-error-boundary.mjs",
-	"test/verify-tool-handlers.mjs",
 	"test/verify-pwa.mjs",
-	"mcp/verify.mjs",
+	"mcp/verify-scene.mjs",
 ];
 
-// `node tools/run-tests.mjs --list`, as [{ file, kind }]. mcp-deps entries are
-// runnable on a shard (it installs mcp/node_modules) even if not here.
+// Read the same manifest as the shards.
 export function readManifest(root = ROOT) {
 	const result = spawnSync(process.execPath, ["tools/run-tests.mjs", "--list"], { cwd: root, encoding: "utf8" });
 	if (result.status !== 0) throw new Error(`run-tests --list failed: ${result.stderr.trim().split("\n")[0]}`);
@@ -43,7 +42,7 @@ export function readManifest(root = ROOT) {
 }
 
 // Test directories a path falls back to when no test reaches it, deepest
-// first: src/motion3/a/b.js → test/motion3/a/, test/motion3/. A top-level
+// first: src/ik/a/b.js → test/ik/a/, test/ik/. A top-level
 // directory never maps (it would be the whole suite).
 function prefixesFor(file) {
 	const parts = file.split("/").slice(0, -1);
@@ -59,7 +58,7 @@ function prefixesFor(file) {
 const full = (reason, base) => ({ ...base, mode: "full", reason, files: base.runnable, selected: base.total });
 
 export function selectTests(changed, { root = ROOT, manifest = readManifest(root), always = ALWAYS_RUN } = {}) {
-	const runnable = manifest.filter(({ kind }) => kind === "node" || kind === "mcp-deps").map(({ file }) => file).sort();
+	const runnable = manifest.filter(({ kind }) => kind === "node").map(({ file }) => file).sort();
 	const runnableSet = new Set(runnable);
 	const inventory = new Set(manifest.map(({ file }) => file));
 	const paths = [...new Set(changed.map((file) => file.trim()).filter(Boolean))];

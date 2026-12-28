@@ -83,8 +83,8 @@ const openPill = async () => {
 	return waitFor(`!!document.querySelector(".dropdown-menu [role=option]")`);
 };
 const closePopovers = async () => {
-	await evaluate(`document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))`);
-	return waitFor(`!document.querySelector(".dropdown-menu") && !document.querySelector(".hierarchy-context-menu")`);
+	await evaluate(`document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }))`);
+	expect("an outside press dismisses the scene menu", await waitFor(`!document.querySelector(".dropdown-menu") && !document.querySelector(".hierarchy-context-menu")`));
 };
 const pickPillItem = async (pattern) => {
 	await evaluate(`[...document.querySelectorAll(".dropdown-menu [role=option]")].find((node) => /${pattern}/.test(node.textContent))?.click()`);
@@ -114,48 +114,48 @@ await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 1000, de
 await send("Page.navigate", { url: process.env.QA_URL ?? "http://127.0.0.1:5180/app/" });
 await waitFor("location.href.startsWith('http')");
 await evaluate(`(() => {
-	localStorage.clear(); localStorage.setItem('cozyclay.shell.agent-pane.v1','folded');
+	localStorage.clear();
 	localStorage.setItem("cozyclay.locale", "en");
 	localStorage.setItem("cozyclay.project-session.v1", JSON.stringify({ name: "QA", updatedAt: Date.now() }));
 })()`);
 await send("Page.reload");
-expect("the studio comes up", await waitFor("!!window.__cozyclay?.rigA", 60_000));
+expect("the studio comes up", await waitFor("!!window.__cozyclay?.editorCam", 60_000));
 expect("the hierarchy column carries no second Projects… button", await evaluate(`![...document.querySelectorAll(".hierarchy-left button")].some((button) => /Projects/.test(button.textContent))`));
 expect("the tree root row carries the scene pill", await waitFor(`!!document.querySelector("${PILL}")`));
-expect("the pill says which scene is open", await pillLabel() === "SCENE 01", String(await pillLabel()));
+expect("the pill says which scene is open", await pillLabel() === "Crescent Sea", String(await pillLabel()));
 expect("the pill announces itself as the scene selector", await evaluate(`document.querySelector("${PILL}").getAttribute("aria-label")`) === "Select scene");
 // The pill's caret is the row's ONLY caret: the root lost its fold toggle,
 // because folding the root hid the whole scene (docs/studio-ui-ia.md R6).
 expect("the pill carries the row's only caret", await evaluate(`!!document.querySelector(".hierarchy-scene-pill .dd-caret") && !document.querySelector("${ROOT_ROW} .hierarchy-toggle")`));
-expect("the root row prints the scene name once, in the pill", await rootRowNameCount("SCENE 01") === 1 && await evaluate(`!document.querySelector("${ROOT_ROW} .hierarchy-label")`), String(await rootRowNameCount("SCENE 01")));
-expect("the row still names itself for assistive tech", await rootLabel() === "SCENE 01", String(await rootLabel()));
+expect("the root row prints the scene name once, in the pill", await rootRowNameCount("Crescent Sea") === 1 && await evaluate(`!document.querySelector("${ROOT_ROW} .hierarchy-label")`), String(await rootRowNameCount("Crescent Sea")));
+expect("the row still names itself for assistive tech", await rootLabel() === "Crescent Sea", String(await rootLabel()));
 
 /* --- create two more scenes from the pill ------------------------------------ */
 
-for (const expected of ["SCENE 02", "SCENE 03"]) {
+for (const expected of ["SCENE 01", "SCENE 02"]) {
 	expect(`the pill opens before creating ${expected}`, await openPill());
 	await pickPillItem("New scene");
 	expect(`+ New scene opens ${expected}`, await waitFor(`document.querySelector("${PILL}").textContent.includes("${expected}")`), String(await pillLabel()));
 }
-expect("the root row name follows the active scene", await rootLabel() === "SCENE 03", String(await rootLabel()));
-expect("the new scene name is still printed once", await rootRowNameCount("SCENE 03") === 1);
+expect("the root row name follows the active scene", await rootLabel() === "SCENE 02", String(await rootLabel()));
+expect("the new scene name is still printed once", await rootRowNameCount("SCENE 02") === 1);
 
 expect("the pill lists every scene", await openPill());
 const listed = await sceneNames();
 expect("all three scenes are listed", listed.length === 3, JSON.stringify(listed));
-expect("the active scene is marked in the list", await evaluate(`[...document.querySelectorAll('.dropdown-menu [role=option]')].filter((node) => node.getAttribute("aria-selected") === "true").map((node) => node.textContent.trim()).join()`) === "SCENE 03");
+expect("the active scene is marked in the list", await evaluate(`[...document.querySelectorAll('.dropdown-menu [role=option]')].filter((node) => node.getAttribute("aria-selected") === "true").map((node) => node.textContent.trim()).join()`) === "SCENE 02");
 expect("the list offers a create item after the scenes", await evaluate(`/New scene/.test([...document.querySelectorAll(".dropdown-menu [role=option]")].at(-1).textContent)`));
 expect("the pill list is portaled clear of the panel that clips it", await evaluate(`document.querySelector(".dropdown-menu")?.parentElement === document.body`));
 // Nothing can fold the root any more, so the proof is the scene's own rows:
 // they are still on screen behind the open pill.
-expect("opening the pill does not fold the tree", await evaluate(`!!document.querySelector("[data-node-id='camera']") && !!document.querySelector("[data-node-id='characterA']")`));
+expect("opening the pill does not fold the tree", await evaluate(`!!document.querySelector("[data-node-id='camera']") && !!document.querySelector("[data-node-id='light']")`));
 expect("the pill screenshot has bytes", (await shot("pill-open-three-scenes")) > 2000);
 
 /* --- switch between the three ------------------------------------------------ */
 
-await pickPillItem("SCENE 01");
-expect("picking a scene from the pill switches document", await waitFor(`document.querySelector("${PILL}").textContent.includes("SCENE 01")`), String(await pillLabel()));
-expect("the tree root follows the switch", await rootLabel() === "SCENE 01", String(await rootLabel()));
+await pickPillItem("Crescent Sea");
+expect("picking a scene from the pill switches document", await waitFor(`document.querySelector("${PILL}").textContent.includes("Crescent Sea")`), String(await pillLabel()));
+expect("the tree root follows the switch", await rootLabel() === "Crescent Sea", String(await rootLabel()));
 await openPill();
 await pickPillItem("SCENE 02");
 expect("switching again lands on the third scene", await waitFor(`document.querySelector("${PILL}").textContent.includes("SCENE 02")`), String(await pillLabel()));

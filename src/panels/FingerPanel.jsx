@@ -5,7 +5,7 @@ const FINGER_LABELS = { Thumb: ["Thumb", "엄지"], Index: ["Index", "검지"], 
 const PRESET_LABELS = { open: ["Open", "펴기"], fist: ["Fist", "주먹"], point: ["Pointing", "가리키기"] };
 
 /** A slider previews while it moves and bakes once on release, the same gesture shape as a viewport drag. */
-export default function FingerPanel({ fingers, tick, editing = false, onToggleEdit, onCurl, onCommit, onPreset }) {
+export default function FingerPanel({ fingers, editing = false, onToggleEdit, onCurl, onCommit, onPreset }) {
 	if (!fingers.length) return null;
 	const side = fingers[0].side;
 	return (
@@ -21,10 +21,11 @@ export default function FingerPanel({ fingers, tick, editing = false, onToggleEd
 					<button key={name} type="button" className="btn" data-testid={`finger-preset-${name}`} onClick={() => onPreset(name)}>{ko(...PRESET_LABELS[name])}</button>
 				))}
 			</div>
+			{/* Keep one controlled input per finger so mid-drag ticks never remount the slider or drop focus. */}
 			{fingers.map((finger) => (
-				<label key={`${finger.id}:${tick}`} className="pose-row pose-object-opacity">
+				<label key={finger.id} className="pose-row pose-object-opacity">
 					<span>{ko(...FINGER_LABELS[finger.name])}</span>
-					<input type="range" min={0} max={100} step={1} defaultValue={Math.round(fingerCurl(finger) * 100)}
+					<input type="range" min={0} max={100} step={1} value={Math.round(fingerCurl(finger) * 100)}
 						data-testid={`finger-curl-${finger.name.toLowerCase()}`} aria-label={ko(`${finger.name} bend`, `${FINGER_LABELS[finger.name][1]} 굽힘`)}
 						onChange={(event) => onCurl(finger.id, Number(event.target.value) / 100)}
 						onPointerUp={onCommit} onKeyUp={onCommit} />

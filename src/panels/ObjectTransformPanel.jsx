@@ -3,11 +3,12 @@ import { AppContext } from "../app-context.js";
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
 import { Field, Vector3Row } from "../ui.jsx";
-import { sceneObjectNameDisplayKo } from "../app-stage.jsx";
-import { MESH_KIND, CUTOUT_KIND, EMPTY_KIND, SCULPT_KIND, CUTOUT_DEFAULT_HEIGHT, OBJECT_COLORS, normalizeObjectColor } from "../scene-objects.js";
+import { sceneObjectNameDisplayKo } from "../stage-labels-ko.js";
+import { MESH_KIND, CUTOUT_KIND, CUTOUT_DEFAULT_HEIGHT, OBJECT_COLORS, normalizeObjectColor } from "../scene-objects.js";
+import { hasObjectColorSwatch, useObjectNameField } from "./object-transform-helpers.js";
 import { MESH_HEIGHT_MIN } from "../scene-mesh.js";
 import { autoColorHex } from "../auto-color.js";
-import { isImeComposing } from "../ime.js";
+import { isImeComposing } from "../ime.js"; import MovedObjectHint from "./MovedObjectHint.jsx"; import ToolLabel from "../scene-node/ToolLabel.jsx";
 
 export default function ObjectTransformPanel({
 	selectedSceneObject, snapEnabled, setSnapEnabled, attachTargetLabel,
@@ -39,6 +40,7 @@ export default function ObjectTransformPanel({
 	const updateArgs = (patch, txId) => txId
 		? ['run.update', { txId, args: { id: selectedSceneObject.id, patch } }]
 		: ['object.update', { id: selectedSceneObject.id, patch }];
+	const nameField = useObjectNameField(selectedSceneObject, (name) => run(...updateArgs({ name })));
 	const endKey = event => {
 		if ((event.key === 'Enter' && !isImeComposing(event)) || event.key === 'Escape') {
 			event.stopPropagation(); finish(event.key === 'Enter'); setObjectColorDraft(null);
@@ -46,26 +48,15 @@ export default function ObjectTransformPanel({
 	};
 	useEffect(() => () => finish(false), [selectedSceneObject?.id]);
 	return (
-<Foldout hidden={!selectedSceneObject} title={ko("Transform", "변환")}>
+<Foldout hidden={!selectedSceneObject} title={ko("Transform", "위치와 크기")}>
 						{selectedSceneObject && (
 							<>
-								<p className="inspector-hint v2-details-hint">
-								{ko("Type a value and press Enter, or drag a number sideways to scrub (Shift for fine).", "값을 입력하고 Enter를 누르거나 숫자를 좌우로 끌어 조절하세요(Shift는 미세 조정).")}
-								</p>
-								<label className="check snap-toggle details-toggle-row">
-									<span>
-									{ko(<>Snap to grid — hold <kbd>Ctrl</kbd> to invert</>, <>격자에 맞추기 — <kbd>Ctrl</kbd>을 누르고 있으면 반대로</>, <>吸附到网格 — 按住 <kbd>Ctrl</kbd> 反转</>)}
-									</span>
+								<label className="check snap-toggle details-toggle-row" title={ko("Hold Ctrl to invert", "Ctrl을 누르면 반대로 적용", "按住 Ctrl 反转")}>
+									<span>{ko("Snap to grid", "격자 맞춤", "吸附到网格")}</span>
 									<input type="checkbox" checked={snapEnabled} onChange={(event) => setSnapEnabled(event.target.checked)} />
 								</label>
 						<Field label={ko("Name", "이름")}>
-									<input
-										type="text"
-										value={sceneObjectNameDisplayKo(selectedSceneObject.name)}
-										onChange={(event) => run(...updateArgs({ name: event.target.value }, begin('name')))}
-										onBlur={() => finish()}
-										onKeyDown={endKey}
-									/>
+									<input type="text" {...nameField} />
 								</Field>
 								{/* A carried prop has no grouping parent to pick — the character
 								    IS its parent — so the dropdown gives way to what it is
@@ -111,6 +102,7 @@ export default function ObjectTransformPanel({
 										{ axis: "Z", value: selectedSceneObject.z, step: 0.05, precision: 2, scrubRange: 5, onChange: (z, token) => run(...updateArgs({ z }, token)), onScrubStart: beginSceneTransaction, onScrubEnd: endSceneTransaction },
 									]}
 								/>
+								<MovedObjectHint object={selectedSceneObject} />
 								<Vector3Row
 							label={ko("Rotation", "회전")}
 									fields={[
@@ -262,7 +254,7 @@ export default function ObjectTransformPanel({
 														aria-label={ko("Clear the selection", "선택 지우기")}
 														onClick={() => matteEditorRef.current?.clear()}
 													>
-														<span aria-hidden="true">🗑</span>
+														<ToolLabel icon="remove" />
 													</button>
 												</div>
 											</div>
@@ -415,7 +407,7 @@ export default function ObjectTransformPanel({
 										</p>
 									</>
 								)}
-								{selectedSceneObject.renderer !== CUTOUT_KIND && selectedSceneObject.renderer !== EMPTY_KIND && selectedSceneObject.renderer !== SCULPT_KIND && (selectedSceneObject.renderer !== MESH_KIND || selectedSceneObject.clay) && (
+								{hasObjectColorSwatch(selectedSceneObject) && (
 									// One swatch shows the colour; the row opens only when you want
 									// to change it, instead of six chips sitting there all day.
 									<details className="object-colors-pop">

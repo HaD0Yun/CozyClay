@@ -8,7 +8,6 @@ import * as THREE from "three";
 import { SCULPT_LIMITS, normalizeSculptRecipe, patchSculptRecipe, sculptBounds, sculptStandingBox, expandSculptParts } from "../src/sculpt-recipe.js";
 import { buildSculptGroup, disposeSculptGroup, sculptPartGeometry } from "../src/sculpt-geometry.js";
 import { cutSculptGeometry } from "../src/sculpt-csg.js";
-import { sculptViewPolygons } from "../src/sculpt-compare.js";
 
 let failures = 0;
 async function check(name, fn) {
@@ -177,7 +176,6 @@ await check("the standing box and the compare silhouette ignore cutters that pok
 	const alone = accepted([cup[0]]), cut = accepted(cup);
 	assert.deepEqual(sculptBounds(cut), sculptBounds(alone));
 	assert.deepEqual(sculptStandingBox(cut), sculptStandingBox(alone));
-	assert.deepEqual(sculptViewPolygons(cut).map((row) => row.id), ["cup"]);
 	const { group } = build(cup);
 	const drawn = new THREE.Box3().setFromObject(group);
 	const { min, max } = sculptBounds(cut);

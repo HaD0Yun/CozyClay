@@ -7,7 +7,7 @@ import { normalizeBoneName } from "../poses.js";
 const CM_PER_M = 100;
 const resolved = new WeakMap();
 
-export function controlBones(rig, names) {
+function controlBones(rig, names) {
 	let entry = resolved.get(rig);
 	if (entry && entry.key === names.join()) return entry;
 	const first = new Map();
@@ -48,4 +48,9 @@ export function applyTakeFrame(rig, take, frame) {
 		else bone.position.set(bindPos[b][0], bindPos[b][1], bindPos[b][2]);
 	}
 	rig.updateMatrixWorld(true);
+}
+
+export function takeHips(take, f) {
+	const ff = Math.max(0, Math.min(take.frameCount - 1, Math.round(f))) * 3;
+	return [take.hips[ff], take.hips[ff + 1], take.hips[ff + 2]];
 }

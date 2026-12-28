@@ -1,10 +1,7 @@
 import { muxMP4 } from "./mp4-muxer.js";
+import { abortable, abortError, supportedEncoderConfig, withExportFailureCode } from "./offscreen-codec.js";
+import { forgetEncoderConfig } from "./offscreen-encoder-cache.js";
 
-const CODECS = Object.freeze([
-	Object.freeze({ codec: "avc1.640032", avc: Object.freeze({ format: "avc" }) }),
-	Object.freeze({ codec: "avc1.4d0032", avc: Object.freeze({ format: "avc" }) }),
-	Object.freeze({ codec: "avc1.420032", avc: Object.freeze({ format: "avc" }) }),
-]);
 
 export function normalizeFrameRange(startFrame, endFrame) {
 	if (!Number.isFinite(startFrame) || !Number.isFinite(endFrame)) {
@@ -18,7 +15,7 @@ export function normalizeFrameRange(startFrame, endFrame) {
 	return { startFrame: start, endFrame: end, frameCount: end - start + 1 };
 }
 
-export async function pixelHash(pixels, subtle = globalThis.crypto?.subtle) {
+async function pixelHash(pixels, subtle = globalThis.crypto?.subtle) {
 	if (!subtle) throw new Error("Web Crypto is unavailable, so pixel hashes cannot be computed");
 	const digest = new Uint8Array(await subtle.digest("SHA-256", pixels));
 	let hex = "";
@@ -26,8 +23,8 @@ export async function pixelHash(pixels, subtle = globalThis.crypto?.subtle) {
 	return hex;
 }
 
-// WebGL reads rows bottom-up; video frames are top-down.
-function flipRows(source, destination, width, height) {
+// WebGL reads rows bottom-up. Video frames and still images are top-down.
+export function flipRows(source, destination, width, height) {
 	const stride = width * 4;
 	for (let row = 0; row < height; row++) {
 		const from = (height - 1 - row) * stride;
@@ -35,63 +32,6 @@ function flipRows(source, destination, width, height) {
 	}
 }
 
-function withExportFailureCode(error, code) {
-	try {
-		Object.defineProperty(error, "exportFailureCode", {
-			value: error?.name === "AbortError" ? "aborted" : code,
-			configurable: true,
-		});
-	} catch {
-		// Preserve the original thrown value even if a foreign/frozen error
-		// cannot carry metadata. Classification must not replace the error.
-	}
-	return error;
-}
-
-// Native codec probes/flushes are not guaranteed to settle after cancellation.
-// Race them against the signal while observing late rejections and removing
-// the listener on every outcome. The encoder itself is closed by its owner.
-function abortable(promise, signal) {
-	if (!signal) return promise;
-	return new Promise((resolve, reject) => {
-		const abort = () => { cleanup(); reject(abortError()); };
-		const cleanup = () => signal.removeEventListener("abort", abort);
-		if (signal.aborted) abort();
-		else signal.addEventListener("abort", abort, { once: true });
-		Promise.resolve(promise).then(
-			(value) => { cleanup(); resolve(value); },
-			(error) => { cleanup(); reject(error); },
-		);
-	});
-}
-
-async function supportedEncoderConfig(width, height, fps, VideoEncoderClass, signal) {
-	for (const candidate of CODECS) {
-		if (signal?.aborted) throw abortError();
-		const config = {
-			...candidate,
-			width,
-			height,
-			framerate: fps,
-			bitrate: Math.max(2_000_000, Math.round(width * height * fps * 0.24)),
-			latencyMode: "quality",
-		};
-		try {
-			const support = await abortable(VideoEncoderClass.isConfigSupported(config), signal);
-			if (support?.supported === true) return support.config;
-		} catch (error) {
-			if (error?.name === "AbortError") throw error;
-			// Try the next H.264 profile. A browser can expose WebCodecs while a
-			// particular hardware/software encoder profile is unavailable.
-		}
-	}
-	if (signal?.aborted) throw abortError();
-	throw withExportFailureCode(new Error("This browser has no H.264 WebCodecs encoder for MP4 export"), "unsupported_codec");
-}
-
-function abortError() {
-	return new DOMException("The offscreen export was cancelled", "AbortError");
-}
 
 /**
  * Address and encode every frame in an inclusive range. `capture(frame, passKind)` must
@@ -124,6 +64,7 @@ export async function exportOffscreenVideo({
 	if (signal?.aborted) throw abortError();
 	const chunks = [];
 	let decoderConfig = null;
+	const forgetConfig = () => forgetEncoderConfig(VideoEncoderClass, width, height, fps);
 	const hashes = [];
 	let encoderError = null;
 	let encoder = null;
@@ -163,7 +104,12 @@ export async function exportOffscreenVideo({
 		const topDown = new Uint8ClampedArray(width * height * 4);
 		const frameDurationUs = 1_000_000 / fps;
 		const keyInterval = Math.max(1, Math.round(fps * 2));
-		encoder.configure(config);
+		try {
+			encoder.configure(config);
+		} catch (error) {
+			forgetConfig();
+			throw error;
+		}
 		for (let index = 0; index < range.frameCount; index++) {
 			if (signal?.aborted) throw abortError();
 			const frame = range.startFrame + index;

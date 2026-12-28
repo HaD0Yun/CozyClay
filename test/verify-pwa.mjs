@@ -28,24 +28,28 @@ for (const icon of manifest.icons) {
 	assert.equal(bytes.readUInt32BE(20), height, `${icon.src} height`);
 }
 pass("manifest exposes installable 192px, 512px and maskable PNG icons");
-const index = readFileSync("app/index.html", "utf8");
+const index = readFileSync("dist/site/app/index.html", "utf8");
 // #972: browser page translation crashes the React tree (NotFoundError); the
 // studio has its own en / ko / zh UI, the landing page stays translatable.
 assert.match(index, /<html[^>]*\btranslate="no"/);
 assert.match(index, /<meta name="google" content="notranslate" \/>/);
 assert.doesNotMatch(readFileSync("index.html", "utf8"), /notranslate|translate="no"/);
-// #1046: the workflow editor is a React app too; translation crashed it the same way.
-const workflowIndex = readFileSync("workflow/index.html", "utf8");
-assert.match(workflowIndex, /<html[^>]*\btranslate="no"/);
-assert.match(workflowIndex, /<meta name="google" content="notranslate" \/>/);
+assert.equal(index, readFileSync("dist/site/scene/index.html", "utf8"));
+assert.ok(existsSync("dist/site/scene/content.js"));
+assert.ok(!existsSync("dist/site/models"));
+assert.ok(!existsSync("dist/site/lowvis"));
+assert.ok(!existsSync("dist/site/workflow"));
+assert.ok(!readFileSync("dist/scene-node/scene/index.html", "utf8").includes("register-sw.js"));
 pass("studio opts out of browser page translation; landing does not");
 assert.match(index, /<html lang="en"[ >]/);
 assert.match(index, /rel="manifest" href="\/manifest\.webmanifest"/);
-assert.match(index, /name="theme-color" content="#232323"/);
+assert.match(index, /name="theme-color" content="#0a0a0a"/);
 assert.match(index, /rel="apple-touch-icon"/);
 pass("document metadata advertises the manifest, theme and Apple icon");
-assert.ok(readFileSync("src/main.jsx", "utf8").includes("registerPwa()"));
-const worker = readFileSync("public/sw.js", "utf8");
+assert.ok(index.includes("/register-sw.js"));
+assert.ok(readFileSync("dist/site/register-sw.js", "utf8").includes("serviceWorker.register("));
+const worker = readFileSync("dist/site/sw.js", "utf8");
+assert.ok(!worker.includes("__SCENE_REVISION__"));
 for (const text of ['addEventListener("install"', 'addEventListener("activate"', 'addEventListener("fetch"', "SKIP_WAITING", 'request.headers.has("range")']) {
 	assert.ok(worker.includes(text), `sw.js lacks ${text}`);
 }
@@ -94,6 +98,7 @@ function simulateWorkerInstall(missingPath = null) {
 
 await assert.doesNotReject(simulateWorkerInstall());
 await assert.rejects(simulateWorkerInstall("fonts/inter-latin.woff2"), /Required offline asset failed/);
+await assert.rejects(simulateWorkerInstall("scene/content.js"), /Required offline asset failed/);
 pass("installation fails fast when a required offline asset is missing");
 const vite = readFileSync("vite.config.js", "utf8");
 assert.match(vite, /base:\s*"\/"/);

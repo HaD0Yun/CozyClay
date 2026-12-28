@@ -23,11 +23,12 @@ export function bucketQueryLength(length) {
  * (3 per surface per session). Returns the cancel: a new query or results
  * showing up again before 1 s sends nothing.
  */
-export function watchNoResults(surface, query) {
+export function watchNoResults(surface, query, isEmpty = () => true) {
 	const length = String(query ?? "").trim().length;
 	if (!SURFACES.has(surface) || !length) return () => {};
 	const id = timers.set(() => {
 		try {
+			if (!isEmpty()) return;
 			bump("search_empty");
 			if (admit(`search:no_results:${surface}`, PER_SURFACE)) send("search:no_results", { surface, query_len: bucketQueryLength(length) });
 		} catch { /* telemetry is advisory */ }

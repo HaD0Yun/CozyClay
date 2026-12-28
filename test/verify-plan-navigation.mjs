@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// The Top-View's pan and zoom math: the opening framing keeps the old view
-// when the content fits it, frames a long scene whole, and a pan or a zoom
-// keeps the floor point under the pointer.
-import { PLAN_EXTENT, openingPlanView, pannedPlanView, planContentBounds, planZoomLabel, travelPoints, zoomedPlanView } from "../src/plan-navigation.js";
+// The Top-View's pan and zoom math: the opening framing comes close to a small
+// scene, keeps a zoom its user set, frames a long scene whole, and a pan or a
+// zoom keeps the floor point under the pointer.
+import { PLAN_EXTENT, openingPlanView, pannedPlanView, planContentBounds, planFocusBoxes, planPixel, planZoomLabel, travelPoints, zoomedPlanView } from "../src/plan-view.js";
 import { WORLD } from "../src/world-scale.js";
 
 let failures = 0;
@@ -19,10 +19,12 @@ const floorAt = (view, u, v, aspect) => {
 };
 
 const small = planContentBounds({ points: [{ x: -3, z: 2 }, { x: 4, z: -5 }], boxes: [{ x: 0, z: 0, yaw: 0, width: 2, depth: 2 }] });
-const kept = openingPlanView(small, 1, 1);
-expect("a scene inside the old view opens on the old view (centre 0, same zoom)", kept.x === 0 && kept.z === 0 && kept.zoom === 1, JSON.stringify(kept));
-expect("the old view keeps a zoomed-in layout's zoom", openingPlanView(small, 1, 1.5).zoom === 1.5);
-expect("an empty board opens on the old view", JSON.stringify(openingPlanView(null, 1, 0.8)) === JSON.stringify({ x: 0, z: 0, zoom: 0.8 }));
+const close = openingPlanView(small, 1, 1), topLeft = floorAt(close, -1, -1, 1), bottomRight = floorAt(close, 1, 1, 1);
+expect("a small scene is framed close and whole", close.zoom > 1.8 && topLeft.x < -3 && bottomRight.x > 4 && topLeft.z < -5 && bottomRight.z > 2, JSON.stringify(close));
+expect("with room for the board's title over it", -5 - topLeft.z > bottomRight.z - 2, JSON.stringify({ topLeft, bottomRight }));
+expect("one thing alone is not blown up", openingPlanView(planContentBounds({ points: [{ x: 1, z: 1 }] }), 1, 1).zoom === 2.4);
+expect("a layout's own zoom stays", openingPlanView(small, 1, 1.5).zoom === 1.5 && openingPlanView(small, 1, 1.5).x === 0);
+expect("an empty board opens on the stage centre", JSON.stringify(openingPlanView(null, 1, 0.8)) === JSON.stringify({ x: 0, z: 0, zoom: 0.8 }));
 
 for (const span of [60, 200]) {
 	const bounds = planContentBounds({ points: [{ x: 0, z: 0 }, { x: span, z: 0 }], boxes: [{ x: span / 2, z: 0, yaw: 0, width: span, depth: 4 }] });
@@ -34,6 +36,11 @@ for (const span of [60, 200]) {
 expect("the old widest view was 99.2 m", near(2 * PLAN_EXTENT / 0.25, 99.2, 1e-6));
 const widest = openingPlanView({ minX: -WORLD.position, maxX: WORLD.position, minZ: 0, maxZ: 0 }, 1, 1);
 expect("the widest view now holds the whole floor", 2 * PLAN_EXTENT / widest.zoom >= 2 * WORLD.position, JSON.stringify(widest));
+
+// A ground, a sky and a far street are drawn, but the view is framed on the people and what stands among them.
+const people = [{ x: 0, z: 0 }, { x: 4, z: 3 }], table = { x: 2, z: 1, width: 1, depth: 2 };
+expect("the framing leaves out grounds and far things", JSON.stringify(planFocusBoxes(people, [table, { x: 0, z: 0, width: 400, depth: 400 }, { x: 80, z: 0, width: 6, depth: 6 }])) === JSON.stringify([table]));
+expect("a pixel of the board is measured from its camera", near(planPixel({ isOrthographicCamera: true, top: 6, bottom: -6, zoom: 1 }, { clientHeight: 240 }), 0.05) && planPixel(null, null) === 0);
 
 const rotated = planContentBounds({ boxes: [{ x: 0, z: 0, yaw: Math.PI / 2, width: 10, depth: 2 }] });
 expect("a turned prop's footprint turns its bounds", near(rotated.maxZ, 5) && near(rotated.maxX, 1), JSON.stringify(rotated));
@@ -63,4 +70,4 @@ expect("a 300 m travel is framed whole", floorAt(walkedView, -1, 0, 280 / 240).x
 expect("a wide kept zoom is kept for a small scene", openingPlanView(small, 1, 0.3).zoom === 0.3 && openingPlanView(small, 1, 0.3).x === 0);
 
 if (failures) process.exit(1);
-console.log("PASS plan navigation: old view kept when the content fits; 60 m and 200 m framed whole; widest view 99.2 m -> the whole floor; pan and zoom keep the point under the pointer");
+console.log("PASS plan navigation: a small scene framed close; a set zoom kept; 60 m and 200 m framed whole; widest view 99.2 m -> the whole floor; pan and zoom keep the point under the pointer");

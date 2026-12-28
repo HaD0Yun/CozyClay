@@ -27,9 +27,11 @@ import { EFFECT_KIND } from "./effects/effect-record.js";
 import { applyPoseFade } from "./pose-fade.js";
 import { coplanarDepthRanks } from "./coplanar-depth.js";
 import { autoFlat } from "./auto-flat.js";
+import { useHiddenObjects } from "./use-hidden-objects.js";
 import { LIGHT_KIND, capPracticalLights } from "./object-look.js";
 import { SceneLight, useLookRefresh } from "./scene-lights.jsx";
-import { aimAtFor, placeObjectLook } from "./scene-light-place.js";
+import { aimAtFor, placeObjectLook } from "./scene-light-place.js"; import DrawnBox from "./scene-node/DrawnBox.jsx";
+import { primitiveGeometry } from "./primitive-geometry.js";
 
 /**
  * The creatable primitives, Unity's 3D Object menu in clay. Each one is built
@@ -41,53 +43,15 @@ function Primitive({ kind, object, color, autoColor, depthRank = 0 }) {
 	const side = kind === "plane" ? THREE.DoubleSide : THREE.FrontSide;
 	const look = usePrimitiveLook(object, kind, side, depthRank), cast = !(look?.transmission > 0);
 	const material = look ? <primitive object={look} attach="material" /> : autoColor ? (
-		<meshStandardMaterial {...autoFlat(autoColor)} side={side} {...depthRankProps(depthRank)} />
+		<meshStandardMaterial {...autoFlat(autoColor)} side={side} shadowSide={side} {...depthRankProps(depthRank)} />
 	) : (
-		<meshStandardMaterial color={color} roughness={0.82} side={side} {...depthRankProps(depthRank)} />
+		<meshStandardMaterial color={color} roughness={0.82} side={side} shadowSide={side} {...depthRankProps(depthRank)} />
 	);
-	if (kind === "sphere") {
-		return (
-			<mesh position={[0, 0.5, 0]} castShadow={cast} receiveShadow>
-				<sphereGeometry args={[0.5, 28, 18]} />
-				{material}
-			</mesh>
-		);
-	}
-	if (kind === "capsule") {
-		return (
-			<mesh position={[0, 0.7, 0]} castShadow={cast} receiveShadow>
-				<capsuleGeometry args={[0.35, 0.7, 6, 18]} />
-				{material}
-			</mesh>
-		);
-	}
-	if (kind === "cylinder") {
-		return (
-			<mesh position={[0, 0.5, 0]} castShadow={cast} receiveShadow>
-				<cylinderGeometry args={[0.5, 0.5, 1, 26]} />
-				{material}
-			</mesh>
-		);
-	}
-	if (kind === "cone") {
-		return (
-			<mesh position={[0, 0.5, 0]} castShadow={cast} receiveShadow>
-				<coneGeometry args={[0.5, 1, 26]} />
-				{material}
-			</mesh>
-		);
-	}
-	if (kind === "plane") {
-		return (
-			<mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-				<planeGeometry args={[2, 2]} />
-				{material}
-			</mesh>
-		);
-	}
+	const plane = kind === "plane";
+	const position = plane ? [0, 0.004, 0] : [0, kind === "capsule" ? 0.7 : 0.5, 0];
 	return (
-		<mesh position={[0, 0.5, 0]} castShadow={cast} receiveShadow>
-			<boxGeometry args={[1, 1, 1]} />
+		<mesh geometry={primitiveGeometry(kind)} position={position} rotation={plane ? [-Math.PI / 2, 0, 0] : undefined}
+			castShadow={plane ? false : cast} receiveShadow>
 			{material}
 		</mesh>
 	);
@@ -267,7 +231,7 @@ const placeLocal = new THREE.Matrix4();
 const placeWorld = new THREE.Matrix4();
 const placeFrame = new THREE.Matrix4();
 
-function SceneObject({ object, selected, frameRef = null, take = null, attachFrameRef = null, registryRef = null, travelLookupRef = null, cast = null, fadeOpacity = null, depthRank = 0 }) {
+function SceneObject({ object, content, boxOf, selected, frameRef = null, take = null, attachFrameRef = null, registryRef = null, travelLookupRef = null, cast = null, fadeOpacity = null, depthRank = 0, hidden = false }) {
 	const groupRef = useRef(null);
 	const attach = object.attach ?? null;
 	// An object on a travel path — or one CARRIED by a character — is placed
@@ -286,10 +250,11 @@ function SceneObject({ object, selected, frameRef = null, take = null, attachFra
 		const travelled = frameRef && !attach && travelLookupRef?.current
 			? sceneObjectTravelMatrixAt(travelLookupRef.current, object.id, frame, take ?? {}, placeWorld)
 			: null;
-		if ((group.visible = trackShown(object.id, frame, take, travelLookupRef?.current)) && travelled) {
+		if ((group.visible = !hidden && trackShown(object.id, frame, take, travelLookupRef?.current)) && travelled) {
 			travelled.decompose(group.position, group.quaternion, group.scale);
-		} else if (attach || object.path) {
-			// The authored numbers first. While attached they are the prop's LOCAL
+		} else {
+			// Written on every pass: React does not write numbers that did not change, so a route or a hand that is
+			// gone would leave the object where it last put it. The authored numbers first. While attached they are the prop's LOCAL
 			// transform in the attach frame; otherwise they are already world.
 			placePos.set(object.x, object.y ?? 0, object.z);
 			placeEuler.set((object.rotX ?? 0) * DEG, object.rot * DEG, (object.rotZ ?? 0) * DEG, "XYZ");
@@ -369,8 +334,8 @@ function SceneObject({ object, selected, frameRef = null, take = null, attachFra
 			// the viewport picker walks up from a hit mesh to find this id
 			userData={{ sceneObjectId: object.id }}
 		>
-			<SceneObjectContent object={object} depthRank={depthRank} />
-			{selected && <SelectionBox object={object} />}
+			{content ?? <SceneObjectContent object={object} depthRank={depthRank} />}
+			{selected && (content ? <DrawnBox boxOf={boxOf} id={object.id} /> : <SelectionBox object={object} />)}
 		</group>
 	);
 }
@@ -383,7 +348,7 @@ function SceneObject({ object, selected, frameRef = null, take = null, attachFra
  * callback for the offscreen export, which renders outside the frame loop and would otherwise record props one frame stale; `worldRef` with a
  * "where is this prop" lookup, so a reparent converts from the transform on
  * screen instead of from a second computation of it. `cast` is the characters on stage: a light aims only at one of them. */
-export function SetProps({ objects = [], authoredObjects = null, selectedId = null, frameRef = null, take = null, attachFrameRef = null, attachFrameAtRef = null, cast = null, syncRef = null, worldRef = null, fadeOpacity = null }) {
+export function SetProps({ objects = [], source = null, authoredObjects = null, selectedId = null, frameRef = null, take = null, attachFrameRef = null, attachFrameAtRef = null, cast = null, syncRef = null, worldRef = null, fadeOpacity = null }) {
 	const registryRef = useRef(null);
 	// The authored records by id: a child's travel is its routed parent's
 	// route against the parent's AUTHORED pose, which the display copies in
@@ -393,9 +358,10 @@ export function SetProps({ objects = [], authoredObjects = null, selectedId = nu
 	// Coplanar-face ranks come from the AUTHORED records: a routed group moves
 	// rigidly, so what shares a plane at rest shares it on every frame.
 	const depthRanks = useMemo(() => coplanarDepthRanks(authoredObjects ?? objects), [authoredObjects, objects]);
+	const { hiddenIds, effectObjects } = useHiddenObjects(authoredObjects ?? objects, cast);
 	if (!registryRef.current) registryRef.current = new Map();
 	// A light that aims at a record is placed again once every record stands where this frame puts it.
-	if (syncRef) syncRef.current = () => { for (const entry of registryRef.current.values()) entry.place(); for (const o of objects) if (o.light?.aim?.id) registryRef.current.get(o.id)?.place(); };
+	if (syncRef) syncRef.current = () => { source?.seek(frameRef.current); for (const entry of registryRef.current.values()) entry.place(); for (const o of objects) if (o.light?.aim?.id) registryRef.current.get(o.id)?.place(); source?.instances?.syncWorld(true); };
 	if (worldRef) worldRef.current = (id, out) => registryRef.current.get(id)?.world(out) ?? null;
 	return (
 		<group>
@@ -403,18 +369,16 @@ export function SetProps({ objects = [], authoredObjects = null, selectedId = nu
 			{capPracticalLights(objects).map((object) => (
 				<SceneObject
 					key={object.id}
-					object={object}
+					object={object} content={source?.renderRoot(object)} boxOf={source?.instances.boxOf}
 					selected={object.id === selectedId}
-					frameRef={frameRef}
-					take={take}
-					attachFrameRef={attachFrameRef}
-					registryRef={registryRef}
+					frameRef={frameRef} take={take}
+					attachFrameRef={attachFrameRef} registryRef={registryRef}
 					travelLookupRef={travelLookupRef} cast={cast}
 					fadeOpacity={fadeOpacity}
-					depthRank={depthRanks.get(object.id) ?? 0}
+					depthRank={depthRanks.get(object.id) ?? 0} hidden={hiddenIds.has(object.id)}
 				/>
 			))}
-			<EffectsLayer objects={authoredObjects ?? objects} frameRef={frameRef} take={take} registryRef={registryRef} attachFrameAtRef={attachFrameAtRef} fadeOpacity={fadeOpacity} />
+			<EffectsLayer objects={effectObjects} frameRef={frameRef} take={take} registryRef={registryRef} attachFrameAtRef={attachFrameAtRef} fadeOpacity={fadeOpacity} />
 		</group>
 	);
 }

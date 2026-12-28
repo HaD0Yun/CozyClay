@@ -1,10 +1,11 @@
 import Foldout from "./Foldout.jsx";
 import { ko } from "../locale.js";
-import { defaultCharacterTint } from "../app-stage.jsx";
+import { defaultCharacterTint } from "../stage-startup-defaults.js";
 import SubjectBox from "./SubjectBox.jsx";
-import { useCastTransaction } from '../domains/cast.js';
-import { CHARACTER_MODEL_LABELS } from "../stage-startup-defaults.js";
-import { DEFAULT_POSE } from "../poses.js";
+import { useCastTransaction } from '../domains/panel-transactions.js';
+import { CHARACTER_MODEL_LABELS } from "../character-name.js";
+import { isProxyFigure } from "../scenes.js";
+import { proxyRefusal } from "../character-kind.js";
 
 // The body as one letter (Block figure, Y Bot (old)); the full name is the tooltip. A capsule figure shows its glyph only.
 const modelLetter = (model) => CHARACTER_MODEL_LABELS[model]?.[0] ?? null;
@@ -13,7 +14,9 @@ export default function SubjectsPanel({
 	isCharacterSelection, characters, openStudio, posing,
 }) {
 	const { run, begin, commit, cancel } = useCastTransaction();
-	const multiple = characters.filter(entry => !entry.hidden).length > 1;
+	const visible = characters.filter(entry => !entry.hidden);
+	const multiple = visible.length > 1;
+	const capsuleRefusal = visible.map(entry => proxyRefusal(entry, "pose")).find(Boolean) ?? null;
 	return (
 <Foldout hidden={!isCharacterSelection} title={ko("Character", "인물", "角色")}>
 						<div className={"subjects-row v2-details-subjects" + (multiple ? "" : " single")} onBlur={commit} onPointerUp={commit} onPointerCancel={cancel}>
@@ -24,7 +27,7 @@ export default function SubjectsPanel({
 									model={modelLetter(entry.model)}
 									modelTitle={CHARACTER_MODEL_LABELS[entry.model]}
 									modelId={entry.model}
-									onPose={() => openStudio(entry.id)}
+									onPose={isProxyFigure(entry) ? null : () => openStudio(entry.id)}
 									posing={posing === entry.id}
 									onRemove={() => run('character.remove', { characterId: entry.id })}
 									color={entry.tint ?? defaultCharacterTint(entry, index)}
@@ -35,10 +38,7 @@ export default function SubjectsPanel({
 								/>
 							))}
 						</div>
-							<button type="button" className="add-subject" onClick={() => run('character.add', { character: { x: characters.length * 1.15, z: characters.length ? 0.1 : 0, rot: characters.length ? -14 : 0, pose: DEFAULT_POSE } })}>
-								<span className="as-plus">＋</span>
-								<span>{ko("Add character", "인물 추가", "添加角色")}</span>
-							</button>
+						{capsuleRefusal && <p className="inspector-hint v2-details-hint" data-testid="capsule-no-pose">{capsuleRefusal}</p>}
 					</Foldout>
 	);
 }

@@ -1,14 +1,12 @@
 #!/usr/bin/env node
-// A made card in the Content pane's Props folder: the tile's payload and the pane's search over name and note
-// (src/made-tile-payload.js); the drop of a card (src/asset-drop.js, kind "made") through the real bus: a fresh copy
-// beside the scene's objects as ONE undo step, the root selected, the card unchanged; a card that cannot be placed
-// tells why and writes nothing; and the one notice line a save gives (src/made-autosave.js madeSavedLine).
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createSession } from "../src/scene-node/session.js";
+import { useObjects } from "../src/scene-node/use-objects.js";
+import { createSceneDocument } from "../src/scenes.js";
 import { createSceneObject, normalizeSceneObject } from "../src/scene-objects.js";
-import { madeCardFromRoot } from "../src/made-card-collect.js";
 import { madeCardMatches, madePayload, madeTileKey } from "../src/made-tile-payload.js";
 import { dropAssetAt } from "../src/asset-drop.js";
-import { madeSavedLine } from "../src/made-autosave.js";
-import { objectsFixture } from "./bus/objects-fixture.mjs";
 
 let failures = 0;
 function expect(name, condition, detail = "") {
@@ -17,9 +15,9 @@ function expect(name, condition, detail = "") {
 }
 
 // A card the way the shelf gives it: a root with one child, from a scene.
-const lamp = normalizeSceneObject({ ...createSceneObject("cylinder"), id: "lamp", name: "Desk lamp", x: 3, z: -2, note: "a reading light" });
-const shade = normalizeSceneObject({ ...createSceneObject("cone"), id: "shade", name: "Shade", parent: "lamp", x: 3, y: 1.2, z: -2 });
-const built = madeCardFromRoot([lamp, shade], "lamp", { sceneId: "scene-a", madeAt: 1 });
+const lamp = normalizeSceneObject({ ...createSceneObject("cylinder"), id: "lamp", name: "Desk lamp", x: 0, z: 0, note: "a reading light" });
+const shade = normalizeSceneObject({ ...createSceneObject("cone"), id: "shade", name: "Shade", parent: "lamp", x: 0, y: 1.2, z: 0 });
+const built = { name: lamp.name, note: lamp.note, records: [lamp, shade] };
 const card = { ...built, id: `made-${"b".repeat(32)}`, thumb: null };
 const frozen = JSON.stringify(card);
 
@@ -32,13 +30,20 @@ expect("search finds a card by its note", madeCardMatches(card, "reading"));
 expect("search leaves out a card that matches neither", !madeCardMatches(card, "crate"));
 expect("no query shows every card", madeCardMatches(card, ""));
 
-// 2. Drop through the real bus.
-const f = objectsFixture();
-const before = f.objects.read().map(row => row.id);
+// Bind the editor's real object actions. The shelf does not own its own history.
+const editor = createSession(createSceneDocument());
+function Scene() {
+	const view = useObjects(editor, { sceneObjects: editor.scene().objects, characters: [] });
+	editor.bind(view, view.actions);
+	return null;
+}
+renderToStaticMarkup(createElement(Scene));
+const read = editor.view.objectDomain.read;
+const before = read().map(row => row.id);
 const selected = [], notes = [];
-const spawn = { runStudioAction: (id, args) => { const receipt = f.run(id, args); return receipt.ok ? receipt : null; }, select: id => selected.push(id), objects: () => f.objects.read(), notify: line => notes.push(line) };
+const spawn = { runStudioAction: (id, args) => { const receipt = editor.perform(id, args); return receipt.ok ? receipt : null; }, select: id => selected.push(id), objects: read, notify: line => notes.push(line) };
 expect("a made payload is a known drop kind", dropAssetAt(payload, { x: 1, y: 0, z: 2 }, spawn) === true);
-const after = f.objects.read();
+const after = read();
 const added = after.filter(row => !before.includes(row.id));
 const root = added.find(row => !row.parent), child = added.find(row => row.parent);
 expect("the copy lands beside the scene's objects: root and child", added.length === 2 && after.length === before.length + 2, JSON.stringify(added.map(row => row.id)));
@@ -48,23 +53,17 @@ expect("the root is selected", selected.at(-1) === `object:${root?.id}`);
 expect("the placed copy is ordinary scene content (no made stamp)", added.every(row => !row.made));
 expect("the card does not change", JSON.stringify(card) === frozen);
 dropAssetAt(payload, { x: -1, z: 0 }, spawn);
-const twice = f.objects.read().filter(row => !before.includes(row.id));
+const twice = read().filter(row => !before.includes(row.id));
 expect("a second place makes a second copy with other ids and names", twice.length === 4 && new Set(twice.map(row => row.id)).size === 4 && new Set(twice.map(row => row.name)).size === 4, JSON.stringify(twice.map(row => [row.id, row.name])));
-f.run("edit.undo", {});
-expect("one undo takes back one whole copy", f.objects.read().filter(row => !before.includes(row.id)).length === 2);
-f.run("edit.undo", {});
-expect("a second undo leaves the scene as it was", JSON.stringify(f.objects.read().map(row => row.id)) === JSON.stringify(before));
+editor.undoScene();
+expect("one undo takes back one whole copy", read().filter(row => !before.includes(row.id)).length === 2);
+editor.undoScene();
+expect("a second undo leaves the scene as it was", JSON.stringify(read().map(row => row.id)) === JSON.stringify(before));
 
 // 3. A card that cannot be placed.
-const count = f.objects.read().length;
+const count = read().length;
 dropAssetAt({ kind: "made", id: card.id, name: "Broken", records: [] }, { x: 0, z: 0 }, spawn);
-expect("an empty card writes nothing and says why", f.objects.read().length === count && notes.length === 1 && notes[0].includes("Broken"), JSON.stringify(notes));
-f.dispose();
-
-// 4. The save notice.
-const line = madeSavedLine([card.id], [card]);
-expect("the save notice names the saved card and the folder", line.includes("Desk lamp") && line.includes("Props"), line);
-expect("the save notice still counts ids it cannot name", madeSavedLine(["made-x", "made-y"], []).includes("2"));
+expect("an empty card writes nothing and says why", read().length === count && notes.length === 1 && notes[0].includes("Broken"), JSON.stringify(notes));
 
 if (failures) {
 	console.log(`\nverify-made-tiles: ${failures} failing`);

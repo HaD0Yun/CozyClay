@@ -10,7 +10,6 @@ export default function OutlinerSlot() {
 		scenes, activeSceneId, selectSceneDocument, createSceneDocumentFromUi, duplicateSceneDocumentFromUi,
 		renameSceneDocumentFromUi, deleteSceneDocumentFromUi, addSceneObject, renameSceneObject, runStudioAction,
 		deleteSceneObject, frameSelection, groupObjectUnderNewEmpty, renameRequest, toggleHierarchyHidden, propsDrop, hierarchyReparent,
-		agentTouchedRows,
 	} = useStudioShell();
 	return (
 		<aside className="panel hierarchy-left" aria-label={ko("Hierarchy", "계층")}>
@@ -43,7 +42,6 @@ export default function OutlinerSlot() {
 			onToggleHidden={toggleHierarchyHidden}
 			propsDrop={propsDrop}
 			reparent={hierarchyReparent}
-			touchedIds={agentTouchedRows}
 		/>
 		</aside>
 	);

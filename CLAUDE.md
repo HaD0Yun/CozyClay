@@ -1,7 +1,7 @@
 # CozyClay 작업 규칙
 
 - trunk는 `main`. 모든 작업은 `main`에서 브랜치를 따서 `main`으로 PR을 연다.
-- 3.3 방향: 모션 생성 백엔드(ARDY/Kimodo)는 없다. Studio 에이전트의 기본 몸 모션 경로는 `motion` 도구다. 두 번째 모델(모션 작성자)이 장면과 모션 스펙을 쓰고, 결정적 엔진(`src/lowvis/`)이 클립을 만든다. 안내는 `src/lowvis/README.md`에 있다. 예전 결정적 모션 컴파일러(`src/motion3/`)와 QA는 MCP, `cclay live`, `COZYCLAY_MOTION_ENGINE=old`에서 쓴다. 그 설계 기록은 `docs/v3-plan.md`, 에이전트용 안내는 `docs/motion3-agent-guide.md`에 있다.
+- 4.0 방향: Studio는 장면 파일 하나(`scene/content.js`)를 사람과 외부 에이전트가 함께 고치는 가벼운 Three.js 편집기다. 내장 에이전트, `cclay live` 허브, 모션 컴파일러는 없다. 편집기는 `src/scene-node/`, 서버와 CLI·MCP 도구는 `bin/scene/`에 있다. 에이전트용 안내는 `INSTALL_FOR_AGENTS.md`, CozyClay Desktop이 쓰는 창구는 `bin/scene/host.mjs`와 `bin/host-contract.mjs`다.
 - 구현은 컨트롤 세션이 직접 한다(Codex 워커와 워크트리 규칙은 아래 2.x 절에만 해당한다).
 - 아래 "CI 린트 래칫"과 "PR 기준"(테스트 통과, 250줄 래칫, knip)은 그대로 적용한다.
 
@@ -49,7 +49,6 @@
 
 - 테스트 전체: `npm test` (build 포함). 목록: `npm run test:manifest`. 단일: `node test/verify-<이름>.mjs`.
 - 개발 서버: `npm run dev -- --port <포트>` (본체 5180, 워커는 5180 + 이슈번호).
-- 라이브 허브를 쓰는 작업이면 워커는 `COZYCLAY_LIVE_PORT=<5300+이슈번호>` 를 허브와 개발 서버 양쪽에 붙인다 (예: 이슈 329 → 5629). 기본 5184 허브를 여러 워크트리가 공유하지 않도록 한다.
 - 브라우저 QA: `tools/qa-browser.mjs` (`QA_URL`, `CDP_PORT` 환경변수로 대상 지정).
 - 컴퓨터 사용 QA: 에디터를 실제로 열고 클릭해서 확인. 스크린샷을 PR 본문에 첨부.
 - PR 열기: `gh pr create --base main --title "<type>: <요약> (#n)"`.

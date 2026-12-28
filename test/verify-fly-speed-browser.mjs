@@ -21,6 +21,16 @@ const press = async (key, code, keyCode, text) => {
 	await b.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: keyCode });
 };
 const type = async (text) => { for (const char of text) await press(char, char === "." ? "Period" : `Digit${char}`, char === "." ? 190 : char.charCodeAt(0), char); };
+// Linux headless may decline pointer lock. Both navigation paths keep
+// control of a real held pointer until release.
+async function hold(point) {
+	await b.evaluate("document.addEventListener('pointerdown', event => { window.__qaPointer = event.pointerId; }, { once: true, capture: true })");
+	await b.mouse("mousePressed", { ...point, button: "right", buttons: 2, clickCount: 1 });
+	assert.ok(await b.evaluate(`(() => {
+		const canvas = document.querySelector(".stage canvas");
+		return window.__cozyclayCameraGesture && (canvas.hasPointerCapture(window.__qaPointer) || document.pointerLockElement === canvas);
+	})()`), "the stage owns navigation");
+}
 const wheelAt = (point, deltaY) => b.mouse("mouseWheel", { ...point, deltaX: 0, deltaY });
 const open = async () => {
 	await b.change(`!!document.querySelector('${FIELD}') && document.activeElement === document.querySelector('${FIELD}')`, () => b.click(PILL));
@@ -30,7 +40,10 @@ const shot = async (name) => {
 	writeFileSync(join(dir, `${name}.png`), Buffer.from(result.data, "base64"));
 };
 try {
-	await b.seed();
+	await b.evaluate("localStorage.setItem('cozyclay.locale', 'en')");
+	await b.navigate(b.base);
+	await b.arm("window.__cozyclay?.editorCam && document.querySelector('[data-testid=fly-speed]')");
+	await b.settled();
 	assert.equal(await shown(), "1×", "the speed starts at 1×");
 	const title = await b.evaluate(`document.querySelector('${PILL}').title`);
 	assert.match(title, /click/i, "the title names the click");
@@ -40,7 +53,7 @@ try {
 	await open();
 	await shot("field-open");
 	assert.equal(await b.evaluate(`document.querySelector('${FIELD}').value`), "1", "the field starts at the current speed");
-	const mode = () => b.evaluate("[...document.querySelectorAll('[data-mode-key]')].find((k) => k.classList.contains('active') || k.getAttribute('aria-selected') === 'true')?.dataset.modeKey");
+	const mode = () => b.evaluate("document.querySelector('.app').dataset.workflowMode");
 	const modeBefore = await mode();
 	await type("2.5");
 	await b.change(`document.querySelector('${PILL} .vp-speed-value').textContent === '2.5×' && !document.querySelector('${FIELD}')`,
@@ -93,10 +106,10 @@ try {
 	assert.equal(await shown(), "5.4×", "Enter after a step keeps the stepped speed");
 	console.log("PASS the − arrow steps 6× down by 10 % to 5.4×, and a typed 3 steps to 3.3×");
 
-	// The wheel over the pill (closed) steps too.
+	// Two fingers down over the pill (closed) step it down: 20 px of travel a step.
 	const pill = await b.centre(PILL);
 	await b.mouse("mouseMoved", pill);
-	await b.change(`document.querySelector('${PILL} .vp-speed-value').textContent === '4.9×'`, () => wheelAt(pill, 100));
+	await b.change(`document.querySelector('${PILL} .vp-speed-value').textContent === '4.9×'`, () => wheelAt(pill, -21));
 	assert.equal(await fieldOpen(), false);
 	console.log("PASS the wheel over the pill steps 5.4× down to 4.86× (shown 4.9×)");
 
@@ -107,8 +120,7 @@ try {
 	assert.equal(await shown(), "2×");
 	const p = await b.centre(".stage canvas");
 	await b.mouse("mouseMoved", p);
-	await b.change("document.pointerLockElement === document.querySelector('.stage canvas')", () =>
-		b.mouse("mousePressed", { ...p, button: "right", buttons: 2, clickCount: 1 }));
+	await hold(p);
 	await b.change(`document.querySelector('${PILL} .vp-speed-value').textContent === '2.2×'`, () =>
 		b.mouse("mouseWheel", { ...p, deltaX: 0, deltaY: -100, buttons: 2 }));
 	await b.change(`document.querySelector('${PILL} .vp-speed-value').textContent === '2×'`, () =>
@@ -124,9 +136,8 @@ try {
 	await open();
 	await type("1");
 	await b.change(`!document.querySelector('${FIELD}')`, () => press("Enter", "Enter", 13));
-	await b.evaluate("window.__qaWheels = 0; window.__qaLastWheel = false; window.addEventListener('wheel', (event) => { window.__qaWheels += 1; if (event.shiftKey) window.__qaLastWheel = true; }, true); true");
-	await b.change("document.pointerLockElement === document.querySelector('.stage canvas')", () =>
-		b.mouse("mousePressed", { ...p, button: "right", buttons: 2, clickCount: 1 }));
+	await b.evaluate("window.__qaWheels = 0; window.__qaLastWheel = false; window.addEventListener('wheel', (event) => { window.__qaWheels += 1; if (event.shiftKey) { window.__qaLastWheel = true; window.dispatchEvent(new Event('qa:camera-state')); } }, true); true");
+	await hold(p);
 	const notches = [];
 	for (let i = 0; i < 16; i++) {
 		notches.push(b.mouse("mouseWheel", { ...p, deltaX: 0, deltaY: -100, buttons: 2 }));

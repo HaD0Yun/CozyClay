@@ -19,7 +19,6 @@ export default function ImportedRigPanel({ isCharacterSelection, activeChar }) {
 		try {
 			const fields = await readaptCharacter(activeChar, value || null);
 			run("character.update", { characterId: activeChar.id, patch: fields });
-			run("motion.clear", { characterId: activeChar.id });
 		} catch (failure) {
 			setError(failure.message);
 		}

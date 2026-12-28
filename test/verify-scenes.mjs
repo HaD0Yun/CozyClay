@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
+import { applyLightingRecipe, createKeyLight } from "../src/stage-lighting.js";
 import {
 	LEGACY_SCENE_STORAGE_KEY,
 	LEGACY_SCENES_STORAGE_KEYS,
@@ -85,12 +86,22 @@ assert.equal(scenes[0].objects[0].transform.x, 1);
 assert.deepEqual(scenes[0].shotDocument.cameraBlocks[0].keys, [1, 2]);
 assert.equal(scenes[0].stage.characters[0].x, 4, "moving the duplicate's actor cannot contaminate the source scene");
 assert.equal(scenes[0].stage.characters[0].pose.bones.hips[0], 1, "posing the duplicate's actor cannot contaminate the source scene");
+// A new scene opens in the studio light. A stage saved before a field of the light existed keeps the light it was drawn with.
+{
+	const made = createSceneDocument().scenes[0].stage, saved = createSceneStage({ floor: true }), older = createSceneStage({ keyLight: { x: 6, y: 9, z: 4, intensity: 1.12, warmth: 0.5 } });
+	assert.deepEqual([made.keyLight.intensity, made.lighting.envLight, made.lighting.ao], [2.4, 0.6, 0.6], "a new scene has the studio light");
+	assert.deepEqual([saved.keyLight.intensity, saved.keyLight.warmth, saved.lighting.envLight, saved.lighting.ao], [0.9, 0, 0, 0], "a stage saved without a light is not relit");
+	assert.deepEqual([older.keyLight.intensity, older.lighting.fill, older.lighting.ao], [1.12, 1, 0], "nor is one saved with a key alone");
+	const { keyLight, lighting } = applyLightingRecipe(older, "studio");
+	assert.deepEqual({ keyLight, lighting }, { keyLight: made.keyLight, lighting: made.lighting }, "the studio look is the light of a new scene");
+	assert.deepEqual(createKeyLight(null), made.keyLight, "and Reset light returns to its key");
+}
 assert.equal(createSceneStage().floor, true);
 assert.equal(createSceneStage({ floor: "false" }).floor, true);
 assert.equal(createSceneStage({ floor: false }).floor, false);
 assert.equal(createSceneStage({ shotAspect: "invalid" }).shotAspect, "16:9", "invalid shot aspects repair to the default");
 assert.equal(createSceneStage({ shotAspect: "2.39:1" }).shotAspect, "2.39:1", "the scope aspect survives stage normalization");
-assert.equal(createSceneStage({ shotAspect: "fal 480P" }).shotAspect, "fal 480P", "the Fal H3 480P canvas ratio survives stage normalization");
+assert.equal(createSceneStage({ shotAspect: "12:7" }).shotAspect, "12:7", "the widescreen ratio survives stage normalization");
 assert.equal(createSceneStage({}).sensorId, "fullFrame", "fullFrame is the default filmback");
 assert.equal(createSceneStage({ sensorId: "super16" }).sensorId, "super16", "a named filmback survives");
 assert.equal(createSceneStage({ sensorId: "unknown" }).sensorId, "fullFrame", "an unknown filmback repairs to the default");
@@ -343,32 +354,4 @@ const disorderly = migrateStageFrames({ characters: [{ id: "char-a", layer: {
 	waypoints: [{ frame: 100, x: 0, z: 0 }, { frame: 40, x: 0, z: 0 }, { frame: 40, x: 9, z: 9 }],
 } }] });
 assert.deepEqual(disorderly.characters[0].layer.waypoints.map((waypoint) => waypoint.frame), [48, 120], "duplicate frames collapse and the list stays ascending");
-
-import { readStudioSource, readStudioFunction } from "./bus/verify-domain-modules.mjs";
-const appSource = readStudioSource();
-assert.match(
-	appSource,
-	/actorStageRef\.current = \{[\s\S]{0,280}shotAspect: shotAspectKey,[\s\S]{0,80}sensorId,/,
-	"the outgoing scene snapshots actor state, shot aspect and filmback",
-);
-assert.match(appSource, /loadStoreDomains\(\{[^\n]*cast: stage\.characters \}\)/, "opening a scene restores its cast through the owned load boundary");
-const openSceneBody = /function openScene\(scene, nextScenes[^)]*\) \{([\s\S]*?)\n\t\}/.exec(appSource)?.[1] ?? "";
-assert.doesNotMatch(
-	openSceneBody,
-	/setRigs\(\{\}\)/,
-	"opening a scene preserves mounted rig instances so motion can load immediately"
-);
-const batchSource = readStudioFunction("applyObjectBatch");
-assert.match(
-	batchSource,
-	/batchObjects = domain\.read\(\);[\s\S]*?try \{[\s\S]*?if \(!rolledBack\) domain\.write\(batchObjects\);[\s\S]*?finally \{[\s\S]*?batchObjects = null;/,
-	"apply_batch always releases its transaction and restores mutation state",
-);
-assert.match(
-	openSceneBody,
-	/setRigMountEpoch\(\(value\) => value \+ 1\)/,
-	"opening a scene remounts characters so their rig callbacks report again"
-);
-assert.doesNotMatch(appSource, /InstallApp/, "the premature Install app control is no longer mounted or imported");
-
 console.log("all scene document checks PASS");

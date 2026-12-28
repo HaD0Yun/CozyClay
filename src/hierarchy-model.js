@@ -1,10 +1,6 @@
 // The Hierarchy lists what EXISTS in the 3D scene — camera, characters
 // (with their rig groups, which have viewport handles), environment, props.
-// It is also the Inspector's only router: the sidebar has no tabs, so the
-// selected node decides which panels App.jsx shows. Workflow surfaces are
-// filed under the node that owns them — the generation prompt under the
-// scene, the lens under the camera, and motion (capture, motion3, prompt
-// blocks, root path) under the character it animates.
+// Selecting a node also chooses the inspector panels.
 /**
  * One character row's rig subtree, every node id namespaced under the row id
  * (#76): `character:<id>.rig`, `character:<id>.rig.leftArm`…

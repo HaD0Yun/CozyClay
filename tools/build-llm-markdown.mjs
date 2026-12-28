@@ -1,10 +1,10 @@
-// Generates Markdown twins (<path>/index.md) and dist/llms-full.txt from built HTML
-// listed in dist/sitemap.xml. Uses only Node built-ins so the build adds zero deps.
+// Generates Markdown twins (<path>/index.md) and dist/site/llms-full.txt from built HTML
+// listed in dist/site/sitemap.xml. Uses only Node built-ins so the build adds zero deps.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 const ORIGIN = "https://cozyclay.org";
-const DIST = resolve(import.meta.dirname, "..", "dist");
+const DIST = resolve(import.meta.dirname, "..", "dist", "site");
 const LLMS_FULL_PATHS = [
 	"/",
 	"/studio/",
@@ -213,4 +213,4 @@ const sections = LLMS_FULL_PATHS
 
 const fullText = `${llmsBase}\n\n---\n\n${sections.join("\n\n---\n\n")}\n`;
 writeFileSync(resolve(DIST, "llms-full.txt"), fullText);
-console.log(`llm-markdown: ${written} index.md files + dist/llms-full.txt (${pagePaths.length} sitemap pages)`);
+console.log(`llm-markdown: ${written} index.md files + dist/site/llms-full.txt (${pagePaths.length} sitemap pages)`);

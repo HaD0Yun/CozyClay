@@ -7,7 +7,6 @@ import { FiMapPin } from "react-icons/fi";
 import { useStudioShell } from "../shell/studio-shell-context.js";
 import { ko } from "../locale.js";
 import { clampNoteRange } from "../timeline-notes.js";
-import { dropNoteAtPlayhead, noteLabel, removeNote, reopenNote, setNoteRange } from "../context-chip-actions.js";
 import "./timeline-notes.css";
 
 const pct = (frame, count) => `${(count > 1 ? frame / (count - 1) : 0) * 100}%`;
@@ -16,8 +15,8 @@ export function NotePinButton() {
 	const shell = useStudioShell();
 	return (
 		<button type="button" className="tl-btn tl-note-pin-add" data-testid="timeline-note-add" disabled={!shell?.activeChar}
-			aria-label={ko("Pin a note at the playhead", "재생 헤드에 노트 꽂기")} title={ko("Pin a note for the agent at the playhead (N)", "재생 헤드에 에이전트용 노트 꽂기 (N)")}
-			onClick={() => dropNoteAtPlayhead(shell)}>
+			aria-label={ko("Pin a note at the playhead", "재생 헤드에 노트 꽂기")} title={ko("Pin a note at the playhead (N)", "재생 헤드에 노트 꽂기 (N)", "在播放头添加标记 (N)")}
+			onClick={() => shell.noteActions.dropNoteAtPlayhead(shell)}>
 			<FiMapPin size={11} aria-hidden="true" />
 		</button>
 	);
@@ -29,6 +28,7 @@ export function NotePins({ displayFrameCount }) {
 	const laneRef = useRef(null);
 	const character = shell?.activeChar;
 	const notes = character?.layer?.notes ?? [];
+	const { noteLabel, removeNote, reopenNote, setNoteRange } = shell.noteActions;
 	if (!character || !notes.length) return <span ref={laneRef} hidden />;
 	const frameCount = shell.tlFrameCount ?? displayFrameCount;
 	const frameAt = (event) => {

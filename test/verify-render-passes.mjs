@@ -5,7 +5,7 @@
 // that restore, including on a render that throws.
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { passFileName, renderPass, PASS_KINDS, DEPTH_RANGE_M, depthGrey } from "../src/render-passes.js";
+import { passFileName, renderPass, PASS_KINDS, cameraDepthRange, depthGrey } from "../src/render-passes.js";
 import { applyPoseFade } from "../src/pose-fade.js";
 
 assert.equal(depthGrey(0.1, 0.1, 40, "inverse"), 1, "the near end of the nearness curve is white");
@@ -43,7 +43,17 @@ const depthBuffer = renderPass(depthRig, scene, camera, "depth");
 assert.equal(depthRig.seen.length, 1, "the depth pass renders exactly once");
 assert.ok(depthRig.seen[0] instanceof THREE.ShaderMaterial, "the depth pass overrides with the depth-to-grey shader");
 assert.equal(depthRig.seen[0].uniforms.uNear.value, 0.25, "the ramp starts at the shot camera's near plane");
-assert.equal(depthRig.seen[0].uniforms.uRange.value, DEPTH_RANGE_M, "the ramp spans the stage's working depth");
+assert.equal(depthRig.seen[0].uniforms.uRange.value, camera.far, "the ramp spans the shot frustum");
+{
+	const outdoor = new THREE.PerspectiveCamera(38, 16 / 9, 0.045, 1450);
+	const survey = stubCapture(scene);
+	renderPass(survey, scene, outdoor, "depth", null, { depthCurve: "ratio", precise: true });
+	renderPass(survey, scene, outdoor, "depth", null, { depthCurve: "log" });
+	renderPass(survey, scene, outdoor, "depth", null, { depthRange: { near: 2, far: 480 } });
+	assert.deepEqual(survey.seen.map(pass => [pass.uniforms.uNear.value, pass.uniforms.uRange.value]),
+		[[0.045, 1450], [0.045, 1450], [2, 480]], "both surveys reach the outdoor horizon and the fitted range still wins");
+	assert.deepEqual(cameraDepthRange(outdoor), { near: 0.045, far: 1450 }, "the camera remains untouched");
+}
 for (const chunk of ["common", "skinning_pars_vertex", "skinbase_vertex", "begin_vertex", "skinning_vertex"]) {
 	assert.ok(depthRig.seen[0].vertexShader.includes(`#include <${chunk}>`), `the depth pass poses skinned meshes (${chunk})`);
 }
@@ -126,7 +136,7 @@ console.log("PASS render passes: an unready rig reports null instead of throwing
 	assert.equal(at.mixed, own.mixed, "a mesh with one solid material is a solid");
 	assert.equal(at.particles, own.particles, "a node that draws its own distance is not veiled");
 	assert.equal(asked.length, 2, "it is asked for the draw and released after");
-	assert.deepEqual(asked[0], { near: 0.25, far: DEPTH_RANGE_M, curve: 2 }, "with the pass's ramp");
+	assert.deepEqual(asked[0], { near: 0.25, far: camera.far, curve: 2 }, "with the pass's ramp");
 	assert.equal(asked[1], null);
 	assert.deepEqual([pane.material, glass.material, solid.material, mixed.material], [own.pane, own.glass, own.solid, own.mixed], "every mesh has its own material back");
 	assert.equal(at.options, null, "an 8-bit pass asks the capture for nothing");

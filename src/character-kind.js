@@ -5,8 +5,8 @@
 // compiled takes on its own bones, but Pose mode and IK write the X Bot's bones and rest pose, so those two refuse it.
 import { isProxyFigure } from "./scenes.js";
 import { isImportedModel } from "./character-rig.js";
-import { isKo, isZh } from "./locale.js";
-import { StudioProtocolError } from "./studio-agent-protocol.js";
+import { isKo, isZh, ko } from "./locale.js";
+import { StudioProtocolError } from "./studio-error-codes.js";
 import {
 	PROXY_BODY_HEIGHT, PROXY_BODY_RADIUS, PROXY_HEAD_LIFT, PROXY_HEAD_RADIUS, PROXY_SIT_LEG_REACH, PROXY_SIT_TORSO_HEIGHT,
 } from "./proxy-figure-shape.js";
@@ -81,13 +81,6 @@ const FEATURE_LABELS = {
 	take: ["Loading a take", "테이크 불러오기", "加载动作片段"],
 };
 
-// A character's kind (rig or capsule figure) is fixed at creation; character.update refuses a kind change.
-export const KIND_FIXED_REFUSAL = Object.freeze({
-	en: "A character's kind is chosen when it is created; add a new character instead.",
-	ko: "인물 종류는 만들 때 정합니다. 새 인물을 추가하세요.",
-	zh: "角色类型在创建时确定；请改为添加一个新角色。",
-});
-
 export function kindRefusal(feature, ko = false, zh = false) {
 	const label = FEATURE_LABELS[feature]?.[ko ? 1 : zh ? 2 : 0] ?? feature;
 	if (ko) return `캡슐 인물은 리그가 없어요 - ${label}는 리그 인물에서만 됩니다.`;
@@ -107,6 +100,11 @@ export function importedRefusal(feature, ko = false, zh = false) {
 export function capabilityRefusal(character, feature, ko = false, zh = false) {
 	if (isProxyFigure(character)) return kindRefusal(feature, ko, zh);
 	return isImportedModel(character?.model) && IMPORTED_OFF.has(feature) ? importedRefusal(feature, ko, zh) : null;
+}
+
+/** Localised refusal when `character` is a rig-free capsule figure, else null. */
+export function proxyRefusal(character, feature) {
+	return isProxyFigure(character) ? ko(kindRefusal(feature), kindRefusal(feature, true), kindRefusal(feature, false, true)) : null;
 }
 
 /** Throw TARGET_NOT_READY when `character` cannot use `feature` (capabilityRefusal). The protocol

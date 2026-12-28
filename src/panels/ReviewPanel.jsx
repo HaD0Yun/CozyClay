@@ -41,6 +41,6 @@ export default function ReviewPanel({ hidden = false }) {
 			<span>{comment.text}</span>
 			<button type="button" aria-label={ko("Delete comment", "코멘트 삭제")} onClick={() => write({ ...review, comments: review.comments.filter(row => row.id !== comment.id) })}>×</button>
 		</div>)}
-		<p className="inspector-hint">{ko(`${current.annotations.length} stroke(s) on this frame · ${review.comments?.length ?? 0} comment(s) in this shot`, `이 프레임 주석 ${current.annotations.length}개 · 이 샷 코멘트 ${review.comments?.length ?? 0}개`)}</p>
+		<p className="inspector-hint">{ko(`${review.comments?.length ?? 0} comment(s) in this shot`, `이 샷 코멘트 ${review.comments?.length ?? 0}개`, `此镜头有 ${review.comments?.length ?? 0} 条评论`)}</p>
 	</Foldout>;
 }

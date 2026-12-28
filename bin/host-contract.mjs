@@ -6,36 +6,16 @@
 // - Launch flags: --no-open, --no-star, --no-update-check, --via <v> and
 //   --port <n> stay accepted (parseArgs in bin/cozyclay.mjs).
 // - Ready: with COZYCLAY_DESKTOP=1 the launcher prints one JSON line,
-//   {"cozyclay":"ready","url":...,"version":...,"contract":1,"capabilities":[...]},
+//   {"cozyclay":"ready","url":...,"version":...,"contract":2,"capabilities":[...]},
 //   before the human "CozyClay is running at <url>" line, which stays word for
 //   word. A Studio whose human line comes with no JSON line before it predates
 //   the contract: treat it as contract 0.
 // - GET /__cozyclay/contract answers {contract, version, capabilities}
 //   (bin/studio-routes.mjs); a Studio before the contract answers 404.
-// - HOST_CONTRACT_VERSION changes only when a change to an agent route a host
-//   reads would break a host that is already installed: GET /agent/providers,
-//   /agent/models, /agent/sessions, /agent/video/providers and POST /agent/video.
-//   A new field is not a break. test/verify-host-contract.mjs pins the version
-//   with the fields hosts read.
-// - HOST_CAPABILITIES names optional features a host may use. "project-files":
-//   the Studio opens and saves projects through window.cozyclayHost.projectFiles
-//   when the host provides it (src/host-project-files.js). "agent-brief": the
-//   host hands the Studio's own agent one message with pictures through
-//   window.cozyclayHost.agentBrief and is told how that turn ended
-//   (src/host-agent-brief.js). "agent-usage": GET /agent/usage answers each
-//   subscription's usage as its provider last reported it
-//   (bin/agent/subscription-usage.mjs). "telemetry-setting": GET
-//   /__cozyclay/telemetry answers { enabled, active }, and POST sets it, so a
-//   host can show the privacy setting. "host-secret": with
-//   COZYCLAY_HOST_SECRET_FILE the Studio answers only requests that carry the
-//   secret in that file (bin/host-secret.mjs). "agent-bare-turn": POST
-//   /agent/turn takes { tools: "none" }: that turn's model has no Workflow
-//   tools and a short host prompt instead of the Workflow agent's
-//   (bin/agent/bare-turn.mjs HOST_TURN_PROMPT), for a host that brings its own
-//   canvas and rules in the turn's text. A new capability is not a break: a
-//   host that does not know a name ignores it.
-export const HOST_CONTRACT_VERSION = 1;
-export const HOST_CAPABILITIES = Object.freeze(["project-files", "agent-brief", "agent-usage", "telemetry-setting", "host-secret", "agent-bare-turn"]);
+// Contract 2 retires the built-in assistant and OAuth routes. Hosts connect
+// to a chosen scene file via the CLI or MCP. Ready and launch flags are stable.
+export const HOST_CONTRACT_VERSION = 2;
+export const HOST_CAPABILITIES = Object.freeze(["project-files", "telemetry-setting", "host-secret", "scene-preview"]);
 
 export function hostContract(version) {
 	return { contract: HOST_CONTRACT_VERSION, version, capabilities: [...HOST_CAPABILITIES] };

@@ -1,12 +1,7 @@
 import * as THREE from "three";
 import { ko } from "./locale.js";
 import { SHOT_ASPECT_RATIOS } from "./shot.js";
-import {
-	createSceneDocument,
-	loadSceneDocumentFromStorage,
-} from "./scenes.js";
 import { POSE_BONES } from "./poses.js";
-import { isPlaygroundEmbed, takePlaygroundProject } from "./playground.js";
 
 // Stated the way a crew states a setup: how far back, which side, how high the
 // lens rides, and what glass is on it. Order matters — Medium is the setup a
@@ -26,10 +21,7 @@ export const SHOT_ASPECT_PRESETS = Object.freeze({
 	"1:1": Object.freeze({ label: "1:1", aspect: SHOT_ASPECT_RATIOS["1:1"], width: 1080, height: 1080 }),
 	"4:3": Object.freeze({ label: "4:3", aspect: SHOT_ASPECT_RATIOS["4:3"], width: 1440, height: 1080 }),
 	"12:7": Object.freeze({ label: "12:7", aspect: SHOT_ASPECT_RATIOS["12:7"], width: 1536, height: 896, title: ko("Widescreen 12:7", "와이드스크린 12:7", "宽屏 12:7") }),
-	"fal 480P": Object.freeze({ label: "fal 480P", aspect: SHOT_ASPECT_RATIOS["fal 480P"], width: 1664, height: 960, title: ko("480p widescreen (832x480)", "480p 와이드 (832x480)", "480p 宽屏（832x480）") }),
 });
-/** Shipped rig names as the operator says them, not as the files spell them. */
-export { CHARACTER_MODEL_LABELS } from "./character-name.js";
 
 /** Sequential ids for spawned characters, collision-free against the cast. */
 export function nextCharacterId(list) {
@@ -48,9 +40,7 @@ export const OBJECT_DELETE_UNDO_MS = 7000;
 export const ASSET_DELETE_UNDO_MS = 7000;
 // White clay: every figure starts white (the renderer still drops the value a
 // little and shades the joint shells darker, so the body keeps its form).
-export const CLAY = "#ffffff";
-export const CLAY_B = "#ffffff";
-export const CLAY_X = "#ffffff";
+const CLAY = "#ffffff";
 // Muted clay colours for untinted block figures after the first, so people in
 // one scene can be told apart without anyone picking a colour.
 const CAST_COLOURS = ["#8fa8c2", "#a9bf98", "#c79aa6", "#c9b7a4"];
@@ -60,7 +50,7 @@ const CAST_COLOURS = ["#8fa8c2", "#a9bf98", "#c79aa6", "#c9b7a4"];
 export const defaultCharacterColour = (entry, index) => (entry.model === "x-bot-tpose" && index > 0 ? CAST_COLOURS[(index - 1) % CAST_COLOURS.length] : null);
 // Model/role default for a cast member; a user-picked entry.tint always wins
 // over this at render time.
-export const defaultCharacterTint = (entry, index) => defaultCharacterColour(entry, index) ?? (entry.model === "x-bot-tpose" ? CLAY_X : index === 0 ? CLAY : CLAY_B);
+export const defaultCharacterTint = (entry, index) => defaultCharacterColour(entry, index) ?? CLAY;
 
 /**
  * The first editor view should read like a blocking desk, not a security
@@ -97,62 +87,20 @@ export const DEFAULT_WORKSPACE_LAYOUT = Object.freeze({
 	hierarchyWidth: 300,
 	sidebarWidth: 380,
 	timelineHeight: 224,
-	insetWidth: 310,
-	insetHeight: 310,
-	insetCollapsed: false,
+	// A reference, not the work surface: it leaves the middle of the stage free until its user makes it larger.
+	insetWidth: 280,
+	insetHeight: 240,
+	insetCollapsed: true,
 	planZoom: 1,
 });
 
 export function loadWorkspaceLayout() {
-	// The landing-page playground is a fixed, chrome-less layout: the plan
-	// inset starts folded and nothing the visitor drags is written back.
-	if (isPlaygroundEmbed(globalThis.location?.search)) return { ...DEFAULT_WORKSPACE_LAYOUT, insetCollapsed: true };
 	try {
 		const saved = JSON.parse(localStorage.getItem(WORKSPACE_LAYOUT_KEY) || "null");
+		// The size of before was never shown: the page drew it at the one of now.
+		if (saved?.insetWidth === 310 && saved.insetHeight === 310) Object.assign(saved, { insetWidth: 280, insetHeight: 240 });
 		return saved ? { ...DEFAULT_WORKSPACE_LAYOUT, ...saved } : { ...DEFAULT_WORKSPACE_LAYOUT };
 	} catch {
 		return { ...DEFAULT_WORKSPACE_LAYOUT };
-	}
-}
-
-/** Load the Scene envelope once. Legacy single-scene objects are migrated by
- * scenes.js; a new room starts empty (createSceneDocument seeds no objects). */
-export function loadSceneStartup() {
-	// The landing-page playground never reads or writes the visitor's saved
-	// scenes: it opens the preset the page fetched (or an empty room if that
-	// fetch failed) and saving stays off for the whole session.
-	if (isPlaygroundEmbed(globalThis.location?.search)) {
-		const preset = takePlaygroundProject();
-		const document = preset?.document ?? createSceneDocument();
-		return { document, saveBlocked: true, error: null, startupCreatedScene: false, toast: null };
-	}
-	try {
-		const result = loadSceneDocumentFromStorage(localStorage);
-		if (result.status === "future") {
-			const document = createSceneDocument();
-			return {
-				document,
-				saveBlocked: true,
-				error: null,
-				toast: ko("Saved scenes were written by a newer CozyClay — they have been left untouched and this session will not save", "저장된 장면은 더 최신 CozyClay에서 만들어졌어요. 이 세션에서는 건드리지 않고 저장도 하지 않습니다."),
-			};
-		}
-		const document = result.document;
-		return {
-			document,
-			saveBlocked: false,
-			error: null,
-			// The startup scene is authored silently; without this flag the
-			// funnel's "scene created" step never fires for a brand-new room.
-			startupCreatedScene: result.status === "absent" || result.status === "corrupt",
-			toast: result.status === "corrupt"
-				? ko("Saved scenes were unreadable — starting fresh; your previous scenes were kept for recovery", "저장된 장면을 읽을 수 없어 새로 시작합니다. 이전 장면은 복구용으로 보관했어요.", "无法读取已保存的场景 — 将重新开始；之前的场景已保留以便恢复。")
-				: result.dropped > 0
-					? ko(`${result.dropped} saved scene(s) could not be restored`, `저장된 장면 ${result.dropped}개를 복원하지 못했어요.`, `有 ${result.dropped} 个已保存的场景无法恢复。`)
-					: null,
-		};
-	} catch {
-		const document = createSceneDocument();
-		return { document, saveBlocked: false, error: null, startupCreatedScene: true, toast: null };
 	}
 }

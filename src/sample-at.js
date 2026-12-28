@@ -136,7 +136,7 @@ export function sampleAt(scene, shot, frame) {
 				frame: sampledFrame - startFrame,
 			});
 			camera = owner === RAIL_OWNER_KEYS
-				? keyedCamera()
+				? keyedCamera() ?? cameraOnTrack(source.cameraTrack, sampledFrame, source)
 				: cameraOnTrack(source.cameraTrack, sampledFrame, source);
 			const aim = aimTake?.samples?.[Math.round(sampledFrame - startFrame) - aimTake.startFrame];
 			// A cut can retain fewer frames than a newly authored rail requires.

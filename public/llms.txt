@@ -2,11 +2,11 @@
 
 > CozyClay Desktop for Mac brings existing AI video subscriptions, storyboards and generated clips onto one canvas with zero credit markup. CozyClay Studio is our free, open-source 3D previs editor in the browser.
 
-## Key facts (checked 2026-12-22)
+## Key facts (checked 2026-12-23)
 
 - **Products**: **CozyClay Desktop** (local Mac canvas for AI video workflows, early access limited to 200 creators via Discord `#early-access`; Windows planned later) and **CozyClay Studio** (free, open-source browser 3D previs editor, AGPL-3.0, install via `npx cozyclay`).
 - **Billing model**: CozyClay Desktop does not resell AI video credits. Creators sign in to their existing subscriptions (Artlist, Kling, Runway, Higgsfield, and more) in Desktop's built-in browser; each service's own plan and limits apply.
-- **3D previs workflow**: Block a set with primitives, pose characters with bone-level control, author camera moves and cuts on a timeline, and export a first frame or mosaic-and-blur AI video reference clip for Seedance, Kling, or Veo.
+- **3D previs workflow**: Block a set with primitives or a Three.js scene module (`scene/content.js`), pose characters in Pose mode with IK/FK joints and keyframes, author camera moves and cuts on a timeline, and export a first frame, depth pass, or blur-and-mosaic AI video reference clip for Seedance, Kling, or Veo.
 - **Creator**: Doyun Ha (`https://github.com/HaD0Yun`).
 - **Full reference**: [llms-full.txt](https://cozyclay.org/llms-full.txt)
 
@@ -14,7 +14,7 @@
 
 - You already pay for one or more AI video subscriptions (Artlist, Kling, Runway, Higgsfield) and want one local Mac canvas for references, character sheets, storyboards, and takes without paying a second credit markup.
 - You need repeatable camera angles, lens consistency, or cut continuity across shots by blocking scenes in 3D before generating video.
-- You want a free, open-source, browser-based 3D previs tool (`npx cozyclay`) that an AI agent can also drive over MCP or `cclay live`.
+- You want a free, open-source, browser-based 3D previs tool (`npx cozyclay`) that an external AI agent can drive over MCP (`npx -y cozyclay@4 mcp`) or `cclay scene`.
 
 ## When another tool fits better
 
@@ -24,7 +24,7 @@
 
 ## CozyClay Studio
 
-Free, open source previs (previsualization) software that runs in a Chromium browser. Block a scene with primitives, pose characters with bone-level control, author camera moves and cuts on a timeline, then hand the same shot to an AI video model (Seedance, Kling, Veo) as a first frame or a reference clip. AGPL-3.0. Install: `npx cozyclay`.
+Free, open source previs (previsualization) software that runs in a Chromium browser. A scene is one Three.js module (`scene/content.js`) that a person edits by hand and any external coding agent edits over MCP or `cclay scene`. Block a scene with primitives, pose characters in Pose mode with IK/FK joints and keyframes, author camera moves and cuts on a timeline, then hand the same shot to an AI video model (Seedance, Kling, Veo) as a first frame, depth pass, or blur-and-mosaic reference clip. AGPL-3.0. Install: `npx cozyclay`.
 
 ## Pages
 
@@ -49,19 +49,26 @@ Free, open source previs (previsualization) software that runs in a Chromium bro
 
 ## Agent loop
 
-1. Install and open the Studio: `npx cozyclay`.
-2. Wait for a live editor: `cclay live status --wait`.
-3. Read before editing: `cclay live inspect --scope scene` or `--scope catalogue`.
-4. Apply one semantic batch with `cclay live arrange-objects`, `arrange-characters`, `frame-shot`, or `patch`.
-5. Verify the result. For a whole shot, use `cclay live verify --targets <id> --checks framing --range whole_clip --visual contact_sheet --out verify.png`.
-6. Use `--strict` when sampled framing findings should make the command fail. A sampled result is evidence for the returned frames, not proof of every frame.
-7. Read the receipt before retrying. `UNCERTAIN_APPLY` means reconcile or inspect first. `STALE_HANDLE` means status and workspace selection again.
+Requires Node.js 22.19 or newer and a Chromium browser (Chrome, Edge, Brave or Arc). A CozyClay scene is one Three.js module, normally `scene/content.js` in the user's project. Only connect files and tools the user trusts.
 
-The Studio, MCP server and `cclay live` use the same command contract. `script` can call several tools in one QuickJS transaction for computed layouts. Every authored edit returns a receipt and can be undone.
+Connect a coding agent (no separate install needed):
 
-Body motion: in the Studio's Agent panel the `motion` tool hands the request to a second model, the motion writer, and a deterministic engine builds the take; it needs a model sign-in in the Agent panel. Through MCP and `cclay live`, motion is the old engine's `motion.compile` with its QA report (guide: https://github.com/HaD0Yun/CozyClay/blob/main/docs/motion3-agent-guide.md).
+- Claude Code, with skills: `claude plugin marketplace add HaD0Yun/CozyClay` then `claude plugin install cozyclay@cozyclay`
+- Codex, with skills: `codex plugin marketplace add HaD0Yun/CozyClay` then `codex plugin add cozyclay@cozyclay`
+- Claude Code, tools only: `claude mcp add cozyclay -- npx -y cozyclay@4 mcp`
+- Codex, tools only: `codex mcp add cozyclay -- npx -y cozyclay@4 mcp`
+- Any other MCP client: run `npx -y cozyclay@4 mcp --file /absolute/path/to/scene/content.js` under `mcpServers.cozyclay`. Restart the client after changing settings.
 
-For source-checkout CI, start the same Studio in owned headless Chrome with `node tools/headless-studio.mjs --project shot.cclayproject --port 5920 --live-port 5924`; then point `COZYCLAY_LIVE_PORT=5924 cclay live ...` at it. The launcher owns the Vite and Chrome children and cleans them up on exit.
+The MCP server exposes seven scene tools: `scene_read`, `scene_edit`, `scene_write`, `scene_status`, `scene_control`, `scene_export`, and `scene_capture`. It writes nothing and opens no port until the first save; `scene_status` then returns the editor URL (normally `http://127.0.0.1:5196/scene/`).
+
+1. Call `scene_status` and `scene_read`. Keep the scene ID and give each editable root a stable `userData.cozyId` or `group({ id, name })`.
+2. Save working steps with `scene_edit` (unique text replacements) or `scene_write` (complete source), passing the latest `revision`. Re-read on conflict.
+3. Verify with `scene_status` (`inspect` for measurements) and `scene_capture` (up to eight frames as one picture). Export MP4s with `scene_export`.
+4. Report the file, preview URL and verified frames.
+
+From a terminal, `npm install -g cozyclay` provides `cclay scene` with the same operations: run `cclay scene init` then `cclay scene serve` in a new project directory (skip `init` for an existing `scene/content.js`), and open the printed URL.
+
+In 4.0, the built-in agent panel, its sign-ins and API keys, `cclay live`, the motion compiler, and the automatic pose model have been retired. Use your host client's agent (Claude Code, Codex, any MCP client, or CozyClay Desktop).
 
 ## Source
 

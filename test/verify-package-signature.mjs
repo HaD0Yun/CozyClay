@@ -21,12 +21,12 @@ if (process.argv[2] === "--digest") {
 {
 	const packed = mkdtempSync(join(tmpdir(), "cozyclay-package-order-"));
 	try {
-		mkdirSync(join(packed, "src"));
-		const contents = { "src/Zeta.js": "z\n", "src/alpha.js": "a\n", "src/ch.js": "ch\n", "src/cz.js": "cz\n" };
+		mkdirSync(join(packed, "bin"));
+		const contents = { "bin/Zeta.js": "z\n", "bin/alpha.js": "a\n", "bin/ch.js": "ch\n", "bin/cz.js": "cz\n" };
 		for (const [name, text] of Object.entries(contents)) writeFileSync(join(packed, name), text);
 		const hash = createHash("sha256");
 		// code units: "Z" (0x5a) before every lower-case letter, "ch" before "cz"
-		for (const name of ["src/Zeta.js", "src/alpha.js", "src/ch.js", "src/cz.js"]) hash.update(name).update("\0").update(contents[name]).update("\0");
+		for (const name of ["bin/Zeta.js", "bin/alpha.js", "bin/ch.js", "bin/cz.js"]) hash.update(name).update("\0").update(contents[name]).update("\0");
 		const expected = hash.digest("hex");
 		assert.equal(computePackageDigest(packed), expected, "the digest orders files by code unit, the same on every machine");
 		const seen = new Set();
@@ -47,6 +47,9 @@ const directory = mkdtempSync(join(tmpdir(), "cozyclay-package-signature-"));
 mkdirSync(join(directory, "dist"));
 mkdirSync(join(directory, "dist", "media"));
 mkdirSync(join(directory, "tools"));
+mkdirSync(join(directory, "dist", "scene-node", "scene"), { recursive: true });
+const content = join(directory, "dist", "scene-node", "scene", "content.js");
+writeFileSync(content, "export default 1;");
 writeFileSync(join(directory, "README.md"), "signed package\n");
 writeFileSync(join(directory, "dist", "media", "demo.mp4"), "demo video\n");
 writeFileSync(join(directory, "tools", "qa-check.mjs"), "qa script\n");
@@ -88,6 +91,9 @@ try {
 	assert.equal(officialPackageCheck(directory, { sourceCheckout: false, metadata: { ...named, name: "cozyclay-fork" }, publicKey: publicDer })(), false, "a renamed copy is not official");
 	assert.equal(officialPackageCheck(directory, { sourceCheckout: false, metadata: named })(), false, "a marker signed by another key is not official");
 
+	writeFileSync(content, "export default 2;");
+	assert.equal(verifyPackageMarker(marker, directory, metadata, publicDer), false, "scene scripts must be signed");
+	writeFileSync(content, "export default 1;");
 	writeFileSync(join(directory, "README.md"), "forked package\n");
 	assert.equal(verifyPackageMarker(marker, directory, metadata, publicDer), false, "modified package content is rejected");
 	assert.equal(verifyPackageMarker(join(directory, "missing.json"), directory, metadata, publicDer), false);

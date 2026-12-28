@@ -14,24 +14,7 @@ import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import { GIZMO_LAYER, POSER_LAYER } from "./dualview.jsx";
 // The surface layer (the shader chunk patch, installed when that module loads) is stage-finish-surface.js.
 import { applySurfaceLook } from "./stage-finish-surface.js";
-
-// The line width, in pixels of a frame 1080 rows tall: every frame scales it by its own height, so the viewport (any pane
-// size, any device pixel ratio) and the exports show the same share of the frame. 1 was the width of the pictures the
-// owner approved first (2026-11-16); seeing it in the Studio, the owner picked half of it, for the exports too.
-const LINE_WIDTH = 0.5;
-
-// tone: three's curve for the draw; exposure: a multiplier on the stage's own (Neutral lacks the 1/0.6 that three's ACES
-// applies); occlusion false: no soft contact darkening (stage-occlusion.js), a ramp the flat look has no place for.
-export const FINISH_LOOKS = Object.freeze({
-	toon: Object.freeze({
-		tone: THREE.NeutralToneMapping, exposure: 1.3,
-		surface: { bands: { level: 0.75, fill: 2.2, pool: 0.6, poolAt: 0.5, poolSoft: 0.35, reach: 8 } },
-		// own: how far an object's own line spreads, in kernel widths (1: as wide as a crease)
-		line: { color: "#0a0a0c", amount: 1, width: LINE_WIDTH, crease: 1, own: 1 },
-		occlusion: false,
-		saturation: 1.1,
-	}),
-});
+import { SKETCH_INK } from "./stage-sketch-ink.js";
 
 const VERTEX = "varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }";
 // The line kernel is the viewport's (dualview.jsx EDGE_FRAGMENT): a Sobel over log depth, owned by the nearer side, and one over the normals.
@@ -44,6 +27,7 @@ uniform float hasMarks;
 uniform float markReach;
 uniform vec2 texel;
 uniform vec3 lineColor;
+uniform bool sketch;
 uniform float lineAmount;
 uniform float lineWidth;
 uniform float creaseAmount;
@@ -51,6 +35,7 @@ uniform float saturation;
 uniform float cameraNear;
 uniform float cameraFar;
 varying vec2 vUv;
+${SKETCH_INK}
 float linearDepth( float value ) {
 	float z = value * 2.0 - 1.0;
 	return ( 2.0 * cameraNear * cameraFar ) / ( cameraFar + cameraNear - z * ( cameraFar - cameraNear ) );
@@ -82,20 +67,38 @@ float ink( vec2 x, vec2 y ) {
 }
 void main() {
 	vec3 color = texture2D( tColor, vUv ).rgb;
-	vec2 x = vec2( texel.x * lineWidth, 0.0 ), y = vec2( 0.0, texel.y * lineWidth );
+	// Fixed paper grain changes pencil pressure along the mark without
+	// introducing a new random pattern every time the frame is redrawn.
+	float grain = fract(52.982 * fract(dot(floor(vUv / texel), vec2(.06711, .005837)))) - .5;
+	float radius = sketch ? lineWidth * mix(.86 + .08 * grain, 1. + .31 * grain, paintAmount) : lineWidth;
+	vec2 x = vec2( texel.x * radius, 0.0 ), y = vec2( 0.0, texel.y * radius );
 	float centerZ = depthAt( vUv );
 	float zL = depthAt( vUv - x ), zR = depthAt( vUv + x ), zB = depthAt( vUv - y ), zT = depthAt( vUv + y );
 	vec3 nL = normalAt( vUv - x ), nR = normalAt( vUv + x ), nB = normalAt( vUv - y ), nT = normalAt( vUv + y );
 	float fade = mix( 0.42, 1.0, clamp( 3.0 / max( centerZ, 0.001 ), 0.0, 1.0 ) );
-	float owner = 1.0 - step( min( min( zL, zR ), min( zB, zT ) ) + max( 0.002, centerZ * 0.0015 ), centerZ );
-	float dTL = log2( 1.0 + depthAt( vUv - x + y ) ), dTR = log2( 1.0 + depthAt( vUv + x + y ) ), dBL = log2( 1.0 + depthAt( vUv - x - y ) ), dBR = log2( 1.0 + depthAt( vUv + x - y ) );
-	float dL = log2( 1.0 + zL ), dR = log2( 1.0 + zR ), dB = log2( 1.0 + zB ), dT = log2( 1.0 + zT );
-	float depthEdge = length( vec2( dTL + 2.0 * dL + dBL - dTR - 2.0 * dR - dBR, dTL + 2.0 * dT + dTR - dBL - 2.0 * dB - dBR ) );
 	vec3 nTL = normalAt( vUv - x + y ), nTR = normalAt( vUv + x + y ), nBL = normalAt( vUv - x - y ), nBR = normalAt( vUv + x - y );
 	vec3 normalX = nTL + 2.0 * nL + nBL - nTR - 2.0 * nR - nBR, normalY = nTL + 2.0 * nT + nTR - nBL - 2.0 * nB - nBR;
 	float normalEdge = sqrt( dot( normalX, normalX ) + dot( normalY, normalY ) );
-	float edge = max( max( smoothstep( 0.055, 0.16, depthEdge ) * owner, smoothstep( 0.7, 1.7, normalEdge ) * creaseAmount ), ink( x, y ) );
-	color = mix( color, lineColor, edge * lineAmount * fade );
+	float marks = ink(x, y);
+	float edge = marks;
+	// Line art needs only the four axial depths. Skip the diagonal
+	// samples and logarithms unless drawing on a painted surface.
+	if (!sketch || paintAmount > 0.) {
+		float owner = 1.0 - step( min( min( zL, zR ), min( zB, zT ) ) + max( 0.002, centerZ * 0.0015 ), centerZ );
+		float dTL = log2( 1.0 + depthAt( vUv - x + y ) ), dTR = log2( 1.0 + depthAt( vUv + x + y ) ), dBL = log2( 1.0 + depthAt( vUv - x - y ) ), dBR = log2( 1.0 + depthAt( vUv + x - y ) );
+		float dL = log2( 1.0 + zL ), dR = log2( 1.0 + zR ), dB = log2( 1.0 + zB ), dT = log2( 1.0 + zT );
+		float depthEdge = length( vec2( dTL + 2.0 * dL + dBL - dTR - 2.0 * dR - dBR, dTL + 2.0 * dT + dTR - dBL - 2.0 * dB - dBR ) );
+		edge = max(max(smoothstep(.055, .16, depthEdge) * owner, smoothstep(.7, 1.7, normalEdge) * creaseAmount), marks);
+	}
+	if (sketch) {
+		// Reciprocal depth is affine across a projected plane. A positive
+		// second difference catches its rim without shading a sloping face.
+		float rim = 2. - centerZ * min(1./zL + 1./zR, 1./zT + 1./zB);
+		vec3 n2 = 2. * normalTexel(vUv);
+		float bend = max(length(nL+nR-n2), length(nB+nT-n2));
+		float stroke = max(marks, sketchStroke(color, x, y, rim, normalEdge, bend));
+		color = sketchInk(color, stroke, edge, fade, grain);
+	} else color = mix(color, lineColor, edge * lineAmount * fade);
 	color = mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, saturation );
 	// the output target stores sRGB and encodes on write: hand it linear
 	gl_FragColor = vec4( toLinear( clamp( color, 0.0, 1.0 ) ), 1.0 );
@@ -120,7 +123,8 @@ export function createFinish() {
 	const normalMaterial = new THREE.MeshNormalMaterial({ blending: THREE.NoBlending, side: THREE.DoubleSide });
 	const finish = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FINISH, depthTest: false, depthWrite: false, toneMapped: false, uniforms: {
 		tColor: value(null), tNormal: value(null), tDepth: value(null), texel: value(new THREE.Vector2()), cameraNear: value(0.1), cameraFar: value(100),
-		lineColor: value(new THREE.Vector3()), lineAmount: value(0), lineWidth: value(1), creaseAmount: value(0.68), saturation: value(1),
+		lineColor: value(new THREE.Vector3()), sketch: value(false), lineAmount: value(0), lineWidth: value(1), creaseAmount: value(0.68), saturation: value(1),
+		paintAmount: value(0),
 		tMarks: value(null), hasMarks: value(0), markReach: value(1),
 	} });
 	// the mark pass: the solid set as depth only, then the own lines in white where they are seen. The surfaces sit a
@@ -129,13 +133,19 @@ export function createFinish() {
 	const markMaterial = new THREE.LineBasicMaterial({ color: 0xffffff, depthWrite: false, toneMapped: false });
 	const quad = new FullScreenQuad(), sizes = new Map(), clearColor = new THREE.Color(), display = new THREE.Color();
 	const depthTexture = (width, height) => Object.assign(new THREE.DepthTexture(width, height, THREE.UnsignedIntType), { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-	const targetsFor = (width, height) => {
-		const key = `${width}x${height}`;
+	let unsubscribe;
+	const targetsFor = (width, height, look) => {
+		const sketch = Boolean(look.sketch);
+		if (sketch) unsubscribe ??= look.sketch.onDispose(releaseTargets);
+		const key = `${width}x${height}:${sketch}`;
 		let set = sizes.get(key);
 		if (set) sizes.delete(key);
 		else {
 			// display-referred, as the canvas: the flag makes the materials tone-map and encode (see the head of this file)
-			const drawn = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, colorSpace: THREE.SRGBColorSpace, samples: 4, depthTexture: depthTexture(width, height) });
+			// As in stage-capture, RGBA8 keeps display values intact for pencil
+			// strokes and clamps out-of-range vertex colours before MSAA resolve.
+			const format = sketch ? { internalFormat: "RGBA8" } : { type: THREE.HalfFloatType };
+			const drawn = new THREE.WebGLRenderTarget(width, height, { ...format, colorSpace: THREE.SRGBColorSpace, samples: 4, depthTexture: depthTexture(width, height) });
 			drawn.isXRRenderTarget = true;
 			const prepass = new THREE.WebGLRenderTarget(width, height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples: 4, depthTexture: depthTexture(width, height) });
 			// multisampled and read filtered: the one-pixel lines come out smooth, and the ink reads between pixels
@@ -150,17 +160,25 @@ export function createFinish() {
 		}
 		return set;
 	};
+	// A stage and its preview alternate sizes every frame. Give each bucket
+	// its own output so a draw never reallocates the other pane's texture.
+	function viewTarget(width, height, look) {
+		const set = targetsFor(width, height, look);
+		return set.view ??= new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace, depthBuffer: false });
+	}
 	const srgb = (hex) => { display.set(hex); return new THREE.Vector3(...display.convertLinearToSRGB().toArray()); };
 	function render(renderer, scene, camera, output, look) {
-		const { drawn, prepass, marks } = targetsFor(output.width, output.height);
+		const { drawn, prepass, marks } = targetsFor(output.width, output.height, look);
 		const before = { target: renderer.getRenderTarget(), tone: renderer.toneMapping, exposure: renderer.toneMappingExposure, autoClear: renderer.autoClear, alpha: renderer.getClearAlpha(),
 			background: scene.background, override: scene.overrideMaterial, mask: camera.layers.mask, shadowAuto: renderer.shadowMap.autoUpdate, shadowNeeds: renderer.shadowMap.needsUpdate, after: scene.onAfterRender, before: scene.onBeforeRender };
 		renderer.getClearColor(clearColor);
 		const hidden = [];
 		try {
-			applySurfaceLook(scene, look.surface);
-			renderer.toneMapping = look.tone;
-			renderer.toneMappingExposure = before.exposure * look.exposure;
+			if (!look.sketch) {
+				applySurfaceLook(scene, look.surface);
+				renderer.toneMapping = look.tone;
+				renderer.toneMappingExposure = before.exposure * look.exposure;
+			}
 			renderer.autoClear = true;
 			// the set's own lines (on the layers this draw shows, not the editor's) are ink: out of the colour draw
 			const lines = [], set = camera.layers.mask & ~((1 << GIZMO_LAYER) | (1 << POSER_LAYER));
@@ -172,7 +190,8 @@ export function createFinish() {
 			});
 			renderer.setRenderTarget(drawn);
 			if (look.occlusion === false) scene.onAfterRender = () => {};
-			renderer.render(scene, camera);
+			if (look.sketch) look.sketch.draw(renderer, scene, camera);
+			else renderer.render(scene, camera);
 			scene.onAfterRender = before.after;
 			// lines read the normals and depth of the solid set
 			camera.layers.disable(GIZMO_LAYER);
@@ -221,9 +240,14 @@ export function createFinish() {
 			u.cameraNear.value = camera.near;
 			u.cameraFar.value = camera.far;
 			// colours of the frame pass are display values, like the frame they are mixed into
-			u.lineColor.value.copy(srgb(look.line.color));
+			u.sketch.value = Boolean(look.sketch);
+			if (look.sketch) u.paintAmount.value = look.paint;
+			else u.lineColor.value.copy(srgb(look.line.color));
 			u.lineAmount.value = look.line.amount;
-			u.lineWidth.value = look.line.width * (output.height / 1080);
+			// In look-through the canvas also contains the dimmed surround.
+			// Size pencil strokes against the actual shot, as in an export.
+			const gate = camera.view?.enabled ? camera.view.fullHeight / camera.view.height : 1;
+			u.lineWidth.value = look.sketch ? look.line.width * Math.max(.44, output.height * gate / 1080) : look.line.width * (output.height / 1080);
 			u.creaseAmount.value = look.line.crease;
 			u.saturation.value = look.saturation;
 			renderer.setRenderTarget(output);
@@ -246,14 +270,19 @@ export function createFinish() {
 			renderer.setRenderTarget(before.target);
 		}
 	}
-	function dispose() {
+	function releaseTargets() {
+		unsubscribe?.();
+		unsubscribe = null;
 		for (const set of sizes.values()) for (const target of Object.values(set)) { target.depthTexture?.dispose(); target.dispose(); }
 		sizes.clear();
+	}
+	function dispose() {
+		releaseTargets();
 		normalMaterial.dispose();
 		depthOnly.dispose();
 		markMaterial.dispose();
 		finish.dispose();
 		quad.dispose();
 	}
-	return { render, dispose };
+	return { render, viewTarget, dispose };
 }
