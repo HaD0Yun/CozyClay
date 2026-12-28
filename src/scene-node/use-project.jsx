@@ -2,6 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, us
 import { SCENES_STORAGE_KEY, createSceneDocument, serializeSceneDocument } from "../scenes.js";
 import { DEFAULT_CAST_STYLE, readProjectFile, rememberRecentProject, requestHandlePermission, storeProjectSession } from "../project.js";
 import { decodeProject, saveProject } from "./project-files.js";
+import { noteAutosave, noteOpened, noteSaved, noteSaveFailed } from "./telemetry.js";
 import { resolveProjectSource } from "./portable-source.js";
 import { restoreProjectAssets } from "../project-assets.js";
 import { resourceManifest } from "../project-resources.js";
@@ -24,8 +25,8 @@ function useLocalCopy(editor, blocked, storage) {
 			if (!timer) return;
 			clearTimeout(timer);
 			timer = null;
-			try { storage.setItem(SCENES_STORAGE_KEY, serializeSceneDocument(editor.read())); }
-			catch (error) { editor.notify(error.message); }
+			try { storage.setItem(SCENES_STORAGE_KEY, serializeSceneDocument(editor.read())); noteAutosave(); }
+			catch (error) { noteAutosave(error); editor.notify(error.message); }
 		};
 		const unsubscribe = editor.store.subscribe(() => { clearTimeout(timer); timer = setTimeout(save, 130); }, "project");
 		const suspend = () => {
@@ -134,6 +135,7 @@ export function useProject(live) {
 			if (editor.read() !== approved && !canReplace()) return;
 			install(next, doc, target, { pinned: candidate === live ? null : candidate });
 			candidate = null;
+			noteOpened(next.savedAt);
 			const lost = lostMotions(doc);
 			if (lost) editor.notify(ko(`${lost} figure(s) and what they move stand still: their motion needs CozyClay 3 (npx cozyclay@3.3.10). It stays in the project.`, `인물 ${lost}명과 그 모션이 움직이던 물건은 움직이지 않아요. 이 모션은 CozyClay 3(npx cozyclay@3.3.10)에서만 재생돼요. 프로젝트에는 그대로 남아 있어요.`, `${lost} 个人物及其带动的物体保持静止：其动作需要 CozyClay 3（npx cozyclay@3.3.10）。动作仍保存在项目中。`));
 			else if (!target && selected.handle) editor.notify(ko("This is a copy: the original file is unchanged.", "복사본을 열었어요. 원본 파일은 그대로예요.", "已打开副本，原始文件保持不变。"));
@@ -164,9 +166,10 @@ export function useProject(live) {
 			if (!blocked) storeProjectSession(name, project, storage);
 			setLoaded({ ...loaded, baseline: snapshot, handle: target, project: { ...project, name } });
 			setState("saved");
+			noteSaved(snapshot);
 		} catch (error) {
 			if (error.name === "AbortError") setState("saved");
-			else { setState("error"); editor.notify(error.message); }
+			else { setState("error"); noteSaveFailed(error); editor.notify(error.message); }
 		} finally { release(); }
 	}
 	const text = projectSaveState === "saving" ? ko("Saving…", "저장 중…", "保存中…")

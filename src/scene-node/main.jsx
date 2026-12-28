@@ -25,6 +25,7 @@ import { openSceneEdits } from "./scene-edits.js";
 import { createRuntimeErrors } from "./source-error.js";
 import { createSource } from "./source.js";
 import { loadSceneSource } from "./source-loader.js";
+import { noteAutosave, noteReady, noteSourceFailed, startTelemetry } from "./telemetry.js";
 import SceneStage, { SceneRoot } from "./SceneStage.jsx";
 
 installDomMutationGuard();
@@ -78,7 +79,7 @@ function bind(factory, { code, sha256 }, prior, revision, detached = false) {
 		const runtimeErrors = createRuntimeErrors(revision);
 		return { ...source, template, defaults, revision, program, detached, restore, retire, runtimeErrors, Stage: SceneStage, renderRoot,
 			ready, get mounted() { return mounted; },
-			markMounted(value) { mounted = value; if (value) resolveMount(); } };
+			markMounted(value) { mounted = value; if (value) { resolveMount(); noteReady(); } } };
 	} catch (error) { source.dispose(); throw error; }
 }
 
@@ -124,6 +125,7 @@ async function refresh(revision, latest, pause) {
 		}
 		retire(previous, editor);
 	} catch (error) {
+		noteSourceFailed("load", error);
 		if (source !== current) source?.dispose();
 		if (!current && latest()) root.render(<p role="alert">{ko("Cannot open the scene.", "장면을 열 수 없습니다.", "无法打开场景。")} {error.message}</p>);
 		throw error;
@@ -138,9 +140,10 @@ async function saveEdits() {
 
 async function start() {
 	if (!host) return refresh(null, () => true);
-	if (host.dataset.scene) scope = await openSceneEdits(host.dataset.scene, scope, error => session.current?.editor.notify(error.message));
+	if (host.dataset.scene) scope = await openSceneEdits(host.dataset.scene, scope, error => { noteAutosave(error); session.current?.editor.notify(error.message); });
 	livePreview(host.content, host.dataset.scene ?? "", refresh, () => session.current?.editor, saveEdits);
 }
+void startTelemetry(!!host);
 start().catch(error => {
 	console.error(error);
 	if (!current) root.render(<p role="alert">{ko("Cannot open the scene.", "장면을 열 수 없습니다.", "无法打开场景。")} {error.message}</p>);

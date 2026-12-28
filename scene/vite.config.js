@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { relative, resolve } from "node:path";
 import { readFileSync } from "node:fs";
+import { errorAreasTable } from "../src/error-where-plugin.js";
 
 // Keep this target independent of the web application even in lazy chunks.
 function checkSceneBoundary() {
@@ -34,6 +35,8 @@ const resources = [
 // The Desktop node reuses the Studio shell with its own startup and trusted scene.
 export default defineConfig({
   publicDir: false,
+  // The usage events leave through a few lines of our own, not the analytics SDK the website loads.
+  resolve: { alias: [{ find: /^posthog-js(\/.*)?$/, replacement: resolve("src/telemetry-client.js") }] },
   define: {
     "import.meta.env.VITE_THREE_NODE": JSON.stringify("1"),
     "import.meta.env.VITE_COZYCLAY_VERSION": JSON.stringify(JSON.parse(readFileSync("package.json", "utf8")).version),
@@ -45,6 +48,7 @@ export default defineConfig({
   worker: { format: "es", plugins: () => [checkSceneBoundary()] },
   plugins: [
     react(),
+    errorAreasTable(),
     checkSceneBoundary(),
     {
       name: "scene-source",

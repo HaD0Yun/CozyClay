@@ -9,8 +9,9 @@ import { initScene, openScene } from "./file.mjs";
 import { runTool } from "./tools.mjs";
 import { guide } from "./guide.mjs";
 import { takeHostSecret } from "../host-secret.mjs";
+import { cliUsage } from "../agent-usage.mjs";
 
-const usage = `cclay-scene <command> [--file scene/content.js] [--port 5196]
+const help = `cclay-scene <command> [--file scene/content.js] [--port 5196]
   cclay scene <command> [--file scene/content.js] [--port 5196]
 
   init                    create a starter module, never overwrite a file
@@ -100,7 +101,7 @@ function parse(argv) {
 	if (values.help || !positionals.length) return null;
 	const [action] = positionals;
 	if (positionals.length !== 1 || !["init", "serve", "read", "edit", "write", "status", "capture", "control", "export", "config", "mcp"].includes(action)) {
-		throw new Error(usage);
+		throw new Error(help);
 	}
 	const review = ["frames", "inspect", "out"];
 	const specific = { read: ["find", "context"], status: ["frames", "inspect"], export: ["height", "shot", "shotId"], capture: ["frame", "reference", ...review], edit: ["revision", ...review], write: ["revision", ...review], config: ["serve"], mcp: ["serve"] };
@@ -190,14 +191,18 @@ async function execute(options) {
 	return result;
 }
 
-/** `reportLaunch(command)` gives what a page of the editor this run serves is reported with. */
-export async function runScene(argv, { reportLaunch } = {}) {
+/** `reportLaunch(command)` gives what a page of the editor this run serves is reported with, `telemetry` what its use is. */
+export async function runScene(argv, { reportLaunch, telemetry } = {}) {
+	let usage;
 	try {
 		const options = parse(argv);
-		if (!options) { console.log(usage); return; }
-		const result = await execute({ ...options, onOpen: reportLaunch?.(options.action) });
+		if (!options) { console.log(help); return; }
+		if (telemetry && !["init", "serve", "config", "mcp"].includes(options.action)) usage = cliUsage(telemetry, options.action);
+		const result = await execute({ ...options, telemetry, onOpen: reportLaunch?.(options.action) });
+		usage?.done({ result });
 		if (result) console.log(JSON.stringify(result));
 	} catch (error) {
+		usage?.done({ error });
 		console.error(error.message);
 		process.exitCode = 1;
 	}

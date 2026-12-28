@@ -3,6 +3,7 @@ import { flipRows } from "../offscreen-export.js";
 import { shotInspector } from "./shot-inspection.js";
 import { formatSourceError, sourceFailure } from "./source-error.js";
 import { control } from "./agent-control.js";
+import { asAgent } from "./telemetry.js";
 import { describe, describeDelta, pencilOf } from "./describe-scene.js";
 
 const READY_TIMEOUT_MS = 2000;
@@ -160,7 +161,7 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 			if (action === "export") return { revision, ...await exportVideo(session(), message) };
 			if (action === "control") {
 				const before = message.steps ? describe(view) : null;
-				const result = await control(session(), message.steps, pause);
+				const result = await asAgent(() => control(session(), message.steps, pause));
 				return { revision, ...result, ...(result.done ? describeDelta(before, describe(session().view), message.steps) : {}) };
 			}
 			if (action === "measure") {

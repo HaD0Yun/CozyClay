@@ -438,7 +438,7 @@ console.log("PASS export retries, scene size, stop stage/progress, new export ki
 console.log("PASS friction counters: closed buckets, per-event caps, validator, and feature-detected long tasks");
 
 // Removed execution and UI hooks must never forward payloads.
-for (const event of ["agent:prompt_sent", "agent:tool_executed", "mcp:tool_executed", "workflow:started", "studio:refused"]) {
+for (const event of ["agent:prompt_sent", "agent:tool_executed", "mcp:tool_executed", "workflow:started"]) {
 	assert.equal(Object.hasOwn(analytics.EVENT_PROPERTIES, event), false);
 	assert.deepEqual(sanitizeProps(event, { tool_name: "other", code: "TARGET_BUSY", turn_id: "a".repeat(32) }), {});
 }
@@ -552,8 +552,8 @@ for (const event of removedEvents) assert.equal(privacyHtml.includes(event), fal
 console.log("PASS removed motion-generation and sample events stay off the allowlist and the privacy page");
 const shippedPrivacyHtml = readFileSync(new URL("../privacy/index.html", import.meta.url), "utf8");
 assert.ok(shippedPrivacyHtml.includes(privacyHtml.split("\n---\n")[1].trimEnd()), "the shipped privacy body matches its source disclosure");
-// The SDK has a closed list. The launcher and automatic page view have their own emitters.
-const allowed = [...Object.keys(analytics.EVENT_PROPERTIES), "cli:launched", "$pageview"].sort();
+// The SDK has a closed list. The launcher, its tool counts and the automatic page view have their own emitters.
+const allowed = [...Object.keys(analytics.EVENT_PROPERTIES), "cli:launched", "agent:tools_used", "$pageview"].sort();
 const privacyDoc = readFileSync(new URL("../docs/privacy.md", import.meta.url), "utf8");
 const listed = cells => [...cells].flatMap(([, value]) => value.replaceAll("\x60", "").split(/,\s*/)).sort();
 assert.deepEqual(listed(privacyHtml.matchAll(/<tr><td>([^<]+)<\/td>/g)), allowed, "the published table matches the event list");
@@ -631,8 +631,9 @@ console.log("PASS export lifecycle pairing, async failure/cancellation, duration
 console.log("PASS export allowlists, legacy payloads and analytics failure noninterference");
 console.log("PASS disclosure event/schema tokens and global clock/random failure noninterference");
 
+assert.deepEqual(sanitizeProps("craft:first_edit", { edit_kind: "pose_edit", definition_version: 3, prompt: "private" }), { edit_kind: "pose_edit", definition_version: 3 });
 // Retired editor events cannot send their former fields or free text.
-for (const event of ["craft:first_edit", "playground:first_edit", "survey:use_case"]) {
+for (const event of ["playground:first_edit", "survey:use_case"]) {
 	assert.ok(!Object.hasOwn(analytics.EVENT_PROPERTIES, event));
 	assert.deepEqual(sanitizeProps(event, { edit_kind: "pose_edit", definition_version: 2, prompt: "private" }), {});
 }
@@ -814,6 +815,7 @@ try {
 			$process_person_profile: _p, $session_id: _s, ...counters } = summary.properties;
 		assert.deepEqual(counters, {
 			active_time: ended.properties.duration_bucket,
+			refusals_ui: "0", refusals_agent: "0", edits: "0", undos: "0", rage_clicks: "0", dead_clicks: "0",
 			errors: "2", search_empty: "0", long_tasks: "1", long_task_max: "150-500", late_tick_ratio: "0",
 		}, "the end beacon sends the session's counters as closed buckets");
 		friction.reset();

@@ -5,7 +5,7 @@
 // elements or text: callers pass counts and durations, never content.
 import { SESSION_DURATION_BUCKETS } from "./analytics-values.js";
 
-const COUNTERS = /*#__PURE__*/ Object.freeze(["errors", "search_empty", "long_tasks"]);
+const COUNTERS = /*#__PURE__*/ Object.freeze(["refusals_ui", "refusals_agent", "edits", "undos", "errors", "rage_clicks", "dead_clicks", "search_empty", "long_tasks"]);
 export const FRICTION_SUMMARY_KEYS = /*#__PURE__*/ Object.freeze(["active_time", ...COUNTERS, "long_task_max", "late_tick_ratio"]);
 const COUNT_BUCKETS = /*#__PURE__*/ new Set(["0", "1", "2", "3", "4-5", "6-10", "gte11"]);
 const LONG_TASK_BUCKETS = /*#__PURE__*/ new Set(["lt50", "50-150", "150-500", "500-2000", "gte2000"]);
@@ -17,6 +17,15 @@ let longTaskMax = 0;
 let lateTicks = 0;
 let totalTicks = 0;
 let observing = false;
+let engaged = 0, lastInput = -Infinity;
+const INPUT_GAP_MS = 60_000;
+
+/** A click, key or wheel. Time counts as spent in the editor while the next one follows within a minute. */
+export function noteInput(at = Date.now()) {
+	if (at - lastInput <= INPUT_GAP_MS) engaged += Math.max(0, at - lastInput);
+	lastInput = at;
+}
+export const engagedMs = () => engaged;
 
 /** 0, 1, 2, 3, 4-5, 6-10, gte11: small counts stay distinguishable. */
 export function bucketFrictionCount(value) {
@@ -48,7 +57,6 @@ export function bucketLateTicks(late, total) {
 
 /** Count n occurrences of a known counter. Unknown names are ignored. */
 export function bump(name, n = 1) {
-	if (import.meta.env?.VITE_THREE_NODE === "1") return false;
 	if (!counts.has(name) || !Number.isFinite(n) || n < 1) return false;
 	counts.set(name, counts.get(name) + Math.floor(n));
 	return true;
@@ -56,7 +64,6 @@ export function bump(name, n = 1) {
 
 /** True while `event` has been admitted fewer than `cap` times this session. */
 export function admit(event, cap) {
-	if (import.meta.env?.VITE_THREE_NODE === "1") return false;
 	const seen = admitted.get(event) ?? 0;
 	if (!(seen < cap)) return false;
 	admitted.set(event, seen + 1);
@@ -71,7 +78,6 @@ export function noteLongTask(ms) {
 
 /** One playback run's ticks: how many ran late out of how many. */
 export function noteTick(late, total) {
-	if (import.meta.env?.VITE_THREE_NODE === "1") return;
 	if (!Number.isInteger(late) || !Number.isInteger(total) || late < 0 || total < late) return;
 	lateTicks += late;
 	totalTicks += total;
@@ -116,4 +122,6 @@ export function reset() {
 	longTaskMax = 0;
 	lateTicks = 0;
 	totalTicks = 0;
+	engaged = 0;
+	lastInput = -Infinity;
 }

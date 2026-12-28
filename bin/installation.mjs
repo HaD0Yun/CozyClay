@@ -31,6 +31,9 @@ export const STATE_FILE = join(STATE_DIR, "state.json");
 // launch_host: read from this launch's own --via and COZYCLAY_DESKTOP, not from the first launch's stored source.
 export const takeRuntime = () => takeRuntimeTelemetryConfig(STATE_FILE, { appVersion: VERSION, officialPackage: OFFICIAL_PACKAGE, installKind: INSTALL_KIND, launchHost: LAUNCH_HOST });
 
+/** What an editor page and an agent's tools of this copy are counted with (bin/telemetry-relay.mjs, bin/agent-usage.mjs). */
+export const TELEMETRY = { takeRuntime, stateFile: STATE_FILE, updateStatus: () => (updateChecksOn(true, process.env, STATE_DIR) ? readUpdateStatus(VERSION, STATE_DIR) : "unknown") };
+
 /** Reports the first page this run serves. `entry` is what served it: "studio", "serve" or "mcp". */
 export const reportLaunch = (entry, updateChecks = updateChecksOn(true, process.env, STATE_DIR)) => () => {
 	const runtime = { ...takeRuntime(), entry, updateStatus: updateChecks ? readUpdateStatus(VERSION, STATE_DIR) : "unknown" };

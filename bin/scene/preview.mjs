@@ -5,11 +5,11 @@ export const showsScene = scene => query(scene, "status", {}).then(status => sta
 
 // The editor an MCP client brings with it. Clients start their servers in every folder they open, so nothing listens
 // here until a tool needs the saved scene.
-export function clientPreview({ file, port, hostSecret, onOpen }) {
+export function clientPreview({ file, port, hostSecret, onOpen, telemetry }) {
 	let server, shown = false;
 	async function listen(at) {
 		const { serveScene } = await import("./serve.mjs");
-		server = await serveScene({ file, port: at, hostSecret, onOpen });
+		server = await serveScene({ file, port: at, hostSecret, onOpen, telemetry });
 		console.error("http://127.0.0.1:" + server.address().port + "/scene/");
 	}
 	return {

@@ -1,6 +1,6 @@
 import { appVersion } from "./app-version.js";
 import { ERROR_TYPE_VALUES, EXPORT_FAILURE_CODES, LAUNCH_HOST_VALUES, NO_REPLAY, REPLAY_INIT, UI_LOCALE_VALUES, exportPropAllowed, recordsReplay, sceneSourceAllowed, uiLocale } from "./analytics-values.js";
-import { FRICTION_SUMMARY_KEYS, bump as bumpFriction, observeLongTasks, snapshot as frictionSnapshot } from "./analytics-friction.js";
+import { FRICTION_SUMMARY_KEYS, bump as bumpFriction, observeLongTasks, engagedMs, snapshot as frictionSnapshot } from "./analytics-friction.js";
 import { beaconSender, installSessionBeacons } from "./analytics-session.js";
 import { STRICT_EVENT_KEYS, strictPropValidator } from "./analytics-strict.js";
 import { launcherUpdateStatus, randomPageId } from "./analytics-page.js";
@@ -9,6 +9,7 @@ const CAST_PROPERTY_VALUES = /*#__PURE__*/ Object.freeze({
 	surface: /*#__PURE__*/ new Set(["assets", "agent", "mcp"]),
 });
 
+const RELAY_ID = "00000000-0000-4000-8000-000000000000";
 const OPT_OUT_KEY = "cozyclay.analyticsOptOut";
 const INTERNAL_QA_KEY = "cozyclay.internalQa";
 const ACTIVATION_KEY = "cozyclay.analyticsActivation";
@@ -16,17 +17,15 @@ const ACTIVATION_KEY = "cozyclay.analyticsActivation";
 // Mirror CAST_STYLES in project.js; kept local so analytics stays import-light.
 const CAST_STYLE_VALUES = /*#__PURE__*/ new Set(["rig", "capsule", "hybrid"]);
 const UPDATE_STATUS_VALUES = /*#__PURE__*/ Object.freeze(["latest", "outdated", "unknown"]);
-const DEFAULT_ALLOWED_ORIGINS = /*#__PURE__*/ Object.freeze([
-	"https://cozyclay.org",
-	"https://www.cozyclay.org",
-]);
+const DEFAULT_ALLOWED_ORIGINS = /*#__PURE__*/ Object.freeze(["https://cozyclay.org", "https://www.cozyclay.org"]);
 const EXPORT_ATTEMPT_KEYS = ["attempt_id", "export_kind", "format", "surface", "is_retry", "retry_of", "objects"];
 export const EVENT_PROPERTIES = /*#__PURE__*/ (() => Object.freeze({
 	"install:first_launch": ["heard_from"],
 	"app:session_started": ["session_id"],
-	"app:session_ended": ["duration_bucket", "action_count_bucket", "scenes_touched", "session_id"],
-	"app:session_checkpoint": ["duration_bucket", "action_count_bucket", "scenes_touched", "session_id", "checkpoint_seq", ...FRICTION_SUMMARY_KEYS.filter((key) => key !== "active_time")],
+	"app:session_ended": ["duration_bucket", "engaged_bucket", "action_count_bucket", "scenes_touched", "session_id"],
+	"app:session_checkpoint": ["duration_bucket", "engaged_bucket", "action_count_bucket", "scenes_touched", "session_id", "checkpoint_seq", ...FRICTION_SUMMARY_KEYS.filter((key) => key !== "active_time")],
 	...STRICT_EVENT_KEYS,
+	"craft:first_edit": ["edit_kind", "definition_version"],
 	"app:error": ["error_kind", "error_type", "error_source", "error_file", "error_line", "error_col", "where", "locale"],
 	"device:profile": ["gpu_vendor", "gpu_class", "webgl", "cpu_bucket", "memory_bucket", "frame_rate_bucket"],
 	"feature:used": ["name"],
@@ -53,7 +52,7 @@ const FEATURE_NAMES = /*#__PURE__*/ new Set([
 	"pose_edit", "camera_fly", "orbit", "dolly_rail", "crane_graph", "timeline_scrub",
 	"export_frame", "export_video",
 	"export_depth_video", "export_keyframe_pack", "export_render_pass", "export_storyboard", "export_ai_reference",
-	"auto_color", "sample_motion", "agent_demo",
+	"auto_color", "sample_motion", "agent_demo", "object_path",
 ]);
 // Every value arrives only through `npx cozyclay --via <source>`: `site`, `playground` and `installer`
 // from copy commands and installers; there is no first-launch prompt.
@@ -290,6 +289,8 @@ function classifyGpu(renderer) {
 	return { gpu_vendor: "other", gpu_class: "unknown" };
 }
 
+// The scene file runs from a blob under this name: its mistakes are the user's code, not the editor's.
+const SCENE_FRAME = /^[^\n]*\n?[^\n]*(?:blob:https?:|\/scene\/content\.js)/;
 const STACK_LOCATION = /((?:https?|chrome-extension|moz-extension|safari-extension|safari-web-extension):\/\/[^\s()]+?):(\d+):(\d+)/g;
 
 function errorSource(url, origin) {
@@ -348,6 +349,7 @@ export function describeError({ error, filename, lineno, colno, kind = "error" }
 		location = frames.find((frame) => errorSource(frame.url, origin) === "app") ?? location ?? frames[0] ?? null;
 	}
 	if (!location) return props;
+	if (SCENE_FRAME.test(String(error?.stack ?? "")) || String(filename).startsWith("blob:")) return { ...props, error_source: "external" };
 	props.error_source = errorSource(location.url, origin);
 	if (props.error_source !== "app") return props;
 	const file = scriptBasename(location.url);
@@ -544,6 +546,8 @@ export function resolveAnalyticsRuntime({
 		// A source checkout sends nothing (docs/privacy.md), whatever the launcher handed this page.
 		if (runtime.installKind === "clone") return { kind: "disabled", reason: "source checkout" };
 		if (!isLoopbackOrigin(origin)) return { kind: "disabled", reason: "unapproved origin" };
+		// The scene editor posts to its own server, which adds the key and the installation id (bin/telemetry-relay.mjs).
+		if (runtime.relay === true) runtime = { ...runtime, apiKey: "relay", installationId: RELAY_ID, updateStatus: null };
 		if (typeof runtime.apiKey !== "string" || runtime.apiKey.length === 0) {
 			return { kind: "disabled", reason: "no key" };
 		}
@@ -565,7 +569,7 @@ export function resolveAnalyticsRuntime({
 			originKind: "local",
 			internalQa: runtime.internalQa === true,
 			// From the CLI's existing registry check; offline or opted-out is unknown.
-			updateStatus: UPDATE_STATUS_VALUES.includes(runtime.updateStatus) ? runtime.updateStatus : "unknown",
+			updateStatus: runtime.relay ? null : UPDATE_STATUS_VALUES.includes(runtime.updateStatus) ? runtime.updateStatus : "unknown",
 		};
 	}
 	if (!env.VITE_POSTHOG_KEY) return { kind: "disabled", reason: "no key" };
@@ -608,8 +612,6 @@ function disabledReason(env) {
 
 /** `lite` (the landing page): $pageview and explicit events only; no session, error, long-task or device signals. */
 export async function initAnalytics({ lite = false } = {}) {
-	// Desktop owns the scene surface. Do not start a second SDK or session recorder.
-	if (import.meta.env?.VITE_THREE_NODE === "1") return;
 	if (initialized || initPromise) return initPromise;
 	// Explicit hosted opt-in only. This flag never changes consent or build
 	// policy; npm installations use the CLI-owned state instead.
@@ -689,7 +691,7 @@ export async function initAnalytics({ lite = false } = {}) {
 			if (resolved.distribution === "npm" && !lite) {
 				track("app:session_started", PAGE_LOAD_ID ? { session_id: PAGE_LOAD_ID } : {});
 				// The launcher marks the first launch done only once this page confirms it went out (#1408).
-				if (resolved.firstLaunch) { track("install:first_launch", resolved.firstLaunchHeardFrom ? { heard_from: resolved.firstLaunchHeardFrom } : {}); void ackFirstLaunch(resolved.apiHost); }
+				if (resolved.firstLaunch) { track("install:first_launch", resolved.firstLaunchHeardFrom ? { heard_from: resolved.firstLaunchHeardFrom } : {}); if (!runtimeConfig().relay) void ackFirstLaunch(resolved.apiHost); }
 			}
 		} catch {
 			console.info("[analytics] initialization failed");
@@ -700,7 +702,7 @@ export async function initAnalytics({ lite = false } = {}) {
 
 export function track(event, props = {}) {
 	// The allowlist is the gate: an event it does not name is never sent.
-	if (import.meta.env?.VITE_THREE_NODE === "1" || !Object.hasOwn(EVENT_PROPERTIES, event)) return;
+	if (!Object.hasOwn(EVENT_PROPERTIES, event)) return;
 	// The first project is made at mount, before the SDK has loaded: the event waits for it (#1364).
 	if (!initialized) return void initPromise?.then(() => { if (initialized) track(event, props); });
 	if (!enabled || !posthog) return;
@@ -732,7 +734,7 @@ export function sculptRunTelemetry(state, { hadTarget = false } = {}) {
 }
 
 export function trackFeature(name) {
-	if (import.meta.env?.VITE_THREE_NODE === "1" || !initialized || !enabled || !posthog || !FEATURE_NAMES.has(name) || featureNamesSeen.has(name)) return false;
+	if (!initialized || !enabled || !posthog || !FEATURE_NAMES.has(name) || featureNamesSeen.has(name)) return false;
 	featureNamesSeen.add(name);
 	track("feature:used", { name });
 	return true;
@@ -741,7 +743,6 @@ export function trackFeature(name) {
 /** True while events would actually be sent. Callers use it to skip work that
  * only exists for telemetry, such as classifying every authored edit. */
 export function analyticsActive() {
-	if (import.meta.env?.VITE_THREE_NODE === "1") return false;
 	try { return initialized && enabled && Boolean(posthog) && !getAnalyticsOptOut(); } catch { return false; }
 }
 
@@ -879,7 +880,7 @@ function installSessionEndListeners(resolved, globalProperties) {
 		live: () => enabled && Boolean(posthog) && !getAnalyticsOptOut() && !posthog.has_opted_out_capturing(),
 		identity: () => ({ ...globalProperties, distinct_id: posthog.get_distinct_id(), $process_person_profile: false, $session_id: sdkSessionId() }) });
 	installSessionBeacons({ target: window, send, startedAt: sessionStartedAt, friction: frictionSnapshot, summary: () => ({ session_id: PAGE_LOAD_ID,
-		duration_bucket: bucketSessionDuration(Date.now() - sessionStartedAt), action_count_bucket: bucketCount(sessionActionCount), scenes_touched: Math.min(20, sessionScenesTouched) }) });
+		duration_bucket: bucketSessionDuration(Date.now() - sessionStartedAt), engaged_bucket: bucketSessionDuration(engagedMs()), action_count_bucket: bucketCount(sessionActionCount), scenes_touched: Math.min(20, sessionScenesTouched) }) });
 }
 
 // undefined (left out of the beacon) when the SDK has none to give.
@@ -894,7 +895,7 @@ export function noteUpdateStatus(status) {
 }
 
 export function trackActivation(path) {
-	if (import.meta.env?.VITE_THREE_NODE === "1" || !initialized || !enabled || activationFired) return;
+	if (!initialized || !enabled || activationFired) return;
 	const tracked = readStorage(ACTIVATION_KEY) === "1";
 	if (!shouldFireActivation({ activationTracked: tracked })) {
 		activationFired = true;

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join, resolve } from "node:path";
 import { serveScene } from "./scene/serve.mjs";
 import { showsScene } from "./scene/preview.mjs";
-import { INSTALL_KIND, LAUNCH_HOST, OFFICIAL_PACKAGE, PKG_ROOT, SOURCE_CHECKOUT, STATE_DIR, STATE_FILE, VERSION, reportLaunch, takeRuntime } from "./installation.mjs";
+import { INSTALL_KIND, LAUNCH_HOST, OFFICIAL_PACKAGE, PKG_ROOT, SOURCE_CHECKOUT, STATE_DIR, STATE_FILE, TELEMETRY, VERSION, reportLaunch, takeRuntime } from "./installation.mjs";
 import { closeServer } from "./update-restart.mjs";
 import { openBrowser } from "./open-browser.mjs";
 import { maybeAskForStar } from "./star-prompt.mjs";
@@ -111,7 +111,7 @@ const argv = process.argv.slice(2);
 if (argv[0] === "scene" || argv[0] === "mcp") {
 	const { runScene } = await import("./scene/run.mjs");
 	// An MCP client that starts cozyclay mcp has no second process to serve the editor.
-	await runScene(argv[0] === "scene" ? argv.slice(1) : ["mcp", "--serve", ...argv.slice(1)], { reportLaunch });
+	await runScene(argv[0] === "scene" ? argv.slice(1) : ["mcp", "--serve", ...argv.slice(1)], { reportLaunch, telemetry: TELEMETRY });
 } else if (argv[0] === "live") {
 	console.error("The old live hub has retired. Use cclay scene --help for file-based tools.");
 	process.exitCode = 1;
@@ -171,7 +171,7 @@ if (argv[0] === "scene" || argv[0] === "mcp") {
 		});
 		server = await serveScene({
 			port: opts.port, file, sceneId: (opts.file && opts.sceneId) || null, defaultScene: !opts.file, hostSecret, routes,
-			onOpen: reportLaunch("studio", updateChecksEnabled),
+			onOpen: reportLaunch("studio", updateChecksEnabled), telemetry: TELEMETRY,
 		});
 	} catch (error) {
 		// The same scene is open already, for example by the MCP server of an agent: show that editor.

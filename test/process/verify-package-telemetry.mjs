@@ -275,6 +275,15 @@ try {
 		assert.equal(await sceneOf(origin), example, "a host app names its scene or gets the example");
 	});
 	await served([...await plain(), "--file", own], { cwd: empty }, async origin => assert.equal(await sceneOf(origin), folderScene));
+	// The page reports through the server it came from, and only the listed events.
+	await served(await plain(), { cwd: project }, async origin => {
+		const config = await (await fetch(origin + "/__cozyclay/analytics")).json();
+		assert.equal(config.relay, true);
+		const post = event => fetch(origin + "/__cozyclay/e/", { method: "POST", headers: { origin }, body: JSON.stringify({ event, properties: { boot: "lt2s" } }) });
+		assert.equal((await post("studio:ready")).status, 204);
+		assert.equal((await post("private:thing")).status, 400);
+		assert.deepEqual((await sentToSink(1)).map(({ event, properties }) => [event, properties.boot, properties.app_version]), [["studio:ready", "lt2s", packageMetadata.version]]);
+	});
 	const serve = ["scene", "serve", "--port", "0"], address = /(http:\/\/127[^\s]+)/;
 	await served(serve, { cwd: project, line: address }, async origin => {
 		await fetch(origin + "/scene/");
@@ -290,7 +299,9 @@ try {
 		await agent.connect(new StdioClientTransport({ command: process.execPath, args: [launcher, "mcp", "--port", "0"], cwd: project, env: { ...telemetryOn, ...env }, stderr: "ignore" }));
 		try {
 			const status = JSON.parse((await agent.callTool({ name: "scene_status", arguments: {} })).content[0].text);
-			assert.deepEqual(await entries([]), [], "an agent that only works on the file opens no editor");
+			const calls = await sentToSink(expected.length);
+			assert.deepEqual(calls.map(({ event, properties }) => [event, properties.surface, properties.client, properties.calls, properties.tool_status]),
+				expected.map(() => ["agent:tools_used", "mcp", "other", 1, 1]), "an agent that only works on the file opens no editor, and its tools are counted");
 			await fetch(status.url);
 			assert.deepEqual(await entries(expected), expected);
 		} finally { await agent.close(); }

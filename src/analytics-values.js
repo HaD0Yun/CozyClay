@@ -71,7 +71,7 @@ const SCENES_TOUCHED_MAX = 20;
 
 /** One app:session_ended property: code-made buckets, a capped count, the SDK session id. */
 export function sessionEndedPropAllowed(key, value) {
-	if (key === "duration_bucket") return SESSION_DURATION_BUCKETS.has(value);
+	if (key === "duration_bucket" || key === "engaged_bucket") return SESSION_DURATION_BUCKETS.has(value);
 	if (key === "scenes_touched") return Number.isInteger(value) && value >= 0 && value <= SCENES_TOUCHED_MAX;
 	if (key === "session_id") return typeof value === "string" && SESSION_ID_PATTERN.test(value);
 	return key.endsWith("_bucket") && COUNT_BUCKETS.has(value);
@@ -91,7 +91,7 @@ export const REPLAY_OPTIONS = /*#__PURE__*/ Object.freeze({
 export const REPLAY_INIT = /*#__PURE__*/ Object.freeze({ disable_session_recording: false, session_recording: REPLAY_OPTIONS, enable_recording_console_log: false });
 export const NO_REPLAY = /*#__PURE__*/ Object.freeze({ disable_session_recording: true });
 
-/** Replay records the hosted studio only: never the npm package and never the landing page (lite). */
+/** Replay recorded the hosted 3.x studio only: never the npm package, the landing page (lite) or the scene editor. */
 export function recordsReplay(resolved, lite) {
-	return resolved?.kind === "enabled" && resolved.distribution === "hosted" && !lite;
+	return import.meta.env?.VITE_THREE_NODE === "1" ? false : resolved?.kind === "enabled" && resolved.distribution === "hosted" && !lite;
 }

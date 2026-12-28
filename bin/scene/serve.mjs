@@ -4,6 +4,7 @@ import { createReadStream, readFileSync, statSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHostGate, takeHostSecret } from "../host-secret.mjs";
+import { createTelemetryRelay } from "../telemetry-relay.mjs";
 import { readScene, resetScene } from "./file.mjs";
 import { sceneChannel } from "./channel.mjs";
 import { MAX_EDITS_BYTES, readEdits, writeEdits } from "./edits.mjs";
@@ -78,7 +79,8 @@ export function scenePreview(file, defaultScene = false, sceneId = null) {
 	};
 }
 
-export function serveScene({ port, file, sceneId = null, defaultScene, hostSecret = takeHostSecret(), routes, onOpen }) {
+export function serveScene({ port, file, sceneId = null, defaultScene, hostSecret = takeHostSecret(), routes, onOpen, telemetry }) {
+	const relay = telemetry && createTelemetryRelay(telemetry);
 	const allow = createHostGate(hostSecret);
 	const index = resolve(dist, "scene/index.html");
 	if (!statSync(index, { throwIfNoEntry: false })?.isFile()) throw new Error("Scene editor not built. Run npm run build:scene first.");
@@ -143,6 +145,7 @@ export function serveScene({ port, file, sceneId = null, defaultScene, hostSecre
 		res.setHeader("X-Content-Type-Options", "nosniff");
 		if (path === "/__cozyclay/scene") { void handleSwitch(req, res); return; }
 		if (path === "/scene/edits") { void handleEdits(req, res); return; }
+		if (relay?.(req, res, path)) return;
 		if (routes && path.startsWith("/__cozyclay/") && routes(req, res, new URL(req.url, "http://" + req.headers.host))) return;
 		if (preview.handle(req, res, path)) return;
 		if (!["GET", "HEAD"].includes(req.method)) return stop(405);

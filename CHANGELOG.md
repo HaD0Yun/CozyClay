@@ -67,10 +67,17 @@ Editor
 
 Analytics and privacy
 
-- `cli:launched`, the one anonymous event of the npm package, is also sent when
-  the editor of `cclay scene serve` or `cozyclay mcp` is opened, and says which
-  one it was (`launch_entry`). `cclay telemetry off` and `DO_NOT_TRACK=1` stop
-  it as before.
+- The editor counts anonymous usage again, without the analytics SDK and
+  without screen recording: opens, time in use, the first edit, exports,
+  saves, errors, refused actions, undos and clicks that do nothing. On an npm
+  install the page hands them to its own local server, which checks them
+  against a fixed list.
+- `agent:tools_used` counts the scene tools a coding agent uses over MCP or
+  the command line, and why calls fail. Never code, prompts or file names.
+- `cclay telemetry off`, `COZYCLAY_TELEMETRY=0` and `DO_NOT_TRACK=1` stop all
+  of it. The hosted editor honors Do Not Track.
+- `cli:launched` is also sent when the editor of `cclay scene serve` or
+  `cozyclay mcp` is opened, and says which one it was (`launch_entry`).
 
 Size
 
