@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.0.0 - unreleased
+## 4.0.0 - 2026-12-29
 
 The Studio becomes one light Three.js editor that a person steers by hand and any coding agent steers over MCP or the command line. A scene is one file in your project.
 

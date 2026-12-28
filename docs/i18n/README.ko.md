@@ -65,10 +65,33 @@
 
 ## 빠른 시작
 
-<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
-> **4.0은 아직 npm에 없습니다.** 이 문서는 4.0 기준입니다. 출시 전까지 `npx cozyclay`는 3.3.10을 설치하고, 아래 플러그인은 실행되지 않습니다. 지금 4.0을 쓰려면 소스에서 실행하세요.
-
 Node.js 22.19 이상과 Chromium 브라우저가 필요합니다.
+
+### npm으로 설치
+
+```sh
+npx cozyclay@4
+```
+
+현재 폴더의 `scene/content.js`를 열고, 없으면 예제를 엽니다. 플러그인을 추가하면 에이전트가 장면을 만드는 과정을 지켜볼 수 있습니다.
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
+그다음 장면을 부탁합니다.
+
+```text
+폭풍 속 등대를 세 컷짜리 장면으로 만들고 편집기 링크를 줘.
+```
+
+장면 코드는 브라우저에서 실행됩니다. 믿을 수 있는 파일만 여세요.
 
 ### 소스에서 실행
 
@@ -88,32 +111,6 @@ claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
 
 # Codex
 codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
-```
-
-그다음 장면을 부탁합니다.
-
-```text
-폭풍 속 등대를 세 컷짜리 장면으로 만들고 편집기 링크를 줘.
-```
-
-장면 코드는 브라우저에서 실행됩니다. 믿을 수 있는 파일만 여세요.
-
-### npm으로 설치 (4.0 출시 후)
-
-```sh
-npx cozyclay
-```
-
-현재 폴더의 `scene/content.js`를 열고, 없으면 예제를 엽니다. 플러그인을 추가하면 에이전트가 장면을 만드는 과정을 지켜볼 수 있습니다.
-
-```sh
-# Claude Code
-claude plugin marketplace add HaD0Yun/CozyClay
-claude plugin install cozyclay@cozyclay
-
-# Codex
-codex plugin marketplace add HaD0Yun/CozyClay
-codex plugin add cozyclay@cozyclay
 ```
 
 배포한 앱은 이 브랜치와 기능이 다를 수 있습니다. [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)

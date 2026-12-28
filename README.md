@@ -65,10 +65,33 @@
 
 ## Quick start
 
-<!-- 4.0 release: remove this note and put npm first (docs/releasing.md) -->
-> **4.0 is not on npm yet.** This page describes 4.0. Until it is released, `npx cozyclay` installs 3.3.10 and the plugins below do not start. Run it from source to use 4.0 today.
-
 You need Node.js 22.19 or newer and a Chromium browser.
+
+### From npm
+
+```sh
+npx cozyclay@4
+```
+
+This opens `scene/content.js` of the folder you are in, or the example. The plugin lets your agent build the scene while you watch.
+
+```sh
+# Claude Code
+claude plugin marketplace add HaD0Yun/CozyClay
+claude plugin install cozyclay@cozyclay
+
+# Codex
+codex plugin marketplace add HaD0Yun/CozyClay
+codex plugin add cozyclay@cozyclay
+```
+
+Then ask for a scene:
+
+```text
+Make a three-shot scene of a lighthouse in a storm, and give me the link to the editor.
+```
+
+Scene code runs in your browser. Only open files you trust.
 
 ### From source
 
@@ -88,32 +111,6 @@ claude mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
 
 # Codex
 codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
-```
-
-Then ask for a scene:
-
-```text
-Make a three-shot scene of a lighthouse in a storm, and give me the link to the editor.
-```
-
-Scene code runs in your browser. Only open files you trust.
-
-### From npm, once 4.0 is released
-
-```sh
-npx cozyclay
-```
-
-This opens `scene/content.js` of the folder you are in, or the example. The plugin lets your agent build the scene while you watch.
-
-```sh
-# Claude Code
-claude plugin marketplace add HaD0Yun/CozyClay
-claude plugin install cozyclay@cozyclay
-
-# Codex
-codex plugin marketplace add HaD0Yun/CozyClay
-codex plugin add cozyclay@cozyclay
 ```
 
 Published apps may differ from this branch. [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)
