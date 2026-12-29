@@ -69,7 +69,7 @@
 **On a typical task, 2.7x faster than Blender's official MCP.** The same coding agent got the same 1,000 requests in Blender, in plain three.js and in CozyClay.
 
 <p align="center">
-  <a href="https://had0yun.github.io/cozyclay-bench/"><img src="docs/images/readme/benchmark.webp" alt="A squid's eye at a submarine window, a green tent and a rainy mudroom, made in Blender, three.js and CozyClay. Blender took 343, 232 and 392 seconds. CozyClay took 118, 82 and 149." width="100%"></a>
+  <a href="https://had0yun.github.io/cozyclay-bench/"><img src="https://raw.githubusercontent.com/HaD0Yun/cozyclay-bench/main/overview.webp" alt="A squid's eye at a submarine window, a green tent and a rainy mudroom, made in Blender, three.js and CozyClay. Blender took 343, 232 and 392 seconds. CozyClay took 118, 82 and 149." width="100%"></a>
   <br>
   <sub>Three of the 1,000 tasks, with the time each one took.</sub>
 </p>
