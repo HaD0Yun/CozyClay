@@ -63,6 +63,25 @@
   <sub>코딩 에이전트가 CozyClay 4.0에서 만든 장면들. 장면마다 Three.js 파일 하나입니다.</sub>
 </p>
 
+## 벤치마크: Blender와 1,000개 작업 비교
+
+**같은 작업을 Blender 공식 MCP보다 보통 2.7배 빨리 끝냅니다.** 같은 코딩 에이전트에게 같은 요청 1,000개를 Blender, three.js, CozyClay에서 각각 시켰습니다.
+
+<p align="center">
+  <a href="https://had0yun.github.io/cozyclay-bench/"><img src="https://raw.githubusercontent.com/HaD0Yun/cozyclay-bench/main/overview.webp" alt="잠수함 창문 밖 오징어 눈, 초록 텐트, 비 오는 현관을 Blender, three.js, CozyClay로 만든 결과입니다. Blender는 343초, 232초, 392초, CozyClay는 118초, 82초, 149초 걸렸습니다." width="100%"></a>
+  <br>
+  <sub>1,000개 중 세 개와 각각 걸린 시간입니다.</sub>
+</p>
+
+| | Blender (공식 MCP) | three.js | CozyClay |
+|---|---:|---:|---:|
+| 작업당 평균 시간 | 302초 | 140초 | **102초** |
+| 평균 출력 토큰 | 27,479 | 16,609 | **10,879** |
+
+그림은 Blender가 더 자주 이겼습니다. 522개 대 171개이고, 나머지는 비슷하거나 판정이 갈렸습니다.
+
+**[1,000개 전부 보기](https://had0yun.github.io/cozyclay-bench/)** · [데이터, 측정 방법, 한계](https://github.com/HaD0Yun/cozyclay-bench)
+
 ## 빠른 시작
 
 Node.js 22.19 이상과 Chromium 브라우저가 필요합니다.
