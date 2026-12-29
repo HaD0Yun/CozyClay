@@ -23,6 +23,7 @@
 
 <p align="center">
   <a href="#quick-start"><b>Install CozyClay</b></a> ·
+  <a href="#benchmark-1000-tasks-against-blender">Benchmark</a> ·
   <a href="https://cozyclay.org">cozyclay.org</a> ·
   <a href="https://discord.gg/CDKmnABgMk">Discord</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -62,6 +63,25 @@
   <br>
   <sub>Written by a coding agent in CozyClay 4.0. Each scene is one Three.js file.</sub>
 </p>
+
+## Benchmark: 1,000 tasks against Blender
+
+**On a typical task, 2.7x faster than Blender's official MCP.** The same coding agent got the same 1,000 requests in Blender, in plain three.js and in CozyClay.
+
+<p align="center">
+  <a href="https://had0yun.github.io/cozyclay-bench/"><img src="docs/images/readme/benchmark.webp" alt="A squid's eye at a submarine window, a green tent and a rainy mudroom, made in Blender, three.js and CozyClay. Blender took 343, 232 and 392 seconds. CozyClay took 118, 82 and 149." width="100%"></a>
+  <br>
+  <sub>Three of the 1,000 tasks, with the time each one took.</sub>
+</p>
+
+| | Blender (official MCP) | three.js | CozyClay |
+|---|---:|---:|---:|
+| Average time for a task | 302 s | 140 s | **102 s** |
+| Average output tokens | 27,479 | 16,609 | **10,879** |
+
+Blender made the better picture more often: 522 tasks to 171, with the rest alike or split.
+
+**[Browse all 1,000 tasks](https://had0yun.github.io/cozyclay-bench/)** · [Data, method and limits](https://github.com/HaD0Yun/cozyclay-bench)
 
 ## Quick start
 
@@ -114,12 +134,6 @@ codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
 ```
 
 Published apps may differ from this branch. [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)
-
-## Benchmark
-
-The same coding agent did 1,000 3D tasks in Blender (official MCP), in plain three.js and in CozyClay. On a typical task CozyClay was 2.7x faster than Blender. Blender made the better picture more often: 522 tasks to 171, with the rest alike or split.
-
-[Browse all 1,000 tasks](https://had0yun.github.io/cozyclay-bench/) · [Data, method and limits](https://github.com/HaD0Yun/cozyclay-bench)
 
 ## Guides
 
