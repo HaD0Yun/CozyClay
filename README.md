@@ -115,6 +115,12 @@ codex mcp add cozyclay -- node /path/to/CozyClay/bin/cozyclay.mjs mcp
 
 Published apps may differ from this branch. [macOS](https://github.com/HaD0Yun/cozyclay-releases/releases/latest/download/CozyClay.dmg) · [Windows](https://github.com/HaD0Yun/CozyClay/releases/download/windows-installer/CozyClay-Setup.exe) · [npm](https://www.npmjs.com/package/cozyclay)
 
+## Benchmark
+
+The same coding agent did 1,000 3D tasks in Blender (official MCP), in plain three.js and in CozyClay. On a typical task CozyClay was 2.7x faster than Blender. Blender made the better picture more often: 522 tasks to 171, with the rest alike or split.
+
+[Browse all 1,000 tasks](https://had0yun.github.io/cozyclay-bench/) · [Data, method and limits](https://github.com/HaD0Yun/cozyclay-bench)
+
 ## Guides
 
 | Read | For |
