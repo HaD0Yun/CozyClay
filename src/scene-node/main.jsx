@@ -19,6 +19,8 @@ import { installDomMutationGuard } from "../dom-mutation-guard.js";
 import { installLine2RaycastGuard } from "../line2-raycast-guard.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { livePreview } from "./live-preview.js";
+import { pictureFirst } from "./picture-first.js";
+import { warmUp } from "./warm-up.js";
 import { sourceDefaults, sourceUpdate } from "./source-update.js";
 import { openSource, rememberSource, savedIdentities } from "./source-session.js";
 import { openSceneEdits } from "./scene-edits.js";
@@ -107,6 +109,7 @@ async function refresh(revision, latest, pause) {
 		const previous = current;
 		source.startup = previous?.startup ?? openSource(source, scope, !host || host.hasAttribute("data-default"));
 		if (previous) source.seek(playbackFrame());
+		pictureFirst();
 		flushSync(() => {
 			if (previous) session.current.refresh(sourceUpdate(previous.defaults, source.template.scenes[0]), source.title);
 			root.render(<ErrorBoundary><SceneEditor source={source} ref={session} /></ErrorBoundary>);
@@ -143,7 +146,16 @@ async function start() {
 	if (host.dataset.scene) scope = await openSceneEdits(host.dataset.scene, scope, error => { noteAutosave(error); session.current?.editor.notify(error.message); });
 	livePreview(host.content, host.dataset.scene ?? "", refresh, () => session.current?.editor, saveEdits);
 }
+const idle = () => new Promise(resolve => { requestIdleCallback(resolve, { timeout: 4000 }); });
+const later = ms => new Promise(resolve => { setTimeout(resolve, ms); });
+// The page an agent writes to stands idle until the first scene arrives, often for a minute.
+async function prepare() {
+	await later(1500);
+	await idle();
+	await warmUp(session.current?.editor.view?.captureRef.current, () => later(400).then(idle));
+}
 void startTelemetry(host ? host.hasAttribute("data-counted") : null);
+if (host) prepare().catch(error => console.warn("Could not warm up", error));
 start().catch(error => {
 	console.error(error);
 	if (!current) root.render(<p role="alert">{ko("Cannot open the scene.", "장면을 열 수 없습니다.", "无法打开场景。")} {error.message}</p>);

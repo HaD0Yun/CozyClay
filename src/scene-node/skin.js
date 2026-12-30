@@ -5,11 +5,17 @@ import { BufferAttribute, BufferGeometry, Matrix4, Skeleton, SkinnedMesh, Vector
 // one also among each other the shortest way: shoulders run to the root of the neck as well as down to the chest.
 const CELLS = 300000, drawn = new Map();
 
-/** The surface of a round cone from a to b, as a distance. `at` tells how thick it is beside the point. */
-function cone({ a, b, ra, rb }, x, y, z) {
+/**
+ * The surface of a round cone from a to b, as a distance. It answers how thick the cone is beside the point, and leaves
+ * the distance in `away`: this runs for millions of points, so it makes no object. Farther than `far` it says only "far".
+ */
+let away = 0;
+function cone({ a, b, ra, rb }, x, y, z, far = Infinity) {
 	const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, px = x - a.x, py = y - a.y, pz = z - a.z, along = ux * ux + uy * uy + uz * uz;
 	const t = along ? Math.min(1, Math.max(0, (px * ux + py * uy + pz * uz) / along)) : 0, at = ra + (rb - ra) * t;
-	return [Math.hypot(px - ux * t, py - uy * t, pz - uz * t) - at, at];
+	const dx = px - ux * t, dy = py - uy * t, dz = pz - uz * t, reach = far + at;
+	away = reach > 0 && dx * dx + dy * dy + dz * dz > reach * reach * 1.000001 ? Infinity : Math.hypot(dx, dy, dz) - at;
+	return at;
 }
 
 function limbs(root, radii) {
@@ -61,6 +67,7 @@ function grow(parts) {
 	const room = 2 * cell + 0.5 * Math.max(...parts.flatMap(part => [part.ra, part.rb]));
 	low.subScalar(room);
 	const [nx, ny, nz] = ["x", "y", "z"].map(axis => Math.ceil((span[axis] + 2 * room) / cell) + 1), field = new Float32Array(nx * ny * nz).fill(1e3), thick = new Float32Array(field.length), owner = new Int16Array(field.length).fill(-1);
+	const thickest = Math.max(...parts.flatMap(part => [part.ra, part.rb]));
 	const joined = parts.map(part => parts.map(other => meet(part, other)));
 	parts.forEach((part, own) => {
 		const margin = 1.5 * Math.max(part.ra, part.rb) + 2 * cell, from = {}, to = {};
@@ -69,7 +76,9 @@ function grow(parts) {
 			to[axis] = Math.min(n - 1, Math.ceil((Math.max(part.a[axis], part.b[axis]) + margin - low[axis]) / cell));
 		});
 		for (let k = from.z; k <= to.z; k++) for (let j = from.y; j <= to.y; j++) for (let i = from.x, at = (k * ny + j) * nx + from.x; i <= to.x; i++, at++) {
-			const [d, r] = cone(part, low.x + i * cell, low.y + j * cell, low.z + k * cell), before = field[at];
+			// Beyond what the blending reaches, the point keeps what it has.
+			const before = field[at], r = cone(part, low.x + i * cell, low.y + j * cell, low.z + k * cell, before + thickest), d = away;
+			if (d === Infinity) continue;
 			// Two parts run into each other over about half of the thinner one.
 			const reach = 0.5 * Math.min(r, thick[at] || r), mix = owner[at] < 0 || !joined[own][owner[at]] ? 0 : Math.max(0, reach - Math.abs(d - before)) / reach;
 			if (d < before) { thick[at] = r; owner[at] = own; }
@@ -79,6 +88,10 @@ function grow(parts) {
 	const vertex = new Int32Array(field.length).fill(-1), points = [], faces = [], step = [1, nx, nx * ny];
 	const corners = [...Array(8).keys()].map(c => (c & 1) * step[0] + (c >> 1 & 1) * step[1] + (c >> 2 & 1) * step[2]);
 	for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0, at = (k * ny + j) * nx; i < nx - 1; i++, at++) {
+		// Most cells lie wholly outside or wholly inside.
+		let within = 0;
+		for (let c = 0; c < 8; c++) if (field[at + corners[c]] < 0) within++;
+		if (within === 0 || within === 8) continue;
 		let x = 0, y = 0, z = 0, count = 0;
 		for (let c = 0; c < 8; c++) for (const bit of [1, 2, 4]) {
 			if (c & bit) continue;
@@ -103,12 +116,18 @@ function grow(parts) {
 /** Each vertex goes with the parts it lies on, and gives way to the next over the thickness of the limb there. */
 function hold({ points }, parts) {
 	const count = points.length / 3, index = new Uint16Array(count * 4), weight = new Float32Array(count * 4);
+	const joined = parts.map(part => parts.map(other => meet(part, other))), far = new Float64Array(parts.length);
 	for (let i = 0; i < count; i++) {
-		const near = parts.map(part => [...cone(part, points[i * 3], points[i * 3 + 1], points[i * 3 + 2]), part]), nearest = near.reduce((a, b) => b[0] < a[0] ? b : a), by = new Map();
-		for (const [d, , part] of near) {
-			if (!meet(part, nearest[2])) continue;
-			const { joint } = part;
-			const share = Math.max(0, 1 - (d - nearest[0]) / nearest[1]) ** 2;
+		const by = new Map();
+		let nearest = 0, limb = 0;
+		for (let p = 0; p < parts.length; p++) {
+			const at = cone(parts[p], points[i * 3], points[i * 3 + 1], points[i * 3 + 2]);
+			far[p] = away;
+			if (p === 0 || far[p] < far[nearest]) { nearest = p; limb = at; }
+		}
+		for (let p = 0; p < parts.length; p++) {
+			if (!joined[p][nearest]) continue;
+			const { joint } = parts[p], share = Math.max(0, 1 - (far[p] - far[nearest]) / limb) ** 2;
 			if (share > (by.get(joint) ?? 0)) by.set(joint, share);
 		}
 		const kept = [...by].sort((a, b) => b[1] - a[1]).slice(0, 4), total = kept.reduce((sum, [, share]) => sum + share, 0);
