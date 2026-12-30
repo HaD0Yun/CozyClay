@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.1 - 2026-12-30
+
+- OBJ and FBX models are drawn again. 4.0.0 took the file in and showed a
+  grey box in its place. (#1553)
+- Some Chinese labels are worded anew.
+- More of the editor's older code is written anew, with the same behaviour.
+  (#1404)
+
 ## 4.0.0 - 2026-12-29
 
 The Studio becomes one light Three.js editor that a person steers by hand and any coding agent steers over MCP or the command line. A scene is one file in your project.
