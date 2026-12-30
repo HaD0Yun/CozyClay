@@ -11,6 +11,7 @@ import { sceneChannel } from "../bin/scene/channel.mjs";
 import { createServer } from "node:http";
 import { Color } from "three";
 import { surroundings } from "../src/scene-node/surroundings.js";
+import { warmUp } from "../src/scene-node/warm-up.js";
 import { noise } from "../src/scene-node/noise.js";
 import { looseThree as T } from "../src/scene-node/loose-three.js";
 
@@ -83,6 +84,20 @@ import { looseThree as T } from "../src/scene-node/loose-three.js";
 	assert.equal(viewWaits(), false);
 	assert.deepEqual(events, ["cozyclay-render-dirty"]);
 	delete globalThis.window;
+}
+
+// The usual shaders are built once, on a stage of their own, and stay: their materials are never disposed.
+{
+	const log = [], materials = new Set();
+	const rig = { createExportCapture: () => ({ dispose: () => log.push("dispose"), build(stage, camera, drawn = false) {
+		assert.ok(camera.isPerspectiveCamera && stage.environment && stage.children.some(node => node.isDirectionalLight && node.castShadow));
+		stage.traverse(node => { if (node.isMesh) { materials.add(node.material); node.material.addEventListener("dispose", () => log.push("material")); } });
+		log.push(drawn ? "drawn" : "asked");
+	} }) };
+	await warmUp(rig, async () => {});
+	await warmUp(rig, async () => {});
+	assert.deepEqual(log, ["asked", "drawn", "dispose", "asked", "drawn", "dispose"]);
+	assert.equal(materials.size, 10);
 }
 
 // The noise in the words of its definition: value noise of five octaves on a hashed lattice.
