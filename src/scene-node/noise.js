@@ -1,14 +1,22 @@
-const hash = (x, y, z) => {
-	let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1440662683);
-	n = Math.imul(n ^ (n >>> 13), 1274126177);
-	return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-};
-const ease = t => t * t * (3 - 2 * t), blend = (a, b, t) => a + (b - a) * t;
+const X = 374761393, Y = 668265263, Z = 1440662683;
 
+/** A value from 0 to 1 for one corner of the lattice, from the sum of its three products. */
+function corner(sum) {
+	const n = Math.imul(sum ^ (sum >>> 13), 1274126177);
+	return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+// Scenes call this millions of times while they are built, so it is one straight run without a closure or an array.
 function smooth(x, y, z) {
-	const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = ease(x - i), v = ease(y - j), w = ease(z - k);
-	const row = (b, c) => blend(hash(i, b, c), hash(i + 1, b, c), u), layer = c => blend(row(j, c), row(j + 1, c), v);
-	return blend(layer(k), layer(k + 1), w);
+	const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+	let u = x - i, v = y - j, w = z - k;
+	u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+	const x0 = Math.imul(i, X), x1 = Math.imul(i + 1, X), y0 = Math.imul(j, Y), y1 = Math.imul(j + 1, Y), z0 = Math.imul(k, Z), z1 = Math.imul(k + 1, Z);
+	const a = y0 + z0 | 0, b = y1 + z0 | 0, a0 = corner(x0 + a | 0), b0 = corner(x0 + b | 0);
+	const near = a0 + (corner(x1 + a | 0) - a0) * u, front = near + (b0 + (corner(x1 + b | 0) - b0) * u - near) * v;
+	if (w === 0) return front; // on the lattice, as every place of a noise(x, y) is
+	const c = y0 + z1 | 0, d = y1 + z1 | 0, c0 = corner(x0 + c | 0), d0 = corner(x0 + d | 0), far = c0 + (corner(x1 + c | 0) - c0) * u;
+	return front + (far + (d0 + (corner(x1 + d | 0) - d0) * u - far) * v - front) * w;
 }
 
 /** Fractal noise from 0 to 1, the same for the same place in every revision. */

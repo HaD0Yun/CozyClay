@@ -34,7 +34,30 @@ export async function runSceneMcp(options) {
 	}
 }
 
+const READS = new Set(tools.filter(tool => tool.annotations.readOnlyHint).map(tool => tool.name));
+const AT_ONCE = 8;
+
+/**
+ * Reads that come together run together: pictures of three frames are asked for in one answer of the agent. A change
+ * runs alone, after what came before it and ahead of what comes after.
+ */
+export function inOrder() {
+	const running = new Set();
+	let change = Promise.resolve();
+	return {
+		async start(name, work) {
+			while (running.size >= AT_ONCE) await Promise.race(running);
+			const reads = READS.has(name), before = reads ? change : Promise.all(running);
+			const run = before.then(work).finally(() => running.delete(run));
+			running.add(run);
+			if (!reads) change = run;
+		},
+		idle: () => Promise.all(running),
+	};
+}
+
 async function serve(options) {
+	const calls = inOrder();
 	const input = createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
 	let initialized = false;
 	for await (const line of input) {
@@ -59,7 +82,8 @@ async function serve(options) {
 		} else if (method === "ping") reply(id, {});
 		else if (!initialized) fail(id, -32600, "Initialize first");
 		else if (method === "tools/list") reply(id, { tools });
-		else if (method === "tools/call") reply(id, await call(options, params));
+		else if (method === "tools/call") await calls.start(params?.name, async () => reply(id, await call(options, params)));
 		else fail(id, -32601, "Method not found");
 	}
+	await calls.idle();
 }

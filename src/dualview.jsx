@@ -9,6 +9,7 @@ import { useViewportTools } from "./viewport-tools.js";
 import { createViewFinish } from "./stage-finish-view.jsx";
 import { onPlanBackdrop } from "./scene-node/plan-backdrop.js";
 import { createHeldPane } from "./scene-node/held-pane.js";
+import { viewWaits } from "./scene-node/picture-first.js";
 import { createMovingQuality } from "./scene-node/moving-quality.js";
 import { applyPlanView } from "./plan-view.js";
 
@@ -193,8 +194,7 @@ export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPre
 	const viewFinish = useMemo(() => createViewFinish(), []);
 	const movingQuality = useMemo(() => createMovingQuality(gl), [gl]);
 	const heldInset = useMemo(() => createHeldPane(gl), [gl]);
-	useEffect(() => heldInset.dispose, [heldInset]);
-	useEffect(() => viewFinish.dispose, [viewFinish]);
+	useEffect(() => () => { heldInset.dispose(); viewFinish.dispose(); }, [heldInset, viewFinish]);
 
 	// Layer masks are set once. The shot camera must never pick up the plan
 	// overlay, or exported frames would carry pucks across the floor.
@@ -222,7 +222,7 @@ export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPre
 	});
 
 	// priority 1 takes over the render loop; R3F stops auto-rendering for us
-	useFrame(() => { source?.instances?.syncWorld(true);
+	useFrame(() => { if (viewWaits()) return; source?.instances?.syncWorld(true);
 		const shotCam = shotCamRef.current;
 		const planCam = planCamRef.current;
 		const editorCam = editorCamRef?.current;

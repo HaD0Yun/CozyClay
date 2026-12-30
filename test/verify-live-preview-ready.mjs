@@ -109,10 +109,11 @@ function makeView({ readyAfterTicks = 0, mountAfterTicks = 0, useReadyFlag = tru
 			openCalls += 1;
 			if (!useReadyFlag && openCalls <= readyAfterTicks) return null;
 			return {
-				render({ measureOnly, inspect }) {
+				render({ measureOnly, inspect, later }) {
 					if (inspect) inspect(scene, camera);
 					if (measureOnly) return null;
-					return new Uint8Array(size.width * size.height * 4);
+					const pixels = new Uint8Array(size.width * size.height * 4);
+					return later ? () => pixels : pixels;
 				},
 				dispose() { disposeCalls += 1; },
 			};

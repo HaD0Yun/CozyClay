@@ -6,7 +6,7 @@ import { readScene } from "./file.mjs";
 import { compactSceneMessage } from "./protocol.mjs";
 
 const EXPORT_TIMEOUT_MS = 15 * 60_000;
-const ACTIONS = ["status", "capture", "measure", "control", "export"];
+const ACTIONS = ["present", "status", "capture", "measure", "control", "export"];
 
 function json(res, status, value) {
 	res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -88,6 +88,8 @@ export function sceneChannel(file) {
 		if (query.scope !== disk.scope) return json(res, 409, { error: "This preview serves a different file. Check --file and --port." });
 		if (query.revision !== disk.revision) return json(res, 409, { sameScene: true, error: "The scene file changed. Read the source again." });
 		const client = Array.from(clients).at(-1);
+		// Whether this server shows the scene is known here, without the editor.
+		if (query.action === "present") return json(res, 200, { connected: Boolean(client), revision: disk.revision });
 		if (!client) return json(res, 200, { connected: false, revision: disk.revision });
 		if (pending.size >= 16) return json(res, 429, { sameScene: true, error: "Editor busy." });
 		const id = randomUUID();
