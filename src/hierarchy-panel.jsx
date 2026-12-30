@@ -502,7 +502,7 @@ function TreeRow({
 					<span className="v2-outliner-type">{outlinerType.label}</span>
 				</button>
 			)}
-			{(node.kind === "object" || node.kind === "character") && onToggleHidden && (
+			{onToggleHidden && (node.kind === "object" || node.kind === "character") && (
 				<button
 					type="button"
 					className="hierarchy-eye"

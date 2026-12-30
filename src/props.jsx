@@ -61,13 +61,14 @@ function Primitive({ kind, object, color, autoColor, depthRank = 0 }) {
 // arrives). Subscribing instead of loading means two cards showing the same
 // picture share one decode.
 function useAssetTexture(assetId) {
-	const [texture, setTexture] = useState(null);
+	const [loaded, setLoaded] = useState(null);
 	useEffect(() => {
-		setTexture(null);
+		setLoaded(null);
 		if (!assetId) return undefined;
-		return subscribeToAssetTexture(assetId, setTexture);
+		return subscribeToAssetTexture(assetId, (texture) => setLoaded({ assetId, texture }));
 	}, [assetId]);
-	return texture;
+	// The id check hides the previous picture in the render before the effect runs.
+	return assetId && loaded?.assetId === assetId ? loaded.texture : null;
 }
 
 // Blockout grey: the tint of a card whose picture has not arrived or is gone.

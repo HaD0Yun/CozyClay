@@ -26,9 +26,8 @@ export function bytesAsUint8(bytes) {
 }
 
 export function dataViewOf(bytes) {
-	if (bytes instanceof ArrayBuffer) return new DataView(bytes);
-	if (ArrayBuffer.isView(bytes)) return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-	return null;
+	const view = bytesAsUint8(bytes);
+	return view && new DataView(view.buffer, view.byteOffset, view.byteLength);
 }
 
 export function isGlbMagic(bytes) {

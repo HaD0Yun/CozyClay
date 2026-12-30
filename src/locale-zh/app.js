@@ -3,10 +3,10 @@
 export const ZH_APP = {
 	"That picture format is not supported — use PNG, JPG, WebP or GIF": "不支持该图片格式 — 请使用 PNG、JPG、WebP 或 GIF",
 	"That image is no longer in storage": "该图片已不在存储中",
-	"This image's usage changed, so it was not deleted. Please review it again.": "该图片的使用情况已变化，因此未删除。请重新检查。",
-	"This image's scene references changed, so it was not deleted. Please review it again.": "该图片的场景引用已变化，因此未删除。请重新检查。",
+	"This image's usage changed, so it was not deleted. Please review it again.": "此图片的使用情况发生了变化，因此未删除。请重新检查。",
+	"This image's scene references changed, so it was not deleted. Please review it again.": "此图片的场景引用发生了变化，因此未删除。请重新检查。",
 	"That image is used by a scene and was not deleted": "该图片正被场景使用，未删除",
-	"That image is now used by a scene and was not deleted": "该图片现在正被场景使用，未删除",
+	"That image is now used by a scene and was not deleted": "该图片现在已被场景使用，未删除",
 	"The scene changed while deleting, so the image was kept. Please review storage again.": "删除期间场景发生了变化，因此保留了图片。请重新检查存储。",
 	"MP4 encoding is unavailable. Use a current browser with H.264 WebCodecs support (such as Chrome or Edge), enable hardware acceleration, then retry.": "MP4 编码不可用。请使用支持 H.264 WebCodecs 的新版浏览器（如 Chrome 或 Edge），开启硬件加速后重试。",
 	"Video encoding failed. Retry the same request. If resources are tight, shorten the shot range or lower output resolution before starting a new export.": "视频编码失败。请重试同一请求。如果资源紧张，请缩短镜头范围或降低输出分辨率后再开始新的导出。",

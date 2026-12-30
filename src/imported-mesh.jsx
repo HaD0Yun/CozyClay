@@ -15,21 +15,23 @@ const MISSING_MESH = "#c2c6c8";
  * the blob is gone). The cached graph is the FILE's own pivot and materials;
  * each instance clones, then fits to the stored height. */
 function useMeshScene(assetId) {
-	const [scene, setScene] = useState(null);
+	const [loaded, setLoaded] = useState(null);
 	useEffect(() => {
-		setScene(null);
+		setLoaded(null);
 		if (!assetId) return undefined;
-		return subscribeToMeshScene(assetId, setScene);
+		return subscribeToMeshScene(assetId, (scene) => setLoaded({ assetId, scene }));
 	}, [assetId]);
-	return scene;
+	// The id check hides the previous graph in the render before the effect runs.
+	return assetId && loaded?.assetId === assetId ? loaded.scene : null;
 }
 
+const materialsOf = (mesh) => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
+
+/** Free the materials an instance made for itself; the cached ones stay. */
 function disposeOwnedMaterials(root) {
-	if (!root) return;
-	root.traverse((node) => {
-		if (!node.isMesh || !(node.userData?.clayOwned || node.userData?.instanceOwned)) return;
-		const materials = Array.isArray(node.material) ? node.material : [node.material];
-		for (const material of materials) material?.dispose?.();
+	root?.traverse((node) => {
+		if (!node.isMesh || !(node.userData.clayOwned || node.userData.instanceOwned)) return;
+		for (const material of materialsOf(node)) material?.dispose?.();
 	});
 }
 
@@ -45,19 +47,26 @@ function disposeOwnedMaterials(root) {
  */
 function instantiateMesh(source, object) {
 	const root = cloneMeshGraph(source);
-	root.updateMatrixWorld(true);
-	const box = new THREE.Box3().setFromObject(root);
-	const size = box.getSize(new THREE.Vector3());
-	const targetHeight = Number(object.height);
-	if (Number.isFinite(targetHeight) && targetHeight > 0 && size.y > 1e-8) {
-		root.scale.multiplyScalar(targetHeight / size.y);
+	const box = new THREE.Box3();
+	const measure = () => {
 		root.updateMatrixWorld(true);
-		box.setFromObject(root);
+		return box.setFromObject(root);
+	};
+	measure();
+	const measuredHeight = box.max.y - box.min.y;
+	if (Number.isFinite(object.height) && object.height > 0 && measuredHeight > 1e-8) {
+		root.scale.multiplyScalar(object.height / measuredHeight);
 	}
+	measure();
 	if (Number.isFinite(box.min.y)) root.position.y -= box.min.y;
-	const clay = object.clay === true;
-	const clayColor = object.autoColor ?? object.color ?? "#c4b8a8";
+
+	const make = () => new THREE.MeshStandardMaterial({
+		color: object.autoColor || object.color || "#c4b8a8",
+		roughness: 0.9,
+		metalness: 0,
+	});
 	root.traverse((node) => {
+		// The set has its own lights and cameras; the file's must not add to them.
 		if (node.isLight || node.isCamera) {
 			node.visible = false;
 			return;
@@ -65,16 +74,15 @@ function instantiateMesh(source, object) {
 		if (!node.isMesh) return;
 		node.castShadow = true;
 		node.receiveShadow = true;
-		if (clay) {
-			const make = () => new THREE.MeshStandardMaterial({ color: clayColor, roughness: 0.9, metalness: 0 });
-			for (const material of Array.isArray(node.material) ? node.material : [node.material]) material?.dispose?.();
+		if (object.clay === true) {
+			for (const material of materialsOf(node)) material?.dispose?.();
 			node.material = Array.isArray(node.material) ? node.material.map(() => make()) : make();
 			node.userData.clayOwned = true;
 			return;
 		}
 		if (!object.autoColor || !node.material) return;
 		// cloneMeshGraph already gave this instance its own materials.
-		for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+		for (const material of materialsOf(node)) {
 			if (material.color) material.color.set(object.autoColor);
 		}
 	});
@@ -83,6 +91,7 @@ function instantiateMesh(source, object) {
 
 export function ImportedMesh({ object }) {
 	const source = useMeshScene(object.assetId);
+	// Keyed on the fields the copy reads, so moving the prop does not clone again.
 	const root = useMemo(
 		() => (source ? instantiateMesh(source, object) : null),
 		[source, object.height, object.clay, object.autoColor, object.color],

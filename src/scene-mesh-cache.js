@@ -200,7 +200,7 @@ export function createMeshSceneCache({
 		const entry = entryFor(id);
 		entry.listeners.add(listener);
 		if (entry.scene) listener(entry.scene);
-		else loadMeshScene(id);
+		else void loadMeshScene(id);
 		return () => {
 			entry.listeners.delete(listener);
 		};
@@ -225,11 +225,7 @@ export function createMeshSceneCache({
 let dbPromise = null;
 
 function openSharedAssetDb() {
-	if (!dbPromise) dbPromise = openAssetDb();
-	return dbPromise;
+	return (dbPromise ??= openAssetDb());
 }
 
-const cache = createMeshSceneCache();
-export const loadMeshScene = cache.loadMeshScene;
-export const subscribeToMeshScene = cache.subscribeToMeshScene;
-export const evictMeshScene = cache.evictMeshScene;
+export const { loadMeshScene, subscribeToMeshScene, evictMeshScene } = createMeshSceneCache();

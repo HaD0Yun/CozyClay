@@ -39,7 +39,7 @@ export default function PropsPanel({
 							// row has to fire change twice, and it will not if the input
 							// still holds it.
 							event.target.value = "";
-							importCutout(file);
+							if (file) importCutout(file);
 						}}
 					/>
 					<input
@@ -49,8 +49,9 @@ export default function PropsPanel({
 						accept=".glb,.obj,.fbx,model/gltf-binary,model/obj,model/fbx"
 						onChange={(event) => {
 							const [file] = event.target.files ?? [];
+							// Cleared first, as above, so the same model can be picked again.
 							event.target.value = "";
-							importMesh(file);
+							if (file) importMesh(file);
 						}}
 					/>
 						<div className="inspector-list compact">

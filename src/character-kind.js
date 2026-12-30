@@ -78,7 +78,7 @@ const FEATURE_LABELS = {
 	ik: ["IK", "IK", "IK"],
 	pose: ["Pose mode", "포즈 모드", "姿势模式"],
 	motion: ["Compiled motion", "모션 컴파일", "编译动作"],
-	take: ["Loading a take", "테이크 불러오기", "加载动作片段"],
+	take: ["Loading a take", "테이크 불러오기", "加载镜次"],
 };
 
 export function kindRefusal(feature, ko = false, zh = false) {

@@ -5728,10 +5728,11 @@ input[type=range] {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
+	padding: 2px;
+	/* Always there, only unseen: lighting the edge must not move the content. */
 	border: 1px dashed transparent;
 	border-radius: 4px;
-	padding: 2px;
-	transition: border-color 120ms ease, background 120ms ease;
+	transition: border-color 120ms, background 120ms;
 }
 
 .props-drop[data-drop="over"],
@@ -5779,7 +5780,7 @@ input[type=range] {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) 4.6rem;
 	align-items: center;
-	gap: 10px;
+	column-gap: 10px;
 	margin: 8px 0;
 }
 
@@ -5810,7 +5811,7 @@ input[type=range] {
 	margin-top: 4px;
 }
 
-.btn.matte-apply[disabled] {
+.btn.matte-apply:disabled {
 	opacity: .5;
 	cursor: not-allowed;
 }
@@ -5818,8 +5819,8 @@ input[type=range] {
 .inspector-hint.matte-state {
 	padding: 6px 8px;
 	border-left: 2px solid var(--accent);
-	background: var(--card2);
 	border-radius: 0 3px 3px 0;
+	background: var(--card2);
 }
 
 /* The matte tools read as two groups: what the brush does on the left, what to
@@ -5844,7 +5845,6 @@ input[type=range] {
 }
 
 .matte-tools .presets.matte-modes {
-	display: flex;
 	flex-wrap: nowrap;
 	gap: 6px;
 	margin: 0;
@@ -5856,7 +5856,7 @@ input[type=range] {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	flex: 0 0 auto;
+	flex: none;
 	width: 4rem;
 	padding: 9px 2px;
 	font-size: 11.5px;

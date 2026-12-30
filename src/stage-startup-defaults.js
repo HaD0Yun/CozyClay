@@ -15,11 +15,13 @@ export const PRESETS = {
 };
 
 export const SHOT_ASPECT_PRESETS = Object.freeze({
-	"16:9": Object.freeze({ label: "16:9", aspect: SHOT_ASPECT_RATIOS["16:9"], width: 1920, height: 1080 }),
-	"2.39:1": Object.freeze({ label: "2.39:1", aspect: SHOT_ASPECT_RATIOS["2.39:1"], width: 2390, height: 1000 }),
-	"9:16": Object.freeze({ label: "9:16", aspect: SHOT_ASPECT_RATIOS["9:16"], width: 1080, height: 1920 }),
-	"1:1": Object.freeze({ label: "1:1", aspect: SHOT_ASPECT_RATIOS["1:1"], width: 1080, height: 1080 }),
-	"4:3": Object.freeze({ label: "4:3", aspect: SHOT_ASPECT_RATIOS["4:3"], width: 1440, height: 1080 }),
+	...Object.fromEntries([
+		["16:9", 1920, 1080],
+		["2.39:1", 2390, 1000],
+		["9:16", 1080, 1920],
+		["1:1", 1080, 1080],
+		["4:3", 1440, 1080],
+	].map(([label, width, height]) => [label, Object.freeze({ label, aspect: SHOT_ASPECT_RATIOS[label], width, height })])),
 	"12:7": Object.freeze({ label: "12:7", aspect: SHOT_ASPECT_RATIOS["12:7"], width: 1536, height: 896, title: ko("Widescreen 12:7", "와이드스크린 12:7", "宽屏 12:7") }),
 });
 

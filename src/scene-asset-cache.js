@@ -11,9 +11,7 @@ import { getAsset, isMeshAssetId, isSupportedMeshType, openAssetDb, putAsset } f
 /** Mesh blobs (GLB/OBJ/FBX) share the store but must never reach the bitmap
  * decoder; the mesh cache owns them. */
 function isMeshRecord(asset) {
-	if (!asset) return false;
-	if (typeof asset.id === "string" && isMeshAssetId(asset.id)) return true;
-	return isSupportedMeshType(asset.type);
+	return !!asset && (isMeshAssetId(asset.id) || isSupportedMeshType(asset.type));
 }
 
 /** Build a cache with injectable browser seams for deterministic race tests. */
@@ -52,12 +50,13 @@ export function createAssetTextureCache({
 		const texture = makeTexture(bitmap);
 		texture.flipY = false;
 		texture.colorSpace = THREE.SRGBColorSpace;
+		// Cards recede into the set, so they need mipmaps to stay calm at a distance.
 		texture.generateMipmaps = true;
 		texture.minFilter = THREE.LinearMipmapLinearFilter;
 		texture.magFilter = THREE.LinearFilter;
 		texture.anisotropy = 4;
+		texture.userData = { ...texture.userData, assetId: asset.id };
 		texture.needsUpdate = true;
-		texture.userData.assetId = asset.id;
 		return texture;
 	}
 
@@ -150,7 +149,7 @@ export function createAssetTextureCache({
 		const entry = entryFor(id);
 		entry.listeners.add(listener);
 		if (entry.texture) listener(entry.texture);
-		else loadAssetTexture(id);
+		else void loadAssetTexture(id);
 		return () => {
 			entry.listeners.delete(listener);
 		};
