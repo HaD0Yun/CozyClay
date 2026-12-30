@@ -174,10 +174,10 @@ export function MoveRig({ playing, following, followFrame, frameRef, fps, keys, 
 			return f;
 		};
 		if (playing) {
-			const f = apply(preview.current.frame);
+			const applied = apply(preview.current.frame);
 			if (preview.current.finished && !preview.current.notified) {
 				preview.current.notified = true;
-				handlers.current.onDone(f ? f.fovDeg : cam.fov);
+				handlers.current.onDone?.(applied ? applied.fovDeg : cam.fov);
 			}
 			return;
 		}

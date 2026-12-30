@@ -129,11 +129,10 @@ export function downscaleTarget(width, height, max = ASSET_MAX_DIMENSION) {
 	};
 }
 
+// Width over height, or null for a record with no usable pixel size (a model).
 export function assetAspect(asset) {
-	const width = Number(asset?.width);
-	const height = Number(asset?.height);
-	if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
-	return width / height;
+	const usable = (size) => Number.isFinite(size) && size > 0;
+	return usable(asset?.width) && usable(asset?.height) ? asset.width / asset.height : null;
 }
 
 // A stored record, repaired or rejected. The id prefix and the MIME type must agree.

@@ -12,22 +12,17 @@ export function isEffectivelyHidden(entity, objects = [], characters = []) {
 	for (const object of objects) {
 		if (object && typeof object.id === "string") byId.set(object.id, object);
 	}
-	const characterHidden = (id) => characters.some((item) => item && typeof item === "object" && item.id === id && item.hidden === true);
-	const seen = new Set();
-	let current = entity;
-	while (current && typeof current === "object") {
-		const id = typeof current.id === "string" ? current.id : null;
-		if (id) {
-			if (seen.has(id)) break;
-			seen.add(id);
-			if (byId.has(id)) current = byId.get(id);
-		}
-		if (current.hidden === true) return true;
-		const characterId = current.attach && typeof current.attach.characterId === "string" ? current.attach.characterId : null;
-		if (characterId && characterHidden(characterId)) return true;
-		const parentId = typeof current.parent === "string" ? current.parent : null;
-		if (!parentId) break;
-		current = byId.get(parentId) ?? null;
+	const hiddenCharacters = new Set();
+	for (const character of characters) {
+		if (character && typeof character.id === "string" && character.hidden === true) hiddenCharacters.add(character.id);
+	}
+	const visited = new Set();
+	let record = byId.get(entity.id) ?? entity;
+	while (record) {
+		if (record.hidden === true || hiddenCharacters.has(record.attach?.characterId)) return true;
+		visited.add(record.id);
+		const { parent } = record;
+		record = typeof parent === "string" && !visited.has(parent) ? byId.get(parent) : null;
 	}
 	return false;
 }

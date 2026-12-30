@@ -12,8 +12,8 @@ export const GUIDE_LABELS = Object.freeze({
 	off: Object.freeze({ en: "Guides off", ko: "가이드 끔", zh: "关闭参考线" }),
 	thirds: Object.freeze({ en: "Thirds", ko: "삼분할", zh: "三分法" }),
 	golden: Object.freeze({ en: "Golden ratio", ko: "골든 레이쇼", zh: "黄金比例" }),
-	center: Object.freeze({ en: "Center + diagonals", ko: "센터·대각선", zh: "中心 + 对角线" }),
-	safe: Object.freeze({ en: "Safe areas", ko: "세이프 에어리어", zh: "安全框" }),
+	center: Object.freeze({ en: "Center + diagonals", ko: "센터·대각선", zh: "中心与对角线" }),
+	safe: Object.freeze({ en: "Safe areas", ko: "세이프 에어리어", zh: "安全区域" }),
 });
 
 export function nextGuideMode(mode) {

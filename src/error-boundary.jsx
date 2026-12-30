@@ -14,10 +14,7 @@ const isDynamicImportFailure = (error) => typeof error?.message === "string" && 
  * but `ko()` on purpose, so the fallback still renders when app state is bad.
  */
 export default class ErrorBoundary extends Component {
-	constructor(props) {
-		super(props);
-		this.state = { error: null };
-	}
+	state = { error: null };
 
 	static getDerivedStateFromError(error) {
 		return { error };

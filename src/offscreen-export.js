@@ -100,10 +100,12 @@ export async function exportOffscreenVideo({
 		signal?.addEventListener("abort", closeEncoder, { once: true });
 		if (signal?.aborted) throw abortError();
 		onPhase?.({ phase: "encoding", cancellable: true });
+		// The phase callback may have cancelled the export.
 		if (signal?.aborted) throw abortError();
 		const topDown = new Uint8ClampedArray(width * height * 4);
-		const frameDurationUs = 1_000_000 / fps;
-		const keyInterval = Math.max(1, Math.round(fps * 2));
+		const frameMicros = 1_000_000 / fps;
+		// A key frame every two seconds keeps the file seekable.
+		const keyFrameInterval = Math.max(1, Math.round(fps * 2));
 		try {
 			encoder.configure(config);
 		} catch (error) {
@@ -131,11 +133,11 @@ export async function exportOffscreenVideo({
 				format: "RGBA",
 				codedWidth: width,
 				codedHeight: height,
-				timestamp: Math.round(index * frameDurationUs),
-				duration: Math.round(frameDurationUs),
+				timestamp: Math.round(index * frameMicros),
+				duration: Math.round(frameMicros),
 			});
 			try {
-				encoder.encode(videoFrame, { keyFrame: index % keyInterval === 0 });
+				encoder.encode(videoFrame, { keyFrame: index % keyFrameInterval === 0 });
 			} finally {
 				videoFrame.close();
 			}
@@ -150,8 +152,7 @@ export async function exportOffscreenVideo({
 		await abortable(encoder.flush(), signal);
 		if (signal?.aborted) throw abortError();
 		if (encoderError) throw encoderError;
-		encoder.close();
-
+		closeEncoder();
 		if (chunks.length !== range.frameCount) {
 			throw new Error(`WebCodecs emitted ${chunks.length} frames for ${range.frameCount} inputs`);
 		}

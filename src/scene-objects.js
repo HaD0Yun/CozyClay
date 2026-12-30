@@ -781,9 +781,10 @@ export function updateSceneObject(objects, id, patch, allowFastPath = true) {
 				const matteScale = clamp(Number(patch.matteScale), 0.01, 1);
 				if (matteScale !== object.matteScale) update.matteScale = matteScale;
 			}
-			const patchedHeight = patch.height === undefined ? NaN : cutoutHeight(Number(patch.height));
+			// An absent or unreadable value comes out as NaN and keeps the card's own.
+			const patchedHeight = cutoutHeight(Number(patch.height));
+			const patchedAspect = cutoutAspect(Number(patch.aspect));
 			const height = Number.isFinite(patchedHeight) ? patchedHeight : object.height;
-			const patchedAspect = patch.aspect === undefined ? NaN : cutoutAspect(Number(patch.aspect));
 			const aspect = Number.isFinite(patchedAspect) ? patchedAspect : object.aspect;
 			const previousStretch = cutoutStretch(object.stretch);
 			// A width in metres is what the inspector and the drag both speak, so it
