@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { PerspectiveCamera, ShaderChunk } from "three";
+import { DataUtils, PerspectiveCamera, ShaderChunk } from "three";
 import { createSource } from "../src/scene-node/source.js";
 import { surroundings } from "../src/scene-node/surroundings.js";
 
@@ -62,4 +62,18 @@ const room = back => surroundings({ from: [3, 5, 4], size: 6, level: 1, back });
 assert.ok(room("#c44").horizon[0] > 3 * room("#c44").horizon[2]);
 const share = ({ horizon, power }) => horizon[1] / power[1];
 assert.ok(share(room("#eee")) > 4 * share(room("#444")));
+// What the guide says of level: 1 gives the same light at any hour and in any room. A light meter with a white dome reads it.
+const bright = [0.2126, 0.7152, 0.0722], seenAs = ({ reflected: { width, height, data } }, weight) => {
+	let sum = 0;
+	for (let row = 0, at = 0; row < height; row++) for (let i = 0; i < width; i++, at += 4) {
+		const up = Math.PI * ((row + 0.5) / height - 0.5), turn = 2 * Math.PI * ((i + 0.5) / width - 0.5);
+		sum += bright.reduce((all, part, k) => all + part * DataUtils.fromHalfFloat(data[at + k]), 0) * Math.cos(up) * weight(Math.cos(turn) * Math.cos(up), Math.sin(up), Math.sin(turn) * Math.cos(up));
+	}
+	return sum * 2 * Math.PI ** 2 / (width * height);
+};
+const light = seen => bright.reduce((all, part, k) => all + part * seen.power[k], 0) / 2 + seenAs(seen, () => 1 / 4), gray = light(room("#777"));
+for (const seen of [noon, evening, lit([-8, -0.5, -3]), room("#222"), room("#eee")]) assert.ok(Math.abs(light(seen) / gray - 1) < 0.05, "level 1 is as bright: " + light(seen) / gray);
+// And of back: the side away from the lamp has only what the walls return, next to nothing from dark ones.
+const away = back => seenAs(room(back), (x, y, z) => Math.max(0, -(x * 3 + y * 5 + z * 4) / Math.sqrt(50)));
+assert.ok(away("#777") > 4 * away("#333") && away("#ccc") > 2 * away("#777"));
 console.log("PASS shadows fit the set at every size, and sky, fill and exposure follow from the lamp");
