@@ -90,6 +90,20 @@ try {
 	const second = await runTool(options, "scene_edit", { revision: first.revision.slice(0, 8), edits: [["#c44", "#4c4"]] });
 	assert.notEqual(second.revision, first.revision);
 
+	// An edit in a session means the version that session last read or saved. A change from elsewhere is read first.
+	const mine = { ...options, session: { receipts: new Map() } };
+	await assert.rejects(runTool(mine, "scene_edit", { edits: [["#4c4", "#44c"]] }), /Read it with scene_read/);
+	await runTool(mine, "scene_read");
+	await runTool(mine, "scene_edit", { edits: [["#4c4", "#44c"]] });
+	const none = await runTool(mine, "scene_edit", { edits: [["#44c", "#44c"], ["absent", "absent"]] });
+	assert.deepEqual([none.changed, none.noEffect, brief("scene_edit", none, {}).noEffect], [false, [1, 2], [1, 2]]);
+	const third = await runTool(mine, "scene_edit", { edits: [["#44c", "#c4c"]] });
+	assert.ok(readFileSync(options.file, "utf8").includes("#c4c"));
+	await runTool(options, "scene_edit", { revision: third.revision, edits: [["#c4c", "#cc4"]] });
+	await assert.rejects(runTool(mine, "scene_edit", { edits: [["#cc4", "#fff"]] }), /Stale .*scene_read/);
+	await assert.rejects(runTool(mine, "scene_write", { source: BODY }), /There is a scene here already/);
+	assert.ok(readFileSync(options.file, "utf8").includes("#cc4"));
+
 	// An editor that is too busy to answer is still this scene's editor. One that shows another file is not.
 	for (const [answer, stays] of [[{ sameScene: true, error: "Editor busy." }, true], [{ error: "This preview serves a different file." }, false]]) {
 		const other = createServer((_, res) => { res.statusCode = 409; res.end(JSON.stringify(answer)); });
