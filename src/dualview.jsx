@@ -194,7 +194,7 @@ export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPre
 	const viewFinish = useMemo(() => createViewFinish(), []);
 	const movingQuality = useMemo(() => createMovingQuality(gl), [gl]);
 	const heldInset = useMemo(() => createHeldPane(gl), [gl]);
-	useEffect(() => () => { heldInset.dispose(); viewFinish.dispose(); }, [heldInset, viewFinish]);
+	useEffect(() => heldInset.dispose, [heldInset]); useEffect(() => viewFinish.dispose, [viewFinish]);
 
 	// Layer masks are set once. The shot camera must never pick up the plan
 	// overlay, or exported frames would carry pucks across the floor.

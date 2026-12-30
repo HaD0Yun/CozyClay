@@ -133,7 +133,7 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 			try { await saveEdits(); return { saved: true }; }
 			catch (error) { return { error: error.message, gone: error.gone === true }; }
 		}
-		const pictured = frames || action === "capture" ? awaitPicture() : null;
+		const pictured = frames || action === "capture" ? awaitPicture(revision) : null;
 		const isLatest = () => revision === current;
 		const busyReason = () => {
 			const ed = session();

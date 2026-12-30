@@ -66,16 +66,18 @@ import { looseThree as T } from "../src/scene-node/loose-three.js";
 	rmSync(folder, { recursive: true, force: true });
 }
 
-// The view of the editor waits only while somebody waits for a picture of the new stage.
+// The view of the editor waits only while somebody waits for a picture of the stage that is mounted, and never for good.
 {
-	const events = [];
+	const events = [], timers = [], setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout;
 	globalThis.window = { dispatchEvent: event => events.push(event.type) };
+	globalThis.setTimeout = (run, ms) => timers.push({ run, ms });
+	globalThis.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].run = null; };
 	const { awaitPicture, pictureFirst, viewWaits } = await import("../src/scene-node/picture-first.js");
-	pictureFirst();
+	pictureFirst("a");
 	assert.equal(viewWaits(), false);
-	const first = awaitPicture(), second = awaitPicture();
+	const first = awaitPicture("a"), second = awaitPicture("a");
 	assert.equal(viewWaits(), false, "the stage before stays live until the new one is mounted");
-	pictureFirst();
+	pictureFirst("a");
 	assert.equal(viewWaits(), true);
 	first();
 	first();
@@ -83,6 +85,26 @@ import { looseThree as T } from "../src/scene-node/loose-three.js";
 	second();
 	assert.equal(viewWaits(), false);
 	assert.deepEqual(events, ["cozyclay-render-dirty"]);
+	// A picture of a revision whose module never finishes loading is waited for without end. The next stage is not its.
+	awaitPicture("stuck");
+	pictureFirst("b");
+	assert.equal(viewWaits(), false, "nobody waits for a picture of b");
+	const third = awaitPicture("b");
+	pictureFirst("b");
+	assert.equal(viewWaits(), true);
+	pictureFirst("c");
+	assert.equal(viewWaits(), false, "a newer stage that nobody asked a picture of is shown at once");
+	third();
+	// An answer that does not come ends the wait when its caller has stopped waiting for it.
+	awaitPicture("d");
+	pictureFirst("d");
+	assert.equal(viewWaits(), true);
+	const { run, ms } = timers.at(-1);
+	assert.ok(ms >= 10000 && ms <= 15000);
+	run();
+	assert.equal(viewWaits(), false);
+	assert.equal(events.length, 3);
+	Object.assign(globalThis, { setTimeout: setTimer, clearTimeout: clearTimer });
 	delete globalThis.window;
 }
 

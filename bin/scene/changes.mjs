@@ -50,7 +50,8 @@ function substitute(source, spans) {
 // later one will edit. Only text that revision does not hold at all is looked for in what the other edits wrote.
 export function replaceSource(source, edits) {
 	const spans = [], errors = [], written = [];
-	const refuse = (index, text, find, start, second) => errors.push({ index, text: "Edit " + (index + 1) + ": expected one exact match, " +
+	// Only the three that are told get their hint worked out: looking for the nearest text in a large file takes time.
+	const refuse = (index, text, find, start, second) => errors.push({ index, text: () => "Edit " + (index + 1) + ": expected one exact match, " +
 		(start < 0 ? "missing." + nearest(source, find) :
 			"ambiguous. Include more context: " + excerpt(text, start, find.length) + " or " + excerpt(text, second, find.length)) });
 	for (const [index, edit] of edits.entries()) {
@@ -77,7 +78,7 @@ export function replaceSource(source, edits) {
 	}
 	if (errors.length) {
 		errors.sort((a, b) => a.index - b.index).splice(3);
-		const error = new Error("No edits applied. " + errors.map(entry => entry.text).join("\n").slice(0, 1200));
+		const error = new Error("No edits applied. " + errors.map(entry => entry.text()).join("\n").slice(0, 1200));
 		if (errors.length < 3 && found) error.missed = errors.map(entry => entry.index);
 		throw error;
 	}

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSource } from "../src/scene-node/source.js";
 import { brief } from "../bin/scene/brief.mjs";
+import { createEditSession } from "../bin/scene/changes.mjs";
 import { wholeModule } from "../bin/scene/scene-body.mjs";
 import { clientPreview } from "../bin/scene/preview.mjs";
 import { runTool } from "../bin/scene/tools.mjs";
@@ -91,7 +92,7 @@ try {
 	assert.notEqual(second.revision, first.revision);
 
 	// An edit in a session means the version that session last read or saved. A change from elsewhere is read first.
-	const mine = { ...options, session: { receipts: new Map() } };
+	const mine = { ...options, session: { receipts: new Map() }, prepare: createEditSession() };
 	await assert.rejects(runTool(mine, "scene_edit", { edits: [["#4c4", "#44c"]] }), /Read it with scene_read/);
 	await runTool(mine, "scene_read");
 	await runTool(mine, "scene_edit", { edits: [["#4c4", "#44c"]] });
@@ -103,6 +104,18 @@ try {
 	await assert.rejects(runTool(mine, "scene_edit", { edits: [["#cc4", "#fff"]] }), /Stale .*scene_read/);
 	await assert.rejects(runTool(mine, "scene_write", { source: BODY }), /There is a scene here already/);
 	assert.ok(readFileSync(options.file, "utf8").includes("#cc4"));
+	// A person saves the file between two calls. Asking for the state does not read the code: the edit is still refused,
+	// and so is the correction of a batch that was refused before the person's change. The person's text stays.
+	await runTool(mine, "scene_read");
+	const theirs = readFileSync(options.file, "utf8").replace("#cc4", "#123");
+	const miss = await runTool(mine, "scene_edit", { edits: [["#cc4", "#ccc"], ["not in the file", ""]] }).catch(error => error.message);
+	writeFileSync(options.file, theirs);
+	await runTool(mine, "scene_status").catch(() => {}); // no editor is open in this test
+	await assert.rejects(runTool(mine, "scene_edit", { edits: [["#123", "#fff"]] }), /Stale .*scene_read/);
+	await assert.rejects(runTool(mine, "scene_edit", { retry: /retry:"([a-f0-9]{12})"/.exec(miss)[1], edits: [["#123", "#000"]] }), /Stale .*scene_read/);
+	assert.equal(readFileSync(options.file, "utf8"), theirs);
+	await runTool(mine, "scene_read");
+	await runTool(mine, "scene_edit", { edits: [["#123", "#cc4"]] });
 
 	// An editor that is too busy to answer is still this scene's editor. One that shows another file is not.
 	for (const [answer, stays] of [[{ sameScene: true, error: "Editor busy." }, true], [{ error: "This preview serves a different file." }, false]]) {

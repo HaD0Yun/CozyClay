@@ -109,7 +109,7 @@ async function refresh(revision, latest, pause) {
 		const previous = current;
 		source.startup = previous?.startup ?? openSource(source, scope, !host || host.hasAttribute("data-default"));
 		if (previous) source.seek(playbackFrame());
-		pictureFirst();
+		pictureFirst(revision);
 		flushSync(() => {
 			if (previous) session.current.refresh(sourceUpdate(previous.defaults, source.template.scenes[0]), source.title);
 			root.render(<ErrorBoundary><SceneEditor source={source} ref={session} /></ErrorBoundary>);

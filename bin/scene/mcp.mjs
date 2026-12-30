@@ -77,7 +77,7 @@ async function serve(options) {
 			reply(id, {
 				protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
 				capabilities: { tools: {} }, serverInfo: { name: "cozyclay-scene", version: "1.0.0" },
-				instructions: "One Three.js scene file, open in an editor beside you. Every save answers with a picture of the frames you name. Say little between calls and close with one or two short lines.",
+				instructions: "One Three.js scene file, open in an editor beside you. Every save answers with a picture of the frames you name. Say little between calls.",
 			});
 		} else if (method === "ping") reply(id, {});
 		else if (!initialized) fail(id, -32600, "Initialize first");
