@@ -129,7 +129,7 @@ async function loaders() {
 		import("three/examples/jsm/loaders/OBJLoader.js"),
 		import("three/examples/jsm/loaders/FBXLoader.js"),
 	]).then(([{ GLTFLoader }, { MeshoptDecoder }, { OBJLoader }, { FBXLoader }]) => ({
-		gltfLoader: new GLTFLoader().setDRACOLoader(createGltfDracoLoader()).setMeshoptDecoder(MeshoptDecoder), OBJLoader, FBXLoader,
+		gltfLoader: new GLTFLoader().setDRACOLoader(createGltfDracoLoader()).setMeshoptDecoder(MeshoptDecoder), objLoader: new OBJLoader(), fbxLoader: new FBXLoader(),
 	})));
 }
 
@@ -137,8 +137,8 @@ async function loaders() {
 export function createMeshSceneCache({
 	getRecord = async (id) => getAsset(await openSharedAssetDb(), id),
 	parseGlb = async (bytes) => (await loaders()).gltfLoader.parseAsync(arrayBufferOf(bytes), ""),
-	parseObj = async (text) => (await loaders()).OBJLoader.parse(text),
-	parseFbx = async (bytes) => (await loaders()).FBXLoader.parse(arrayBufferOf(bytes), ""),
+	parseObj = async (text) => (await loaders()).objLoader.parse(text),
+	parseFbx = async (bytes) => (await loaders()).fbxLoader.parse(arrayBufferOf(bytes), ""),
 } = {}) {
 	const entries = new Map();
 
