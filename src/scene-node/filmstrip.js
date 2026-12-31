@@ -1,3 +1,5 @@
+import { viewWaits } from "./picture-first.js";
+
 // Sample the middle of each tile's time span. A single-frame insert gets
 // one picture, even at full zoom. Keep very small strips readable as labels.
 export function stripFrames({ startFrame, endFrame }, width, height, aspect) {
@@ -44,6 +46,12 @@ export function createFilmstripQueue() {
 
 	function step() {
 		if (!pending.size || !source || source.paused) return rest();
+		// Someone waits for a picture of this stage: the strip comes after it, like the view.
+		if (viewWaits()) {
+			rest();
+			timer = setTimeout(nextFrame, 160);
+			return;
+		}
 		const canvas = pending.values().next().value;
 		const tile = jobs.get(canvas);
 		const size = tile.size;

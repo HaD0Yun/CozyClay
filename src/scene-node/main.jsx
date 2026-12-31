@@ -20,7 +20,7 @@ import { installDomMutationGuard } from "../dom-mutation-guard.js";
 import { installLine2RaycastGuard } from "../line2-raycast-guard.js";
 import { playbackFrame } from "../motion/playback-frame-store.js";
 import { livePreview } from "./live-preview.js";
-import { pictureFirst } from "./picture-first.js";
+import { pictureFirst, viewWaits } from "./picture-first.js";
 import { warmUp } from "./warm-up.js";
 import { sourceDefaults, sourceUpdate } from "./source-update.js";
 import { openSource, rememberSource, savedIdentities } from "./source-session.js";
@@ -112,6 +112,7 @@ function bind(factory, { code, sha256 }, prior, revision, detached = false) {
 // new scene draw once before dropping the old materials (also in a hidden tab).
 function retire(previous, editor) {
 	if (!previous) return;
+	if (viewWaits()) { setTimeout(retire, 100, previous, editor); return; }
 	const release = () => {
 		cancelAnimationFrame(raf);
 		clearTimeout(timer);
