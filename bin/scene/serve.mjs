@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,9 @@ const dist = fileURLToPath(new URL("../../dist/scene-node/", import.meta.url));
 const types = { ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
 	".woff2": "font/woff2", ".txt": "text/plain", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".png": "image/png", ".webp": "image/webp" };
 const HOST = "127.0.0.1";
-const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'none'; object-src 'none'";
+// The page's own import map is the one inline script it may have.
+const policyFor = html => "default-src 'self'; script-src 'self'" + [...html.matchAll(/<script type="importmap">([^]*?)<\/script>/g)]
+	.map(([, map]) => " 'sha256-" + createHash("sha256").update(map).digest("base64") + "'").join("") + " 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'none'; object-src 'none'";
 
 async function readBody(req, limit) {
 	const chunks = [];
@@ -85,6 +87,7 @@ export function serveScene({ port, file, sceneId = null, defaultScene, hostSecre
 	const index = resolve(dist, "scene/index.html");
 	if (!statSync(index, { throwIfNoEntry: false })?.isFile()) throw new Error("Scene editor not built. Run npm run build:scene first.");
 	readScene(file);
+	const policy = policyFor(readFileSync(index, "utf8"));
 	// Where each scene a host named is now, by the key its page saves with. A page that is going away still saves to
 	// its own scene, also after the host moved that scene's folder. A scene that starts over gets a new key, so the
 	// old page's last save finds no scene instead of bringing the old edits back.
@@ -164,7 +167,7 @@ export function serveScene({ port, file, sceneId = null, defaultScene, hostSecre
 				return res.end(req.method === "HEAD" ? undefined : data);
 			} catch { return stop(503); }
 		}
-		if (!/^\/(assets|fonts|icons|thumbs)\/[\w.-]+\.\w+$/.test(path)) return stop(404);
+		if (!/^\/(?:(?:assets|fonts|icons|thumbs)|three(?:\/\w[\w.-]*)*)\/\w[\w.-]*\.\w+$/.test(path)) return stop(404);
 		const target = resolve(dist, path.slice(1));
 		const stat = statSync(target, { throwIfNoEntry: false });
 		if (!stat?.isFile()) return stop(404);

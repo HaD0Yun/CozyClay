@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { createRef } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
@@ -24,12 +25,17 @@ import { warmUp } from "./warm-up.js";
 import { sourceDefaults, sourceUpdate } from "./source-update.js";
 import { openSource, rememberSource, savedIdentities } from "./source-session.js";
 import { openSceneEdits } from "./scene-edits.js";
+import { allow, counted } from "./endless.js";
 import { createRuntimeErrors } from "./source-error.js";
 import { createSource } from "./source.js";
+import { importedThree } from "./loose-three.js";
+import { drawnElsewhere } from "./scene-page.js";
 import { loadSceneSource } from "./source-loader.js";
 import { noteAutosave, noteReady, noteSourceFailed, startTelemetry } from "./telemetry.js";
 import SceneStage, { SceneRoot } from "./SceneStage.jsx";
 
+// A scene and its add-ons import this copy of three (scene/three-addons.js): objects of two copies do not mix.
+globalThis.__cozyclayThree = { scene: importedThree, library: THREE };
 installDomMutationGuard();
 installLine2RaycastGuard();
 document.documentElement.lang = LOCALE === "zh" ? "zh-CN" : LOCALE;
@@ -44,13 +50,23 @@ const geometryPool = new Map();
 let current;
 async function moduleFromText(code, revision) {
 	const sourceURL = "/scene/content.js" + (revision ? "?revision=" + revision : "");
-	const url = URL.createObjectURL(new Blob([code + "\n//# sourceURL=" + sourceURL], { type: "text/javascript" }));
-	try { return (await import(/* @vite-ignore */ url)).default; }
-	finally { URL.revokeObjectURL(url); }
+	async function run(text) {
+		const url = URL.createObjectURL(new Blob([text + "\n//# sourceURL=" + sourceURL], { type: "text/javascript" }));
+		try { return (await import(/* @vite-ignore */ url)).default; }
+		finally { URL.revokeObjectURL(url); }
+	}
+	const text = counted(code, revision ?? null);
+	try { return await run(text); }
+	catch (error) {
+		// Text the count could not read right runs as it is, and one with a fault says so in its own words.
+		if (text === code || !(error instanceof SyntaxError)) throw error;
+		return run(code);
+	}
 }
 
 async function load(revision) {
 	const url = new URL("/scene/content.js", document.baseURI);
+	allow(!!current);
 	if (revision) url.searchParams.set("revision", revision);
 	// Import the verified bytes from one response. The previous path fetched the
 	// same module once for its text and once again for dynamic import.
@@ -81,7 +97,14 @@ function bind(factory, { code, sha256 }, prior, revision, detached = false) {
 		const runtimeErrors = createRuntimeErrors(revision);
 		return { ...source, template, defaults, revision, program, detached, restore, retire, runtimeErrors, Stage: SceneStage, renderRoot,
 			ready, get mounted() { return mounted; },
-			markMounted(value) { mounted = value; if (value) { resolveMount(); noteReady(); } } };
+			markMounted(value) {
+				mounted = value;
+				if (!value) return;
+				resolveMount();
+				noteReady();
+				// The canvas was made anew: what the scene drew into textures went with the old one.
+				if (current?.page === source.page && drawnElsewhere(source)) void again(revision, () => current?.page === source.page).catch(error => console.error(error));
+			} };
 	} catch (error) { source.dispose(); throw error; }
 }
 
@@ -98,8 +121,10 @@ function retire(previous, editor) {
 	let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(release); });
 }
 
-async function refresh(revision, latest, pause) {
-	if (revision === current?.revision) return;
+const again = (revision, latest) => refresh(revision, latest, () => later(50), true);
+
+async function refresh(revision, latest, pause, anew = false) {
+	if (revision === current?.revision && !anew) return;
 	let source;
 	try {
 		source = await load(revision);
@@ -127,6 +152,8 @@ async function refresh(revision, latest, pause) {
 			finally { clearTimeout(timer); }
 		}
 		retire(previous, editor);
+		// The first scene of a page is built before there is a canvas.
+		if (!anew && source.mounted && drawnElsewhere(source)) await refresh(revision, latest, pause, true);
 	} catch (error) {
 		noteSourceFailed("load", error);
 		if (source !== current) source?.dispose();

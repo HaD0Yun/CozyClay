@@ -20,7 +20,7 @@ export function SceneCameras({ view }) {
 			ref={shotCamRef}
 			makeDefault={lookThroughShot}
 			fov={fovDeg}
-			near={0.1}
+			near={WORLD.cameraNear ?? 0.1}
 			far={WORLD.cameraFar}
 			position={[0.97, 1.62, 2.39]}
 		/>
@@ -31,7 +31,7 @@ export function SceneCameras({ view }) {
 			ref={editorCamRef}
 			makeDefault={!lookThroughShot}
 			fov={55}
-			near={0.1}
+			near={Math.min(WORLD.cameraNear ?? 0.1, 0.1)}
 			far={WORLD.cameraFar}
 			position={[3.6, 2.7, 5.4]}
 		/>

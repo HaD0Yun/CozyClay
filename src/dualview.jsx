@@ -6,7 +6,7 @@ import { fitAspect } from "./shot-frame.js";
 import { updateVisibleViewOffsets } from "./viewport-visible-rect.js";
 import { applyCameraOptics } from "./camera-optics.js";
 import { useViewportTools } from "./viewport-tools.js";
-import { createViewFinish } from "./stage-finish-view.jsx";
+import { createViewFinish, drawPasses } from "./stage-finish-view.jsx";
 import { onPlanBackdrop } from "./scene-node/plan-backdrop.js";
 import { createHeldPane } from "./scene-node/held-pane.js";
 import { viewWaits } from "./scene-node/picture-first.js";
@@ -289,6 +289,7 @@ export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPre
 			const targetHeight = Math.max(1, Math.round(img.h * gl.getPixelRatio()));
 			const look = !camera.isOrthographicCamera && scene.userData.finishLook;
 			if (look) { gl.setScissor(img.x, imgY, img.w, img.h); gl.setViewport(img.x, imgY, img.w, img.h); viewFinish.draw(gl, scene, camera, look, targetWidth, targetHeight); return; }
+			if (scene.userData.passes && !camera.isOrthographicCamera) { gl.setRenderTarget(null); gl.setScissor(img.x, imgY, img.w, img.h); gl.setViewport(img.x, imgY, img.w, img.h); const unfit = scene.userData.pixels?.(gl, targetHeight); try { if (drawPasses(gl, scene, camera, targetWidth, targetHeight)) return; } finally { unfit?.(); } }
 			if (ink) {
 				edgePass.target.setSize(targetWidth, targetHeight);
 				edgePass.material.uniforms.texel.value.set(1 / targetWidth, 1 / targetHeight);
@@ -332,7 +333,8 @@ export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPre
 			// draws, so scissoring to the pane here would repaint the bars white.
 			gl.setScissor(img.x, imgY, img.w, img.h);
 			gl.setViewport(img.x, imgY, img.w, img.h);
-			gl.render(scene, camera);
+			const ratio = gl.getPixelRatio(), unfit = scene.userData.pixels?.(gl, img.h * ratio, img.x * ratio, imgY * ratio);
+			try { gl.render(scene, camera); } finally { unfit?.(); }
 			if (ink) {
 				const uniforms = edgePass.material.uniforms;
 				uniforms.cameraNear.value = camera.near;

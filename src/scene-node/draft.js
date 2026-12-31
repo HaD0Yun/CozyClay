@@ -55,18 +55,11 @@ export function draftTools(material) {
 		smooth: (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); } };
 }
 
-// A shot describes a view at an absolute frame. Sample only the camera
-// when creating editable rails, even for dense animation on the subject.
-export function draftShots(source, frames, toFrame, label) {
-	if (typeof source.shot !== "function" || source.cameraFrame) {
-		throw new TypeError("Use shot(f, index, progress) or cameraFrame, not both");
-	}
-	const camera = source.camera ?? new PerspectiveCamera(40, 16 / 9, .02, 400);
-	if (!camera.isPerspectiveCamera) throw new TypeError("shot needs a perspective camera");
-	const defaultFov = camera.fov, count = toFrame(frames);
-	if (count < 1 || count > 28800) throw new RangeError("shot needs 1 to 28800 frames on the editor timeline");
+/** Where the film cuts, from the frame numbers or entries a module gives. No list is one cut, an empty one none. */
+export function cutsOf(source, frames, toFrame, label) {
+	const count = toFrame(frames);
 	if (source.cuts != null && !Array.isArray(source.cuts)) throw new TypeError("cuts must be an array");
-	if (Array.isArray(source.cuts) && source.cuts.length === 0) return { camera, cuts: [], sample: () => {} };
+	if (Array.isArray(source.cuts) && source.cuts.length === 0) return [];
 	const input = source.cuts?.length ? source.cuts : [0];
 	const cuts = [];
 	for (const item of input) {
@@ -78,6 +71,21 @@ export function draftShots(source, frames, toFrame, label) {
 		}
 		cuts.push({ start, from: toFrame(start), name: item.name ?? label("Shot " + n, "샷 " + n, ZH.Shot + " " + n) });
 	}
+	return cuts;
+}
+
+// A shot describes a view at an absolute frame. Sample only the camera
+// when creating editable rails, even for dense animation on the subject.
+export function draftShots(source, frames, toFrame, label) {
+	if (typeof source.shot !== "function" || source.cameraFrame) {
+		throw new TypeError("Use shot(f, index, progress) or cameraFrame, not both");
+	}
+	const camera = source.camera ?? new PerspectiveCamera(40, 16 / 9, .02, 400);
+	if (!camera.isPerspectiveCamera) throw new TypeError("shot needs a perspective camera");
+	const defaultFov = camera.fov, count = toFrame(frames);
+	if (count < 1 || count > 28800) throw new RangeError("shot needs 1 to 28800 frames on the editor timeline");
+	const cuts = cutsOf(source, frames, toFrame, label);
+	if (!cuts.length) return { camera, cuts, sample: () => {} };
 	function sample(frame, f, i) {
 		const start = cuts[i].from, end = (cuts[i + 1]?.from ?? count) - 1;
 		const pose = source.shot(f, i, Math.max(0, Math.min(1, (frame - start) / Math.max(1, end - start))));

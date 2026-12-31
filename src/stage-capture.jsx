@@ -20,7 +20,8 @@ const CAPTURE_FOG_FAR = WORLD.horizon.far;
 
 /** What a camera draws of a scene, as WebGLRenderer.compile walks it. The lights come from the scene itself. */
 const inView = (scene, camera) => ({
-	traverse: visit => scene.traverseVisible(node => { if (node.layers.test(camera.layers)) visit(node); }),
+	// A thing whose material is none, such as a bare colour, is not drawn either.
+	traverse: visit => scene.traverseVisible(node => { if (node.layers.test(camera.layers) && [node.material ?? []].flat().every(surface => surface?.isMaterial)) visit(node); }),
 	traverseVisible() {},
 });
 
@@ -157,9 +158,10 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 					const finishLook = scene.overrideMaterial ? null : scene.userData.finishLook ?? null;
 					const drawn = precise ? asPrecise() : finishLook || scene.overrideMaterial ? target : asCanvas();
 					const pixels = precise ? (resource.preciseBuffer ??= new Uint16Array(width * height * 4)) : (resource.buffer ??= new Uint8Array(width * height * 4));
+					const unfit = scene.userData.pixels?.(gl, height), passes = !precise && !scene.overrideMaterial && scene.userData.passes;
 					try {
 						if (finishLook) finish.render(gl, scene, cam, target, finishLook);
-						else {
+						else if (!passes?.(cam, drawn, width, height)) {
 							gl.setRenderTarget(drawn);
 							// A draw waits for each new shader in turn. Asked for all at once, the driver builds them side by side.
 							if (first && !scene.overrideMaterial) gl.compile(inView(scene, cam), cam, scene);
@@ -170,6 +172,7 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 						inspect?.(scene, cam);
 						if (later) return read;
 					} finally {
+						unfit?.();
 						gl.setRenderTarget(previous);
 						if (fog) {
 							fog.near = fogNear;

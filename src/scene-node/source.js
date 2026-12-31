@@ -13,6 +13,7 @@ import { looseThree } from "./loose-three.js";
 import { shotReadsPose } from "./shot-reads-pose.js";
 import { sourceLabels } from "./source-labels.js";
 import { editorAspect } from "./editor-aspect.js";
+import { dropPage, frameCamera, scenePage, worldFor } from "./scene-page.js";
 import { captureFraming } from "../camera-move.js";
 import { updateCameraBlock } from "../camera-block.js";
 import { railFromKeys } from "../keyed-rail.js";
@@ -23,7 +24,6 @@ import { createSceneDocument, createSceneStage } from "../scenes.js";
 import { createShotAuthoringDocument } from "../shot-authoring.js";
 import { createSceneObject, EMPTY_KIND, sceneObjectHierarchyId } from "../scene-objects.js";
 import { TIMELINE_FPS } from "../timeline-defaults.js";
-import { WORLD } from "../world-scale.js";
 import { SHOT_ASPECT_PRESETS } from "../stage-startup-defaults.js";
 import { starterCamera, starterView } from "../../bin/scene/starter.mjs";
 import { createCameraSampleCache } from "./source-camera-samples.js";
@@ -56,18 +56,18 @@ function cameraKey(camera, frame, angles) {
 export function createSource(factory, locale = "en", pool = new Map(), previous) {
 	const resources = sourceResources(pool);
 	try { return buildSource(factory, locale, resources, previous); }
-	catch (error) { resources.dispose(); throw error; }
+	catch (error) { dropPage(); resources.dispose(); throw error; }
 }
 
 function buildSource(factory, locale, resources, previous) {
 	if (typeof factory !== "function") throw new TypeError("The scene module must have a default export that is a function.");
-	const renderer = {};
 	const labels = sourceLabels(locale);
 	const draft = draftTools(resources.material);
 	const studio = (intensity, rotation) => resources.studio(draft.scene, intensity, rotation), sky = (...colors) => resources.sky(draft.scene, ...colors);
 	const lit = sceneLight(draft.scene, resources.surround);
-	const source = factory({ ...draft, THREE, T: looseThree, renderer, label: labels.label, geometry: resources.geometry,
-		material: resources.material, studio, sky, shadows, contactShadow, light: lit.light });
+	const habits = scenePage(draft.scene), { page } = habits, notes = habits.notes;
+	const source = habits.build(() => factory(Object.defineProperties({ ...draft, THREE, T: looseThree, label: labels.label, geometry: resources.geometry,
+		material: resources.material, studio, sky, shadows, contactShadow, light: lit.light }, Object.getOwnPropertyDescriptors(page))));
 	if (!source || typeof source !== "object") throw new TypeError("End the scene function with return{frames,frame(f){},shot(f,i,u){return[x,y,z,tx,ty,tz,fov]}}.");
 	lit.finish();
 	const { scene = source.shot ? draft.scene : undefined, title = "Scene", fps = TIMELINE_FPS, frames = fps * 10 } = source;
@@ -80,14 +80,16 @@ function buildSource(factory, locale, resources, previous) {
 	const frameCount = Math.max(24, scaled);
 	const poster = THREE.MathUtils.clamp(Math.round((source.poster || 0) * scale), 0, frameCount - 1);
 	const toFrame = (frame) => Math.round(frame * scale);
-	const track = source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
+	const ownCamera = source.shot == null && habits.habits && source.camera?.isPerspectiveCamera && !source.cameraFrame;
+	const track = ownCamera ? frameCamera(source, frames, toFrame, labels.label, seek) : source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
 	const camera = track?.camera ?? source.camera;
 	const cuts = track?.cuts ?? (Array.isArray(source.cuts) ? source.cuts : [{ name: title, start: 0 }]);
+	Object.assign(notes, { scene, camera, again() { lastFrame = undefined; } });
 	const cameraSamples = createCameraSampleCache(frameCount, camera);
 	const { rememberCameraState, cameraStateMatches, cachedCameraKey, rememberCameraKey } = cameraSamples;
 	let lastFrame, disposed = false, staticSource = false;
 	const timeOf = frame => Math.max(0, Math.min(frames - 1, frame / scale));
-	const readsPose = track && shotReadsPose(track, toFrame(frames), seek, timeOf);
+	const readsPose = ownCamera ? track.readsPose : track && shotReadsPose(track, toFrame(frames), seek, timeOf);
 	function seek(frame, cameraOnly = false) {
 		if (lastFrame === frame) return;
 		const f = timeOf(frame);
@@ -155,7 +157,7 @@ function buildSource(factory, locale, resources, previous) {
 	}
 	// The module's camera over these frames, as a shot of the editor.
 	function sampleShot(name, start, end, keyed = [], legacy = false) {
-		const inside = track
+		const inside = track?.inside ? track.inside(start, end) : track
 			? Array.from({ length: Math.max(0, end - start - 1) }, (_, i) => start + i + 1)
 			: keyed.filter(f => f > start && f < end);
 		// A bare Three.js camera can move out and back between identical endpoints.
@@ -206,6 +208,7 @@ function buildSource(factory, locale, resources, previous) {
 	}
 	function createDocument() {
 		const document = createSceneDocument();
+		notes.hold = true; // till the stage is mounted, nothing is drawn into a texture (scene-page.js)
 		const shots = camera?.isPerspectiveCamera ? cuts.map((cut, index) => sampleCut(cut, index)) : [];
 		document.activeSceneId = sceneId;
 		Object.assign(document.scenes[0], {
@@ -217,7 +220,7 @@ function buildSource(factory, locale, resources, previous) {
 		return document;
 	}
 	return {
-		title, scene, camera, sceneId, identities, editor, renderer, instances, poster, seek, createDocument, sampleShot, middleOf, figures,
+		title, scene, camera, sceneId, identities, editor, page: habits, instances, poster, seek, createDocument, sampleShot, middleOf, figures,
 		bodyMotion: createBodyMotion({ figures, seek, frameCount, shownFrame }),
 		codeTravel: createCodeTravel({ bindings, figures, seek, frameCount, shownFrame }),
 		mergeKeys(id, rows, part) {
@@ -229,6 +232,7 @@ function buildSource(factory, locale, resources, previous) {
 		dispose() {
 			if (disposed) return;
 			disposed = true;
+			notes.drop();
 			resources.dispose(scene, bindings);
 			source.dispose?.();
 		},
@@ -258,7 +262,7 @@ function buildSource(factory, locale, resources, previous) {
 			labels.restore(document, session, { sceneId, title, instances, cuts: names });
 		},
 		// Extend the editor, preview and export cameras together for distant scenery.
-		world: Number.isFinite(camera?.far) && camera.far > WORLD.cameraFar ? { ...WORLD, cameraFar: camera.far } : WORLD,
+		get world() { return worldFor(camera, habits.habits); }, // frame() may set what the camera reaches
 		selectionFor({ id, objects, shotDocument }) {
 			if (source.select === "none") return "shot";
 			if (id === sceneId && shotDocument?.shots?.length) return "camera";

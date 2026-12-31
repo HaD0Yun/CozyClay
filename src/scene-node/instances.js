@@ -121,6 +121,7 @@ export function createInstances(bindings, { staticSource = false } = {}) {
 		const content = mounted.get(id)?.content;
 		return !!content && content.children[0].position.distanceTo(new Vector3().copy(content.position).negate()) > 0.01;
 	}
+	const roots = () => [...bindings.values()].map(({ content }) => content);
 	const contents = () => [...mounted.values()].map(({ content }) => content);
-	return { contents, movedByCode, bindingFor, instance, duplicateFields, boxOf, bounds, sync, syncWorld, rootFor, traverseVisible };
+	return { contents, roots, movedByCode, bindingFor, instance, duplicateFields, boxOf, bounds, sync, syncWorld, rootFor, traverseVisible };
 }

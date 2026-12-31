@@ -1,0 +1,169 @@
+import { PerspectiveCamera } from "three";
+import { cutsOf } from "./draft.js";
+import { timed } from "./endless.js";
+import { note } from "./loose-three.js";
+import { pagePixels } from "./page-pixels.js";
+import { useChunks, writtenChunks } from "./shader-chunks.js";
+import { WORLD } from "../world-scale.js";
+import { createSceneRenderer, PAGE, stageGl } from "./scene-renderer.js";
+
+// A scene written as a page of its own is written: with a renderer, a window, a loop, a camera moved in frame(). The
+// editor owns the page, so a scene gets stand-ins for these, and what they were told is read here.
+const own = (target, over) => new Proxy(over, {
+	has: (_, key) => key in over || key in target,
+	get(_, key) {
+		if (Object.hasOwn(over, key)) return over[key];
+		const value = target[key];
+		return typeof value === "function" && !value.prototype ? value.bind(target) : value;
+	},
+});
+const ignore = () => {};
+
+function standIns(notes) {
+	const requestAnimationFrame = run => { (notes.next ??= []).push(run); return notes.next.length; }, listen = { addEventListener: ignore, removeEventListener: ignore };
+	const size = { innerWidth: PAGE.width, innerHeight: PAGE.height, devicePixelRatio: 1 };
+	const loop = { requestAnimationFrame, cancelAnimationFrame: ignore };
+	const page = globalThis.document, body = page?.createElement("div");
+	const document = own(page ?? {}, { ...listen, body });
+	const window = own(globalThis, { ...size, ...loop, ...listen, document });
+	return { ...size, ...loop, ...listen, window: Object.assign(window, { window, self: window }), document };
+}
+
+let drop;
+/** The scene that was just begun failed. The one that stays gets the page back as it was. */
+export const dropPage = () => drop?.();
+
+/** What a module is built with beside the helpers, and `read`, what it turned out to be. */
+export function scenePage(draftScene) {
+	const notes = { cameras: [], scenes: [], time: 0 }, tools = createSceneRenderer(notes);
+	Object.assign(notes, { renderer: tools, making: true });
+	note(notes);
+	const before = writtenChunks();
+	useChunks(null);
+	drop = notes.drop = () => { if (!notes.taken) useChunks(before); };
+	const { renderer } = tools;
+	let habits = false, given;
+	const page = {
+		// Only the wrapper of a scene body asks for these names (bin/scene/scene-body.mjs). A module from before is built as it always was.
+		get camera() { habits = true; return given ??= new PerspectiveCamera(40, 16 / 9, 0.02, 400); },
+		get page() { return standIns(notes); },
+		renderer,
+	};
+	function read(answer) {
+		notes.making = false;
+		notes.chunks = writtenChunks();
+		const drawn = notes.seen, loops = !!(notes.loop || notes.next);
+		if (!habits) return answer;
+		if (answer === undefined && (drawn || loops)) answer = {};
+		if (!answer || typeof answer !== "object") return answer;
+		const scene = answer.scene ?? (drawn?.scene.isScene ? drawn.scene : draftScene.children.length || !notes.scenes.length ? draftScene : notes.scenes[0]);
+		const source = { ...answer, scene };
+		const pose = (f, ...rest) => {
+			run(notes, f / (answer.fps ?? 24));
+			answer.frame?.(f, ...rest);
+		};
+		if (loops || answer.frame) source.frame = (...at) => { notes.redraw = () => pose(...at); pose(...at); };
+		if (!answer.shot) {
+			// A camera the scene moved itself: the one it returned, drew with, made, or was given.
+			source.camera = answer.camera ?? (drawn?.camera.isPerspectiveCamera ? drawn.camera : undefined) ?? (given.position.lengthSq() || !notes.cameras.length ? given : notes.cameras[0]);
+		}
+		return source;
+	}
+	function build(make) {
+		try {
+			const answer = read(timed(make));
+			if (!answer || typeof answer !== "object") return answer;
+			const source = { ...answer };
+			for (const name of ["frame", "cameraFrame", "shot"]) if (typeof answer[name] === "function") source[name] = (...at) => timed(() => answer[name](...at));
+			return source;
+		} finally { notes.making = false; }
+	}
+	return { page, build, renderer: tools, notes, get habits() { return habits; } };
+}
+
+function run(notes, time) {
+	notes.time = time;
+	const next = notes.next, ms = time * 1000 + 1e-3; // no frame number worked out from it comes out one short
+	notes.next = undefined;
+	for (const step of next ?? []) step(ms);
+	notes.loop?.(ms);
+}
+
+const PROBES = 9, WORTH = 400, LONGEST = 2500;
+
+/**
+ * The camera that frame() moves, as a track of the film: posed on every frame, since nothing else says how it goes. A
+ * scene that takes long to pose is posed as often as the time allows, and one whose camera stands still not at all.
+ */
+export function frameCamera(source, frames, toFrame, label, seek) {
+	const { camera } = source, cuts = cutsOf(source, frames, toFrame, label), known = [], count = toFrame(frames);
+	const { position } = camera, atOrigin = () => !position.x && !position.y && !position.z;
+	const state = () => [...camera.position, ...camera.quaternion, camera.fov].join();
+	const nowhere = () => { throw new TypeError("Nothing says where the camera is. Set camera.position and camera.lookAt, in frame(f) when it moves, or return shot(f,i,u){return[x,y,z,tx,ty,tz,fov]}."); };
+	function wayOf(i) {
+		if (!source.frame) return atOrigin() ? nowhere() : { moves: false, step: 1 };
+		const start = cuts[i].from, end = (cuts[i + 1]?.from ?? count) - 1, seen = new Set(), probes = new Set(Array.from({ length: PROBES }, (_, k) => start + Math.round((end - start) * k / (PROBES - 1))));
+		const began = performance.now();
+		for (const frame of probes) { seek(frame); seen.add(state()); }
+		if (seen.size === 1 && atOrigin() && !camera.parent) nowhere();
+		const cost = (performance.now() - began) / probes.size * (end - start + 1);
+		return { moves: seen.size > 1 || cost < WORTH, step: Math.max(1, Math.ceil(cost / LONGEST)) };
+	}
+	const way = i => known[i] ??= wayOf(i);
+	return { camera, cuts, sample: ignore, readsPose: i => way(i).moves,
+		inside(start, end) {
+			const { moves, step } = way(Math.max(0, cuts.findLastIndex(cut => start >= cut.from)));
+			return moves ? Array.from({ length: Math.max(0, Math.ceil((end - start) / step) - 1) }, (_, k) => start + (k + 1) * step) : [];
+		} };
+}
+
+/** The near and far a scene's own camera has. The editor and an export draw with them too. */
+export function worldFor(camera, habits) {
+	const { near, far } = camera ?? {}, world = Number.isFinite(far) && far > WORLD.cameraFar ? { ...WORLD, cameraFar: far } : WORLD;
+	return habits && near > 0 && near !== 0.02 ? { ...world, cameraNear: near } : world;
+}
+
+const stageFields = ["background", "backgroundIntensity", "backgroundRotation", "backgroundBlurriness",
+	"fog", "environment", "environmentIntensity", "environmentRotation"];
+const forPage = ["stageCapture", "passes", "pixels"];
+
+/** What the module's scene and renderer ask of the stage, on every frame that is drawn. */
+export function syncStage(stage, { scene, page }) {
+	for (const key of stageFields) stage[key] = scene[key];
+	if (!page?.habits) return;
+	const { renderer, notes } = page, { fog } = scene, { composer } = notes;
+	stage.background ??= renderer.backdrop();
+	// A capture draws fog out to the horizon of the editor's own floor unless the look brings its range (stage-capture.jsx).
+	stage.userData.stageCapture = fog?.isFog ? { fog: { near: fog.near, far: fog.far } } : undefined;
+	stage.userData.passes = composer ? (...into) => renderer.compose(composer, ...into) : notes.passes ? (...into) => renderer.repeat(...into) : undefined;
+	stage.userData.pixels = notes.pixels;
+	if (notes.gl) renderer.look(notes.gl, notes.base);
+}
+
+/** Before a frame is posed: what the scene draws into textures while it is posed needs the mounted stage. */
+export function wake({ page }) {
+	const { notes } = page ?? {};
+	if (!notes?.gl || !notes.hold) return;
+	notes.hold = false;
+	if (notes.held) notes.again();
+}
+
+/** The scene takes the editor's renderer. Answers how it is given back. */
+export function takeStage(gl, stage, source) {
+	const previous = Object.fromEntries(stageFields.map(key => [key, stage[key]])), { notes, renderer } = source.page, { before, back } = renderer.put(gl);
+	Object.assign(stageGl, { gl, scene: stage });
+	useChunks(notes.chunks);
+	notes.taken = true;
+	if (source.page.habits) notes.pixels ??= pagePixels([source.scene, ...source.instances.roots()]);
+	Object.assign(notes, { gl, base: before, sync: () => syncStage(stage, source) });
+	return () => {
+		notes.gl = notes.sync = undefined;
+		notes.hold = true;
+		Object.assign(stage, previous);
+		for (const key of forPage) delete stage.userData[key];
+		back();
+	};
+}
+
+/** Whether the scene drew into a texture before there was a canvas, or on one that is gone: then it has to be built again. */
+export const drawnElsewhere = ({ page: { notes } }) => !!notes.blind || !!(notes.used && notes.used !== stageGl.gl);

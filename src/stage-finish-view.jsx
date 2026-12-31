@@ -11,12 +11,44 @@ const COMPOSITE = new THREE.ShaderMaterial({
 	depthFunc: THREE.AlwaysDepth, toneMapped: false,
 });
 
+/** The editor's own marks over a picture that is there already. */
+function drawMarks(gl, scene, camera, mask) {
+	camera.layers.mask = mask & ((1 << GIZMO_LAYER) | (1 << POSER_LAYER));
+	if (!camera.layers.mask) return;
+	const background = scene.background, before = scene.onBeforeRender, after = scene.onAfterRender, autoClear = gl.autoClear, shadowAuto = gl.shadowMap.autoUpdate;
+	try {
+		// no backdrop over the finished picture (stage-sky.jsx's hook would put one back)
+		scene.background = null;
+		scene.onBeforeRender = () => {};
+		scene.onAfterRender = () => {};
+		gl.autoClear = gl.shadowMap.autoUpdate = false;
+		gl.render(scene, camera);
+	} finally {
+		Object.assign(scene, { background, onBeforeRender: before, onAfterRender: after });
+		gl.autoClear = autoClear;
+		gl.shadowMap.autoUpdate = shadowAuto;
+	}
+}
+
+/** A pane's draw of a scene that has passes of its own (scene-page.js). They keep no depth, so the marks lie over all of it. */
+export function drawPasses(gl, scene, camera, width, height) {
+	const { mask } = camera.layers;
+	try {
+		camera.layers.disable(GIZMO_LAYER);
+		camera.layers.disable(POSER_LAYER);
+		if (!scene.userData.passes(camera, null, width, height)) return false;
+		gl.clearDepth();
+		drawMarks(gl, scene, camera, mask);
+		return true;
+	} finally { camera.layers.mask = mask; }
+}
+
 /** A pane's draw with the look: the set through the finish into the current viewport of the canvas, then the UI layers as they are. */
 export function createViewFinish() {
 	const finish = createFinish(), quad = new FullScreenQuad(COMPOSITE);
 	function draw(gl, scene, camera, look, width, height) {
 		const output = finish.viewTarget(width, height, look);
-		const mask = camera.layers.mask, autoClear = gl.autoClear, background = scene.background, before = scene.onBeforeRender, after = scene.onAfterRender, shadowAuto = gl.shadowMap.autoUpdate;
+		const mask = camera.layers.mask, autoClear = gl.autoClear;
 		try {
 			camera.layers.disable(GIZMO_LAYER);
 			camera.layers.disable(POSER_LAYER);
@@ -24,21 +56,10 @@ export function createViewFinish() {
 			COMPOSITE.uniforms.tColor.value = output.texture;
 			gl.autoClear = false;
 			quad.render(gl);
-			camera.layers.mask = mask & ((1 << GIZMO_LAYER) | (1 << POSER_LAYER));
-			if (!camera.layers.mask) return;
-			// no backdrop over the finished picture (stage-sky.jsx's hook would put one back)
-			scene.background = null;
-			scene.onBeforeRender = () => {};
-			scene.onAfterRender = () => {};
-			gl.shadowMap.autoUpdate = false;
-			gl.render(scene, camera);
+			drawMarks(gl, scene, camera, mask);
 		} finally {
 			camera.layers.mask = mask;
 			gl.autoClear = autoClear;
-			scene.background = background;
-			scene.onBeforeRender = before;
-			scene.onAfterRender = after;
-			gl.shadowMap.autoUpdate = shadowAuto;
 		}
 	}
 	function dispose() { finish.dispose(); quad.dispose(); }

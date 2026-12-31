@@ -19,6 +19,51 @@ const looseColor = new Proxy(THREE.Color, {
 	construct: (Type, args, asked) => asked === looseColor ? color(Type, args) : Reflect.construct(Type, args, asked),
 });
 made.set("Color", looseColor);
+
+// What a scene makes for itself as a page would. The build that runs reads it (scene-page.js).
+let notes = null;
+export const note = to => { notes = to; };
+const watched = (Type, make) => {
+	const proxy = new Proxy(Type, {
+		apply: (_, _this, args) => make(args, Type),
+		construct: (_, args, asked) => asked === proxy ? make(args, Type) : Reflect.construct(Type, args, asked),
+	});
+	return proxy;
+};
+const listed = name => (args, Type) => {
+	const it = new Type(...args);
+	if (notes?.making) notes[name].push(it);
+	return it;
+};
+// Time in a film is the frame that is shown, however often and in whatever order frames are drawn.
+class FilmClock {
+	constructor() { this.last = 0; this.start(); }
+	start() { this.from = notes?.time ?? 0; this.running = true; }
+	stop() { this.running = false; }
+	get elapsedTime() { return (notes?.time ?? 0) - this.from; }
+	getElapsedTime() { return this.elapsedTime; }
+	getDelta() { const now = this.elapsedTime, since = now - this.last; this.last = now; return since; }
+}
+class FilmTimer {
+	constructor() { this.scale = 1; this.reset(); }
+	reset() { this.now = this.before = 0; return this; }
+	update() { this.before = this.now; this.now = (notes?.time ?? 0) * this.scale; return this; }
+	getElapsed() { return this.now; }
+	getDelta() { return this.now - this.before; }
+	getTimescale() { return this.scale; }
+	setTimescale(value) { this.scale = value; return this; }
+	connect() {}
+	disconnect() {}
+	dispose() {}
+}
+made.set("PerspectiveCamera", watched(THREE.PerspectiveCamera, listed("cameras")));
+made.set("Scene", watched(THREE.Scene, listed("scenes")));
+made.set("WebGLRenderer", watched(THREE.WebGLRenderer, () => notes.renderer.fresh()));
+made.set("Clock", watched(FilmClock, args => new FilmClock(...args)));
+made.set("Timer", watched(FilmTimer, args => new FilmTimer(...args)));
+/** What `import ... from "three"` gives a scene (scene/three-addons.js). The names above are the scene's own there too. */
+export const importedThree = { ...THREE, ...Object.fromEntries(["PerspectiveCamera", "Scene", "WebGLRenderer", "Clock", "Timer"].map(name => [name, made.get(name)])) };
+
 export const looseThree = new Proxy({}, {
 	has: (_, key) => key in THREE,
 	get(_, key) {
