@@ -1,9 +1,9 @@
-import { PerspectiveCamera } from "three";
+import { PerspectiveCamera, Vector3 } from "three";
 import { cutsOf } from "./draft.js";
 import { timed } from "./endless.js";
 import { note } from "./loose-three.js";
 import { pagePixels } from "./page-pixels.js";
-import { useChunks, writtenChunks } from "./shader-chunks.js";
+import { putChunks, writtenChunks } from "./shader-chunks.js";
 import { WORLD } from "../world-scale.js";
 import { createSceneRenderer, PAGE, stageGl } from "./scene-renderer.js";
 
@@ -35,12 +35,12 @@ export const dropPage = () => drop?.();
 
 /** What a module is built with beside the helpers, and `read`, what it turned out to be. */
 export function scenePage(draftScene) {
-	const notes = { cameras: [], scenes: [], time: 0 }, tools = createSceneRenderer(notes);
+	const notes = { cameras: [], flat: [], scenes: [], time: 0 }, tools = createSceneRenderer(notes);
 	Object.assign(notes, { renderer: tools, making: true });
 	note(notes);
 	const before = writtenChunks();
-	useChunks(null);
-	drop = notes.drop = () => { if (!notes.taken) useChunks(before); };
+	putChunks(null);
+	drop = notes.drop = () => { if (!notes.taken) putChunks(before); };
 	const { renderer } = tools;
 	let habits = false, given;
 	const page = {
@@ -65,7 +65,7 @@ export function scenePage(draftScene) {
 		if (loops || answer.frame) source.frame = (...at) => { notes.redraw = () => pose(...at); pose(...at); };
 		if (!answer.shot) {
 			// A camera the scene moved itself: the one it returned, drew with, made, or was given.
-			source.camera = answer.camera ?? (drawn?.camera.isPerspectiveCamera ? drawn.camera : undefined) ?? (given.position.lengthSq() || !notes.cameras.length ? given : notes.cameras[0]);
+			source.camera = answer.camera ?? (drawn?.camera) ?? (given.position.lengthSq() ? given : notes.cameras[0] ?? (notes.scenes.length ? notes.flat[0] : undefined) ?? given);
 		}
 		return source;
 	}
@@ -89,28 +89,62 @@ function run(notes, time) {
 	notes.loop?.(ms);
 }
 
+// How wide a lens stands in for a camera without perspective, in degrees.
+const FLAT = 5;
+
+/**
+ * The view of a scene's camera, as the editor keeps one: a place, a direction and a lens. The camera itself may ride on
+ * something that moves, or be an orthographic one, which a long lens from far away comes close to.
+ */
+function viewOf(own, notes) {
+	const camera = new PerspectiveCamera().copy(own.isPerspectiveCamera ? own : new PerspectiveCamera(FLAT, (own.right - own.left) / (own.top - own.bottom)), false), size = new Vector3(), ahead = new Vector3();
+	function follow() {
+		own.updateMatrix();
+		camera.matrix.copy(own.matrix);
+		// The editor holds each root by a pivot of its own (bindRoot in source.js), which is not the scene's.
+		for (let node = own.parent; node && node !== notes.scene && !notes.holders?.has(node); node = node.parent) {
+			node.updateMatrix();
+			camera.matrix.premultiply(node.matrix);
+		}
+		camera.matrix.decompose(camera.position, camera.quaternion, size);
+		camera.near = own.near;
+		camera.far = own.far;
+		if (own.isPerspectiveCamera) { camera.fov = own.fov; camera.aspect = own.aspect; return; }
+		const high = (own.top - own.bottom) / own.zoom, back = high / 2 / Math.tan(FLAT * Math.PI / 360);
+		ahead.set(0, 0, -1).applyQuaternion(camera.quaternion);
+		// What stands at the scene's middle keeps its size.
+		const middle = Math.min(own.far, Math.max(own.near, -camera.position.dot(ahead)));
+		camera.position.addScaledVector(ahead, middle - back);
+		camera.position.add(size.set((own.left + own.right) / 2, (own.top + own.bottom) / 2, 0).applyQuaternion(camera.quaternion));
+		camera.near = Math.max(0.1, back - middle);
+		camera.far = back + own.far;
+	}
+	return { camera, follow };
+}
+
 const PROBES = 9, WORTH = 400, LONGEST = 2500;
 
 /**
  * The camera that frame() moves, as a track of the film: posed on every frame, since nothing else says how it goes. A
  * scene that takes long to pose is posed as often as the time allows, and one whose camera stands still not at all.
  */
-export function frameCamera(source, frames, toFrame, label, seek) {
-	const { camera } = source, cuts = cutsOf(source, frames, toFrame, label), known = [], count = toFrame(frames);
+export function frameCamera(source, frames, toFrame, label, seek, notes) {
+	const view = viewOf(source.camera, notes), { camera } = view, cuts = cutsOf(source, frames, toFrame, label), known = [], count = toFrame(frames);
 	const { position } = camera, atOrigin = () => !position.x && !position.y && !position.z;
 	const state = () => [...camera.position, ...camera.quaternion, camera.fov].join();
 	const nowhere = () => { throw new TypeError("Nothing says where the camera is. Set camera.position and camera.lookAt, in frame(f) when it moves, or return shot(f,i,u){return[x,y,z,tx,ty,tz,fov]}."); };
 	function wayOf(i) {
+		if (!source.frame) view.follow();
 		if (!source.frame) return atOrigin() ? nowhere() : { moves: false, step: 1 };
 		const start = cuts[i].from, end = (cuts[i + 1]?.from ?? count) - 1, seen = new Set(), probes = new Set(Array.from({ length: PROBES }, (_, k) => start + Math.round((end - start) * k / (PROBES - 1))));
 		const began = performance.now();
 		for (const frame of probes) { seek(frame); seen.add(state()); }
-		if (seen.size === 1 && atOrigin() && !camera.parent) nowhere();
+		if (seen.size === 1 && atOrigin()) nowhere();
 		const cost = (performance.now() - began) / probes.size * (end - start + 1);
 		return { moves: seen.size > 1 || cost < WORTH, step: Math.max(1, Math.ceil(cost / LONGEST)) };
 	}
 	const way = i => known[i] ??= wayOf(i);
-	return { camera, cuts, sample: ignore, readsPose: i => way(i).moves,
+	return { camera, cuts, sample: view.follow, readsPose: i => way(i).moves,
 		inside(start, end) {
 			const { moves, step } = way(Math.max(0, cuts.findLastIndex(cut => start >= cut.from)));
 			return moves ? Array.from({ length: Math.max(0, Math.ceil((end - start) / step) - 1) }, (_, k) => start + (k + 1) * step) : [];
@@ -125,7 +159,8 @@ export function worldFor(camera, habits) {
 
 const stageFields = ["background", "backgroundIntensity", "backgroundRotation", "backgroundBlurriness",
 	"fog", "environment", "environmentIntensity", "environmentRotation"];
-const forPage = ["stageCapture", "passes", "pixels"];
+const forPage = ["stageCapture", "passes", "pixels", "layers"];
+const OWN_LAYERS = ~0b111101; // 0 is seen anyway, 2 to 5 are the editor's (dualview.jsx)
 
 /** What the module's scene and renderer ask of the stage, on every frame that is drawn. */
 export function syncStage(stage, { scene, page }) {
@@ -137,6 +172,7 @@ export function syncStage(stage, { scene, page }) {
 	stage.userData.stageCapture = fog?.isFog ? { fog: { near: fog.near, far: fog.far } } : undefined;
 	stage.userData.passes = composer ? (...into) => renderer.compose(composer, ...into) : notes.passes ? (...into) => renderer.repeat(...into) : undefined;
 	stage.userData.pixels = notes.pixels;
+	stage.userData.layers = notes.camera?.layers.mask & OWN_LAYERS;
 	if (notes.gl) renderer.look(notes.gl, notes.base);
 }
 
@@ -152,7 +188,7 @@ export function wake({ page }) {
 export function takeStage(gl, stage, source) {
 	const previous = Object.fromEntries(stageFields.map(key => [key, stage[key]])), { notes, renderer } = source.page, { before, back } = renderer.put(gl);
 	Object.assign(stageGl, { gl, scene: stage });
-	useChunks(notes.chunks);
+	putChunks(notes.chunks);
 	notes.taken = true;
 	if (source.page.habits) notes.pixels ??= pagePixels([source.scene, ...source.instances.roots()]);
 	Object.assign(notes, { gl, base: before, sync: () => syncStage(stage, source) });

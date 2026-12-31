@@ -16,7 +16,7 @@ export function writtenChunks() {
 	return own.length ? Object.fromEntries(own.map(name => [name, ShaderChunk[name]])) : null;
 }
 
-export function useChunks(own) {
+export function putChunks(own) {
 	const before = writtenChunks();
 	if (!before && !own) return;
 	for (const name of Object.keys(before ?? {})) if (name in stock) ShaderChunk[name] = stock[name]; else delete ShaderChunk[name];

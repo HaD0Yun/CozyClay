@@ -32,7 +32,7 @@ function drawMarks(gl, scene, camera, mask) {
 
 /** A pane's draw of a scene that has passes of its own (scene-page.js). They keep no depth, so the marks lie over all of it. */
 export function drawPasses(gl, scene, camera, width, height) {
-	const { mask } = camera.layers;
+	const { mask } = camera.layers, unfit = scene.userData.pixels?.(gl, height);
 	try {
 		camera.layers.disable(GIZMO_LAYER);
 		camera.layers.disable(POSER_LAYER);
@@ -40,7 +40,21 @@ export function drawPasses(gl, scene, camera, width, height) {
 		gl.clearDepth();
 		drawMarks(gl, scene, camera, mask);
 		return true;
-	} finally { camera.layers.mask = mask; }
+	} finally {
+		unfit?.();
+		camera.layers.mask = mask;
+	}
+}
+
+/** A pane's plain draw, with pixels counted as the scene's page counts them (page-pixels.js). `y` is from below. */
+export function drawFitted(gl, scene, camera, { x, h }, y) {
+	const ratio = gl.getPixelRatio(), unfit = scene.userData.pixels?.(gl, h * ratio, x * ratio, y * ratio);
+	const { mask } = camera.layers;
+	camera.layers.mask |= scene.userData.layers ?? 0;
+	try { gl.render(scene, camera); } finally {
+		camera.layers.mask = mask;
+		unfit?.();
+	}
 }
 
 /** A pane's draw with the look: the set through the finish into the current viewport of the canvas, then the UI layers as they are. */

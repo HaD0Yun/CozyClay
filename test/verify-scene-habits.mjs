@@ -43,6 +43,10 @@ renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.NeutralToneMap
 	const own = await build(BOX + `const camera=new T.PerspectiveCamera(50,innerWidth/innerHeight,.1,100);camera.position.set(0,1,4);return{frames:48}`);
 	assert.equal(own.camera.fov, 50, "a camera the scene made and did not return");
 	await assert.rejects(async () => shotsOf(await build(BOX + "return{frames:48}")), /Nothing says where the camera is/);
+	const riding = await build(BOX + `const rig=group("Rig");rig.add(camera);camera.position.set(0,1,5);return{frames:48,frame(f){rig.position.x=f;rig.rotation.y=PI/2}}`), [ride] = shotsOf(riding), { pos, yaw } = ride.cameraKeys.at(-1).framing;
+	assert.ok(Math.hypot(pos.x - 52, pos.y - 1, pos.z) < 1e-9 && Math.abs(yaw - Math.PI / 2) < 1e-9, "a camera on something that moves");
+	const flat = await build(BOX + `const camera=new T.OrthographicCamera(-4,4,2.25,-2.25,.1,50);camera.position.set(0,0,10);return{scene,camera,frames:48}`), [long] = shotsOf(flat), far = long.cameraKeys[0].framing;
+	assert.ok(Math.abs(far.pos.z * Math.tan(far.fovDeg * Math.PI / 360) - 2.25) < 1e-6, "one without perspective: a long lens that shows as much");
 	const shot8 = await build(BOX + "return{frames:48,shot:()=>[1,2,3,0,0,0]}");
 	assert.equal(shot8.world.cameraNear, undefined, "shot() keeps the editor's own near plane");
 }
@@ -121,7 +125,7 @@ const clock=new THREE.Clock();function animate(t){requestAnimationFrame(animate)
 	view.position.x = 1;
 	assert.equal(stage.userData.passes(view, output, 4, 4), false);
 	release();
-	const { renderer } = own.page.renderer, sizes = [], pass = { camera: own.camera }, composer = { passes: [pass], _pixelRatio: 2, setSize: (...size) => sizes.push(size), render() { if (renderer.passes(composer)) return; assert.equal(pass.camera, view); renderer.render(new THREE.Mesh(), new THREE.OrthographicCamera()); } };
+	const { renderer } = own.page.renderer, sizes = [], { camera } = own.page.notes, pass = { camera }, composer = { passes: [pass], _pixelRatio: 2, setSize: (...size) => sizes.push(size), render() { if (renderer.passes(composer)) return; assert.equal(pass.camera, view); renderer.render(new THREE.Mesh(), new THREE.OrthographicCamera()); } };
 	composer.render();
 	assert.equal(own.page.notes.composer, composer);
 	const again = takeStage(gl, stage, own);
@@ -129,7 +133,7 @@ const clock=new THREE.Clock();function animate(t){requestAnimationFrame(animate)
 	syncStage(stage, own);
 	gl.drawn.length = 0;
 	stage.userData.passes(view, output, 4, 4);
-	assert.deepEqual([sizes, gl.drawn.map(row => row.target === output), pass.camera === own.camera], [[[4, 4]], [true], true]);
+	assert.deepEqual([sizes, gl.drawn.map(row => row.target === output), pass.camera === camera], [[[4, 4]], [true], true]);
 	again();
 }
 

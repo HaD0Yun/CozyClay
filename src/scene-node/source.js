@@ -80,11 +80,11 @@ function buildSource(factory, locale, resources, previous) {
 	const frameCount = Math.max(24, scaled);
 	const poster = THREE.MathUtils.clamp(Math.round((source.poster || 0) * scale), 0, frameCount - 1);
 	const toFrame = (frame) => Math.round(frame * scale);
-	const ownCamera = source.shot == null && habits.habits && source.camera?.isPerspectiveCamera && !source.cameraFrame;
-	const track = ownCamera ? frameCamera(source, frames, toFrame, labels.label, seek) : source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
+	const ownCamera = source.shot == null && habits.habits && source.camera?.isCamera && !source.cameraFrame;
+	const track = ownCamera ? frameCamera(source, frames, toFrame, labels.label, seek, notes) : source.shot == null ? null : draftShots(source, frames, toFrame, labels.label);
 	const camera = track?.camera ?? source.camera;
 	const cuts = track?.cuts ?? (Array.isArray(source.cuts) ? source.cuts : [{ name: title, start: 0 }]);
-	Object.assign(notes, { scene, camera, again() { lastFrame = undefined; } });
+	Object.assign(notes, { scene, camera: source.camera ?? camera, view: camera, again() { lastFrame = undefined; } });
 	const cameraSamples = createCameraSampleCache(frameCount, camera);
 	const { rememberCameraState, cameraStateMatches, cachedCameraKey, rememberCameraKey } = cameraSamples;
 	let lastFrame, disposed = false, staticSource = false;
@@ -133,6 +133,7 @@ function buildSource(factory, locale, resources, previous) {
 	const figures = createFigures(bindings);
 	staticSource = typeof source.frame !== "function" && !track && typeof source.cameraFrame !== "function" && figures.list.length === 0;
 	const instances = createInstances(bindings, { staticSource });
+	notes.holders = new Set(instances.roots());
 	const middleOf = codeMotion({ bindings, seek, frameCount, shownFrame: () => lastFrame ?? poster,
 		anchorOf: id => figures.list.filter(figure => figure.owner === id).map(({ fkJoints }) => fkJoints.get("chest") ?? fkJoints.get("spine") ?? fkJoints.get("hips"))[0]?.bone });
 	const shownFrame = () => lastFrame ?? poster;

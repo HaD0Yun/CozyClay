@@ -44,6 +44,14 @@ export function createSceneRenderer(notes = {}) {
 			gl.shadowMap.autoUpdate = before.shadows;
 		}
 	}
+	// Which scene through which camera is the picture. What a full-screen step draws is not, and neither is a small view in a texture
+	// unless the scene is only ever drawn there, by a camera of its own, for the steps after it.
+	function see(scene, camera) {
+		const whole = !!scene?.isScene && !!camera?.isPerspectiveCamera, rank = whole ? target ? 2 : 3 : scene?.isScene && camera?.isCamera && !target ? 1 : 0;
+		if (rank === 2 && !notes.cameras?.includes(camera)) return;
+		if (!target && notes.seen && (notes.seen.scene !== scene || notes.seen.camera !== camera) || !rank) notes.passes ||= !target;
+		if (rank > (notes.seen?.rank ?? 0)) notes.seen = { scene, camera, rank };
+	}
 	const toTexture = run => target || film ? onGl(run) : undefined;
 	const real = name => (...args) => onGl(gl => gl[name](...args));
 	const renderer = {
@@ -66,12 +74,8 @@ export function createSceneRenderer(notes = {}) {
 		getClearColor: (to = new Color()) => to.copy(clear), setClearColor(color, a = 1) { clear.set(color); alpha = a; asked.clear = true; }, getClearAlpha: () => alpha, setClearAlpha(value) { alpha = value; },
 		getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip, setRenderTarget(to, onFace = 0, onMip = 0) { target = to ?? null; face = onFace; mip = onMip; },
 		render(scene, camera) {
-			if (!target && !film) {
-				// More than the one view of the one scene: passes of the scene's own, or a picture laid over it.
-				if (scene?.isScene && camera?.isPerspectiveCamera && scene === (notes.seen?.scene ?? scene)) notes.seen ??= { scene, camera };
-				else notes.passes = true;
-				return;
-			}
+			if (!film) see(scene, camera);
+			if (!target && !film) return;
 			onGl(gl => {
 				// The editor has moved the named things of the scene onto its own stage.
 				const own = scene === notes.scene && notes.sync ? stageGl.scene : scene;
@@ -115,7 +119,7 @@ export function createSceneRenderer(notes = {}) {
 		},
 		/** The scene as its frame() draws it, step by step, for the shot's own view. Answers false for any other: the steps count on that camera. */
 		repeat(camera, output) {
-			const { camera: own, redraw } = notes;
+			const { view: own, redraw } = notes;
 			if (!redraw || !own || camera.position.distanceTo(own.position) > 1e-3 || Math.abs(camera.quaternion.dot(own.quaternion)) < 1 - 1e-6) return false;
 			film = { camera, output };
 			target = null;

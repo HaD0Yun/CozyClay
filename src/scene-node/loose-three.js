@@ -57,12 +57,13 @@ class FilmTimer {
 	dispose() {}
 }
 made.set("PerspectiveCamera", watched(THREE.PerspectiveCamera, listed("cameras")));
+made.set("OrthographicCamera", watched(THREE.OrthographicCamera, listed("flat")));
 made.set("Scene", watched(THREE.Scene, listed("scenes")));
 made.set("WebGLRenderer", watched(THREE.WebGLRenderer, () => notes.renderer.fresh()));
 made.set("Clock", watched(FilmClock, args => new FilmClock(...args)));
 made.set("Timer", watched(FilmTimer, args => new FilmTimer(...args)));
 /** What `import ... from "three"` gives a scene (scene/three-addons.js). The names above are the scene's own there too. */
-export const importedThree = { ...THREE, ...Object.fromEntries(["PerspectiveCamera", "Scene", "WebGLRenderer", "Clock", "Timer"].map(name => [name, made.get(name)])) };
+export const importedThree = { ...THREE, ...Object.fromEntries(["PerspectiveCamera", "OrthographicCamera", "Scene", "WebGLRenderer", "Clock", "Timer"].map(name => [name, made.get(name)])) };
 
 export const looseThree = new Proxy({}, {
 	has: (_, key) => key in THREE,

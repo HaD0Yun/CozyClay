@@ -125,6 +125,7 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 					if (!cam) return null;
 					// the transform gizmo is UI: it never reaches an exported frame
 					cam.layers.disable(GIZMO_LAYER);
+					cam.layers.mask |= scene.userData.layers ?? 0;
 					// A view offset (a crop of a wider frustum) already fixes the aspect.
 					if (!cam.view?.enabled) cam.aspect = width / height;
 					cam.updateProjectionMatrix();
