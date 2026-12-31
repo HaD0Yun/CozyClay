@@ -38,7 +38,7 @@ export const tools = [
 		{ source: find, frames, inspect, revision }, ["source"]),
 	spec("status", "The editor's state: objects, camera cuts, joints the user can pose, 3D pencil strokes (points in metres, `on` is what a stroke moves with), notes on what the user changed by hand (byHand) and errors. With inspect, only measures those objects. scene_write and scene_edit already answer with errors and hand changes.",
 		{ frames, inspect, receipt }, []),
-	spec("control", "Use the editor's own controls on what the user sees and edits by hand, in order (each step is undoable). Common actions: shot.reset, shot.create, shot.rename, shot.setRange, shot.remove, shot.setCameraRail, object.reset, object.update, object.add, character.add, stage.setFilmback, playhead, view.select, undo, redo. Call with {} to get the full action table with argument shapes, units, limits, and meanings. IDs come from scene_status. What the scene itself should be belongs in the module, with scene_edit.",
+	spec("control", "Use the editor's own controls on what the user sees and edits by hand, in order (each step is undoable). Common actions: scene.select, shot.reset, shot.create, shot.rename, shot.setRange, shot.remove, shot.setCameraRail, object.reset, object.update, object.add, character.add, stage.setFilmback, playhead, view.select, undo, redo. Call with {} to get the full action table with argument shapes, units, limits, and meanings. IDs come from scene_status. What the scene itself should be belongs in the module, with scene_edit. A project the user opened from a .cclayproject without a module is changed only here.",
 		{ steps }, []),
 	spec("export", "Export the scene through its shot camera as an MP4 video, the whole length or one shot. Takes about as long as the film plays.",
 		{ shotId: find, height: { type: "integer", minimum: 240, maximum: 2160, description: "Lines of the picture, 720 by default." } }, []),
@@ -211,7 +211,7 @@ export async function runTool(options, name, args = {}) {
 		if (receiptStatus) return receiptStatus;
 		const { unsaved, revision } = openScene(options.file);
 		if (unsaved) return { connected: false, serving: false, unsaved, revision, file: options.file,
-			hint: "No scene is saved here yet. scene_read returns the starter. The first scene_edit or scene_write saves the file." };
+			hint: "No scene is saved here yet. scene_read returns the starter. The first scene_edit or scene_write saves the file. To continue a .cclayproject from CozyClay 3, save the starter as it is, call scene_status for the url, and have the user open the project there with File > Open." };
 		const status = await query(options, args.inspect ? "measure" : "status", args);
 		const token = args.inspect ? null : rememberReceipt(options, status);
 		return token ? { ...status, receipt: token } : status;

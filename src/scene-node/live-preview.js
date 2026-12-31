@@ -1,4 +1,5 @@
 import { playbackFrame } from "../motion/playback-frame-store.js";
+import { isProxyFigure } from "../scenes.js";
 import { flipRows } from "../offscreen-export.js";
 import { shotInspector } from "./shot-inspection.js";
 import { formatSourceError, sourceFailure } from "./source-error.js";
@@ -6,7 +7,11 @@ import { control } from "./agent-control.js";
 import { asAgent } from "./telemetry.js";
 import { describe, describeDelta, pencilOf } from "./describe-scene.js";
 
-const READY_TIMEOUT_MS = 2000;
+// A scene without a module builds its sculpts and figures as it opens, and nothing else waits for them.
+const READY_TIMEOUT_MS = 2000, PROJECT_READY_TIMEOUT_MS = 8000;
+// A figure stands in its bind pose until its body has loaded. One that cannot load must not hold the picture back.
+const BODIES_TIMEOUT_MS = 4000;
+const bodiesLoading = view => view.characters.some(row => !row.hidden && !isProxyFigure(row) && !view.rigs?.[row.id]);
 
 // A frame asked for alone is looked at closely, and comes larger than one on a sheet.
 const TILE = 576, SINGLE = 960;
@@ -15,32 +20,33 @@ const pictureSize = (aspect, long) => {
 	return { width: Math.round(height * aspect), height };
 };
 
-async function openCaptureTarget(session, long, isLatest, wait = pause, timeoutMs = READY_TIMEOUT_MS) {
-	const deadline = Date.now() + timeoutMs;
+async function openCaptureTarget(session, long, isLatest, wait = pause, timeoutMs = session()?.view?.source ? READY_TIMEOUT_MS : PROJECT_READY_TIMEOUT_MS) {
+	const started = Date.now(), deadline = started + timeoutMs;
 	while (true) {
 		if (!isLatest()) throw new Error("Scene changed while sampling. Retry.");
 		const view = session()?.view;
 		if (!view) throw new Error("Editor not ready.");
-		if (!view.source || view.source.detached) throw new Error("Select the source scene in the editor first.");
+		if (view.source?.detached) throw new Error("Select the source scene in the editor first.");
 		if (view.recState !== "idle") throw new Error("Wait for the current export to finish.");
 		const preview = view.shotPreview;
-		if (view.source.mounted && preview?.open && (!preview.ready || preview.ready())) {
+		const bodies = !bodiesLoading(view) || Date.now() - started >= Math.min(timeoutMs, BODIES_TIMEOUT_MS);
+		if (bodies && (!view.source || view.source.mounted) && preview?.open && (!preview.ready || preview.ready())) {
 			const size = pictureSize(preview.aspect, long);
 			const target = preview.open(size);
 			if (target) return { view, preview, size, target };
 		}
 		if (Date.now() >= deadline) {
-			if (!view.source.mounted) throw new Error("The new scene has not mounted yet.");
+			if (view.source && !view.source.mounted) throw new Error("The new scene has not mounted yet.");
 			throw new Error("Shot camera is not ready.");
 		}
 		await wait();
 	}
 }
 
-async function capture(session, { frame = playbackFrame(), frames, inspect, action }, isLatest, wait = pause, timeoutMs = READY_TIMEOUT_MS) {
+async function capture(session, { frame = playbackFrame(), frames, inspect, action }, isLatest, wait = pause, timeoutMs) {
 	const initialView = session()?.view;
 	if (!initialView) throw new Error("Editor not ready.");
-	if (!initialView.source || initialView.source.detached) throw new Error("Select the source scene in the editor first.");
+	if (initialView.source?.detached) throw new Error("Select the source scene in the editor first.");
 	const samples = frames ?? [frame];
 	if (!Array.isArray(samples) || !samples.length || samples.length > 8 ||
 		samples.some(f => !Number.isInteger(f) || f < 0 || f >= initialView.tlFrameCount)) throw new Error("Select 1–8 frames inside the timeline.");
@@ -156,7 +162,7 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 			if (error) return { revision, ...error, rejected: true };
 			const view = session()?.view;
 			if (!view) throw new Error("Editor not ready.");
-			if (!view.source || view.source.detached) return { revision, active: false, error: "Select the source scene in the editor first." };
+			if (view.source?.detached) return { revision, active: false, error: "Select the source scene in the editor first." };
 			if (action === "capture") return { revision, ...(message.reference ? captureReference(view, message.reference) : await capture(session, message, isLatest)) };
 			if (action === "export") return { revision, ...await exportVideo(session(), message) };
 			if (action === "control") {

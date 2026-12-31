@@ -11,7 +11,7 @@ import { keyframePackEntries, keyframePackName } from "../src/keyframe-pack.js";
 import { buildZip } from "../src/zip-store.js";
 import { DEPTH_SOFTEN_PX, PLATE_PASS, createDepthSoftener, depthRangeOverFrames, surveyedDepthPlate } from "../src/depth-plate.js";
 import { withPoseFadeLifted } from "../src/pose-fade.js";
-import { snapshotExportRig, restoreExportRig } from "../src/shell/export-rig.js";
+import { placeOf, snapshotExportRig, restoreExportRig } from "../src/shell/export-rig.js";
 import { isProxyFigure } from "../src/scenes.js";
 import { placementAt } from "../src/root-path.js";
 import { applyCameraOptics } from "../src/camera-optics.js";
@@ -74,7 +74,10 @@ function fixture() {
 	const parent = new THREE.Group();
 	parent.position.set(2, 0, 3);
 	parent.rotation.y = 0.5;
-	parent.add(rig);
+	// As PlaybackCharacter mounts it: the place, the clickable body at its origin, the rig.
+	const body = new THREE.Group();
+	parent.add(body);
+	body.add(rig);
 	rig.scale.setScalar(0.01);
 	const bone = new THREE.Bone();
 	bone.position.set(1, 2, 3);
@@ -84,7 +87,7 @@ function fixture() {
 		cameraKeys: [{ id: `key-${index}`, frame: index * 2, framing: structuredClone(framing) }] }));
 	const deps = {
 		useEffect: () => {}, useMemo: fn => fn(), applyCameraOptics, poseAt() {},
-		withPoseFadeLifted, snapshotExportRig, restoreExportRig,
+		withPoseFadeLifted, placeOf, snapshotExportRig, restoreExportRig,
 		resetHooks() { hookIndex = refIndex = 0; },
 		useRef: value => refs[refIndex++] ??= { current: value },
 		useState: (value) => {
@@ -102,7 +105,7 @@ function fixture() {
 		look: { current: { yaw: 0.2, pitch: 0.1, roll: 0 } }, propFrameRef: { current: 42 }, propSyncRef: { current: () => {} }, syncCarriers() {}, syncPhysicsOverlays() {},
 		captureRef: { current: { createExportCapture(output) {
 			const target = { output: { ...output }, disposed: false, scene: {}, render() {
-				const state = { camera: camera.position.toArray(), fov: camera.fov, scale: rig.scale.toArray(), placement: parent.position.toArray(), bone: bone.position.toArray() };
+				const state = { camera: camera.position.toArray(), fov: camera.fov, scale: rig.scale.toArray(), placement: parent.position.toArray(), world: rig.getWorldPosition(new THREE.Vector3()).toArray(), bone: bone.position.toArray() };
 				captures.push(state);
 				if (deps.renderError) throw deps.renderError;
 				return new Uint8Array(output.width * output.height * 4).fill(Math.round(camera.position.x + rig.scale.x * 100 + bone.position.x));
@@ -185,6 +188,7 @@ function editor(run) {
 		const pixels = preview.api.withExportFrame(2, null, target);
 		assert.equal(pixels.byteLength, 192 * 108 * 4);
 		assert.deepEqual(preview.captures[0].camera, [1, 2, 4]);
+		assert.deepEqual(preview.captures[0].world, [2, 0, 3], "a character is drawn where it stands, not at twice the distance");
 		assert.deepEqual(editor(preview), original);
 		preview.deps.renderError = new Error("preview interrupted");
 		assert.throws(() => preview.api.withExportFrame(2, null, target), /preview interrupted/);

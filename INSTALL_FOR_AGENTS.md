@@ -58,3 +58,15 @@ Run `npm ci`, then `npm run build:scene`. `node bin/cozyclay.mjs --no-open` serv
 ## Coming from 3.x
 
 Settings that start `npx -y cozyclay mcp` keep working and now serve the scene tools. The embedded agent, `cclay live`, the motion compiler and the automatic pose model have been retired. Use the host application's agent for conversation. The npm source subpaths `./src/*` and `./mcp/*` are no longer package entry points.
+
+### Continue a 3.x project with an agent
+
+A `.cclayproject` from 3.x has no scene module. It opens as it is, and nothing has to be rebuilt.
+
+1. In a new folder, connect the MCP server as above. Save the starter once with `scene_write`: send back the source `scene_read` returned.
+2. Call `scene_status` and open its `url`. This is the editor the agent sees, normally on port 5196. An editor started with a plain `npx cozyclay` in another folder is a different one.
+3. The user opens a copy of the project there with File > Open.
+4. `scene_status` now lists the project's `scenes`, objects, characters and cuts. Change them with `scene_control`, go to another scene with `scene.select`, and check with `scene_capture`. `scene_edit` and `scene_write` do not reach the project.
+5. The user keeps the changes with File > Save.
+
+Motion that 3.x kept only as a recipe for the retired compiler stands still. The editor says so when the project opens. `npx cozyclay@3.3.10` still plays it.

@@ -4,9 +4,8 @@ import { shotAtFrame } from "../cuts.js";
 import { sampleAt } from "../sample-at.js";
 import { applyCameraOptics } from "../camera-optics.js";
 import { placementAt } from "../root-path.js";
-import { proxyYaw } from "../proxy-figure.jsx";
 import { isProxyFigure } from "../scenes.js";
-import { snapshotExportRig, restoreExportRig } from "../shell/export-rig.js";
+import { placeOf, snapshotExportRig, restoreExportRig } from "../shell/export-rig.js";
 import { withPoseFadeLifted } from "../pose-fade.js";
 
 // Filmstrips and exports sample the same live scene. Restore synchronously
@@ -32,20 +31,20 @@ export function useCapture(view) {
 		const camera = cam.clone(false);
 		const snapshots = Object.values(rigs).map(snapshotExportRig), figuresBack = source?.figures.hold();
 		const proxies = [];
-		if (characters.some(isProxyFigure)) capture.scene?.traverse(node => {
-			const id = node.userData.characterPick;
-			if (id && characters.some(entry => entry.id === id && isProxyFigure(entry))) {
+		if (characters.some(isProxyFigure)) capture.scene?.traverse(body => {
+			const id = body.userData.characterPick, node = placeOf(body);
+			if (id && node && characters.some(entry => entry.id === id && isProxyFigure(entry))) {
 				proxies.push({ node, id, position: node.position.clone(), quaternion: node.quaternion.clone() });
 			}
 		});
 		function sample(frame, index) {
 			for (const entry of characters) {
 				const proxy = proxies.find(row => row.id === entry.id);
-				const node = proxy?.node ?? rigs[entry.id]?.parent;
+				const node = proxy?.node ?? placeOf(rigs[entry.id]?.parent);
 				if (!node) continue;
 				const at = placementAt(entry, frame, { shotAt: f => shotAtFrame(shots, f) });
 				node.position.set(at.x, entry.y ?? 0, at.z);
-				node.rotation.y = proxy ? proxyYaw(at.rot, at.posture) : at.rot * Math.PI / 180;
+				node.rotation.set(0, at.rot * Math.PI / 180, 0);
 				node.updateMatrixWorld(true);
 			}
 			poseAt(frame, false);
