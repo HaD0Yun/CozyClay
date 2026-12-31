@@ -7,6 +7,9 @@
   control, measurements, captures and exports now work on the open project.
 - `scene_status` lists the scenes of a project, and `scene_control` goes to
   another one with `scene.select`.
+- Captures, thumbnails and exported videos show characters where they stand.
+  Away from the middle of the floor they were drawn at twice the distance,
+  and turned twice.
 
 ## 4.0.1 - 2026-12-30
 
