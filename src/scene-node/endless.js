@@ -1,9 +1,9 @@
 // A loop that never ends takes the whole page with it: nothing answers, and what it makes fills the memory until even
 // the scene before it cannot be shown. So the loops of a module count their turns, and one that is still going after
 // all this time stops with an error, which refuses the save like any other fault.
-const LONGEST_MS = 8000, OPENING_MS = 60000, MOST_BYTES = 2.5e9;
+const LONGEST_MS = 7500, OPENING_MS = 60000, MOST_BYTES = 2.5e9;
 // The turns between two looks at the clock, and the time between two looks at where the module is.
-const TURNS = 63, LOOK_MS = 100;
+const TURNS = 255, LOOK_MS = 100;
 let began, looked, held, longest = OPENING_MS;
 
 /** `answering`: somebody waits for this revision, and will not wait longer than ten seconds. A page that opens a saved scene may take its time. */
