@@ -72,10 +72,14 @@ export function createSceneRenderer(notes = {}) {
 		getViewport: (to = new Vector4()) => to.copy(view), getCurrentViewport: (to = new Vector4()) => to.copy(target?.viewport ?? view), setViewport: (...at) => { at[0]?.isVector4 ? view.copy(at[0]) : view.set(...at); },
 		getScissor: (to = new Vector4()) => to.copy(scissor), setScissor: (...at) => { at[0]?.isVector4 ? scissor.copy(at[0]) : scissor.set(...at); }, getScissorTest: () => scissorTest, setScissorTest(value) { scissorTest = value; },
 		getClearColor: (to = new Color()) => to.copy(clear), setClearColor(color, a = 1) { clear.set(color); alpha = a; asked.clear = true; }, getClearAlpha: () => alpha, setClearAlpha(value) { alpha = value; },
-		getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip, setRenderTarget(to, onFace = 0, onMip = 0) { target = to ?? null; face = onFace; mip = onMip; },
+		getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip,
+		setRenderTarget(to, onFace = 0, onMip = 0) { target = to ?? null; face = onFace; mip = onMip; if (to) notes.targets?.add(to); },
 		render(scene, camera) {
 			if (!film) see(scene, camera);
 			if (!target && !film) return;
+			// A full-screen step is one mesh that gets another material for every step.
+			if (scene?.isScene) notes.drawn?.add(scene);
+			else for (const part of [scene?.geometry, scene?.material].flat()) if (part) notes.surfaces?.add(part);
 			onGl(gl => {
 				// The editor has moved the named things of the scene onto its own stage.
 				const own = scene === notes.scene && notes.sync ? stageGl.scene : scene;

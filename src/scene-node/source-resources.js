@@ -79,7 +79,8 @@ export function sourceResources(pool) {
 		return entry.shape;
 	}
 
-	function dispose(scene, bindings) {
+	/** `beside`: the textures a scene drew into, and what it drew there that is no part of the scene (scene-page.js). */
+	function dispose(scene, bindings, beside) {
 		const resources = new Set();
 		if (environment) resources.add(environment);
 		if (skyMap) resources.add(skyMap);
@@ -91,6 +92,9 @@ export function sourceResources(pool) {
 		}
 		function collect(node) {
 			if (node.isLight && node.shadow) resources.add(node.shadow);
+			// A mirror keeps the texture it draws into to itself.
+			const drawnInto = typeof node.getRenderTarget === "function" && node.getRenderTarget();
+			if (drawnInto?.isRenderTarget) resources.add(drawnInto);
 			if (node.isInstancedMesh) resources.add(node);
 			if (node.geometry) resources.add(node.geometry);
 			if (Array.isArray(node.material)) node.material.forEach(collectMaterial);
@@ -104,6 +108,18 @@ export function sourceResources(pool) {
 			scene.traverse(collect);
 			for (const root of bindings.values()) root.content.traverse(collect);
 		}
+		for (const target of beside?.targets ?? []) resources.add(target);
+		for (const root of beside?.drawn ?? []) {
+			if (root === scene) continue;
+			if (root.background?.isTexture) resources.add(root.background);
+			if (root.environment?.isTexture) resources.add(root.environment);
+			root.traverse(collect);
+		}
+		for (const surface of beside?.surfaces ?? []) {
+			if (surface?.isMaterial) collectMaterial(surface);
+			else if (surface?.isBufferGeometry) resources.add(surface);
+		}
+		for (const set of [beside?.targets, beside?.drawn, beside?.surfaces]) set?.clear();
 		for (const entry of held) {
 			if (--entry.refs) resources.delete(entry.shape);
 			else {

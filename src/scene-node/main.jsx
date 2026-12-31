@@ -66,7 +66,7 @@ async function moduleFromText(code, revision) {
 
 async function load(revision) {
 	const url = new URL("/scene/content.js", document.baseURI);
-	allow(!!current);
+	allow(!!current, current?.page.notes.took);
 	if (revision) url.searchParams.set("revision", revision);
 	// Import the verified bytes from one response. The previous path fetched the
 	// same module once for its text and once again for dynamic import.

@@ -6,8 +6,11 @@ const LONGEST_MS = 7500, OPENING_MS = 60000, MOST_BYTES = 2.5e9;
 const TURNS = 63, LOOK_MS = 100;
 let began, looked, held, longest = OPENING_MS;
 
-/** `answering`: somebody waits for this revision, and will not wait longer than ten seconds. A page that opens a saved scene may take its time. */
-export function allow(answering) { longest = answering ? LONGEST_MS : OPENING_MS; }
+/**
+ * `answering`: somebody waits for this revision, and will not wait longer than ten seconds. A page that opens a saved scene
+ * may take its time. So may a change to a scene that is heavy already: `took` is how long the one on the stage was built.
+ */
+export function allow(answering, took = 0) { longest = answering ? Math.max(LONGEST_MS, Math.min(OPENING_MS, took * 3)) : OPENING_MS; }
 
 const used = () => globalThis.performance.memory?.usedJSHeapSize ?? 0;
 
@@ -44,6 +47,8 @@ globalThis.__cozyclayTurns = () => {
 	throw error;
 };
 
+// The words whose bracket is the head of a statement.
+const HEADS = ["for", "while", "if"];
 // What may stand before a regular expression. After anything else a slash divides.
 const BEFORE_REGEX = /(?:^|[=(,:;!&|?{}[+\-*%~^<>]|\b(?:return|typeof|case|in|of|do|else|void|delete|new|throw|instanceof))$/;
 
@@ -66,7 +71,7 @@ function skip(code, at, before) {
 
 /** The places in front of the condition of every for(;;) and while(), each with whether the condition is empty. */
 function conditions(code) {
-	const places = [], open = []; // brackets that are open; a for() knows what it waits for, a template where it goes on
+	const places = [], open = []; // brackets that are open; the head of a statement is an object, and a for() knows what it waits for; a template knows where it goes on
 	let before = "";
 	for (let i = 0; i < code.length;) {
 		const c = code[i], inText = open.at(-1) === "`";
@@ -82,20 +87,22 @@ function conditions(code) {
 		if (/\s/.test(c)) { i++; continue; }
 		const word = /[\w$]/.test(c) && /^[\w$]+/.exec(code.slice(i, i + 64))?.[0];
 		if (word) {
-			const member = before.endsWith("."), loop = !member && (word === "for" || word === "while") && /^\s*\(/.exec(code.slice(i + word.length, i + word.length + 16));
+			const member = before.endsWith("."), head = !member && HEADS.includes(word) && /^\s*\(/.exec(code.slice(i + word.length, i + word.length + 16));
 			i += word.length;
 			before = member ? ")" : word;
-			if (!loop) continue;
-			i += loop[0].length;
-			open.push(word === "for" ? { loop: true } : "(");
+			if (!head) continue;
+			i += head[0].length;
+			open.push({ loop: word === "for" });
 			if (word === "while") places.push({ at: i, empty: false });
 			before = "(";
 			continue;
 		}
 		if (c === "`") open.push("`");
 		else if ("([{".includes(c)) open.push(c);
-		else if (")]}".includes(c)) open.pop();
-		else if (c === ";" && open.at(-1)?.loop) {
+		else if (")]}".includes(c)) {
+			// After the head of an if, a for or a while a statement begins, which a regular expression may open.
+			if (typeof open.pop() === "object") { before = ";"; i++; continue; }
+		} else if (c === ";" && open.at(-1)?.loop) {
 			open.at(-1).loop = false; // the condition stands after the first of the two
 			places.push({ at: i + 1, empty: /^\s*;/.test(code.slice(i + 1, i + 200)) });
 		}

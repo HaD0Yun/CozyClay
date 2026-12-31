@@ -69,6 +69,20 @@ const clock=new THREE.Clock();function animate(t){requestAnimationFrame(animate)
 	}
 }
 
+// A scene that fails takes nothing from the one that stays: its clock goes on with its own film. A module from before keeps the clock of the wall.
+{
+	const stays = await build(`const cube=new T.Mesh();cube.name="Cube";scene.add(cube);const clock=new T.Clock(),timer=new T.Timer();camera.position.z=5;return{frames:48,frame(){timer.update();cube.position.set(clock.getElapsedTime(),timer.getElapsed(),0)}}`);
+	const cube = stays.instances.roots()[0].children[0];
+	await assert.rejects(build("const clock=new T.Clock();throw new Error('no')"), /no/);
+	stays.seek(36);
+	assert.deepEqual([cube.position.x, cube.position.y], [1.5, 1.5], "after a save that was refused");
+	const old = createSource(await load("export default ({T})=>{globalThis.wall=[new T.Clock(),new T.Timer()];return{scene:new T.Scene(),frames:48}}"));
+	assert.ok(globalThis.wall[0] instanceof THREE.Clock && globalThis.wall[1] instanceof THREE.Timer);
+	old.dispose();
+	stays.seek(12);
+	assert.equal(cube.position.x, 0.5);
+}
+
 // What a scene sets reaches the editor's renderer while it is on the stage, and no longer.
 {
 	const source = await build(SETUP + "renderer.localClippingEnabled=true;scene.fog=new T.Fog(0,5,9);" + BOX + "camera.position.z=5;return{frames:48,frame(f){renderer.toneMappingExposure=f}}"), gl = fakeGl(), stage = new THREE.Scene();
@@ -107,6 +121,30 @@ const clock=new THREE.Clock();function animate(t){requestAnimationFrame(animate)
 	assert.deepEqual(gl.drawn.slice(1).map(row => [row.scene === stage, row.target === globalThis.rt]), [[true, true]], "the scene stands on the editor's stage by now");
 	assert.equal(drawnElsewhere(source), false);
 	free();
+}
+
+// What a scene drew with beside its own scene goes with it: the textures it drew into, a scene of its own, the material of every full-screen step.
+{
+	const gone = [], watch = (name, thing) => { thing.addEventListener("dispose", () => gone.push(name)); return thing; };
+	Object.assign(globalThis, { watch });
+	const body = BOX + `const room=new T.Scene(),wall=watch("wall",new T.MeshBasicMaterial()),rt=watch("rt",new T.WebGLRenderTarget(8,8)),quad=new T.Mesh(watch("plane",new T.PlaneGeometry()),watch("first",new T.MeshBasicMaterial())),second=watch("second",new T.MeshBasicMaterial()),flat=new T.OrthographicCamera();
+room.add(new T.Mesh(new T.BoxGeometry(),wall));room.environment=watch("map",new T.Texture());camera.position.z=5;
+return{frames:48,frame(){renderer.setRenderTarget(rt);renderer.render(room,camera);renderer.render(quad,flat);quad.material=second;renderer.render(quad,flat);renderer.setRenderTarget(null);renderer.render(scene,camera)}}`;
+	const gl = fakeGl(), stage = new THREE.Scene(), source = await build(body);
+	source.createDocument();
+	const release = takeStage(gl, stage, source);
+	wake(source);
+	source.seek(1);
+	release();
+	assert.deepEqual(gone, []);
+	source.dispose();
+	assert.deepEqual(gone.sort(), ["first", "map", "plane", "rt", "second", "wall"]);
+	assert.equal(source.page.notes.targets.size + source.page.notes.drawn.size + source.page.notes.surfaces.size, 0);
+	// One that fails after it drew lets go of it at once.
+	gone.length = 0;
+	takeStage(gl, stage, await build(BOX + "camera.position.z=5;return{}"));
+	await assert.rejects(build(`const rt=watch("early",new T.WebGLRenderTarget(8,8));renderer.setRenderTarget(rt);renderer.render(new T.Scene(),camera);throw new Error("no")`), /no/);
+	assert.deepEqual(gone, ["early"]);
 }
 
 // Passes: a composer asks first, steps of the scene's own are repeated for the shot's view, and no other.
@@ -170,6 +208,10 @@ const clock=new THREE.Clock();function animate(t){requestAnimationFrame(animate)
 	const text = counted(tricky, "r");
 	assert.equal(text.split("__cozyclayTurns()").length - 1, 4);
 	assert.deepEqual((await load(text))(), (await load(tricky))());
+	// After the head of an if a regular expression may stand, and what follows it is still text.
+	const quoted = `let n=0;if(n==0)/"/.test("");const said="while(x) for(;;)";while(n<2)n++;export default ()=>[said,n]`, look = counted(quoted, "q");
+	assert.equal(look.split("__cozyclayTurns()").length - 1, 1);
+	assert.deepEqual((await load(look))(), ["while(x) for(;;)", 2]);
 	const second = text.split("\n")[1];
 	assert.deepEqual(writtenAt("r", [2, second.indexOf("n<9)n++") + 1]), [2, tricky.split("\n")[1].indexOf("n<9)n++") + 1]);
 	assert.deepEqual(writtenAt("other", [2, 7]), [2, 7]);
@@ -182,6 +224,12 @@ const clock=new THREE.Clock();function animate(t){requestAnimationFrame(animate)
 			const endless = await load(counted("export default " + body, "e"));
 			assert.throws(() => timed(endless), /did not finish within 7\.5 s: a loop does not end/);
 		}
+		// A scene that took five seconds to build may be changed: what replaces it gets three times as long.
+		allow(true, 5000);
+		assert.throws(() => timed(() => { for (;;) globalThis.__cozyclayTurns(); }), /did not finish within 15 s/);
+		allow(true, 1e6);
+		assert.throws(() => timed(() => { for (;;) globalThis.__cozyclayTurns(); }), /did not finish within 60 s/);
+		allow(true);
 	} finally { performance.now = clock; }
 }
 assert.deepEqual(Object.keys(importedThree).sort(), Object.keys(THREE).sort());

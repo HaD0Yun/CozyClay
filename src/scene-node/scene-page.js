@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from "three";
 import { cutsOf } from "./draft.js";
 import { timed } from "./endless.js";
-import { note } from "./loose-three.js";
+import { note, noted } from "./loose-three.js";
 import { pagePixels } from "./page-pixels.js";
 import { putChunks, writtenChunks } from "./shader-chunks.js";
 import { WORLD } from "../world-scale.js";
@@ -23,29 +23,39 @@ function standIns(notes) {
 	const requestAnimationFrame = run => { (notes.next ??= []).push(run); return notes.next.length; }, listen = { addEventListener: ignore, removeEventListener: ignore };
 	const size = { innerWidth: PAGE.width, innerHeight: PAGE.height, devicePixelRatio: 1 };
 	const loop = { requestAnimationFrame, cancelAnimationFrame: ignore };
-	const page = globalThis.document, body = page?.createElement("div");
+	const page = globalThis.document, body = notes.body = page?.createElement("div");
 	const document = own(page ?? {}, { ...listen, body });
 	const window = own(globalThis, { ...size, ...loop, ...listen, document });
 	return { ...size, ...loop, ...listen, window: Object.assign(window, { window, self: window }), document };
 }
 
 let drop;
-/** The scene that was just begun failed. The one that stays gets the page back as it was. */
+/** The scene that was just begun failed. The one that stays gets the page back as it was. Answers what the failed one drew with. */
 export const dropPage = () => drop?.();
 
 /** What a module is built with beside the helpers, and `read`, what it turned out to be. */
 export function scenePage(draftScene) {
-	const notes = { cameras: [], flat: [], scenes: [], time: 0 }, tools = createSceneRenderer(notes);
+	// `targets`, `drawn` and `surfaces`: what the scene drew with beside its own scene, to be let go with it (source-resources.js).
+	const notes = { cameras: [], flat: [], scenes: [], time: 0, targets: new Set(), drawn: new Set(), surfaces: new Set() }, tools = createSceneRenderer(notes);
 	Object.assign(notes, { renderer: tools, making: true });
-	note(notes);
+	// The scene before is kept in mind only until this one is on the stage or gone.
+	notes.earlier = note(notes);
 	const before = writtenChunks();
 	putChunks(null);
-	drop = notes.drop = () => { if (!notes.taken) putChunks(before); };
+	drop = notes.drop = () => {
+		const { earlier } = notes;
+		notes.earlier = null;
+		if (notes.taken) return notes;
+		putChunks(before);
+		// The clocks and cameras made from here on belong to the scene that stays.
+		if (noted() === notes) note(earlier);
+		return notes;
+	};
 	const { renderer } = tools;
 	let habits = false, given;
 	const page = {
 		// Only the wrapper of a scene body asks for these names (bin/scene/scene-body.mjs). A module from before is built as it always was.
-		get camera() { habits = true; return given ??= new PerspectiveCamera(40, 16 / 9, 0.02, 400); },
+		get camera() { habits = notes.habits = true; return given ??= new PerspectiveCamera(40, 16 / 9, 0.02, 400); },
 		get page() { return standIns(notes); },
 		renderer,
 	};
@@ -70,15 +80,42 @@ export function scenePage(draftScene) {
 		return source;
 	}
 	function build(make) {
+		const began = performance.now(), release = pageNodes(notes);
 		try {
-			const answer = read(timed(make));
+			const made = timed(make);
+			notes.took = performance.now() - began;
+			const answer = read(made);
 			if (!answer || typeof answer !== "object") return answer;
 			const source = { ...answer };
 			for (const name of ["frame", "cameraFrame", "shot"]) if (typeof answer[name] === "function") source[name] = (...at) => timed(() => answer[name](...at));
 			return source;
-		} finally { notes.making = false; }
+		} finally {
+			notes.making = false;
+			release();
+		}
 	}
 	return { page, build, renderer: tools, notes, get habits() { return habits; } };
+}
+
+// What changes on the editor's own page, looked at only while a scene is built.
+let watch;
+
+/**
+ * An add-on may put a panel of its own on the page. The page is the editor's, so what came onto it
+ * while the scene was built goes where the scene's own `document.body` is: nowhere to be seen.
+ */
+function pageNodes(notes) {
+	const { body } = globalThis.document ?? {};
+	if (!body || typeof MutationObserver !== "function") return ignore;
+	watch ??= new MutationObserver(ignore);
+	watch.observe(body, { childList: true });
+	watch.takeRecords();
+	return () => {
+		const added = watch.takeRecords().flatMap(record => [...record.addedNodes]).filter(node => node.parentNode === body);
+		watch.disconnect();
+		// A module from before this is left as it was.
+		if (notes.habits) for (const node of added) if (notes.body) notes.body.append(node); else node.remove();
+	};
 }
 
 function run(notes, time) {
@@ -190,6 +227,7 @@ export function takeStage(gl, stage, source) {
 	Object.assign(stageGl, { gl, scene: stage });
 	putChunks(notes.chunks);
 	notes.taken = true;
+	notes.earlier = null;
 	if (source.page.habits) notes.pixels ??= pagePixels([source.scene, ...source.instances.roots()]);
 	Object.assign(notes, { gl, base: before, sync: () => syncStage(stage, source) });
 	return () => {

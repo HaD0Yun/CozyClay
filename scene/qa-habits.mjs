@@ -16,6 +16,8 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { GUI } from "three/addons/libs/lil-gui.module.min.js";
+new GUI().add({ glow: 1 }, "glow");
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -50,7 +52,7 @@ try {
 	assert.ok(g2 > 60 && r2 < g2 / 3, "the scene's own passes are in the picture: " + [r2, g2]);
 	const film = await tool("export", { height: 360 }), filmed = pixel(film.file, "select=eq(n\\,60)");
 	assert.ok(filmed.every((value, i) => Math.abs(value - pixel(passed)[i]) < 14), "and in the film: " + filmed);
-	assert.equal(await b.evaluate("document.body.querySelectorAll(':scope > canvas').length"), 0, "the scene's canvas is not on the editor's page");
+	assert.equal(await b.evaluate("document.body.querySelectorAll(':scope > canvas, .lil-gui').length"), 0, "neither the scene's canvas nor an add-on's panel is on the editor's page");
 
 	await open();
 	assert.ok((await look(60)).equals(passed), "a page opened anew shows the same");

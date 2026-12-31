@@ -56,7 +56,7 @@ function cameraKey(camera, frame, angles) {
 export function createSource(factory, locale = "en", pool = new Map(), previous) {
 	const resources = sourceResources(pool);
 	try { return buildSource(factory, locale, resources, previous); }
-	catch (error) { dropPage(); resources.dispose(); throw error; }
+	catch (error) { resources.dispose(undefined, undefined, dropPage()); throw error; }
 }
 
 function buildSource(factory, locale, resources, previous) {
@@ -234,7 +234,7 @@ function buildSource(factory, locale, resources, previous) {
 			if (disposed) return;
 			disposed = true;
 			notes.drop();
-			resources.dispose(scene, bindings);
+			resources.dispose(scene, bindings, notes);
 			source.dispose?.();
 		},
 		// Only upgrade untouched source moves in older projects. Never replace a
