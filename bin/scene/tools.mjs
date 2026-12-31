@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { commitScene, openScene, readScene } from "./file.mjs";
 import { readExcerpt, withoutEffect } from "./changes.mjs";
 import { compactSceneQuery } from "./protocol.mjs";
+import { whereFrom, withImports } from "./imports.mjs";
 import { wholeModule } from "./scene-body.mjs";
 import { starter } from "./starter.mjs";
 import { guide } from "./guide.mjs";
@@ -166,9 +167,9 @@ export async function query(options, action, args) {
 	if (!reply.ok) throw Object.assign(new Error(result.error || "Preview request failed."), { sameScene: result.sameScene });
 	if (result.revision === revision && result.sourceAt) {
 		const hint = sceneExcerpt(source, result.sourceAt);
-		if (result.error) result.error += hint;
-		if (result.captureError) result.captureError += hint;
+		for (const key of ["error", "captureError"]) if (result[key]) result[key] += hint;
 	}
+	if (result.error) result.error += whereFrom(result.error);
 	if (action === "capture") {
 		if (!result.connected) throw new Error("Open " + base + " before requesting a frame.");
 		if (result.error || !result.image || result.revision !== revision) throw new Error(result.error || "Preview is still updating.");
@@ -244,17 +245,16 @@ async function changeScene(options, name, args) {
 	if (name === "scene_edit" && (args.edits ? args.find !== undefined || args.replace !== undefined : !args.find || args.replace === undefined)) {
 		throw new Error("Supply either find and replace, or an edits array.");
 	}
-	const { previous, ...change } = await commitScene(options.file, args, options.validate, options.prepare);
+	const { previous, given, ...change } = await commitScene(options.file, args, options.validate, options.prepare, withImports);
 	let preview;
 	try { preview = await query(options, "status", args); }
 	catch (error) { return { ...change, preview: { error: error.message } }; }
 	// Only an explicit failure to load this exact revision can undo our
 	// write. A disconnected renderer or a newer save must always win.
 	if (change.changed && preview.rejected && preview.revision === change.revision) {
-		const { source } = readScene(options.file);
 		const { revision } = await commitScene(options.file, { revision: change.revision, source: previous }, options.validate);
 		const error = new Error("Preview rejected the update. Restored the previous file. " + preview.error);
-		throw options.prepare?.keep(revision, source, error) ?? error;
+		throw options.prepare?.keep(revision, given, error) ?? error;
 	}
 	if (preview.superseded || preview.revision !== change.revision) return { ...change, preview: { error: "A newer edit has replaced this revision." } };
 	if (args.frames) {
