@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- An agent can continue a `.cclayproject` from 3.x. The file opened, but every
+  MCP and command line tool refused it because it has no scene module. Status,
+  control, measurements, captures and exports now work on the open project.
+- `scene_status` lists the scenes of a project, and `scene_control` goes to
+  another one with `scene.select`.
+
 ## 4.0.1 - 2026-12-30
 
 - OBJ and FBX models are drawn again. 4.0.0 took the file in and showed a

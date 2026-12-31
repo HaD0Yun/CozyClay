@@ -12,6 +12,8 @@ The plugin's `cozyclay` server edits `scene/content.js` in the project directory
 3. For another file, or a client that starts elsewhere, add the entry `npx -y cozyclay@4 scene config --serve --file PATH` prints. It has absolute paths.
 4. Without MCP, use the same operations as `npx -y cozyclay@4 scene --help` lists. An older global `cclay` may not know `scene`.
 
+5. To continue a `.cclayproject` from CozyClay 3, save the starter unchanged, open the `url` from `scene_status`, and have the user open the project there with File > Open. Change it with `scene_control` (`scene.select` goes to another of its scenes) and check with `scene_capture`. `scene_edit` and `scene_write` do not reach it. The user saves it with File > Save.
+
 ## Edit and verify
 
 - Use `scene_edit` with the latest `revision` and one unique `find` and `replace` pair, or a list of disjoint pairs under `edits`. Use `scene_write` for a full replacement with `source` and `revision`. On conflict, read the file again and keep the user's changes.

@@ -102,6 +102,7 @@ export function describe(view) {
 	const { fields, removed } = handEdits(view.sceneObjects, module?.objects ?? []);
 	const bodies = view.source?.figures?.list ?? [];
 	const notes = [
+		!view.source && "The user has a scene open that is not in the module, for example from a .cclayproject of CozyClay 3. Change it with scene_control and look at it with scene_capture. scene_read, scene_edit and scene_write only reach the module, which is not shown. File > Save in the editor keeps the changes: ask the user to do it.",
 		view.sceneObjects.some(row => row.poseKeys || row.poseMotion) && "The user posed the joints of objects with poseKeys, and merged such keys into the movement of those with posedMotion [first frame, last frame]. Both go on top of the module's own pose and stay when it changes, as long as the joints keep their names and places in the body.",
 		byHand.length && "Cuts marked byHand were made or changed in the editor. Their frames show that camera and not the module's. scene_control with shot.reset puts the module's cuts and camera back.",
 		[...fields.values()].some(list => list.length) && "The fields in an object's byHand were set in the editor and stay as they are when the module changes them; rotation and scale come on top of the module's. object.reset {id} gives them back to the module.",
@@ -109,6 +110,7 @@ export function describe(view) {
 	].filter(Boolean);
 	return {
 		active: !!view.source, title: view.projectName, sceneId: view.activeSceneId,
+		...(view.scenes?.length > 1 ? { scenes: view.scenes.map(({ id, name }) => ({ id, name })) } : {}),
 		frame, frames: view.tlFrameCount, fps: view.tlFps, selected: view.selectedHierarchyId,
 		shotAspect: view.shotAspectKey ?? "16:9",
 		...(view.sensorId && view.sensorId !== DEFAULT_SENSOR_FORMAT ? { sensorId: view.sensorId } : {}),
@@ -141,6 +143,8 @@ function diffById(before = [], after = []) {
 }
 
 export function describeDelta(before, after, steps) {
+	// Scenes of one project can use the same IDs, so another scene is told in full.
+	if (before.sceneId !== after.sceneId) return after;
 	const delta = {};
 	const scalars = ["frame", "frames", "selected", "shotAspect", "sensorId", "floor", "gridView", "environment", "style", "environmentReference", "lighting", "guideMode", "partColours", "autoColor", "lookThroughShot", "note", "removedByHand", "pencil"];
 	for (const k of scalars) {

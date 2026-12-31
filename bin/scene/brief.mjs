@@ -3,7 +3,7 @@
 // objects and cuts itself, so only the ones the user changed by hand are named.
 const SHORT = 8;
 const short = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value) ? value.slice(0, SHORT) : value;
-const USUAL = new Set(["revision", "active", "title", "sceneId", "frame", "frames", "fps", "selected", "shotAspect", "connected", "serving", "receipt",
+const USUAL = new Set(["revision", "active", "title", "sceneId", "scenes", "frame", "frames", "fps", "selected", "shotAspect", "connected", "serving", "receipt",
 	"url", "gridView", "objects", "cuts", "characters", "sheet"]);
 const LAYOUT = new Set(["frame", "frames", "columns", "stepX", "stepY", "tileWidth", "tileHeight", "width", "height", "connected", "serving", "url"]);
 const round = value => Array.isArray(value) ? value.map(round) : typeof value === "number" ? Math.round(value * 1000) / 1000 : value;

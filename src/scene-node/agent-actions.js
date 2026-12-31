@@ -98,6 +98,10 @@ const oneBool = (field, summary) => sp(`{${field}: boolean}`, summary, a => { on
 const AGENT_ACTIONS = Object.freeze({
 	"undo": noArgs("Undo the last scene edit."),
 	"redo": noArgs("Redo the last undone scene edit."),
+	"scene.select": sp("{sceneId}", "Show another scene of the open project. The IDs are under scenes in scene_status.", (a, c) => {
+		only(a, ["sceneId"]);
+		if (!c.scenes.some(row => row.id === a.sceneId)) fail(`Unknown sceneId ${JSON.stringify(a.sceneId)}. Scenes: ${idsOf(c.scenes, "scenes")}.`);
+	}),
 	"playhead": sp("{frame: int 0..frames-1}", "Move the timeline playhead to a frame.", (a, c) => { only(a, ["frame"]); int(a.frame, 0, c.frames - 1, "frame"); }),
 	"view.select": oneShot("Select a shot on the timeline."),
 	"view.setGuideMode": sp(`{mode: ${GUIDE_MODES.join("|")}}`, "Set shot frame composition guide overlay.", a => { only(a, ["mode"]); oneOf(a.mode, GUIDE_MODES, "mode"); }),
