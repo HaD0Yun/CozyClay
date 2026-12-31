@@ -159,7 +159,7 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 					const finishLook = scene.overrideMaterial ? null : scene.userData.finishLook ?? null;
 					const drawn = precise ? asPrecise() : finishLook || scene.overrideMaterial ? target : asCanvas();
 					const pixels = precise ? (resource.preciseBuffer ??= new Uint16Array(width * height * 4)) : (resource.buffer ??= new Uint8Array(width * height * 4));
-					const unfit = scene.userData.pixels?.(gl, height), passes = !precise && !scene.overrideMaterial && scene.userData.passes;
+					const unfit = scene.userData.pixels?.(gl, height), passes = precise || scene.overrideMaterial ? null : scene.userData.passes;
 					try {
 						if (finishLook) finish.render(gl, scene, cam, target, finishLook);
 						else if (!passes?.(cam, drawn, width, height)) {
