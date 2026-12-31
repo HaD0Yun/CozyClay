@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 4.0.2 - 2026-12-31
+
+Projects from 3.x can be continued with an agent, and characters are drawn where they stand.
+
 - An agent can continue a `.cclayproject` from 3.x. The file opened, but every
   MCP and command line tool refused it because it has no scene module. Status,
   control, measurements, captures and exports now work on the open project.
@@ -10,6 +14,8 @@
 - Captures, thumbnails and exported videos show characters where they stand.
   Away from the middle of the floor they were drawn at twice the distance,
   and turned twice.
+- A picture an agent asks for waits for the characters to load, so it no longer
+  catches them with their arms out.
 
 ## 4.0.1 - 2026-12-30
 
