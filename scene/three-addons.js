@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { parseAst } from "vite";
+import globals from "globals";
 import * as THREE from "three";
 
 // What a scene module may import: "three", the very copy the editor draws with, and every add-on of it that runs on
@@ -43,11 +44,32 @@ function addon(file) {
 	return asks;
 }
 
+// What a scene may use without importing it (bin/scene/imports.mjs): the names of the add-ons that three lists as its
+// public ones in Addons.js. A name that three, the browser or JavaScript has too means that one, and a lone small word
+// (clone, plane) says too little.
+function exported() {
+	const names = new Map(), runs = new Set(usable()), taken = { ...THREE, ...globals.browser, ...globals.builtin };
+	const add = (name, file) => { if (/[A-Z]/.test(name) && !Object.hasOwn(taken, name)) names.set(name, [...names.get(name) ?? [], file]); };
+	for (const { source, exported: whole } of parseAst(readFileSync(join(root, "Addons.js"), "utf8")).body) {
+		const file = source && resolve(root, source.value);
+		if (!runs.has(file)) continue;
+		const path = slashed(relative(root, file));
+		if (whole) add(whole.name, "*" + path);
+		for (const node of parseAst(readFileSync(file, "utf8")).body) {
+			if (node.type !== "ExportNamedDeclaration") continue;
+			const { declaration, specifiers } = node;
+			for (const id of declaration ? declaration.declarations?.map(one => one.id) ?? [declaration.id] : specifiers.map(one => one.exported)) add(id.name, path);
+		}
+	}
+	return JSON.stringify(Object.fromEntries([...names].map(([name, files]) => [name, files.length > 1 ? files : files[0]])));
+}
+
 export function threeAddons() {
 	return {
 		name: "scene-three-addons",
 		generateBundle() {
 			for (const [name, from] of Object.entries(OWN)) this.emitFile({ type: "asset", fileName: "three/" + name, source: shared(from) });
+			this.emitFile({ type: "asset", fileName: "three/names.json", source: exported() });
 			for (const file of usable()) this.emitFile({ type: "asset", fileName: "three/addons/" + slashed(relative(root, file)), source: addon(file) });
 		},
 		configureServer(server) {
