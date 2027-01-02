@@ -64,8 +64,13 @@ try {
 	// The browser takes the canvas away and gives another.
 	await b.evaluate("(window.before = document.querySelector('.stage canvas'), window.lost = window.before.getContext('webgl2').getExtension('WEBGL_lose_context'), window.lost.loseContext(), setTimeout(() => window.lost.restoreContext(), 300), 0)");
 	await b.waitFor("document.querySelector('.stage canvas') && document.querySelector('.stage canvas') !== window.before", 20000);
-	await new Promise(resolve => setTimeout(resolve, 1500));
-	const [r3, g3] = pixel(await look(60));
+	// The scene is built again for it, which a slow page takes its time for.
+	let r3, g3;
+	for (const until = Date.now() + 30000; !(g3 > 60) && Date.now() < until;) {
+		await new Promise(resolve => setTimeout(resolve, 500));
+		const picture = await look(60).catch(() => null);
+		if (picture) [r3, g3] = pixel(picture);
+	}
 	assert.ok(g3 > 60 && r3 < g3 / 3, "a new canvas gets its environment again: " + [r3, g3]);
 	console.log("PASS a page of plain three.js is a scene, opened again and filmed too");
 } finally {
