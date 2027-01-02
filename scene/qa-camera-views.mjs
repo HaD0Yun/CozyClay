@@ -185,7 +185,7 @@ try {
 	const still = await open();
 	await still.tool("control", { steps: [{ action: "shot.create", args: { range: { startFrame: 10, endFrameExclusive: 230 } } }, { action: "playhead", args: { frame: 19 } }] });
 	await b.afterPaint(); await b.afterPaint();
-	const card = await b.evaluate("(() => { const r = document.querySelector('.dock-shot-frame').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; })()");
+	const card = await b.evaluate("(() => { const r = document.querySelector('.dock-shot-frame').getBoundingClientRect(); return { x: r.x, y: r.y + 24, width: r.width, height: r.height - 24, scale: 1 }; })()"); // below the shot's name: the browser smooths its letters in two ways
 	const cardPicture = async () => (await b.send("Page.captureScreenshot", { format: "png", clip: card })).data;
 	const paused = await cardPicture();
 	await b.evaluate("[...document.querySelectorAll('.tl-transport button')].find(e => /재생|Play/.test(e.ariaLabel || e.title)).dataset.qa = 'play'");
@@ -194,7 +194,7 @@ try {
 	const playing = await cardPicture();
 	const frame = await b.evaluate("window.__cozyclay.tlFrame");
 	await b.waitFor(`window.__cozyclay.tlFrame > ${frame}`);
-	// The browser may draw the letters over the picture one shade off; a missing or another picture is far more than that.
+	// The browser may draw the picture one shade off; a missing or another picture is far more than that.
 	const apart = await b.evaluate(`(async () => {
 		const [one, other] = await Promise.all(${JSON.stringify([paused, playing])}.map(async (data) => {
 			const image = await createImageBitmap(await (await fetch("data:image/png;base64," + data)).blob());
