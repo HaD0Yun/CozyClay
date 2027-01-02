@@ -21,7 +21,7 @@
 `Node.js` 22.19 이상에서 내려받은 파일이 있는 폴더를 열고 독립 패키지를 설치합니다.
 
 ```sh
-npm install --global ./cozyclay-scene-4.0.0.tgz
+npm install --global ./cozyclay-scene-4.0.2.tgz
 ```
 
 새 작업 폴더에서 아래 명령을 실행합니다.

@@ -7,8 +7,8 @@ import { timelineOf } from "./edit-shots.js";
 import { noteRefused } from "./telemetry.js";
 
 const moduleScene = editor => {
-	const { source } = editor.view, template = source.template.scenes[0];
-	if (editor.scene().id !== template.id) throw new Error("Select the source scene in the editor first.");
+	const template = editor.view.source?.template.scenes[0];
+	if (editor.scene().id !== template?.id) throw new Error("This scene has no module to go back to. Use undo.");
 	return template;
 };
 
@@ -44,6 +44,10 @@ function viewSnapshot(view) {
 const extra = {
 	"undo": editor => editor.undoScene() ? undefined : { refusedEn: "Nothing to undo." },
 	"redo": editor => editor.redoScene() ? undefined : { refusedEn: "Nothing to redo." },
+	"scene.select": (editor, { sceneId }) => {
+		if (editor.scene().id === sceneId) return { refusedEn: "This scene is shown already." };
+		editor.scenes.selectSceneDocument(sceneId);
+	},
 	"playhead": (editor, { frame }) => {
 		if (!Number.isInteger(frame) || frame < 0 || frame >= editor.view.tlFrameCount) throw new Error("Select a frame inside the timeline.");
 		if (playbackFrame() === frame) return { refusedEn: `Playhead is already at frame ${frame}.` };
@@ -100,6 +104,7 @@ function stageBlockedReason(editor, action, args) {
 function validationContext(editor) {
 	const scene = editor.scene();
 	return {
+		scenes: editor.read().scenes,
 		frames: editor.view.tlFrameCount,
 		objects: scene.objects ?? [],
 		characters: scene.stage?.characters ?? [],

@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+## 4.0.2 - 2026-12-31
+
+Projects from 3.x can be continued with an agent, and characters are drawn where they stand.
+
+- An agent can continue a `.cclayproject` from 3.x. The file opened, but every
+  MCP and command line tool refused it because it has no scene module. Status,
+  control, measurements, captures and exports now work on the open project.
+- `scene_status` lists the scenes of a project, and `scene_control` goes to
+  another one with `scene.select`.
+- Captures, thumbnails and exported videos show characters where they stand.
+  Away from the middle of the floor they were drawn at twice the distance,
+  and turned twice.
+- A picture an agent asks for waits for the characters to load, so it no longer
+  catches them with their arms out.
+
+## 4.0.1 - 2026-12-30
+
+- OBJ and FBX models are drawn again. 4.0.0 took the file in and showed a
+  grey box in its place. (#1553)
+- Some Chinese labels are worded anew.
+- More of the editor's older code is written anew, with the same behaviour.
+  (#1404)
+
 ## 4.0.0 - 2026-12-29
 
 The Studio becomes one light Three.js editor that a person steers by hand and any coding agent steers over MCP or the command line. A scene is one file in your project.

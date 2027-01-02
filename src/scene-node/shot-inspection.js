@@ -112,14 +112,14 @@ export function shotInspector(view, ids) {
 		const low = alias.toLowerCase();
 		if (!lowerNames.has(low)) lowerNames.set(low, id);
 	};
-	for (const row of [...view.source.identities.roots, ...view.sceneObjects]) {
+	for (const row of [...(view.source?.identities.roots ?? []), ...view.sceneObjects]) {
 		register(row.name, row.id);
 		register(moduleKey(row.id), row.id);
 	}
 	const targets = ids.map(key => ({ key, ...lookup(key, rows, names, lowerNames) }));
 	return (scene, camera) => {
 		const resolved = targets.map(({ row, path }) => ({
-			row, path, node: row && !row.hidden ? view.source.instances.rootFor(row.id) : null,
+			row, path, node: row && !row.hidden ? view.source?.instances.rootFor(row.id) ?? null : null,
 			...(!row ? { state: "missing" } : row.hidden ? { state: "hidden" } : {}),
 		}));
 		const fallbackIds = new Set(resolved.filter(target => target.row && !target.node && !target.state).map(target => target.row.id));

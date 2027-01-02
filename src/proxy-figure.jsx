@@ -18,7 +18,7 @@ function addPart(group, geometry, material, position) {
 	return mesh;
 }
 
-export function proxyYaw(rot, posture = "stand") {
+function proxyYaw(rot, posture = "stand") {
 	return (rot * Math.PI) / 180 + (posture === "lie" ? Math.PI : 0);
 }
 
