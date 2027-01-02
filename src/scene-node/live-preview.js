@@ -115,7 +115,7 @@ async function exportVideo(editor, { id, shotId, height = 720 }) {
 
 // A query may beat the file watcher. Both carry a revision, and share the
 // same in-flight import. A stale import may never replace a more recent one.
-export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
+export function livePreview(initial, sceneKey, refresh, session, saveEdits, allowance = () => undefined) {
 	let current, work, generation = 0;
 	function update(revision) {
 		if (current === revision) return work;
@@ -215,7 +215,7 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 		// An interrupted POST can leave the editor waiting for a result it
 		// already sampled. Resend only those bytes. The server consumes an ID
 		// once, so a lost acknowledgement cannot cause another edit or draw.
-		const body = JSON.stringify({ id: message.id, result });
+		const body = JSON.stringify({ id: message.id, result, allowance: allowance() });
 		for (let attempt = 0; attempt < 2; attempt++) {
 			try {
 				const ack = await fetch("./reply", { method: "POST", headers: { "Content-Type": "application/json" }, body });

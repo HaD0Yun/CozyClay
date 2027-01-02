@@ -25,7 +25,7 @@ import { warmUp } from "./warm-up.js";
 import { sourceDefaults, sourceUpdate } from "./source-update.js";
 import { openSource, rememberSource, savedIdentities } from "./source-session.js";
 import { openSceneEdits } from "./scene-edits.js";
-import { allow, counted } from "./endless.js";
+import { allow, allowance, counted } from "./endless.js";
 import { createRuntimeErrors } from "./source-error.js";
 import { createSource } from "./source.js";
 import { importedThree } from "./loose-three.js";
@@ -171,7 +171,7 @@ async function saveEdits() {
 async function start() {
 	if (!host) return refresh(null, () => true);
 	if (host.dataset.scene) scope = await openSceneEdits(host.dataset.scene, scope, error => { noteAutosave(error); session.current?.editor.notify(error.message); });
-	livePreview(host.content, host.dataset.scene ?? "", refresh, () => session.current?.editor, saveEdits);
+	livePreview(host.content, host.dataset.scene ?? "", refresh, () => session.current?.editor, saveEdits, () => allowance(current?.page.notes.took));
 }
 const idle = () => new Promise(resolve => { requestIdleCallback(resolve, { timeout: 4000 }); });
 const later = ms => new Promise(resolve => { setTimeout(resolve, ms); });

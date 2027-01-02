@@ -105,7 +105,8 @@ function sceneExcerpt(source, at) {
 	return "";
 }
 
-const EXPORT_TIMEOUT_MS = 15 * 60_000;
+// The server answers sooner, also when the editor does not (channel.mjs).
+const EXPORT_TIMEOUT_MS = 15 * 60_000, ANSWER_TIMEOUT_MS = 47_000;
 const MAX_RECEIPTS = 32;
 
 function sessionOf(options) {
@@ -152,7 +153,7 @@ export async function query(options, action, args) {
 	try {
 		reply = await fetch(base + "query", {
 			method: "POST", headers: { "Content-Type": "application/json", ...(hostSecret && { "x-cozyclay-host": hostSecret }) },
-			signal: AbortSignal.timeout(action === "export" ? EXPORT_TIMEOUT_MS : 12000), redirect: "error",
+			signal: AbortSignal.timeout(action === "export" ? EXPORT_TIMEOUT_MS : ANSWER_TIMEOUT_MS), redirect: "error",
 			body: JSON.stringify(compactSceneQuery({ scope, revision, action, frame: args.frame, frames: args.frames, inspect: args.inspect,
 				steps: args.steps, shotId: args.shotId, height: args.height, reference: args.reference })),
 		});

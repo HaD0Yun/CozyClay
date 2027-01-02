@@ -289,7 +289,7 @@ export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPre
 			const targetHeight = Math.max(1, Math.round(img.h * gl.getPixelRatio()));
 			const look = !camera.isOrthographicCamera && scene.userData.finishLook;
 			if (look) { gl.setScissor(img.x, imgY, img.w, img.h); gl.setViewport(img.x, imgY, img.w, img.h); viewFinish.draw(gl, scene, camera, look, targetWidth, targetHeight); return; }
-			if (scene.userData.passes && !camera.isOrthographicCamera) { gl.setRenderTarget(null); gl.setScissor(img.x, imgY, img.w, img.h); gl.setViewport(img.x, imgY, img.w, img.h); if (drawPasses(gl, scene, camera, targetWidth, targetHeight)) return; }
+			if (scene.userData.passes && !camera.isOrthographicCamera) { gl.setRenderTarget(null); gl.setScissor(img.x, imgY, img.w, img.h); gl.setViewport(img.x, imgY, img.w, img.h); if (drawPasses(gl, scene, camera, targetWidth, targetHeight, img.x, imgY)) return; }
 			if (ink) {
 				edgePass.target.setSize(targetWidth, targetHeight);
 				edgePass.material.uniforms.texel.value.set(1 / targetWidth, 1 / targetHeight);

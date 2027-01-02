@@ -30,9 +30,9 @@ function drawMarks(gl, scene, camera, mask) {
 	}
 }
 
-/** A pane's draw of a scene that has passes of its own (scene-page.js). They keep no depth, so the marks lie over all of it. */
-export function drawPasses(gl, scene, camera, width, height) {
-	const { mask } = camera.layers, unfit = scene.userData.pixels?.(gl, height);
+/** A pane's draw of a scene that has passes of its own (scene-page.js). They keep no depth, so the marks lie over all of it. `x`, `y` is its corner on the canvas, from below. */
+export function drawPasses(gl, scene, camera, width, height, x, y) {
+	const ratio = gl.getPixelRatio(), { mask } = camera.layers, unfit = scene.userData.pixels?.(gl, height, x * ratio, y * ratio);
 	try {
 		camera.layers.disable(GIZMO_LAYER);
 		camera.layers.disable(POSER_LAYER);

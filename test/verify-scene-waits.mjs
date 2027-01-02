@@ -4,11 +4,13 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initScene } from "../bin/scene/file.mjs";
+import { initScene, readScene } from "../bin/scene/file.mjs";
 import { inOrder } from "../bin/scene/mcp.mjs";
 import { clientPreview, showsScene } from "../bin/scene/preview.mjs";
 import { sceneChannel } from "../bin/scene/channel.mjs";
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
+import { Readable } from "node:stream";
 import { Color } from "three";
 import { surroundings } from "../src/scene-node/surroundings.js";
 import { warmUp } from "../src/scene-node/warm-up.js";
@@ -26,6 +28,30 @@ import { looseThree as T } from "../src/scene-node/loose-three.js";
 	await calls.start("scene_write", work("write", 1));
 	await calls.idle();
 	assert.deepEqual(log, ["+a", "+b", "-b", "-a", "+edit", "-edit", "+c", "-c", "+write", "-write"]);
+}
+
+// The server waits longer for the answer about a scene that the editor gives longer to build, and never without end.
+{
+	const folder = mkdtempSync(join(tmpdir(), "cozy-waits-")), file = join(folder, "content.js"), timers = [], clock = globalThis.setTimeout;
+	initScene(file);
+	const { scope, revision } = readScene(file), channel = sceneChannel(file), response = () => Object.assign(new EventEmitter(), { text: "", writeHead() {}, write(part) { this.text += part; }, end(part) { this.text += part ?? ""; } });
+	const call = (path, headers, data) => { const res = response(); return channel(Object.assign(Readable.from(data ? [Buffer.from(JSON.stringify(data))] : []), { method: data ? "POST" : "GET", headers: { host: "h", "content-type": "application/json", ...headers } }), res, path).then(() => res); };
+	const page = { origin: "http://h" }, editor = await call("/scene/events", page);
+	globalThis.setTimeout = (run, ms, ...rest) => { timers.push(ms); return clock(run, ms, ...rest); };
+	try {
+		const waits = [];
+		for (const allowance of [7500, 20000, 1e9, "x"]) {
+			await call("/scene/query", {}, { scope, revision, action: "status" });
+			waits.push(timers.filter(ms => ms >= 10000).at(-1));
+			const id = [...editor.text.matchAll(/"id":"([^"]+)"/g)].at(-1)[1];
+			await call("/scene/reply", page, { id, result: {}, allowance });
+		}
+		assert.deepEqual(waits, [10000, 10000, 22500, 45000]);
+	} finally {
+		globalThis.setTimeout = clock;
+		channel.close();
+		rmSync(folder, { recursive: true, force: true });
+	}
 }
 
 // Calls that come together open one editor, and whose scene a port shows is told without asking the page.

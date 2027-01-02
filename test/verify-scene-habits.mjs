@@ -7,7 +7,7 @@ import { allow, counted, timed, writtenAt } from "../src/scene-node/endless.js";
 import { importedThree } from "../src/scene-node/loose-three.js";
 import { pagePixels } from "../src/scene-node/page-pixels.js";
 import { drawnElsewhere, syncStage, takeStage, wake } from "../src/scene-node/scene-page.js";
-import { PAGE, stageGl } from "../src/scene-node/scene-renderer.js";
+import { createSceneRenderer, PAGE, stageGl } from "../src/scene-node/scene-renderer.js";
 import { createSource } from "../src/scene-node/source.js";
 
 // The little of a page the stand-ins are made from.
@@ -183,6 +183,13 @@ return{frames:48,frame(){renderer.setRenderTarget(rt);renderer.render(room,camer
 	assert.deepEqual([dots.material.size, fixed.material.size, shader.material.uniforms.pagePixel.value.toArray()], [2 * 360 / 600, 1.5, [10, 20, 2]]);
 	assert.match(shader.material.vertexShader, /gl_PointSize \/= pagePixel\.z;\n}$/);
 	assert.match(shader.material.fragmentShader, /vec4\(pageFragCoord\.xy/);
+	// A step into a texture has its corner at 0, 0.
+	const { renderer } = createSceneRenderer({ pixels: fit }), seen = [], gl = Object.assign(fakeGl(), { render: () => seen.push(shader.material.uniforms.pagePixel.value.toArray()) });
+	Object.assign(stageGl, { gl, scene: null });
+	renderer.setRenderTarget(new THREE.WebGLRenderTarget(4, 4));
+	renderer.render(new THREE.Mesh(), new THREE.PerspectiveCamera());
+	assert.deepEqual([seen, shader.material.uniforms.pagePixel.value.toArray()], [[[0, 0, 2]], [10, 20, 2]]);
+	Object.assign(stageGl, { gl: null, scene: null });
 	undo();
 	assert.deepEqual([dots.material.size, fixed.material.size, shader.material.uniforms.pagePixel.value.toArray()], [2, 3, [0, 0, 1]]);
 	assert.equal(pagePixels([new THREE.Group().add(new THREE.Mesh(dots.geometry, new THREE.ShaderMaterial()))]), null);
@@ -206,11 +213,15 @@ return{frames:48,frame(){renderer.setRenderTarget(rt);renderer.render(room,camer
 {
 	const tricky = "const a=/while(x)/.test('for(;;)'),b=`while(${(()=>{for(let i=0;i<2;i++);return 1})()})`;let n=0,m=8/2/1;// while(1)\ndo{n++}while(n<3);for(;;){if(n++>5)break}for(const x of[1])n+=x;for(const k in{q:1})n++;while(n<9)n++;const o={while:x=>x};n+=o.while(1)/2;export default ()=>[a,b,n,m]";
 	const text = counted(tricky, "r");
-	assert.equal(text.split("__cozyclayTurns()").length - 1, 4);
+	// One look stands in the head of the module, for what a for-of goes through.
+	assert.equal(text.split("__cozyclayTurns()").length - 1, 5);
+	assert.ok(text.includes("for(const x of $turnsOf([1]))n+=x;for(const k in{q:1})"), text);
 	assert.deepEqual((await load(text))(), (await load(tricky))());
 	// After the head of an if a regular expression may stand, and what follows it is still text.
 	const quoted = `let n=0;if(n==0)/"/.test("");const said="while(x) for(;;)";while(n<2)n++;export default ()=>[said,n]`, look = counted(quoted, "q");
-	assert.equal(look.split("__cozyclayTurns()").length - 1, 1);
+	assert.equal(look.split("__cozyclayTurns()").length - 1, 2);
+	const through = "let n='';const of=[3,4];for(const [k,v] of new Map([[1,2]]))n+=k+v;for(const of of [1,2]){if(of>1)break;n+=of}for(const c of 'ab'/* ) */)for(const d of of)n+=c+d;export default ()=>n";
+	assert.equal((await load(counted(through, "o")))(), (await load(through))());
 	assert.deepEqual((await load(look))(), ["while(x) for(;;)", 2]);
 	const second = text.split("\n")[1];
 	assert.deepEqual(writtenAt("r", [2, second.indexOf("n<9)n++") + 1]), [2, tricky.split("\n")[1].indexOf("n<9)n++") + 1]);
@@ -220,7 +231,7 @@ return{frames:48,frame(){renderer.setRenderTarget(rt);renderer.render(room,camer
 		let now = 0;
 		performance.now = () => now += 200;
 		allow(true);
-		for (const body of ["()=>{for(;;);}", "()=>{let k=0;while(k<5)k%=3}", "()=>{do{}while(true)}"]) {
+		for (const body of ["()=>{for(;;);}", "()=>{let k=0;while(k<5)k%=3}", "()=>{do{}while(true)}", "()=>{const all=[1];for(const one of all)all.push(one)}", "()=>{for(const one of{[Symbol.iterator]:()=>({next:()=>({value:1})})});}"]) {
 			const endless = await load(counted("export default " + body, "e"));
 			assert.throws(() => timed(endless), /did not finish within 7\.5 s: a loop does not end/);
 		}
@@ -228,6 +239,8 @@ return{frames:48,frame(){renderer.setRenderTarget(rt);renderer.render(room,camer
 		allow(true, 5000);
 		assert.throws(() => timed(() => { for (;;) globalThis.__cozyclayTurns(); }), /did not finish within 15 s/);
 		allow(true, 1e6);
+		assert.throws(() => timed(() => { for (;;) globalThis.__cozyclayTurns(); }), /did not finish within 40 s/);
+		allow(false);
 		assert.throws(() => timed(() => { for (;;) globalThis.__cozyclayTurns(); }), /did not finish within 60 s/);
 		allow(true);
 	} finally { performance.now = clock; }

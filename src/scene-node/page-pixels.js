@@ -28,7 +28,7 @@ export function pagePixels(roots) {
 	});
 	if (!points.size && !shaders.size) return null;
 	/** A picture of this height in pixels, its lower left corner at x, y, is about to be drawn. Answers what ends it. */
-	return (gl, height, x = 0, y = 0) => {
+	const fit = (gl, height, x = 0, y = 0) => {
 		const before = pixel.value.clone(), ratio = gl.getPixelRatio(), canvas = gl.getSize(size).y * ratio, sizes = [...points].map(surface => [surface, surface.size]);
 		pixel.value.set(x, y, PAGE.height / height);
 		// three sizes points by the height of its canvas, whatever it draws into.
@@ -38,4 +38,11 @@ export function pagePixels(roots) {
 			for (const [surface, own] of sizes) surface.size = own;
 		};
 	};
+	/** A step into a texture is about to be drawn: that has its corner at 0, 0, wherever the picture stands on the canvas. */
+	fit.inTexture = () => {
+		const { x, y } = pixel.value;
+		pixel.value.x = pixel.value.y = 0;
+		return () => { pixel.value.x = x; pixel.value.y = y; };
+	};
+	return fit;
 }

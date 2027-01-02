@@ -84,7 +84,8 @@ export function createSceneRenderer(notes = {}) {
 				// The editor has moved the named things of the scene onto its own stage.
 				const own = scene === notes.scene && notes.sync ? stageGl.scene : scene;
 				if (own !== scene) notes.sync(own);
-				gl.render(own, film && camera === notes.camera ? film.camera : camera);
+				const placed = gl.getRenderTarget() ? notes.pixels?.inTexture() : undefined;
+				try { gl.render(own, film && camera === notes.camera ? film.camera : camera); } finally { placed?.(); }
 			});
 		},
 		clear: (...parts) => { toTexture(gl => gl.clear(...parts)); }, clearColor: () => { toTexture(gl => gl.clearColor()); }, clearDepth: () => { toTexture(gl => gl.clearDepth()); }, clearStencil: () => { toTexture(gl => gl.clearStencil()); },

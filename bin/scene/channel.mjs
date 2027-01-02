@@ -6,6 +6,8 @@ import { readScene } from "./file.mjs";
 import { compactSceneMessage } from "./protocol.mjs";
 
 const EXPORT_TIMEOUT_MS = 15 * 60_000;
+// The editor stops a change that builds for too long (src/scene-node/endless.js) and says how long that is. Its answer comes after.
+const ANSWER_MS = 10_000, MARGIN_MS = 2500, LONGEST_ANSWER_MS = 45_000;
 const ACTIONS = ["present", "status", "capture", "measure", "control", "export"];
 
 function json(res, status, value) {
@@ -29,6 +31,7 @@ const send = (client, data) => client.write("data: " + JSON.stringify(data) + "\
 // undoable controls and takes the video it exports. Code changes are local
 // filesystem operations outside the browser. No HTTP eval API.
 export function sceneChannel(file) {
+	let patience = ANSWER_MS;
 	const clients = new Set(), pending = new Map(), heartbeats = new Set(), sentRevisions = new WeakMap();
 	const sendRevision = (client, revision) => {
 		if (sentRevisions.get(client) === revision) return;
@@ -98,7 +101,7 @@ export function sceneChannel(file) {
 			pending.delete(id);
 			if (!res.destroyed) json(res, status, result);
 		}
-		const timer = setTimeout(() => finish(408, { sameScene: true, error: "The editor did not respond in time." }), query.action === "export" ? EXPORT_TIMEOUT_MS : 10000);
+		const timer = setTimeout(() => finish(408, { sameScene: true, error: "The editor did not respond in time." }), query.action === "export" ? EXPORT_TIMEOUT_MS : patience);
 		pending.set(id, { client, finish, action: query.action });
 		send(client, compactSceneMessage({ id, ...query, revision: disk.revision }));
 	}
@@ -130,6 +133,7 @@ export function sceneChannel(file) {
 			if (path === "/scene/reply" && browser) {
 				const data = await body(req, 6 * 1024 * 1024);
 				const entry = pending.get(data.id);
+				if (data.allowance > 0) patience = Math.min(LONGEST_ANSWER_MS, Math.max(ANSWER_MS, data.allowance + MARGIN_MS));
 				if (!entry) return json(res, 404, {});
 				entry.finish(200, { ...data.result, ...(entry.file ? { file: entry.file } : {}), connected: true });
 				return json(res, 200, {});

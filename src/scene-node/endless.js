@@ -1,16 +1,18 @@
 // A loop that never ends takes the whole page with it: nothing answers, and what it makes fills the memory until even
 // the scene before it cannot be shown. So the loops of a module count their turns, and one that is still going after
 // all this time stops with an error, which refuses the save like any other fault.
-const LONGEST_MS = 7500, OPENING_MS = 60000, MOST_BYTES = 2.5e9;
+const LONGEST_MS = 7500, HEAVY_MS = 40000, OPENING_MS = 60000, MOST_BYTES = 2.5e9;
 // The turns between two looks at the clock, and the time between two looks at where the module is.
 const TURNS = 63, LOOK_MS = 100;
 let began, looked, held, longest = OPENING_MS;
 
 /**
- * `answering`: somebody waits for this revision, and will not wait longer than ten seconds. A page that opens a saved scene
- * may take its time. So may a change to a scene that is heavy already: `took` is how long the one on the stage was built.
+ * How long a change may build while somebody waits for it. One to a scene that is heavy already gets longer: `took` is how
+ * long the one on the stage was built. The page tells the server, which waits for the answer a little longer than this.
  */
-export function allow(answering, took = 0) { longest = answering ? Math.max(LONGEST_MS, Math.min(OPENING_MS, took * 3)) : OPENING_MS; }
+export const allowance = (took = 0) => Math.max(LONGEST_MS, Math.min(HEAVY_MS, took * 3));
+/** `answering`: somebody waits for this revision. A page that opens a saved scene may take its time. */
+export function allow(answering, took) { longest = answering ? allowance(took) : OPENING_MS; }
 
 const used = () => globalThis.performance.memory?.usedJSHeapSize ?? 0;
 
@@ -40,7 +42,7 @@ globalThis.__cozyclayTurns = () => {
 	held ??= bytes;
 	if (!late && bytes - held < MOST_BYTES) return;
 	// The outermost call stands in the loop, or calls what holds it. All that is deeper comes and goes.
-	const lines = calls(), inside = [...new Set(lines.slice(1).map(line => /at (?:new )?([\w$.]+) \(/.exec(line)?.[1]).filter(Boolean))];
+	const lines = calls(), inside = [...new Set(lines.slice(1).map(line => /at (?:new )?([\w$.]+) \(/.exec(line)?.[1]).filter(name => name && !name.startsWith("$turns")))];
 	const error = new RangeError((late ? "The scene did not finish within " + longest / 1000 + " s" : "The scene filled the memory") + ": a loop does not end, or it makes far too much."
 		+ (inside.length ? " It was in " + inside.join(" > ") + "." : ""));
 	error.stack = error.name + ": " + error.message + "\n" + (lines[0] ?? "");
@@ -69,7 +71,7 @@ function skip(code, at, before) {
 	return -1;
 }
 
-/** The places in front of the condition of every for(;;) and while(), each with whether the condition is empty. */
+/** What is put where: a look at the count in front of the condition of every for(;;) and while(), and around what a for-of goes through. */
 function conditions(code) {
 	const places = [], open = []; // brackets that are open; the head of a statement is an object, and a for() knows what it waits for; a template knows where it goes on
 	let before = "";
@@ -87,13 +89,23 @@ function conditions(code) {
 		if (/\s/.test(c)) { i++; continue; }
 		const word = /[\w$]/.test(c) && /^[\w$]+/.exec(code.slice(i, i + 64))?.[0];
 		if (word) {
+			const loop = open.at(-1);
+			// `for (const of of list)`: the name of a variable stands after const, let or var, or first.
+			if (word === "of" && loop?.loop && !/^(?:const|let|var|\()$/.test(before)) {
+				loop.loop = false;
+				loop.of = true;
+				i += 2;
+				places.push({ at: i, text: " $turnsOf(" });
+				before = "(";
+				continue;
+			}
 			const member = before.endsWith("."), head = !member && HEADS.includes(word) && /^\s*\(/.exec(code.slice(i + word.length, i + word.length + 16));
 			i += word.length;
 			before = member ? ")" : word;
 			if (!head) continue;
 			i += head[0].length;
 			open.push({ loop: word === "for" });
-			if (word === "while") places.push({ at: i, empty: false });
+			if (word === "while") places.push({ at: i, text: LOOK + "," });
 			before = "(";
 			continue;
 		}
@@ -101,10 +113,12 @@ function conditions(code) {
 		else if ("([{".includes(c)) open.push(c);
 		else if (")]}".includes(c)) {
 			// After the head of an if, a for or a while a statement begins, which a regular expression may open.
-			if (typeof open.pop() === "object") { before = ";"; i++; continue; }
+			const head = open.pop();
+			if (head?.of) places.push({ at: i, text: ")" });
+			if (typeof head === "object") { before = ";"; i++; continue; }
 		} else if (c === ";" && open.at(-1)?.loop) {
 			open.at(-1).loop = false; // the condition stands after the first of the two
-			places.push({ at: i + 1, empty: /^\s*;/.test(code.slice(i + 1, i + 200)) });
+			places.push({ at: i + 1, text: LOOK + (/^\s*;/.test(code.slice(i + 1, i + 200)) ? "|1" : ",") });
 		}
 		before = (before + c).slice(-2);
 		i++;
@@ -112,7 +126,9 @@ function conditions(code) {
 	return places;
 }
 
-const START = "var $turns=0;", LOOK = `(++$turns&${TURNS}||__cozyclayTurns())`;
+const LOOK = `(++$turns&${TURNS}||__cozyclayTurns())`;
+// A list that grows while it is gone through does not end either, so a for-of counts as it takes each.
+const START = `var $turns=0;function*$turnsOf(all){for(const one of all){${LOOK};yield one}}`;
 // Where the last modules got longer, by revision: [line, column, how much].
 const longer = new Map();
 
@@ -122,8 +138,7 @@ export function counted(code, revision) {
 	if (!places.length) return code;
 	let out = START, from = 0, line = 1, start = 0;
 	const added = [[1, 0, START.length]];
-	for (const { at, empty } of places) {
-		const look = LOOK + (empty ? "|1" : ",");
+	for (const { at, text: look } of places) {
 		for (let next; (next = code.indexOf("\n", start)) >= 0 && next < at; start = next + 1) line++;
 		added.push([line, at - start, look.length]);
 		out += code.slice(from, at) + look;
