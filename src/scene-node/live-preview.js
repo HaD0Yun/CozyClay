@@ -16,7 +16,7 @@ const bodiesLoading = view => view.characters.some(row => !row.hidden && !isProx
 
 // A frame asked for alone is looked at closely, and comes larger than one on a sheet.
 const TILE = 576, SINGLE = 960;
-// The revisions whose shaders have been asked for.
+// The revisions whose shaders have been asked for. A project without a module has none, and draws without asking.
 const compiled = new WeakSet();
 const pictureSize = (aspect, long) => {
 	const height = Math.round(long / Math.max(1, aspect));
@@ -75,9 +75,9 @@ async function capture(session, { frame = playbackFrame(), frames, inspect, acti
 			const sample = inspectShot && ((scene, camera) => {
 				measurements.push({ frame: f, ...inspectShot(scene, camera) });
 			});
-			const pixels = target.render({ measureOnly, inspect: sample, first: !compiled.has(view.source), later: true });
+			const pixels = target.render({ measureOnly, inspect: sample, first: !!view.source && !compiled.has(view.source), later: true });
 			if (measureOnly) return;
-			compiled.add(view.source);
+			if (view.source) compiled.add(view.source);
 			drawn[i] = pixels;
 		});
 		if (measureOnly) return { measurements };
