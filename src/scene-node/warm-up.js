@@ -9,12 +9,13 @@ let kept = null;
 
 /**
  * While the page waits for its first scene: build what nearly every scene written with the helpers asks for, the
- * tables of the daylight and the shaders of light() and mat(), with a clear and a hazy sky. Nothing of it is shown.
+ * tables of the daylight and the shaders of light() and mat(), with a clear and a hazy sky. Nothing of it is shown. `used` is aborted when somebody uses the page.
  */
-export async function warmUp(rig, wait) {
-	if (kept || !rig?.createExportCapture) return;
+export async function warmUp(rig, wait, used) {
+	if (kept || used?.aborted || !rig?.createExportCapture) return;
 	kept = [];
 	for (const haze of [undefined, 100]) {
+		if (used?.aborted) return;
 		const resources = sourceResources(new Map()), { scene, box, mat } = draftTools(resources.material), lit = sceneLight(scene, resources.surround);
 		lit.light({ haze });
 		const boxes = PAINTS.map((paint, i) => box(scene, [1, 1, 1], mat("#888888", 0.75, 0, paint), i * 2, 0, 0));
@@ -24,7 +25,7 @@ export async function warmUp(rig, wait) {
 		try {
 			target.build(scene, camera);
 			await wait();
-			target.build(scene, camera, true);
+			if (!used?.aborted) target.build(scene, camera, true);
 		} finally { target.dispose(); }
 		kept.push(...boxes.map(node => node.material));
 		for (const node of boxes) node.geometry.dispose();

@@ -175,11 +175,14 @@ async function start() {
 }
 const idle = () => new Promise(resolve => { requestIdleCallback(resolve, { timeout: 4000 }); });
 const later = ms => new Promise(resolve => { setTimeout(resolve, ms); });
-// The page an agent writes to stands idle until the first scene arrives, often for a minute.
+// The page an agent writes to stands idle until the first scene arrives, often for a minute. Building shaders holds the
+// page up, for seconds on a slow one, so it ends as soon as somebody uses the page.
 async function prepare() {
+	const used = new AbortController();
+	for (const name of ["pointerdown", "keydown", "wheel"]) window.addEventListener(name, () => used.abort(), { capture: true, passive: true, once: true, signal: used.signal });
 	await later(1500);
 	await idle();
-	await warmUp(session.current?.editor.view?.captureRef.current, () => later(400).then(idle));
+	await warmUp(session.current?.editor.view?.captureRef.current, () => later(400).then(idle), used.signal);
 }
 void startTelemetry(host ? host.hasAttribute("data-counted") : null);
 if (host) prepare().catch(error => console.warn("Could not warm up", error));

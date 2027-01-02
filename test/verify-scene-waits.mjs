@@ -46,7 +46,7 @@ import { looseThree as T } from "../src/scene-node/loose-three.js";
 			const id = [...editor.text.matchAll(/"id":"([^"]+)"/g)].at(-1)[1];
 			await call("/scene/reply", page, { id, result: {}, allowance });
 		}
-		assert.deepEqual(waits, [10000, 10000, 22500, 45000]);
+		assert.deepEqual(waits, [15000, 15000, 27500, 47500]);
 	} finally {
 		globalThis.setTimeout = clock;
 		channel.close();
@@ -142,6 +142,9 @@ import { looseThree as T } from "../src/scene-node/loose-three.js";
 		stage.traverse(node => { if (node.isMesh) { materials.add(node.material); node.material.addEventListener("dispose", () => log.push("material")); } });
 		log.push(drawn ? "drawn" : "asked");
 	} }) };
+	// Somebody uses the page already: nothing holds it up.
+	await warmUp(rig, async () => {}, AbortSignal.abort());
+	assert.deepEqual(log, []);
 	await warmUp(rig, async () => {});
 	await warmUp(rig, async () => {});
 	assert.deepEqual(log, ["asked", "drawn", "dispose", "asked", "drawn", "dispose"]);

@@ -6,8 +6,9 @@ import { readScene } from "./file.mjs";
 import { compactSceneMessage } from "./protocol.mjs";
 
 const EXPORT_TIMEOUT_MS = 15 * 60_000;
-// The editor stops a change that builds for too long (src/scene-node/endless.js) and says how long that is. Its answer comes after.
-const ANSWER_MS = 10_000, MARGIN_MS = 2500, LONGEST_ANSWER_MS = 45_000;
+// The editor stops a change that builds for too long (src/scene-node/endless.js) and says how long that is. Its answer comes
+// after, and on a slow computer the page has a drawing to end first. Giving up sooner would leave a scene that never ends in the file.
+const MARGIN_MS = 7500, ANSWER_MS = 7500 + MARGIN_MS, LONGEST_ANSWER_MS = 40_000 + MARGIN_MS;
 const ACTIONS = ["present", "status", "capture", "measure", "control", "export"];
 
 function json(res, status, value) {

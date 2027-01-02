@@ -58,7 +58,7 @@ try {
 	assert.ok((await look(60)).equals(passed), "a page opened anew shows the same");
 	const began = Date.now(), { revision } = await tool("read");
 	await assert.rejects(tool("write", { source: "const all=[];for(;;)all.push(new T.BoxGeometry(1,1,1,20,20,20))", revision, frames: [0] }), /Restored the previous file\. The scene (did not finish|filled the memory).* a loop does not end.*for\(;;\)/s);
-	assert.ok(Date.now() - began < 10000, "within the time an answer is waited for");
+	assert.ok(Date.now() - began < 16000, "within the time an answer is waited for");
 	assert.ok((await look(60)).equals(passed), "the scene before is still there");
 
 	// The browser takes the canvas away and gives another.

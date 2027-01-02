@@ -106,7 +106,7 @@ function sceneExcerpt(source, at) {
 }
 
 // The server answers sooner, also when the editor does not (channel.mjs).
-const EXPORT_TIMEOUT_MS = 15 * 60_000, ANSWER_TIMEOUT_MS = 47_000;
+const EXPORT_TIMEOUT_MS = 15 * 60_000, ANSWER_TIMEOUT_MS = 50_000;
 const MAX_RECEIPTS = 32;
 
 function sessionOf(options) {
