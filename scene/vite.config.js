@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { relative, resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { errorAreasTable } from "../src/error-where-plugin.js";
+import { threeAddons } from "./three-addons.js";
 
 // Keep this target independent of the web application even in lazy chunks.
 function checkSceneBoundary() {
@@ -50,6 +51,7 @@ export default defineConfig({
     react(),
     errorAreasTable(),
     checkSceneBoundary(),
+    threeAddons(),
     {
       name: "scene-source",
       generateBundle() {

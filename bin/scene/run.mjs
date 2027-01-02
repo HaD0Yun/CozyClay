@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { replaceSource } from "./changes.mjs";
 import { initScene, openScene } from "./file.mjs";
 import { runTool } from "./tools.mjs";
-import { guide } from "./guide.mjs";
+import { guide, helpers } from "./guide.mjs";
 import { takeHostSecret } from "../host-secret.mjs";
 import { cliUsage } from "../agent-usage.mjs";
 
@@ -29,6 +29,7 @@ const help = `cclay-scene <command> [--file scene/content.js] [--port 5196]
   mcp [--serve]           stdio tools for this single trusted file, --serve with its own editor (cclay mcp)
 
 ${guide}
+${helpers}
 A saved module executes in the preview. Only connect agents you trust.`;
 
 function cliEditSession(file) {

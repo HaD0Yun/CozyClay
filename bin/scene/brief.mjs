@@ -11,8 +11,8 @@ const round = value => Array.isArray(value) ? value.map(round) : typeof value ==
 const byUser = rows => rows.filter(row => row.byHand || row.poseKeys || row.posedMotion || row.bodies?.some(body => body.poseKeys || body.posedMotion))
 	.map(({ joints: _joints, bodies: _bodies, ...row }) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, round(value)])));
 
-function changeBrief({ revision, preview = {}, changed, leftOut }, told) {
-	const answer = { revision: short(revision), ...(changed === false ? { unchanged: true } : {}), ...(leftOut ? { leftOut } : {}) };
+function changeBrief({ revision, preview = {}, changed, leftOut, noEffect }, told) {
+	const answer = { revision: short(revision), ...(changed === false ? { unchanged: true } : {}), ...(leftOut ? { leftOut } : {}), ...(noEffect ? { noEffect } : {}) };
 	for (const [key, value] of Object.entries(preview)) if (!USUAL.has(key)) answer[key] = value;
 	if (preview.connected === false) Object.assign(answer, { connected: false, url: preview.url });
 	// What the user did by hand is told once, and again when it is different.

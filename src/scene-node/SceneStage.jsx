@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { MeshStandardMaterial } from "three";
 import { autoFlat } from "../auto-flat.js";
+import { syncStage, takeStage, wake } from "./scene-page.js";
 import { seekStage } from "./source-error.js";
 import { watchSurfaceDepth } from "./surface-depth.js";
 
@@ -34,39 +35,28 @@ export function SceneRoot({ instances, binding, id, path = null, autoColor = nul
 	return <group ref={holder} matrixAutoUpdate={false}><primitive object={entry.content} dispose={null} /></group>;
 }
 
-const stageFields = ["background", "backgroundIntensity", "backgroundRotation", "backgroundBlurriness",
-	"fog", "environment", "environmentIntensity", "environmentRotation"];
-
-export function syncStage(scene, source) {
-	for (const key of stageFields) scene[key] = source[key];
-}
-
 // The Studio renders both cameras (and the recorder) against one scene.
 // Keep the renderer on that path, including during a context restoration.
 export default function SceneStage({ source, frameRef }) {
 	const readStage = useThree(state => state.get);
 	useLayoutEffect(() => {
 		const { scene, gl, invalidate } = readStage();
-		const previous = Object.fromEntries(stageFields.map(key => [key, scene[key]]));
-		const exposure = gl.toneMappingExposure, mapping = gl.toneMapping;
-		gl.toneMapping = source.renderer.toneMapping ?? mapping;
-		gl.toneMappingExposure = source.renderer.toneMappingExposure ?? exposure;
+		const release = takeStage(gl, scene, source);
 		seekStage(source, frameRef.current);
-		syncStage(scene, source.scene);
+		syncStage(scene, source);
 		const releaseDepth = watchSurfaceDepth(scene, source);
 		source.markMounted(true);
 		invalidate();
 		return () => {
 			releaseDepth();
 			source.markMounted(false);
-			Object.assign(scene, previous);
-			gl.toneMapping = mapping;
-			gl.toneMappingExposure = exposure;
+			release();
 		};
 	}, [source, frameRef, readStage]);
 	useFrame(({ scene }) => {
+		wake(source);
 		seekStage(source, frameRef.current);
-		syncStage(scene, source.scene);
+		syncStage(scene, source);
 	});
 	return <primitive object={source.scene} dispose={null} />;
 }

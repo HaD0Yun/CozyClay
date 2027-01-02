@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { writtenAt } from "./endless.js";
 import { noteSourceFailed } from "./telemetry.js";
 
 // Keep the browser stack private. The host owns the matching revision and
@@ -17,6 +18,7 @@ export function sourceFailure(error, revision) {
 			if (match) { result.sourceAt = [Number(match[1]), Number(match[2])]; break; }
 		}
 	}
+	if (result.sourceAt) result.sourceAt = writtenAt(revision ?? null, result.sourceAt);
 	return result;
 }
 

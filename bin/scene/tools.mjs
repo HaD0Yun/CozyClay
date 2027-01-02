@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { commitScene, openScene, readScene } from "./file.mjs";
-import { readExcerpt } from "./changes.mjs";
+import { readExcerpt, withoutEffect } from "./changes.mjs";
 import { compactSceneQuery } from "./protocol.mjs";
+import { whereFrom, withImports } from "./imports.mjs";
 import { wholeModule } from "./scene-body.mjs";
 import { starter } from "./starter.mjs";
 import { guide } from "./guide.mjs";
 
 const revision = { type: "string", pattern: "^[a-f0-9]{8,64}$", description: "From the last answer." };
+const known = { ...revision, description: "Leave out: the version you last read or saved is meant." };
 const receipt = { type: "string", pattern: "^[0-9a-f-]{36}$", description: "Read-your-write receipt from a connected status or edit. It is valid only while the source revision is unchanged." };
 const text = { type: "string" };
 const find = { ...text, minLength: 1 };
-const retry = { ...text, pattern: "^[a-f0-9]{12}$", description: "Only after a failed batch returns a retry code. Send it with just the corrected entries, in the indicated order." };
+const retry = { ...text, pattern: "^[a-f0-9]{12}$" }; // what it is for stands in the description of scene_edit
 const frame = { type: "integer", minimum: 0, maximum: 28799 };
 const reference = { type: "string", minLength: 1, maxLength: 256, description: "Instead of a frame, the reference picture the user gave: \"environment\" for the place, or a character's ID. scene_status marks them." };
 const inspect = { type: "array", items: { ...find, maxLength: 256 }, minItems: 1, maxItems: 8,
@@ -33,7 +35,7 @@ export const tools = [
 	spec("read", "Read the full module and revision (call with {} for the whole file). Optionally supply a literal find to return matching excerpts with context lines (default 2).",
 		{ find, context: { type: "integer", minimum: 0, maximum: 40 } }, []),
 	spec("edit", "Change parts of the file: edits:[[find,replacement],...], find being the shortest text that occurs once. Send every correction you see together, with the frames to look at. After a refused batch send its retry code and only the corrected entries.",
-		{ revision, find, replace: text, edits, retry, frames, inspect }, ["revision"]),
+		{ revision: known, find, replace: text, edits, retry, frames, inspect }, []),
 	spec("write", "Write a new scene, or replace the one there (then with its revision). A new one needs no scene_read first. Send frames to see it.\n" + guide,
 		{ source: find, frames, inspect, revision }, ["source"]),
 	spec("status", "The editor's state: objects, camera cuts, joints the user can pose, 3D pencil strokes (points in metres, `on` is what a stroke moves with), notes on what the user changed by hand (byHand) and errors. With inspect, only measures those objects. scene_write and scene_edit already answer with errors and hand changes.",
@@ -103,7 +105,8 @@ function sceneExcerpt(source, at) {
 	return "";
 }
 
-const EXPORT_TIMEOUT_MS = 15 * 60_000;
+// The server answers sooner, also when the editor does not (channel.mjs).
+const EXPORT_TIMEOUT_MS = 15 * 60_000, ANSWER_TIMEOUT_MS = 50_000;
 const MAX_RECEIPTS = 32;
 
 function sessionOf(options) {
@@ -150,7 +153,7 @@ export async function query(options, action, args) {
 	try {
 		reply = await fetch(base + "query", {
 			method: "POST", headers: { "Content-Type": "application/json", ...(hostSecret && { "x-cozyclay-host": hostSecret }) },
-			signal: AbortSignal.timeout(action === "export" ? EXPORT_TIMEOUT_MS : 12000), redirect: "error",
+			signal: AbortSignal.timeout(action === "export" ? EXPORT_TIMEOUT_MS : ANSWER_TIMEOUT_MS), redirect: "error",
 			body: JSON.stringify(compactSceneQuery({ scope, revision, action, frame: args.frame, frames: args.frames, inspect: args.inspect,
 				steps: args.steps, shotId: args.shotId, height: args.height, reference: args.reference })),
 		});
@@ -165,9 +168,9 @@ export async function query(options, action, args) {
 	if (!reply.ok) throw Object.assign(new Error(result.error || "Preview request failed."), { sameScene: result.sameScene });
 	if (result.revision === revision && result.sourceAt) {
 		const hint = sceneExcerpt(source, result.sourceAt);
-		if (result.error) result.error += hint;
-		if (result.captureError) result.captureError += hint;
+		for (const key of ["error", "captureError"]) if (result[key]) result[key] += hint;
 	}
+	if (result.error) result.error += whereFrom(result.error);
 	if (action === "capture") {
 		if (!result.connected) throw new Error("Open " + base + " before requesting a frame.");
 		if (result.error || !result.image || result.revision !== revision) throw new Error(result.error || "Preview is still updating.");
@@ -187,13 +190,17 @@ export async function captureScene(options) {
 	return Buffer.from(image, "base64");
 }
 
-// A revision may be cut to its first characters, and a scene nobody has touched needs none.
-function addressed(file, name, args) {
+// A revision may be cut to its first characters, and a scene nobody has touched needs none. An edit without one is for
+// the version this session last read or saved, so a change somebody else made since is never edited unseen.
+function addressed({ file, session }, name, args) {
 	const { revision: now, source, unsaved } = openScene(file), out = { ...args };
 	if (args.revision === undefined) {
-		if (!unsaved && source !== starter) throw new Error("There is a scene here already. Read it with scene_read, then send its revision.");
+		const seen = name === "scene_edit" && session?.seen;
+		if (seen && seen !== now) throw new Error("Stale scene revision: the file was changed since. Read it with scene_read, then edit again.");
+		if (!seen && !unsaved && source !== starter) throw new Error("There is a scene here already. Read it with scene_read, then send its revision.");
 		out.revision = now;
 	} else if (now.startsWith(args.revision)) out.revision = now;
+	if (session && out.revision === now) session.seen = now;
 	if (name === "scene_write") out.source = wholeModule(args.source);
 	return out;
 }
@@ -205,7 +212,7 @@ export async function runTool(options, name, args = {}) {
 	const { kept, leftOut } = change ? cutReview(args) : { kept: args, leftOut: {} };
 	args = kept;
 	validate(schema, args);
-	if (change) args = addressed(options.file, name, args);
+	if (change) args = addressed(options, name, args);
 	if (name === "scene_status") {
 		const receiptStatus = readReceipt(options, args);
 		if (receiptStatus) return receiptStatus;
@@ -223,12 +230,14 @@ export async function runTool(options, name, args = {}) {
 	if (args.inspect && !args.frames && name !== "scene_capture") throw new Error("Supply frames to inspect the update.");
 	if (name === "scene_read") {
 		const file = openScene(options.file);
+		if (options.session) options.session.seen = file.revision;
 		return args.find ? readExcerpt(file, args.find, args.context) : { revision: file.revision, source: file.source };
 	}
 	if (change) {
 		const result = await changeScene(options, name, args);
-		const token = rememberReceipt(options, result.preview);
-		return { ...result, ...(token ? { receipt: token } : {}), ...(Object.keys(leftOut).length && { leftOut }) };
+		if (options.session) options.session.seen = result.revision;
+		const token = rememberReceipt(options, result.preview), noEffect = withoutEffect(args.edits);
+		return { ...result, ...(noEffect.length && { noEffect }), ...(token ? { receipt: token } : {}), ...(Object.keys(leftOut).length && { leftOut }) };
 	}
 	return query(options, name.slice(6), args);
 }
@@ -237,17 +246,16 @@ async function changeScene(options, name, args) {
 	if (name === "scene_edit" && (args.edits ? args.find !== undefined || args.replace !== undefined : !args.find || args.replace === undefined)) {
 		throw new Error("Supply either find and replace, or an edits array.");
 	}
-	const { previous, ...change } = await commitScene(options.file, args, options.validate, options.prepare);
+	const { previous, given, ...change } = await commitScene(options.file, args, options.validate, options.prepare, withImports);
 	let preview;
 	try { preview = await query(options, "status", args); }
 	catch (error) { return { ...change, preview: { error: error.message } }; }
 	// Only an explicit failure to load this exact revision can undo our
 	// write. A disconnected renderer or a newer save must always win.
 	if (change.changed && preview.rejected && preview.revision === change.revision) {
-		const { source } = readScene(options.file);
 		const { revision } = await commitScene(options.file, { revision: change.revision, source: previous }, options.validate);
 		const error = new Error("Preview rejected the update. Restored the previous file. " + preview.error);
-		throw options.prepare?.keep(revision, source, error) ?? error;
+		throw options.prepare?.keep(revision, given, error) ?? error;
 	}
 	if (preview.superseded || preview.revision !== change.revision) return { ...change, preview: { error: "A newer edit has replaced this revision." } };
 	if (args.frames) {

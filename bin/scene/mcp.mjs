@@ -34,7 +34,30 @@ export async function runSceneMcp(options) {
 	}
 }
 
+const READS = new Set(tools.filter(tool => tool.annotations.readOnlyHint).map(tool => tool.name));
+const AT_ONCE = 8;
+
+/**
+ * Reads that come together run together: pictures of three frames are asked for in one answer of the agent. A change
+ * runs alone, after what came before it and ahead of what comes after.
+ */
+export function inOrder() {
+	const running = new Set();
+	let change = Promise.resolve();
+	return {
+		async start(name, work) {
+			while (running.size >= AT_ONCE) await Promise.race(running);
+			const reads = READS.has(name), before = reads ? change : Promise.all(running);
+			const run = before.then(work).finally(() => running.delete(run));
+			running.add(run);
+			if (!reads) change = run;
+		},
+		idle: () => Promise.all(running),
+	};
+}
+
 async function serve(options) {
+	const calls = inOrder();
 	const input = createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
 	let initialized = false;
 	for await (const line of input) {
@@ -54,12 +77,13 @@ async function serve(options) {
 			reply(id, {
 				protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
 				capabilities: { tools: {} }, serverInfo: { name: "cozyclay-scene", version: "1.0.0" },
-				instructions: "One Three.js scene file, open in an editor beside you. Every save answers with a picture of the frames you name. Say little between calls and close with one or two short lines.",
+				instructions: "One Three.js scene file, open in an editor beside you. Every save answers with a picture of the frames you name. Say little between calls and close with one or two short lines. The user waits before an empty view until your first save: call scene_write right away, without a plan, and decide each thing as you write it.",
 			});
 		} else if (method === "ping") reply(id, {});
 		else if (!initialized) fail(id, -32600, "Initialize first");
 		else if (method === "tools/list") reply(id, { tools });
-		else if (method === "tools/call") reply(id, await call(options, params));
+		else if (method === "tools/call") await calls.start(params?.name, async () => reply(id, await call(options, params)));
 		else fail(id, -32601, "Method not found");
 	}
+	await calls.idle();
 }

@@ -147,6 +147,33 @@ prepare(original, { edits: [["speed", "rate"]] });
 assert.throws(() => prepare(original, superseded), /Expired/);
 console.log("PASS retry only failed literals in the same session and revision, rechecking the whole batch");
 
+const dense = 'const rust=mat("#874",.9),teal=mat("#477",.4);box(g,[1,2,3],rust,0,.5,0)';
+assert.equal(replaceSource(dense, [["not there", "not there"], ["mat(", "mat("], ['"#477"', '"#588"']]), dense.replace("#477", "#588"),
+	"text replaced by itself is no edit, found or not");
+assert.equal(replaceSource(dense, [["#477", "#477"]]), dense);
+assert.equal(replaceSource(dense, [['"#874",.9),teal', '"#963",.8),teal'], ["teal=mat(", "teal=mat(rust.color||"]]),
+	dense.replace('"#874",.9', '"#963",.8').replace("teal=mat(", "teal=mat(rust.color||"), "neighbours may share text neither changes");
+assert.throws(() => replaceSource(dense, [[".9),teal", ".8),teal"], ["teal=mat(", "cyan=mat("]]), /overlaps/, "one of them renames it");
+assert.throws(() => replaceSource(dense, [["rust,0,.5,0", "rust,0,.6,0"], ["rust,0", "rust,1"]]), /overlaps/, "one holds the other");
+assert.equal(replaceSource(dense, [["const rust", "const wood=rust;const rust"], ["wood=rust;", ""]]), dense.replace("const rust", "const const rust"),
+	"text only the batch wrote can be corrected in the batch");
+assert.throws(() => replaceSource(dense, [["rust=", "a=1,b=1,rust="], ["=1,", "=2,"]]), /Edit 2: .*ambiguous/);
+assert.throws(() => replaceSource(dense, [["#874", "#111"], ["#111", "#222"], ["absent", ""]]), error => /Edit 3/.test(error.message) && error.missed.join() === "2");
+assert.throws(() => replaceSource("({cos})=>{" + "x".repeat(200) + dense, [["const rust2=mat(\"#874\",.9)", ""]]), /Nearby source: .*rust=mat/,
+	"the hint shows the likeliest place");
+assert.throws(() => replaceSource(dense, [["cyl(g,[1,2,3],rust,0,.4,0)", ""]]), /Nearby source: .*box\(g,\[1,2,3\],rust,0,\.5,0\)/);
+
+const kept = createEditSession();
+const batch = [["#874", "#111"], [".5,0)", ".5,0,oak)"]];
+const failed = kept({ revision: "rev", source: dense }, { edits: batch });
+const code = () => /retry:"([a-f0-9]{12})"/.exec(kept.keep("rev", failed.source, new Error("oak is not defined")).message)[1];
+const correct = edits => kept({ revision: "rev", source: dense }, { retry: code(), edits }).source;
+assert.equal(correct([["oak", "2"]]), failed.source.replace("oak", "2"), "a correction applies to the kept version");
+kept({ revision: "rev", source: dense }, { edits: batch });
+assert.equal(correct([[".5,0)", ".7,0)"], ["#111", "#222"]]), dense.replace("#874", "#222").replace(".5,0)", ".7,0)"),
+	"an edit sent again takes the place of the one that failed");
+console.log("PASS edits without effect, shared context, text the batch wrote and a corrected batch are understood, two readings are refused");
+
 const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-6, x + " != " + y);
 let camera, orbit, surface;
 const target = [3, -4, 7], dims = [6, 2, 5];

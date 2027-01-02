@@ -56,18 +56,20 @@ export function openScene(file) {
 	}
 }
 
-export async function commitScene(file, args, validate = checkSyntax, prepare) {
+/** `finish` completes what was sent (imports.mjs). A refused version is kept as its author wrote it, not as finished. */
+export async function commitScene(file, args, validate = checkSyntax, prepare, finish = source => source) {
 	const before = openScene(file);
 	const stale = () => new Error("Stale scene revision. Read the source again before applying this change.");
 	if (args.revision !== before.revision) throw stale();
 	if (args.retry !== undefined && !prepare) throw new Error("Retry requires the original MCP session.");
-	const source = args.source ?? (prepare ? prepare(before, args).source : replaceSource(before.source, args.edits ?? [args]));
-	if (typeof source !== "string" || !source.trim()) throw new Error("Expected non-empty JavaScript source.");
+	const given = args.source ?? (prepare ? prepare(before, args).source : replaceSource(before.source, args.edits ?? [args]));
+	if (typeof given !== "string" || !given.trim()) throw new Error("Expected non-empty JavaScript source.");
+	const source = finish(given);
 	checkSize(Buffer.byteLength(source));
 	try { await validate(source); }
-	catch (error) { throw prepare?.keep(before.revision, source, error) ?? error; }
+	catch (error) { throw prepare?.keep(before.revision, given, error) ?? error; }
 	if (before.unsaved) initScene(file);
-	if (source === before.source) return { revision: before.revision, changed: Boolean(before.unsaved), previous: before.source };
+	if (source === before.source) return { revision: before.revision, changed: Boolean(before.unsaved), previous: before.source, given };
 
 	const lock = file + ".cozyclay-lock", temp = file + "." + randomUUID() + ".tmp";
 	// Serialize short commits from other agents. Check again after staging so a
@@ -82,6 +84,6 @@ export async function commitScene(file, args, validate = checkSyntax, prepare) {
 		unlinkSync(lock);
 		rmSync(temp, { force: true });
 	}
-	return { revision: digest(source), changed: true, previous: before.source };
+	return { revision: digest(source), changed: true, previous: before.source, given };
 }
 

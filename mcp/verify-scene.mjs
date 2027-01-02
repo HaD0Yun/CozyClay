@@ -138,7 +138,7 @@ try {
 	await rejected("edit", { revision, edits: [["Cube", "Box", "extra"]] }, /Invalid argument/);
 	await rejected("edit", { revision, edits: [["Cube", 4]] }, /Invalid argument/);
 	await rejected("edit", { revision, edits: [["", "Box"]] }, /non-empty/);
-	await rejected("edit", { revision, edits: [["Cube", "Box"], ["shape.castShadow = 1", ""]] }, /Nearby source: .*const shape/);
+	await rejected("edit", { revision, edits: [["Cube", "Box"], ["shape.castShadow = 1", ""]] }, /Nearby source: .*shape\.name = /);
 	await rejected("edit", { revision, edits: [["new T.Scene()", "{"]] }, /SyntaxError/);
 	const short = parse(await call("edit", { revision, edits: [["Cube", "Box"], ["title", "Fly"]] }));
 	assert.equal(command("read").source, initial.source.replace("Cube", "Box").replace("title", "Fly"));
@@ -146,6 +146,11 @@ try {
 	const undo = command("edit", ["--revision", short.revision, "--port", "1"],
 		JSON.stringify({ edits: [["Box\"", "Cube\""], { find: "Fly", replace: "title" }] }));
 	assert.equal(undo.revision, revision);
+	await rejected("edit", { edits: [["Cube", "Moon"]] }, /Stale .*scene_read/);
+	await call("read");
+	const bare = parse(await call("edit", { edits: [["Cube", "Moon"], ["title", "title"]] }));
+	assert.deepEqual(bare.noEffect, [2]);
+	assert.equal(parse(await call("edit", { edits: [["Moon", "Cube"]] })).revision, told(revision));
 	const error = await rejected("edit", { revision, edits: [["Cube", "Berry"], ["position.y = 5", ""], ["scene", ""]] }, /ONLY 2, 3/);
 	const retry = error.match(/retry:"([a-f0-9]{12})"/)[1];
 	const repairs = [["position.y = 0.5", "position.y = 1"], ["title", "Zoom"]];

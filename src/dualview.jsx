@@ -6,9 +6,10 @@ import { fitAspect } from "./shot-frame.js";
 import { updateVisibleViewOffsets } from "./viewport-visible-rect.js";
 import { applyCameraOptics } from "./camera-optics.js";
 import { useViewportTools } from "./viewport-tools.js";
-import { createViewFinish } from "./stage-finish-view.jsx";
+import { createViewFinish, drawFitted, drawPasses } from "./stage-finish-view.jsx";
 import { onPlanBackdrop } from "./scene-node/plan-backdrop.js";
 import { createHeldPane } from "./scene-node/held-pane.js";
+import { viewWaits } from "./scene-node/picture-first.js";
 import { createMovingQuality } from "./scene-node/moving-quality.js";
 import { applyPlanView } from "./plan-view.js";
 
@@ -193,8 +194,7 @@ export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPre
 	const viewFinish = useMemo(() => createViewFinish(), []);
 	const movingQuality = useMemo(() => createMovingQuality(gl), [gl]);
 	const heldInset = useMemo(() => createHeldPane(gl), [gl]);
-	useEffect(() => heldInset.dispose, [heldInset]);
-	useEffect(() => viewFinish.dispose, [viewFinish]);
+	useEffect(() => heldInset.dispose, [heldInset]); useEffect(() => viewFinish.dispose, [viewFinish]);
 
 	// Layer masks are set once. The shot camera must never pick up the plan
 	// overlay, or exported frames would carry pucks across the floor.
@@ -222,7 +222,7 @@ export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPre
 	});
 
 	// priority 1 takes over the render loop; R3F stops auto-rendering for us
-	useFrame(() => { source?.instances?.syncWorld(true);
+	useFrame(() => { if (viewWaits()) return; source?.instances?.syncWorld(true);
 		const shotCam = shotCamRef.current;
 		const planCam = planCamRef.current;
 		const editorCam = editorCamRef?.current;
@@ -289,6 +289,7 @@ export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPre
 			const targetHeight = Math.max(1, Math.round(img.h * gl.getPixelRatio()));
 			const look = !camera.isOrthographicCamera && scene.userData.finishLook;
 			if (look) { gl.setScissor(img.x, imgY, img.w, img.h); gl.setViewport(img.x, imgY, img.w, img.h); viewFinish.draw(gl, scene, camera, look, targetWidth, targetHeight); return; }
+			if (scene.userData.passes && !camera.isOrthographicCamera) { gl.setRenderTarget(null); gl.setScissor(img.x, imgY, img.w, img.h); gl.setViewport(img.x, imgY, img.w, img.h); if (drawPasses(gl, scene, camera, targetWidth, targetHeight, img.x, imgY)) return; }
 			if (ink) {
 				edgePass.target.setSize(targetWidth, targetHeight);
 				edgePass.material.uniforms.texel.value.set(1 / targetWidth, 1 / targetHeight);
@@ -331,8 +332,7 @@ export function DualRender({ stageRef, source = null, mainRef, insetRef, shotPre
 			// The image only: three.js clears with the scene background before it
 			// draws, so scissoring to the pane here would repaint the bars white.
 			gl.setScissor(img.x, imgY, img.w, img.h);
-			gl.setViewport(img.x, imgY, img.w, img.h);
-			gl.render(scene, camera);
+			gl.setViewport(img.x, imgY, img.w, img.h); drawFitted(gl, scene, camera, img, imgY);
 			if (ink) {
 				const uniforms = edgePass.material.uniforms;
 				uniforms.cameraNear.value = camera.near;

@@ -5,6 +5,7 @@ import { shotInspector } from "./shot-inspection.js";
 import { formatSourceError, sourceFailure } from "./source-error.js";
 import { control } from "./agent-control.js";
 import { asAgent } from "./telemetry.js";
+import { awaitPicture } from "./picture-first.js";
 import { describe, describeDelta, pencilOf } from "./describe-scene.js";
 
 // A scene without a module builds its sculpts and figures as it opens, and nothing else waits for them.
@@ -15,6 +16,8 @@ const bodiesLoading = view => view.characters.some(row => !row.hidden && !isProx
 
 // A frame asked for alone is looked at closely, and comes larger than one on a sheet.
 const TILE = 576, SINGLE = 960;
+// The revisions whose shaders have been asked for. A project without a module has none, and draws without asking.
+const compiled = new WeakSet();
 const pictureSize = (aspect, long) => {
 	const height = Math.round(long / Math.max(1, aspect));
 	return { width: Math.round(height * aspect), height };
@@ -65,18 +68,24 @@ async function capture(session, { frame = playbackFrame(), frames, inspect, acti
 		const inspectShot = inspect && shotInspector(view, inspect);
 		const measureOnly = action === "measure";
 		const canvas = measureOnly ? null : Object.assign(document.createElement("canvas"), { width, height });
-		const ctx = canvas?.getContext("2d");
-		const image = ctx?.createImageData(size.width, size.height);
+		// The picture is put together from bytes and read back as bytes, so its canvas needs no GPU.
+		const ctx = canvas?.getContext("2d", { willReadFrequently: true });
+		const image = ctx?.createImageData(size.width, size.height), drawn = [];
 		preview.sampleFrames(samples, target, (f, i) => {
 			const sample = inspectShot && ((scene, camera) => {
 				measurements.push({ frame: f, ...inspectShot(scene, camera) });
 			});
-			const pixels = target.render({ measureOnly, inspect: sample });
+			const pixels = target.render({ measureOnly, inspect: sample, first: !!view.source && !compiled.has(view.source), later: true });
 			if (measureOnly) return;
-			flipRows(pixels, image.data, size.width, size.height);
-			ctx.putImageData(image, i % columns * stepX, Math.floor(i / columns) * stepY);
+			if (view.source) compiled.add(view.source);
+			drawn[i] = pixels;
 		});
 		if (measureOnly) return { measurements };
+		// The GPU drew the first frames while the later ones were posed.
+		drawn.forEach((pixels, i) => {
+			flipRows(pixels(), image.data, size.width, size.height);
+			ctx.putImageData(image, i % columns * stepX, Math.floor(i / columns) * stepY);
+		});
 		const layout = frames ? { frames, columns, stepX, stepY, tileWidth: size.width, tileHeight: size.height } : { frame };
 		if (inspect) layout.measurements = measurements;
 		return { ...layout, width, height, image: canvas.toDataURL("image/jpeg", 0.9).split(",")[1] };
@@ -106,7 +115,7 @@ async function exportVideo(editor, { id, shotId, height = 720 }) {
 
 // A query may beat the file watcher. Both carry a revision, and share the
 // same in-flight import. A stale import may never replace a more recent one.
-export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
+export function livePreview(initial, sceneKey, refresh, session, saveEdits, allowance = () => undefined) {
 	let current, work, generation = 0;
 	function update(revision) {
 		if (current === revision) return work;
@@ -130,6 +139,7 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 			try { await saveEdits(); return { saved: true }; }
 			catch (error) { return { error: error.message, gone: error.gone === true }; }
 		}
+		const pictured = frames || action === "capture" ? awaitPicture(revision) : null;
 		const isLatest = () => revision === current;
 		const busyReason = () => {
 			const ed = session();
@@ -195,6 +205,7 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 			}
 			return status;
 		} catch (error) { return { revision, ...sourceFailure(error, revision), ...(!isLatest() ? { superseded: true } : {}) }; }
+		finally { pictured?.(); }
 	}
 	async function messageReceived({ data }) {
 		const message = JSON.parse(data);
@@ -204,7 +215,7 @@ export function livePreview(initial, sceneKey, refresh, session, saveEdits) {
 		// An interrupted POST can leave the editor waiting for a result it
 		// already sampled. Resend only those bytes. The server consumes an ID
 		// once, so a lost acknowledgement cannot cause another edit or draw.
-		const body = JSON.stringify({ id: message.id, result });
+		const body = JSON.stringify({ id: message.id, result, allowance: allowance() });
 		for (let attempt = 0; attempt < 2; attempt++) {
 			try {
 				const ack = await fetch("./reply", { method: "POST", headers: { "Content-Type": "application/json" }, body });

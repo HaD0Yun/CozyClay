@@ -18,6 +18,13 @@ const CAPTURE_H = 1080;
 const CAPTURE_FOG_NEAR = WORLD.horizon.near;
 const CAPTURE_FOG_FAR = WORLD.horizon.far;
 
+/** What a camera draws of a scene, as WebGLRenderer.compile walks it. The lights come from the scene itself. */
+const inView = (scene, camera) => ({
+	// A thing whose material is none, such as a bare colour, is not drawn either.
+	traverse: visit => scene.traverseVisible(node => { if (node.layers.test(camera.layers) && [node.material ?? []].flat().every(surface => surface?.isMaterial)) visit(node); }),
+	traverseVisible() {},
+});
+
 /** Offscreen aspect-aware read-back, always from the shot camera. */
 export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE_H }) {
 	const { gl, scene } = useThree();
@@ -74,6 +81,24 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 			// A data pass that asks for its precision (render-passes.js, { precise: true }) is drawn into a half-float target
 			// and read back as half floats: 8 bits hold 256 steps, and a depth plate is made from more (depth-plate.js).
 			const asPrecise = () => (resource.preciseTarget ??= new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, samples: 4 }));
+			// `later`: the pixels are fetched when the answer is called, so that several frames can be drawn meanwhile.
+			const waiting = new Set();
+			const drop = buffer => { waiting.delete(buffer); gl.getContext().deleteBuffer(buffer); };
+			const readLater = (from, pixels) => {
+				const context = gl.getContext(), buffer = context.createBuffer();
+				waiting.add(buffer);
+				context.bindBuffer(context.PIXEL_PACK_BUFFER, buffer);
+				try {
+					context.bufferData(context.PIXEL_PACK_BUFFER, pixels.byteLength, context.STREAM_READ);
+					gl.readRenderTargetPixels(from, 0, 0, width, height, 0);
+				} finally { context.bindBuffer(context.PIXEL_PACK_BUFFER, null); }
+				return () => {
+					context.bindBuffer(context.PIXEL_PACK_BUFFER, buffer);
+					try { context.getBufferSubData(context.PIXEL_PACK_BUFFER, 0, pixels); }
+					finally { context.bindBuffer(context.PIXEL_PACK_BUFFER, null); drop(buffer); }
+					return pixels;
+				};
+			};
 			let held = true;
 			holders += 1;
 			return {
@@ -83,15 +108,24 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 				dispose: () => {
 					if (!held) return;
 					held = false;
+					for (const buffer of waiting) drop(buffer);
 					if (rigClosed) disposeResource(resource);
 					else { exportPool.push(resource); trimExportPool(); }
 					release();
 				},
-				render({ precise = false, inspect, measureOnly = false } = {}) {
+				/** Has the shaders of another stage built, as a frame of this size needs them. `drawn`: also the ones a draw makes itself. */
+				build(stage, cam, drawn = false) {
+					const previous = gl.getRenderTarget();
+					gl.setRenderTarget(asCanvas());
+					try { if (drawn) gl.render(stage, cam); else gl.compile(stage, cam); }
+					finally { gl.setRenderTarget(previous); }
+				},
+				render({ precise = false, inspect, measureOnly = false, first = false, later = false } = {}) {
 					const cam = camRef.current?.clone();
 					if (!cam) return null;
 					// the transform gizmo is UI: it never reaches an exported frame
 					cam.layers.disable(GIZMO_LAYER);
+					cam.layers.mask |= scene.userData.layers ?? 0;
 					// A view offset (a crop of a wider frustum) already fixes the aspect.
 					if (!cam.view?.enabled) cam.aspect = width / height;
 					cam.updateProjectionMatrix();
@@ -125,15 +159,21 @@ export function CaptureRig({ apiRef, camRef, width = CAPTURE_W, height = CAPTURE
 					const finishLook = scene.overrideMaterial ? null : scene.userData.finishLook ?? null;
 					const drawn = precise ? asPrecise() : finishLook || scene.overrideMaterial ? target : asCanvas();
 					const pixels = precise ? (resource.preciseBuffer ??= new Uint16Array(width * height * 4)) : (resource.buffer ??= new Uint8Array(width * height * 4));
+					const unfit = scene.userData.pixels?.(gl, height), passes = precise || scene.overrideMaterial ? null : scene.userData.passes;
 					try {
 						if (finishLook) finish.render(gl, scene, cam, target, finishLook);
-						else {
+						else if (!passes?.(cam, drawn, width, height)) {
 							gl.setRenderTarget(drawn);
+							// A draw waits for each new shader in turn. Asked for all at once, the driver builds them side by side.
+							if (first && !scene.overrideMaterial) gl.compile(inView(scene, cam), cam, scene);
 							gl.render(scene, cam);
 						}
-						gl.readRenderTargetPixels(drawn, 0, 0, width, height, pixels);
+						const read = later && readLater(drawn, pixels);
+						if (!later) gl.readRenderTargetPixels(drawn, 0, 0, width, height, pixels);
 						inspect?.(scene, cam);
+						if (later) return read;
 					} finally {
+						unfit?.();
 						gl.setRenderTarget(previous);
 						if (fog) {
 							fog.near = fogNear;

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { scenePreview } from "./bin/scene/serve.mjs";
+import { threeAddons } from "./scene/three-addons.js";
 
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 const pages = ["", "studio/", "ai-camera-control/", "greybox-to-video/", "previs-software/", "seedance-camera-control/", "privacy/",
@@ -60,7 +61,7 @@ function publishSite() {
 		writeBundle({ dir }) {
 			const editor = resolve("dist/scene-node");
 			cpSync("public", dir, { recursive: true, filter: path => !/(?:^|[\\/])(?:models|lowvis)$/.test(path) });
-			for (const name of ["assets", "scene"]) cpSync(resolve(editor, name), resolve(dir, name), { recursive: true });
+			for (const name of ["assets", "scene", "three"]) cpSync(resolve(editor, name), resolve(dir, name), { recursive: true });
 			const html = readFileSync(resolve(editor, "scene/index.html"), "utf8").replace("</head>", [
 				'<link rel="manifest" href="/manifest.webmanifest" />',
 				'<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />',
@@ -84,7 +85,7 @@ export default defineConfig({
 	},
 	server: { host: "127.0.0.1", port: 5180 },
 	plugins: [
-		react(), devScene(), publishSite(),
+		react(), devScene(), { ...threeAddons(), apply: "serve" }, publishSite(),
 		{ name: "cozyclay-landing-version", transformIndexHtml: html => html.replaceAll("%COZYCLAY_VERSION%", version) },
 	],
 });

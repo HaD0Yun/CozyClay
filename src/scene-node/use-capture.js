@@ -1,5 +1,5 @@
 import { useRef, useMemo } from "react";
-import { syncStage } from "./SceneStage.jsx";
+import { syncStage, wake } from "./scene-page.js";
 import { shotAtFrame } from "../cuts.js";
 import { sampleAt } from "../sample-at.js";
 import { applyCameraOptics } from "../camera-optics.js";
@@ -18,9 +18,10 @@ export function useCapture(view) {
 		filmback, fovDeg, tlFrameCount, tlFps]);
 	function sync(frame, capture) {
 		propFrameRef.current = frame;
+		if (source) wake(source);
 		source?.seek(frame);
 		// Offscreen samples run between display frames, bypassing useFrame.
-		if (source && capture.scene) syncStage(capture.scene, source.scene);
+		if (source && capture.scene) syncStage(capture.scene, source);
 		syncCarriers();
 		propSyncRef.current?.();
 	}
