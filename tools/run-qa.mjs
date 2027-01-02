@@ -17,6 +17,13 @@ if (!Number.isInteger(jobs) || jobs < 1) {
 	console.error("--jobs needs a whole number from 1");
 	process.exit(2);
 }
+// --shard=I/N: every Nth program of the list, starting at the Ith. All N shards together run each program once.
+const shardAt = programs.findIndex(argument => argument.startsWith("--shard="));
+const shard = shardAt < 0 ? [1, 1] : programs.splice(shardAt, 1)[0].slice("--shard=".length).split("/").map(Number);
+if (shard.length !== 2 || !shard.every(Number.isInteger) || shard[0] < 1 || shard[0] > shard[1]) {
+	console.error("--shard needs I/N, from 1/N to N/N");
+	process.exit(2);
+}
 const nodeOnly = programs[0] === "--node";
 if (nodeOnly) programs.shift();
 const mode = programs[0];
@@ -37,7 +44,7 @@ if (sceneQA || siteQA) {
 	}
 }
 if (!programs.length || programs.some((program) => program.startsWith("-"))) {
-	console.error("usage: node tools/run-qa.mjs [--jobs=N] [--scene|--editor|--site] [program.mjs ...] | [--node] <program.mjs> [...]");
+	console.error("usage: node tools/run-qa.mjs [--jobs=N] [--shard=I/N] [--scene|--editor|--site] [program.mjs ...] | [--node] <program.mjs> [...]");
 	process.exit(2);
 }
 // Validate the entire list before opening a browser or starting a server.
@@ -48,6 +55,7 @@ for (const program of programs) {
 		process.exit(2);
 	}
 }
+programs.splice(0, programs.length, ...programs.filter((_, index) => index % shard[1] === shard[0] - 1));
 // Hand edits are kept beside a scene's file, so each program gets a copy of the scene that no other program edited.
 const scenes = sceneQA && !process.env.QA_URL ? mkdtempSync(join(tmpdir(), "cozyclay-qa-scene-")) : null;
 async function freshScene(index) {

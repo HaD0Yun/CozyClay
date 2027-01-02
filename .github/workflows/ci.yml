@@ -15,6 +15,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  statuses: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -40,6 +41,24 @@ jobs:
             if (context.eventName === "workflow_dispatch") {
               core.setOutput("source", "true");
               return;
+            }
+            // The owner runs these same checks on their own machine before pushing. That run leaves the
+            // commit status "cozy-ci" on the exact commit, so it is not checked a second time here.
+            // Forks never qualify, and a new commit (an update from main too) carries no status.
+            const head = context.payload.pull_request.head;
+            if (head.repo?.full_name === `${context.repo.owner}/${context.repo.repo}`) {
+              const { data } = await github.rest.repos.listCommitStatusesForRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: head.sha,
+                per_page: 100,
+              });
+              const status = data.find(({ context: name }) => name === "cozy-ci"); // newest first
+              if (status?.state === "success" && status.creator?.login === context.repo.owner) {
+                core.setOutput("source", "false");
+                await core.summary.addRaw(`Checked before the push: ${status.description}`).write();
+                return;
+              }
             }
             const files = await github.paginate(github.rest.pulls.listFiles, {
               owner: context.repo.owner,
@@ -130,7 +149,7 @@ jobs:
             exit 1
           fi
           if [ "$SOURCE_SCOPE" = "false" ]; then
-            echo "docs/metrics-only change: test shards skipped"
+            echo "docs/metrics-only change or already checked before the push: test shards skipped"
             exit 0
           fi
           if [ "$SOURCE_SCOPE" != "true" ]; then
@@ -205,11 +224,17 @@ jobs:
       - run: npm run build:scene
       - run: npm run test:browser -- mcp/qa-scene.mjs
 
+  # One runner needed 10 to 17 minutes for these programs, longer than every other job together.
   browser:
     if: needs.changes.outputs.source == 'true'
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    name: browser / shard ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       QA_CHROME_FLAGS: --use-angle=swiftshader --enable-unsafe-swiftshader --disable-dev-shm-usage --no-first-run --mute-audio
     steps:
@@ -221,10 +246,11 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: command -v ffprobe && command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
-      - run: npm run test:editor
+      - run: npm run test:editor -- --shard=${{ matrix.shard }}/4
         env:
           QA_SCENE_FILE: test/fixtures/editor-scene.mjs
       - run: npm run test:site
+        if: matrix.shard == 1
 
   # Keep a stable required check across changes to the shards.
   gate:
@@ -246,7 +272,7 @@ jobs:
             exit 1
           fi
           if [ "$SOURCE_SCOPE" = "false" ]; then
-            echo "docs/metrics-only change: heavy CI skipped"
+            echo "docs/metrics-only change or already checked before the push: heavy CI skipped"
             exit 0
           fi
           if [ "$SOURCE_SCOPE" != "true" ]; then
